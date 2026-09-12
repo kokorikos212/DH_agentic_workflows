@@ -1,0 +1,6 @@
+{
+  "name": "Talos Deliberative Studio",
+  "description": "Scientific deliberative discourse analytics studio featuring W3C micro-ontology graph modeling, civic debate harvesting, SPARQL engine, and Deliberative Welfare Mass analysis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

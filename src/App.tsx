@@ -52,6 +52,8 @@ import {
   ChevronRight
 } from 'lucide-react';
 
+import { api, HealthReport } from './api';
+
 // ── Types ────────────────────────────────────────────────────────────────────
 interface GraphNodeData {
   id: string;
@@ -1754,6 +1756,29 @@ AVAILABLE UNIX NAVIGATION COMMANDS:
   const currentCase = BENCHMARK_CASES.find(c => c.id === selectedCaseId) || BENCHMARK_CASES[0];
   const [corpusBuffer, setCorpusBuffer] = useState<string>(BENCHMARK_CASES[0].corpusText);
   const [selectedNode, setSelectedNode] = useState<GraphNodeData | null>(currentCase.nodes[1]);
+  // Live graph state — populated by the backend pipeline (/api/synthesize_graph).
+  // Falls back to the offline benchmark case until a synthesis runs.
+  const [liveGraph, setLiveGraph] = useState<{ nodes: GraphNodeData[]; edges: GraphEdgeData[] } | null>(null);
+  const [activeTtl, setActiveTtl] = useState<string>(BENCHMARK_CASES[0].ttl);
+  const [health, setHealth] = useState<HealthReport | null>(null);
+  const displayGraph = liveGraph || { nodes: currentCase.nodes, edges: currentCase.edges };
+  // Sync the sandbox file table with the backend whenever user/project changes
+  useEffect(() => {
+    let cancelled = false;
+    api.files(currentUser, activeProject)
+      .then(res => {
+        if (!cancelled && res.rows) {
+          setProjectFiles(res.rows.map(r => ({
+            name: String(r[0] ?? ''),
+            type: String(r[1] ?? ''),
+            size: String(r[2] ?? ''),
+            relPath: String(r[3] ?? ''),
+          })));
+        }
+      })
+      .catch(() => { /* sandbox may not exist yet — keep current listing */ });
+    return () => { cancelled = true; };
+  }, [currentUser, activeProject]);
   const [isHudOpen, setIsHudOpen] = useState<boolean>(true);
   const [activeInspectorTab, setActiveInspectorTab] = useState<'sparql' | 'diagnostics' | 'vocab'>('sparql');
   const [selectedSparqlPreset, setSelectedSparqlPreset] = useState<string>('Node Divergence (D_nd)');
@@ -1999,128 +2024,119 @@ AVAILABLE UNIX NAVIGATION COMMANDS:
       setCorpusBuffer(c.corpusText);
       setSelectedNode(c.nodes[1] || c.nodes[0]);
       setSparqlResults(c.sparqlResults[selectedSparqlPreset] || Object.values(c.sparqlResults)[0] || []);
+      setLiveGraph(null);
+      setActiveTtl(c.ttl);
+      setHealth(c.health as unknown as HealthReport);
       addLog(`Loaded authentic case model: "${c.title}" with ${c.nodes.length} nodes and ${c.edges.length} edges.`);
     }
   };
 
-  // Execute Ingestion
-  const handleRunIngestion = () => {
+  // Execute Ingestion → yt-media-pipeline harvester + Whisper ASR / HF VLM OCR
+  const handleRunIngestion = async () => {
     setIsHarvesting(true);
     setHarvestProgress(15);
     addLog(`Initiating harvesting for mode [${ingestMode.toUpperCase()}]`);
     if (ingestMode === 'audio' && uploadedFile) {
-      addLog(`Transcribing file "${uploadedFile.name}" (${uploadedFile.size}) via Whisper ASR (${audioLanguage}, task=${audioTask})...`);
+      addLog(`Transcribing file "${uploadedFile.name}" via Whisper ASR (${audioLanguage}, task=${audioTask})...`);
     }
-
-    const interval = setInterval(() => {
-      setHarvestProgress(p => {
-        if (p === 35) {
-          addLog(`Whisper ASR: Voice Activity Detection (VAD) & spectrogram extraction complete.`);
-        } else if (p === 65) {
-          addLog(`Whisper ASR: Running beam-search decoding with vocabulary biasing...`);
-        } else if (p === 85) {
-          addLog(`Whisper ASR: Speaker diarization alignment finished.`);
+    try {
+      let text = '';
+      if (ingestMode === 'video') {
+        const res = await api.ingestStream(streamUrl, streamFormat, audioLanguage, currentUser, activeProject);
+        if (!res.ok || !res.text) throw new Error(res.error || 'stream harvest returned no transcript');
+        text = res.text;
+      } else if (ingestMode === 'audio') {
+        if (!uploadedFile?.file) throw new Error('No audio file staged — upload or drop one first.');
+        if (uploadedFile.content) {
+          text = uploadedFile.content; // local text transcript
+        } else {
+          const res = await api.ingestUpload(uploadedFile.file, 'audio', { language: audioLanguage, userId: currentUser, projectId: activeProject });
+          if (!res.ok || !res.text) throw new Error(res.error || 'ASR returned no transcript');
+          text = (audioTask === 'translate' ? '[translate task not supported by the backend ASR — transcribed in source language]\n' : '') + res.text;
         }
-
-        if (p >= 90) {
-          clearInterval(interval);
-          setIsHarvesting(false);
-          let newText = '';
-          if (ingestMode === 'video') {
-            newText = `Representative Alex: Allocating surplus to computing labs directly elevates research rankings.\nRepresentative Maria: Urgent housing subsidies must precede all research equipment!`;
-          } else if (ingestMode === 'audio') {
-            if (uploadedFile?.content) {
-              newText = uploadedFile.content;
-            } else {
-              const fileName = uploadedFile?.name || 'assembly_audio_ex.mp3';
-              if (audioTask === 'translate') {
-                newText = `[Whisper ASR (Translated to English) from ${fileName}]:\n` +
-                  `[00:00:04.100 - 00:00:16.800] Speaker_Maria: "Our urgent mandate must be allocating the surplus to emergency doctoral student housing subsidies."\n` +
-                  `[00:00:17.300 - 00:00:31.500] Speaker_Alex: "I contest that proposal; institutional research prestige relies on upgrading our computing clusters immediately."\n` +
-                  `[00:00:32.000 - 00:00:44.200] Speaker_Chen: "Retention empirical datasets show students abandon studies when housing insecurity exceeds 35%."`;
-              } else {
-                newText = `[Whisper ASR (${audioLanguage}) from ${fileName}]:\n` +
-                  `[00:00:04.100 - 00:00:16.800] Speaker_Maria: "Πρέπει να κατευθύνουμε το πλεόνασμα άμεσα σε επιδοτήσεις φοιτητικής στέγασης για υποψήφιους διδάκτορες."\n` +
-                  `[00:00:17.300 - 00:00:31.500] Speaker_Alex: "Διαφωνώ πλήρως· η ενίσχυση των εργαστηρίων υπολογιστών αποφέρει μακροπρόθεσμη εξωτερική χρηματοδότηση."\n` +
-                  `[00:00:32.000 - 00:00:44.200] Speaker_Chen: "Τα εμπειρικά δεδομένα αποδεικνύουν ότι η στεγαστική ανασφάλεια οδηγεί σε εγκατάλειψη σπουδών."`;
-              }
-            }
-          } else {
-            newText = `[VLM Document OCR ${scanLanguage}]: Assembly Resolution 2026-B: Motion to designate 50% surplus to doctoral stipends and housing vouchers.`;
-          }
-          setCorpusBuffer(newText);
-          addLog(`Ingestion completed. Transcript piped to active analysis buffer (${newText.length} chars).`);
-          return 100;
-        }
-        return p + 25;
-      });
-    }, 350);
+      } else {
+        if (!uploadedFile?.file) throw new Error('No scan/PDF staged — upload one first.');
+        const res = await api.ingestUpload(uploadedFile.file, 'scan', { ocrMode: scanLanguage, userId: currentUser, projectId: activeProject });
+        if (!res.ok || !res.text) throw new Error(res.error || 'OCR returned no text');
+        text = res.text;
+      }
+      setCorpusBuffer(text);
+      setHarvestProgress(100);
+      setIsHarvesting(false);
+      addLog(`Ingestion completed. Transcript piped to active analysis buffer (${text.length} chars).`);
+    } catch (err) {
+      setIsHarvesting(false);
+      setHarvestProgress(0);
+      addLog(`Ingestion failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
   };
 
-  // Execute In-Memory SPARQL
-  const handleExecuteSparql = () => {
-    addLog(`Executing in-memory SPARQL query against active .ttl graph (${currentCase.ttl.length} bytes)...`);
-    let res = currentCase.sparqlResults[selectedSparqlPreset];
-    const qLower = sparqlQueryText.toLowerCase();
-    if (qLower.includes('void') || qLower.includes('rdftype') || qLower.includes('instancecount') || qLower.includes('metadata')) {
-      res = currentCase.sparqlResults['Graph Metadata & VoID Stats'] || [
-        { rdfType: 'ibis:Position', count: currentCase.nodes.filter(n => n.type === 'ibis:Position').length, percent: '33.3%' },
-        { rdfType: 'schema:Person', count: currentCase.nodes.filter(n => n.type === 'schema:Person').length, percent: '33.3%' },
-        { rdfType: 'skos:Concept', count: currentCase.nodes.filter(n => n.type === 'skos:Concept').length, percent: '22.2%' },
-        { rdfType: 'ibis:Issue', count: currentCase.nodes.filter(n => n.type === 'ibis:Issue').length, percent: '11.1%' }
-      ];
-    } else if (qLower.includes('divergence') || qLower.includes('d_nd') || qLower.includes('faction1')) {
-      res = currentCase.sparqlResults['Node Divergence (D_nd)'];
-    } else if (qLower.includes('degreecentrality') || qLower.includes('w_hub') || qLower.includes('hub')) {
-      res = currentCase.sparqlResults['Hub Centrality (W_hub)'];
-    } else if (qLower.includes('compositedqi') || qLower.includes('dqi') || qLower.includes('meanjustification')) {
-      res = currentCase.sparqlResults['Discourse Quality Index (DQI)'];
-    } else if (qLower.includes('boundedjustificationscore') || qLower.includes('jc')) {
-      res = currentCase.sparqlResults['Claim Justification Score (Jc)'];
-    } else if (qLower.includes('reciprocityscore') || qLower.includes('crossspeaker')) {
-      res = currentCase.sparqlResults['Discourse Reciprocity (R)'];
-    } else if (qLower.includes('floortime') || qLower.includes('speechact')) {
-      res = currentCase.sparqlResults['Procedural Floor Time Distribution (Ti)'];
+  // Execute In-Memory SPARQL → Digital_Humanities rdflib engine over active TTL
+  const handleExecuteSparql = async () => {
+    addLog(`Executing in-memory SPARQL query against active .ttl graph (${activeTtl.length} bytes)...`);
+    try {
+      const res = await api.sparql(activeTtl, sparqlQueryText);
+      if (!res.ok || !res.columns || !res.rows) {
+        throw new Error(res.error || 'query failed');
+      }
+      const rows = res.rows.map(r =>
+        Object.fromEntries(res.columns!.map((c, i) => [c, r[i]]))
+      );
+      setSparqlResults(rows);
+      addLog(`Query execution complete. ${rows.length} row(s) returned.`);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setSparqlResults([{ Error: message, Phase: 'request' }]);
+      addLog(`SPARQL execution failed: ${message}`);
     }
-    const finalRes = res || [{ Result: 'Query executed against active .ttl graph. 0 matches found.' }];
-    setSparqlResults(finalRes);
-    addLog(`Query execution complete. ${finalRes.length} row(s) returned.`);
   };
 
-  // Run Graph Synthesis
-  const handleRunSynthesis = () => {
+  // Run Graph Synthesis → Digital_Humanities agentic pipeline (Invariants I–V)
+  const handleRunSynthesis = async () => {
     setIsSynthesizing(true);
-    addLog(`Running Knowledge Graph Synthesis with Invariants I-V enforced...`);
-    setTimeout(() => {
+    addLog(`Running Knowledge Graph Synthesis via Digital_Humanities pipeline (Invariants I–V enforced)...`);
+    try {
+      const res = await api.synthesize(corpusBuffer, currentUser, activeProject);
+      if (!res.ok || res.nodes.length === 0) {
+        throw new Error(res.note || 'synthesis returned no graph');
+      }
+      setLiveGraph({ nodes: res.nodes, edges: res.edges });
+      setActiveTtl(res.ttl);
+      setHealth(res.health);
+      setSelectedNode(res.nodes[1] || res.nodes[0] || null);
+      setSparqlResults([{ Result: 'Graph synthesized — run a SPARQL query against the live TTL.' }]);
+      addLog(`Synthesis complete: ${res.nodes.length} nodes, ${res.edges.length} edges (100% connected canvas). ${res.note}`);
+    } catch (err) {
+      addLog(`Synthesis failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
       setIsSynthesizing(false);
-      addLog(`Synthesis complete. Generated authentic Vis.js canvas with 100% connected graph.`);
-    }, 800);
+    }
   };
 
-  // Generate Current Embedded Vis.js HTML document
-  const currentGraphHtml = generatePyvisHtml(currentCase.nodes, currentCase.edges);
+  // Generate Current Embedded Vis.js HTML document (live graph or benchmark case)
+  const currentGraphHtml = generatePyvisHtml(displayGraph.nodes, displayGraph.edges);
 
   // Derived Graph Metadata for SPARQL Lab
-  const metadataNodeCount = currentCase.nodes.length;
-  const metadataEdgeCount = currentCase.edges.length;
-  const metadataIssueCount = currentCase.nodes.filter(n => n.type === 'ibis:Issue').length;
-  const metadataPositionCount = currentCase.nodes.filter(n => n.type === 'ibis:Position').length;
-  const metadataPersonCount = currentCase.nodes.filter(n => n.type === 'schema:Person').length;
-  const metadataConceptCount = currentCase.nodes.filter(n => n.type === 'skos:Concept').length;
+  const metadataNodeCount = displayGraph.nodes.length;
+  const metadataEdgeCount = displayGraph.edges.length;
+  const metadataIssueCount = displayGraph.nodes.filter(n => n.type === 'ibis:Issue').length;
+  const metadataPositionCount = displayGraph.nodes.filter(n => n.type === 'ibis:Position').length;
+  const metadataPersonCount = displayGraph.nodes.filter(n => n.type === 'schema:Person').length;
+  const metadataConceptCount = displayGraph.nodes.filter(n => n.type === 'skos:Concept').length;
 
-  const metadataRebutsCount = currentCase.edges.filter(e => e.type === 'ibis:rebuts' || e.type === 'aif:conflicts').length;
-  const metadataRespondsCount = currentCase.edges.filter(e => e.type === 'ibis:respondsTo').length;
-  const metadataAssertsCount = currentCase.edges.filter(e => e.type === 'ibis:asserts').length;
-  const metadataOtherEdgesCount = currentCase.edges.filter(e => e.type !== 'ibis:rebuts' && e.type !== 'aif:conflicts' && e.type !== 'ibis:respondsTo' && e.type !== 'ibis:asserts').length;
+  const metadataRebutsCount = displayGraph.edges.filter(e => e.type === 'ibis:rebuts' || e.type === 'aif:conflicts').length;
+  const metadataRespondsCount = displayGraph.edges.filter(e => e.type === 'ibis:respondsTo').length;
+  const metadataAssertsCount = displayGraph.edges.filter(e => e.type === 'ibis:asserts').length;
+  const metadataOtherEdgesCount = displayGraph.edges.filter(e => e.type !== 'ibis:rebuts' && e.type !== 'aif:conflicts' && e.type !== 'ibis:respondsTo' && e.type !== 'ibis:asserts').length;
 
-  const metadataEstimatedTriples = currentCase.nodes.reduce((acc, n) => {
+  const metadataEstimatedTriples = displayGraph.nodes.reduce((acc, n) => {
     let count = 2; // rdf:type + rdfs:label
     if (n.claimText) count++;
     if (n.speaker) count++;
     if (n.weight !== undefined) count++;
     if (n.timestamp) count++;
     return acc + count;
-  }, 0) + currentCase.edges.length;
+  }, 0) + displayGraph.edges.length;
 
   const metadataGraphDensity = metadataNodeCount > 1 ? (metadataEdgeCount / (metadataNodeCount * (metadataNodeCount - 1))).toFixed(3) : '0.000';
   const metadataAvgDegree = metadataNodeCount > 0 ? ((2 * metadataEdgeCount) / metadataNodeCount).toFixed(2) : '0.00';
@@ -2309,7 +2325,20 @@ AVAILABLE UNIX NAVIGATION COMMANDS:
                     </div>
                     <div className="flex justify-between items-center pt-1">
                       <button
-                        onClick={() => addLog(`Session authenticated for user ${currentUser}`)}
+                        onClick={async () => {
+                          try {
+                            const res = await api.projects(currentUser);
+                            if (res.projects.length) {
+                              setProjectsList(res.projects);
+                              setActiveProject(prev => res.projects.includes(prev) ? prev : res.projects[0]);
+                              addLog(`Session authenticated for user ${currentUser} — ${res.projects.length} sandboxed project(s) synced.`);
+                            } else {
+                              addLog(`Session authenticated for user ${currentUser} — no sandboxed projects yet.`);
+                            }
+                          } catch (err) {
+                            addLog(`Auth check failed: ${err instanceof Error ? err.message : String(err)}`);
+                          }
+                        }}
                         className="bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-4 py-2 rounded-lg"
                       >
                         Verify Credentials
@@ -2445,13 +2474,18 @@ AVAILABLE UNIX NAVIGATION COMMANDS:
                           className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white"
                         />
                         <button
-                          onClick={() => {
+                          onClick={async () => {
                             if (newProjectName.trim()) {
-                              const safe = newProjectName.trim().replace(/\s+/g, '_').toLowerCase();
-                              setProjectsList([...projectsList, safe]);
-                              setActiveProject(safe);
-                              setNewProjectName('');
-                              addLog(`Project "${safe}" initialized.`);
+                              try {
+                                const r = await api.createProject(currentUser, newProjectName.trim());
+                                setProjectsList(r.projects);
+                                const safe = newProjectName.trim().replace(/\s+/g, '_').toLowerCase();
+                                setActiveProject(safe);
+                                setNewProjectName('');
+                                addLog(`Project "${safe}" initialized. ${r.message}`);
+                              } catch (err) {
+                                addLog(`Project creation failed: ${err instanceof Error ? err.message : String(err)}`);
+                              }
                             }
                           }}
                           className="bg-slate-800 hover:bg-slate-700 text-white px-3 py-1.5 rounded-lg text-xs"
@@ -3018,10 +3052,19 @@ AVAILABLE UNIX NAVIGATION COMMANDS:
 
                     <div className="pt-2 flex items-center justify-between">
                       <button
-                        onClick={() => {
-                          setVaultSavedNotice('Keys securely persisted.');
-                          addLog(`Saved user keys for ${currentUser}`);
-                          setTimeout(() => setVaultSavedNotice(''), 3000);
+                        onClick={async () => {
+                          try {
+                            const r = await api.saveKeys(
+                              currentUser,
+                              { deepseek: deepseekKey, hf: hfToken },
+                              llmProvider === 'DeepSeek Chat (V3)' ? 'deepseek' : 'hf'
+                            );
+                            setVaultSavedNotice('Keys securely persisted.');
+                            addLog(`Saved user keys for ${currentUser} — ${r.message}`);
+                            setTimeout(() => setVaultSavedNotice(''), 3000);
+                          } catch (err) {
+                            addLog(`Key save failed: ${err instanceof Error ? err.message : String(err)}`);
+                          }
                         }}
                         className="bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-4 py-2 rounded-lg"
                       >

@@ -1,0 +1,152 @@
+// src/api.ts — typed client for the Talos FastAPI backend (/api/*).
+// Mirrors the shapes of the interfaces declared in App.tsx.
+
+export interface GraphNodeData {
+  id: string;
+  label: string;
+  type: 'ibis:Issue' | 'ibis:Position' | 'schema:Person' | 'prov:Activity' | 'skos:Concept';
+  speaker?: string;
+  claimText?: string;
+  timestamp?: string;
+  weight?: number;
+}
+
+export interface GraphEdgeData {
+  source: string;
+  target: string;
+  label: string;
+  type: 'ibis:rebuts' | 'ibis:respondsTo' | 'ibis:asserts' | 'schema:about' | 'aif:conflicts' | 'schema:isBasedOn';
+}
+
+export interface HealthReport {
+  connectivity_ratio?: number | string;
+  fragmentation_index?: number | string;
+  siloed_components?: number | string;
+  health_verdict?: string;
+  error?: string;
+}
+
+export interface SynthesizeResponse {
+  ok: boolean;
+  ttl: string;
+  html?: string;
+  note: string;
+  nodes: GraphNodeData[];
+  edges: GraphEdgeData[];
+  health: HealthReport;
+}
+
+export interface SparqlResponse {
+  ok: boolean;
+  columns?: string[];
+  rows?: (string | number)[][];
+  error?: string;
+}
+
+export interface IngestResponse {
+  ok: boolean;
+  text?: string;
+  error?: string;
+  message?: string;
+}
+
+export interface AuthResponse {
+  ok: boolean;
+  message: string;
+  projects?: string[];
+}
+
+async function post<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    throw new Error(`API ${res.status} on ${path}`);
+  }
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  synthesize: (text: string, userId: string, projectId: string) =>
+    post<SynthesizeResponse>('/api/synthesize_graph', {
+      text,
+      user_id: userId,
+      project_id: projectId,
+    }),
+
+  sparql: (ttl: string, query: string) =>
+    post<SparqlResponse>('/api/sparql', { ttl, query }),
+
+  ingestStream: (
+    url: string,
+    format: string,
+    language: string,
+    userId: string,
+    projectId: string
+  ) =>
+    post<IngestResponse>('/api/ingest', {
+      mode: 'stream',
+      url,
+      format,
+      language,
+      user_id: userId,
+      project_id: projectId,
+    }),
+
+  ingestUpload: async (
+    file: File,
+    mode: 'audio' | 'scan' | 'text',
+    opts: { language?: string; ocrMode?: string; userId: string; projectId: string }
+  ): Promise<IngestResponse> => {
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('mode', mode);
+    fd.append('language', opts.language ?? 'Auto-Detect');
+    fd.append('ocr_mode', opts.ocrMode ?? 'Original');
+    fd.append('user_id', opts.userId);
+    fd.append('project_id', opts.projectId);
+    const res = await fetch('/api/ingest/upload', { method: 'POST', body: fd });
+    if (!res.ok) {
+      throw new Error(`API ${res.status} on /api/ingest/upload`);
+    }
+    return res.json() as Promise<IngestResponse>;
+  },
+
+  login: (username: string, password: string) =>
+    post<AuthResponse>('/api/auth', { action: 'login', username, password }),
+
+  register: (username: string, password: string) =>
+    post<AuthResponse>('/api/auth', { action: 'register', username, password }),
+
+  projects: (userId: string) =>
+    post<{ ok: boolean; projects: string[] }>('/api/projects', {
+      user_id: userId,
+      action: 'list',
+    }),
+
+  createProject: (userId: string, projectName: string) =>
+    post<{ ok: boolean; message: string; projects: string[] }>('/api/projects', {
+      user_id: userId,
+      action: 'create',
+      project_name: projectName,
+    }),
+
+  files: async (userId: string, projectId: string) => {
+    const res = await fetch(
+      `/api/files?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}`
+    );
+    if (!res.ok) {
+      throw new Error(`API ${res.status} on /api/files`);
+    }
+    return res.json() as Promise<{ ok: boolean; columns: string[]; rows: (string | number)[][] }>;
+  },
+
+  saveKeys: (userId: string, keys: { deepseek?: string; hf?: string }, provider: string) =>
+    post<{ ok: boolean; message: string }>('/api/keys', {
+      user_id: userId,
+      keys,
+      provider,
+    }),
+};

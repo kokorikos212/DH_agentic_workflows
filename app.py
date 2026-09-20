@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """
-Talos Unified Full-Stack Integration Script (app.py)
+Talos Discourse Studio — FastAPI backend for the React SPA.
 
-Wires the Gradio presentation layer to the verified backend engines:
+Serves the built React app (dist/) at "/", the REST layer under /api/*,
+and offline PyVis assets under /lib/*. No Gradio.
 
+Backend engines:
   • Digital_Humanities/src  — auth enclave, key vault, sandboxed ingestion,
     agentic pipeline (Invariants I–V), Authentic Talos PyVis visualizer,
     in-memory SPARQL engine, deliberative health diagnostics, corpus
@@ -11,52 +13,31 @@ Wires the Gradio presentation layer to the verified backend engines:
   • yt-media-pipeline/core  — AudioDownloader stream harvester and Whisper
     ASR (transcribe_audio, 16 kHz mono normalization).
 
-Also mounts a REST layer on the underlying FastAPI app:
+REST layer:
     POST /api/auth             login | register
+    GET  /api/projects         sandboxed projects for a user
+    GET  /api/files            project sandbox file listing
     POST /api/ingest           stream harvest + ASR + document OCR
     POST /api/synthesize_graph corpus → TTL → rendered graph HTML
     POST /api/sparql           TTL + query → result matrix
     GET  /api/health
     GET  /lib/{path}           local vis-network/tom-select assets (offline render)
+    GET  /                     built React SPA (dist/)
 """
 from __future__ import annotations
 
 import html as _html
-import json
 import re
 import sys
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-import gradio as gr
 import pandas as pd
 import uvicorn
-from fastapi import Body, FastAPI, HTTPException
+from fastapi import Body, FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
-
-# gradio_client 1.3.0 (bundled with gradio 4.44.1) crashes when a component's
-# API schema carries a boolean `additionalProperties: True` — the "/" route
-# dies in get_api_info(). Defensive shim: treat boolean schemas as "bool".
-import gradio_client.utils as _gcu  # noqa: E402
-_orig_gcu_get_type = _gcu.get_type
-_orig_gcu_j2p = _gcu._json_schema_to_python_type
-
-
-def _patched_gcu_get_type(schema):
-    if isinstance(schema, bool):
-        return "bool"
-    return _orig_gcu_get_type(schema)
-
-
-def _patched_gcu_j2p(schema, defs=None):
-    if isinstance(schema, bool):
-        return "bool"
-    return _orig_gcu_j2p(schema, defs)
-
-
-_gcu.get_type = _patched_gcu_get_type
-_gcu._json_schema_to_python_type = _patched_gcu_j2p
+from fastapi.staticfiles import StaticFiles
 
 # ── 0. Cross-repository path binding ─────────────────────────────────────────
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -74,7 +55,6 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.append(str(PROJECT_ROOT))
 
 # ── 1. Verified backend imports ──────────────────────────────────────────────
-# Digital_Humanities — ontology & deliberative analytics core
 from src.auth import (  # noqa: E402
     authenticate_user,
     register_user,
@@ -108,7 +88,7 @@ from src.tools.transcription import transcribe_document_image  # noqa: E402
 # yt-media-pipeline — multimodal ingestion & harvesting
 from core.audio import AudioDownloader, transcribe_audio  # noqa: E402
 
-# ── 2. Canonical benchmark TTL (demo fallback) ───────────────────────────────
+# ── 2. Canonical benchmark TTL (fallback for graph synthesis) ────────────────
 CANONICAL_BUDGET_TTL = """@prefix ex: <http://example.org/ontology/> .
 @prefix ibis: <http://purl.org/ibis#> .
 @prefix aif: <http://www.arg.tech/aif#> .
@@ -143,7 +123,6 @@ ex:Speaker_Maria a schema:Person ;
 """
 
 _LANG_MAP = {"Greek": "el", "English": "en", "Czech": "cs", "Auto-Detect": None}
-_PROVIDER_MAP = {"DeepSeek Chat (V3)": "deepseek", "Hugging Face Qwen 2.5-72B": "hf"}
 
 # ── 3. Offline-capable Talos canvas embedding ────────────────────────────────
 _CDN_RE = re.compile(r'https?://[^"\']*vis-network[^"\']*')
@@ -177,7 +156,7 @@ def _build_embedded_graph_html(ttl_content: str) -> str:
     )
 
 
-# ── 4. Shared engine helpers (Gradio handlers + REST both call these) ────────
+# ── 4. Engine helpers (shared by the REST layer) ─────────────────────────────
 def _synthesize_graph(text: str, user_id: str, project_id: str) -> Tuple[str, str, str]:
     """Corpus → agentic pipeline (Invariants I–V) → TTL → rendered canvas.
 
@@ -267,513 +246,286 @@ def _safe_list_dir(user_id: str, project_id: str) -> pd.DataFrame:
         return pd.DataFrame(columns=["Name", "Type", "Size", "Relative Path"])
 
 
-def _health_fields(ttl: str) -> Tuple[str, str, str, str]:
+def _health_fields(ttl: str) -> Dict[str, Any]:
     try:
         rep = graph_health_report(ttl)
         siloing = rep.get("siloing", {})
-        return (
-            f"{rep.get('connectivity_ratio', '—')}",
-            f"{rep.get('fragmentation_index', '—')}",
-            f"{siloing.get('siloed_components', '—')} Silos Detected",
-            str(rep.get("health_verdict", "—")),
-        )
+        return {
+            "connectivity_ratio": rep.get("connectivity_ratio", "—"),
+            "fragmentation_index": rep.get("fragmentation_index", "—"),
+            "siloed_components": siloing.get("siloed_components", "—"),
+            "health_verdict": str(rep.get("health_verdict", "—")),
+        }
     except Exception as exc:
-        return "error", "error", "error", f"Diagnostics failed: {exc}"
+        return {"error": f"Diagnostics failed: {exc}"}
 
 
-# ── 5. Gradio layout ─────────────────────────────────────────────────────────
-CUSTOM_CSS = """
-body, .gradio-container {
-  background-color: #090D16 !important;
-  color: #F8FAFC !important;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+# ── 4b. TTL → {nodes, edges} for the React canvas ────────────────────────────
+# The SPA renders its own Vis.js canvas from JSON; this mirrors the shape of
+# GraphNodeData / GraphEdgeData in src/App.tsx.
+_EDGE_TYPE_MAP = {
+    "http://purl.org/ibis#rebuts": "ibis:rebuts",
+    "http://purl.org/ibis#respondsTo": "ibis:respondsTo",
+    "http://purl.org/ibis#asserts": "ibis:asserts",
+    "https://schema.org/about": "schema:about",
+    "http://www.arg.tech/aif#conflicts": "aif:conflicts",
+    "https://schema.org/isBasedOn": "schema:isBasedOn",
 }
-.tabitem, .tab-nav {
-  background: transparent !important;
-}
-#talos-graph-viewport {
-  border-radius: 12px;
-  overflow: hidden;
-  background: #0B0F19;
-}
-#talos-sparql-table, #talos-sparql-table .table-wrap, #talos-sparql-table > div, .sparql-results-scroll {
-  max-height: 200px !important;
-  overflow-y: auto !important;
-}
-"""
 
 
-def build_app() -> gr.Blocks:
-    with gr.Blocks(theme=gr.themes.Base(), css=CUSTOM_CSS, title="Talos Discourse Studio") as demo:
-        # State management
-        active_user = gr.State(value="researcher_alpha")
-        active_project = gr.State(value="assembly_deliberation")
-        active_ttl = gr.State(value=CANONICAL_BUDGET_TTL)
+def _ttl_to_graph_json(ttl: str) -> Dict[str, List[Dict[str, Any]]]:
+    """Parse Turtle into {nodes, edges} JSON consumable by the React canvas."""
+    import rdflib
+    from rdflib.namespace import RDF, RDFS
 
-        gr.Markdown(
-            """
-            # 🏛️ Talos Discourse Graph Studio & SPARQL Runner
-            *Authentic PyVis Deliberative Multi-Graph Viewer & In-Memory SPARQL Engine — wired to Digital_Humanities + yt-media-pipeline*
-            """
-        )
+    g = rdflib.Graph()
+    g.parse(data=ttl, format="turtle")
+    IBIS, AIF, SCHEMA, SKOS, PROV = (
+        rdflib.Namespace("http://purl.org/ibis#"),
+        rdflib.Namespace("http://www.arg.tech/aif#"),
+        rdflib.Namespace("https://schema.org/"),
+        rdflib.Namespace("http://www.w3.org/2004/02/skos/core#"),
+        rdflib.Namespace("http://www.w3.org/ns/prov#"),
+    )
 
-        with gr.Tabs():
+    def _short(uri) -> str:
+        return str(uri).split("/")[-1].split("#")[-1]
 
-            # ── SCREEN 1: Workspace Gateway & API Vault ───────────────────
-            with gr.TabItem("1️⃣ Workspace Gateway & API Vault"):
-                with gr.Row():
-                    with gr.Column(scale=1):
-                        gr.Markdown("### 🔐 User Authentication & Projects")
-                        login_user_in = gr.Textbox(label="Username", value="researcher_alpha")
-                        login_pass_in = gr.Textbox(label="Password", type="password", placeholder="password")
-                        with gr.Row():
-                            btn_login = gr.Button("Sign In", variant="primary")
-                            btn_reg = gr.Button("Register")
-                        auth_status = gr.Markdown("⚪ Sign in with a sandboxed user (Digital_Humanities/data/users)")
+    def _classify(uri) -> str:
+        types = set(g.objects(uri, RDF.type))
+        if IBIS.Issue in types:
+            return "ibis:Issue"
+        if IBIS.Position in types or AIF["I-node"] in types:
+            return "ibis:Position"
+        if SCHEMA.Person in types:
+            return "schema:Person"
+        if PROV.Activity in types:
+            return "prov:Activity"
+        return "skos:Concept"
 
-                        gr.Markdown("---")
-                        project_select = gr.Dropdown(
-                            label="Sandboxed Project",
-                            choices=list_user_projects("researcher_alpha") or ["assembly_deliberation"],
-                            value="assembly_deliberation"
-                        )
-                        new_proj_in = gr.Textbox(label="Create Project", placeholder="parliament_2026")
-                        btn_create_proj = gr.Button("Create Project")
+    # Collect every URI that appears as subject or object
+    uris = set()
+    for s, _p, o in g:
+        if isinstance(s, rdflib.URIRef):
+            uris.add(s)
+        if isinstance(o, rdflib.URIRef):
+            uris.add(o)
 
-                    with gr.Column(scale=1):
-                        gr.Markdown("### 🔑 Client Key Enclave (src.auth_keys)")
-                        ds_key_in = gr.Textbox(label="DeepSeek Key", type="password", placeholder="sk-...")
-                        hf_token_in = gr.Textbox(label="Hugging Face Token", type="password", placeholder="hf_...")
-                        provider_in = gr.Dropdown(
-                            label="LLM Provider",
-                            choices=["DeepSeek Chat (V3)", "Hugging Face Qwen 2.5-72B"],
-                            value="DeepSeek Chat (V3)"
-                        )
-                        btn_save_keys = gr.Button("💾 Save Keys to Vault", variant="primary")
-                        key_status = gr.Markdown("🔒 Enclave encrypted")
+    labels: Dict[rdflib.URIRef, str] = {}
+    nodes: List[Dict[str, Any]] = []
+    for uri in uris:
+        label_val = g.value(uri, RDFS.label)
+        label = str(label_val) if label_val else _short(uri)
+        claim = g.value(uri, AIF.claimText)
+        weight = None
+        for o in g.objects(uri, None):
+            if isinstance(o, rdflib.Literal) and isinstance(o.value, float):
+                weight = o.value
+                break
+        labels[uri] = label
+        nodes.append({
+            "id": str(uri),
+            "label": label,
+            "type": _classify(uri),
+            **({"claimText": str(claim)} if claim else {}),
+            **({"weight": weight} if weight is not None else {}),
+        })
 
-                        gr.Markdown("---")
-                        gr.Markdown("### 🗄️ Project Files (src.tools.file_manager)")
-                        files_table = gr.Dataframe(
-                            value=_safe_list_dir("researcher_alpha", "assembly_deliberation"),
-                            interactive=False
-                        )
+    # Speaker attribution: person --ibis:asserts--> position
+    speakers: Dict[str, str] = {}
+    for s, p, o in g:
+        if str(p) == str(IBIS.asserts):
+            speakers[str(o)] = labels.get(s, _short(s))
 
-            # ── SCREEN 2: Multimodal Ingestion Deck ───────────────────────
-            with gr.TabItem("2️⃣ Multimodal Ingestion Deck"):
-                gr.Markdown("### 📡 Ingestion Modes: Video, Audio, Scanned Documents")
-                ingest_mode_sel = gr.Radio(
-                    choices=["📺 Video / Stream Feed", "🎙️ Audio Speech", "📷 Document / PDF Scan"],
-                    value="📺 Video / Stream Feed",
-                    label="Ingestion Mode"
-                )
+    edges: List[Dict[str, Any]] = []
+    for s, p, o in g:
+        if not (isinstance(s, rdflib.URIRef) and isinstance(o, rdflib.URIRef)):
+            continue
+        p_str = str(p)
+        edges.append({
+            "source": str(s),
+            "target": str(o),
+            "label": _short(p),
+            "type": _EDGE_TYPE_MAP.get(p_str, "schema:about"),
+        })
 
-                with gr.Group(visible=True) as grp_video:
-                    with gr.Row():
-                        url_in = gr.Textbox(label="Stream URL", placeholder="https://www.youtube.com/watch?v=...", scale=3)
-                        fmt_in = gr.Dropdown(choices=["mp3", "wav", "mp4"], value="mp3", label="Format", scale=1)
-                        btn_ingest_url = gr.Button("⚡ Ingest Stream", variant="primary", scale=1)
+    for node in nodes:
+        if node["id"] in speakers:
+            node["speaker"] = speakers[node["id"]]
 
-                with gr.Group(visible=False) as grp_audio:
-                    with gr.Row():
-                        audio_upload_in = gr.Audio(sources=["upload", "microphone"], type="filepath", label="Audio File")
-                        with gr.Column():
-                            audio_lang_in = gr.Dropdown(choices=["Greek", "English", "Czech", "Auto-Detect"], value="Greek", label="Language")
-                            audio_task_in = gr.Radio(choices=["transcribe", "translate"], value="transcribe", label="Task")
-                            btn_transcribe_audio = gr.Button("🎙️ Transcribe Whisper ASR", variant="primary")
-
-                with gr.Group(visible=False) as grp_scan:
-                    with gr.Row():
-                        scan_upload_in = gr.File(label="Upload Scan / PDF")
-                        with gr.Column():
-                            scan_lang_in = gr.Dropdown(choices=["Original", "Translate to English", "Translate to Greek"], value="Original", label="OCR Mode")
-                            btn_run_scan = gr.Button("📷 Run Document OCR", variant="primary")
-
-                ingest_output = gr.Textbox(
-                    label="Ingested Transcript Buffer",
-                    lines=6,
-                    value="Alex: We must prioritize lab equipment. Maria: Housing insecurity is paramount, subsidies must come first."
-                )
-
-                with gr.Row():
-                    btn_push_analysis = gr.Button("🚀 Push to Analysis Buffer (Screen 3)", variant="primary", size="lg")
-                    btn_save_doc = gr.Button("💾 Save Document (.md)")
-
-            # ── SCREEN 3: Authentic Discourse Graph Studio & Analytics ────
-            with gr.TabItem("3️⃣ Discourse Graph Studio & Analytics"):
-                with gr.Row():
-                    with gr.Column(scale=3):
-                        corpus_buffer = gr.Textbox(
-                            label="Active Deliberation Corpus",
-                            lines=2,
-                            value="Alex: We must prioritize lab equipment. Maria: Housing insecurity is paramount, subsidies must come first."
-                        )
-                    with gr.Column(scale=1):
-                        btn_synthesize = gr.Button("⚡ Run Graph Synthesis", variant="primary", size="lg")
-                        synth_status = gr.Markdown("")
-
-                # Split View: 70% Canvas, 30% Analytical Inspector
-                with gr.Row():
-                    # 70% Graph Viewport (Authentic Talos PyVis engine)
-                    with gr.Column(scale=7):
-                        gr.Markdown("### 🕸️ Authentic Talos RDF Network Canvas (PyVis)")
-                        graph_html = gr.HTML(
-                            value=_build_embedded_graph_html(CANONICAL_BUDGET_TTL),
-                            elem_id="talos-graph-viewport"
-                        )
-
-                    # 30% Tabbed Analytical Inspector
-                    with gr.Column(scale=3):
-                        with gr.Tabs():
-                            # Tab 1: Authentic In-Memory SPARQL Runner
-                            with gr.TabItem("🔍 SPARQL Lab"):
-                                _preset_keys = list(PRESET_SPARQL_QUERIES.keys())
-                                _default_preset = next(
-                                    (k for k in _preset_keys if "Explore All" in k),
-                                    _preset_keys[0],
-                                )
-                                sparql_preset = gr.Dropdown(
-                                    label="Benchmark Preset Queries",
-                                    choices=_preset_keys,
-                                    value=_default_preset
-                                )
-                                sparql_code = gr.Code(
-                                    label="SPARQL Query (rdflib In-Memory)",
-                                    value=PRESET_SPARQL_QUERIES[_default_preset],
-                                    language="sql",
-                                    lines=8
-                                )
-                                btn_run_sparql = gr.Button("▶️ Execute SPARQL (rdflib)", variant="primary")
-                                sparql_table = gr.Dataframe(
-                                    value=execute_sparql_query(CANONICAL_BUDGET_TTL, PRESET_SPARQL_QUERIES[_default_preset]),
-                                    interactive=False,
-                                    label="SPARQL Result Set",
-                                    elem_id="talos-sparql-table",
-                                    elem_classes=["sparql-results-scroll", "max-h-[200px]", "overflow-y-auto"]
-                                )
-
-                            # Tab 2: Health Diagnostics
-                            with gr.TabItem("🩺 Diagnostics"):
-                                gr.Markdown("#### Habermasian Public Sphere Integrity")
-                                with gr.Row():
-                                    diag_conn = gr.Textbox(label="Connectivity Ratio", value="—", interactive=False)
-                                    diag_frag = gr.Textbox(label="Fragmentation F", value="—", interactive=False)
-                                with gr.Row():
-                                    diag_silos = gr.Textbox(label="Echo Silos", value="—", interactive=False)
-                                    diag_verdict = gr.Textbox(label="Health Verdict", value="—", interactive=False)
-                                btn_run_diag = gr.Button("🩺 Run Diagnostics on Active TTL")
-
-                            # Tab 3: Vocabulary Divergence (Dual Corpus)
-                            with gr.TabItem("📊 Vocab"):
-                                gr.Markdown("#### Dual Corpus Divergence Engine (src.tools.statistics)")
-                                corpus_b = gr.Textbox(label="Corpus B", lines=3, value="Housing insecurity among doctoral students demands emergency subsidies.")
-                                btn_logodds = gr.Button("Monroe Weighted Log-Odds ($z$)", variant="primary")
-                                vocab_table = gr.Dataframe(
-                                    value=compute_log_odds_ratio("lab equipment computing", "housing subsidies welfare"),
-                                    interactive=False,
-                                    label="Top Divergent Vocabulary"
-                                )
-                                btn_divergence = gr.Button("JSD + Chi-Square Divergence")
-                                # NOTE: gr.JSON with a None value makes gradio 4.44's
-                                # api_info crash (bool 'additionalProperties' schema),
-                                # so the result is rendered as pretty-printed JSON text.
-                                divergence_json = gr.Textbox(
-                                    label="Corpus Divergence (JSD, χ² p-value)",
-                                    lines=6, interactive=False, value="Run to compute"
-                                )
-
-        # ── Reactive Wiring & Event Handlers ──────────────────────────
-
-        # Screen 2 switcher
-        ingest_mode_sel.change(
-            fn=lambda m: (gr.update(visible="Video" in m), gr.update(visible="Audio" in m), gr.update(visible="Document" in m)),
-            inputs=[ingest_mode_sel],
-            outputs=[grp_video, grp_audio, grp_scan]
-        )
-
-        # ── Auth, keys & projects (Digital_Humanities/src/auth.py) ──
-        def _on_login(u, p, current_user):
-            ok, msg = authenticate_user(u, p)
-            status = ("🟢 " if ok else "🔴 ") + msg
-            if ok:
-                projects = list_user_projects(u)
-                return status, u, gr.update(choices=projects or [msg],
-                                            value=(projects[0] if projects else None))
-            return status, current_user, gr.update()
-
-        btn_login.click(
-            fn=_on_login,
-            inputs=[login_user_in, login_pass_in, active_user],
-            outputs=[auth_status, active_user, project_select]
-        )
-
-        def _on_register(u, p):
-            ok, msg = register_user(u, p)
-            if not ok:
-                return f"🔴 {msg}", gr.update()
-            projects = list_user_projects(u)
-            return f"🟢 {msg}", gr.update(choices=projects or [u], value=(projects[0] if projects else None))
-
-        btn_reg.click(
-            fn=_on_register,
-            inputs=[login_user_in, login_pass_in],
-            outputs=[auth_status, project_select]
-        )
-
-        def _on_create_project(user, name):
-            ok, msg = create_project(user, name)
-            projects = list_user_projects(user)
-            proj = name.strip().replace(" ", "_").lower() if ok else None
-            return f"{'🟢' if ok else '🔴'} {msg}", gr.update(choices=projects, value=proj)
-
-        btn_create_proj.click(
-            fn=_on_create_project,
-            inputs=[active_user, new_proj_in],
-            outputs=[auth_status, project_select]
-        )
-
-        def _on_save_keys(user, ds_key, hf_token, provider):
-            keys = {}
-            if ds_key:
-                keys["deepseek"] = ds_key
-            if hf_token:
-                keys["hf"] = hf_token
-            msgs = []
-            if keys:
-                msgs.append(save_user_keys(user, keys))
-            msgs.append(save_llm_provider(user, _PROVIDER_MAP.get(provider, "deepseek")))
-            return "🔒 " + " | ".join(msgs)
-
-        btn_save_keys.click(
-            fn=_on_save_keys,
-            inputs=[active_user, ds_key_in, hf_token_in, provider_in],
-            outputs=[key_status]
-        )
-
-        def _on_project_change(user, project):
-            return _safe_list_dir(user, project)
-
-        project_select.change(
-            fn=_on_project_change,
-            inputs=[active_user, project_select],
-            outputs=[files_table]
-        )
-
-        # ── Ingestion deck (yt-media-pipeline + Digital_Humanities) ──
-        def _on_ingest_url(url, fmt, user, project):
-            res = _ingest_stream(url, fmt, user, project)
-            if not res.get("ok"):
-                return f"❌ {res.get('error')}"
-            # Pipe the harvest straight into Whisper ASR
-            asr = _transcribe_local_audio(res["file_path"], "Auto-Detect")
-            if asr.get("ok"):
-                return asr["text"]
-            return f"✅ {res.get('message')}\n⚠️ ASR skipped: {asr.get('error')}"
-
-        btn_ingest_url.click(
-            fn=_on_ingest_url,
-            inputs=[url_in, fmt_in, active_user, active_project],
-            outputs=[ingest_output]
-        )
-
-        def _on_transcribe(audio_path, lang, task, user, project):
-            if task == "translate":
-                note = "(translate task not supported by the yt-pipeline ASR — transcribing in source language)\n"
-            else:
-                note = ""
-            asr = _transcribe_local_audio(audio_path, lang)
-            if asr.get("ok"):
-                return note + asr["text"]
-            return f"❌ {asr.get('error')}"
-
-        btn_transcribe_audio.click(
-            fn=_on_transcribe,
-            inputs=[audio_upload_in, audio_lang_in, audio_task_in, active_user, active_project],
-            outputs=[ingest_output]
-        )
-
-        def _on_scan(image_path, ocr_mode, user):
-            try:
-                return _run_ocr(image_path, ocr_mode, user)
-            except Exception as exc:
-                return f"❌ OCR failed: {exc}"
-
-        btn_run_scan.click(
-            fn=_on_scan,
-            inputs=[scan_upload_in, scan_lang_in, active_user],
-            outputs=[ingest_output]
-        )
-
-        def _on_save_doc(user, project, content):
-            if not content.strip():
-                return "⚠️ Transcript buffer is empty."
-            filename = f"transcript_{time.strftime('%Y%m%d_%H%M%S')}"
-            return "💾 " + save_transcribed_document(user, project, filename, content)
-
-        btn_save_doc.click(
-            fn=_on_save_doc,
-            inputs=[active_user, active_project, ingest_output],
-            outputs=[ingest_output]
-        )
-
-        # Push to analysis
-        btn_push_analysis.click(
-            fn=lambda txt: txt,
-            inputs=[ingest_output],
-            outputs=[corpus_buffer]
-        )
-
-        # ── Discourse studio (Digital_Humanities/src/pipeline.py) ──
-        def _on_synthesis(text, user, project):
-            ttl, html_vis, note = _synthesize_graph(text, user, project)
-            h = _health_fields(ttl)
-            status = f"🧪 {note}" if note else "🧪 Synthesis complete."
-            return html_vis, ttl, status, *h
-
-        btn_synthesize.click(
-            fn=_on_synthesis,
-            inputs=[corpus_buffer, active_user, active_project],
-            outputs=[graph_html, active_ttl, synth_status, diag_conn, diag_frag, diag_silos, diag_verdict]
-        )
-
-        # SPARQL preset selection updates code editor
-        sparql_preset.change(
-            fn=lambda k: PRESET_SPARQL_QUERIES.get(k, ""),
-            inputs=[sparql_preset],
-            outputs=[sparql_code]
-        )
-
-        # SPARQL execution wired to the in-memory rdflib engine
-        btn_run_sparql.click(
-            fn=execute_sparql_query,
-            inputs=[active_ttl, sparql_code],
-            outputs=[sparql_table]
-        )
-
-        btn_run_diag.click(
-            fn=lambda ttl: _health_fields(ttl),
-            inputs=[active_ttl],
-            outputs=[diag_conn, diag_frag, diag_silos, diag_verdict]
-        )
-
-        # Dual-corpus divergence engine
-        def _on_logodds(corpus_a, corpus_b):
-            try:
-                return compute_log_odds_ratio(corpus_a, corpus_b)
-            except Exception as exc:
-                return pd.DataFrame([{"error": str(exc)}])
-
-        btn_logodds.click(
-            fn=_on_logodds,
-            inputs=[corpus_buffer, corpus_b],
-            outputs=[vocab_table]
-        )
-
-        def _on_divergence(corpus_a, corpus_b):
-            try:
-                return json.dumps(compute_corpus_divergence(corpus_a, corpus_b),
-                                  indent=2, ensure_ascii=False, default=str)
-            except Exception as exc:
-                return json.dumps({"error": str(exc)}, indent=2)
-
-        btn_divergence.click(
-            fn=_on_divergence,
-            inputs=[corpus_buffer, corpus_b],
-            outputs=[divergence_json]
-        )
-
-    return demo
+    return {"nodes": nodes, "edges": edges}
 
 
-# ── 6. REST layer: FastAPI first, Gradio mounted at "/" ─────────────────────
-# Routes are registered on the FastAPI app BEFORE mounting Gradio, so the
-# literal /api/* and /lib/* routes take precedence over Gradio's internal
-# catch-all routes. (Blocks.launch() rebuilds its own FastAPI app and would
-# silently drop any routes attached to demo.app — hence uvicorn below.)
-def _register_api_routes(fastapi_app: FastAPI) -> None:
+# ── 5. FastAPI app & REST layer ──────────────────────────────────────────────
+app = FastAPI(title="Talos Discourse Studio")
 
-    @fastapi_app.post("/api/auth")
-    async def api_auth(payload: Dict[str, Any] = Body(...)):
-        action = payload.get("action", "login")
-        username = payload.get("username", "")
-        password = payload.get("password", "")
-        if action == "register":
-            ok, msg = register_user(username, password)
-            return {"ok": ok, "message": msg}
-        ok, msg = authenticate_user(username, password)
-        if ok:
-            return {"ok": True, "message": msg, "projects": list_user_projects(username)}
-        return {"ok": False, "message": msg}
 
-    @fastapi_app.post("/api/ingest")
-    async def api_ingest(payload: Dict[str, Any] = Body(...)):
-        mode = payload.get("mode", "audio")
-        user_id = payload.get("user_id", "researcher_alpha")
-        project_id = payload.get("project_id", "assembly_deliberation")
-        if mode == "stream":
-            res = _ingest_stream(payload.get("url", ""), payload.get("format", "mp3"),
-                                 user_id, project_id)
-            if res.get("ok"):
-                return {**res, **_transcribe_local_audio(res["file_path"],
-                                                         payload.get("language", "Auto-Detect"))}
-            return res
-        if mode == "audio":
-            return _transcribe_local_audio(payload.get("file_path", ""),
-                                           payload.get("language", "Auto-Detect"))
-        if mode == "ocr":
-            try:
-                return {"ok": True, "text": _run_ocr(payload.get("file_path", ""),
-                                                     payload.get("ocr_mode", "Original"), user_id)}
-            except Exception as exc:
-                return {"ok": False, "error": str(exc)}
-        return {"ok": False, "error": f"Unknown ingest mode {mode!r}"}
+@app.post("/api/auth")
+async def api_auth(payload: Dict[str, Any] = Body(...)):
+    action = payload.get("action", "login")
+    username = payload.get("username", "")
+    password = payload.get("password", "")
+    if action == "register":
+        ok, msg = register_user(username, password)
+        return {"ok": ok, "message": msg}
+    ok, msg = authenticate_user(username, password)
+    if ok:
+        return {"ok": True, "message": msg, "projects": list_user_projects(username)}
+    return {"ok": False, "message": msg}
 
-    @fastapi_app.post("/api/synthesize_graph")
-    async def api_synthesize(payload: Dict[str, Any] = Body(...)):
-        ttl, html_doc, note = _synthesize_graph(
-            payload.get("text", ""),
-            payload.get("user_id", "researcher_alpha"),
-            payload.get("project_id", "assembly_deliberation"),
-        )
-        return {"ok": bool(ttl), "ttl": ttl, "html": html_doc, "note": note}
 
-    @fastapi_app.post("/api/sparql")
-    async def api_sparql(payload: Dict[str, Any] = Body(...)):
-        ttl = payload.get("ttl", "")
-        query = payload.get("query", "")
+@app.post("/api/projects")
+async def api_projects(payload: Dict[str, Any] = Body(...)):
+    user_id = payload.get("user_id", "")
+    action = payload.get("action", "list")
+    if action == "create":
+        ok, msg = create_project(user_id, payload.get("project_name", ""))
+        return {"ok": ok, "message": msg, "projects": list_user_projects(user_id)}
+    return {"ok": True, "projects": list_user_projects(user_id)}
+
+
+@app.get("/api/files")
+async def api_files(user_id: str = Query(""), project_id: str = Query("")):
+    df = _safe_list_dir(user_id, project_id)
+    return {"ok": True, "columns": list(df.columns), "rows": df.fillna("").values.tolist()}
+
+
+@app.post("/api/ingest")
+async def api_ingest(payload: Dict[str, Any] = Body(...)):
+    mode = payload.get("mode", "audio")
+    user_id = payload.get("user_id", "researcher_alpha")
+    project_id = payload.get("project_id", "assembly_deliberation")
+    if mode == "stream":
+        res = _ingest_stream(payload.get("url", ""), payload.get("format", "mp3"),
+                             user_id, project_id)
+        if res.get("ok"):
+            return {**res, **_transcribe_local_audio(res["file_path"],
+                                                     payload.get("language", "Auto-Detect"))}
+        return res
+    if mode == "audio":
+        return _transcribe_local_audio(payload.get("file_path", ""),
+                                       payload.get("language", "Auto-Detect"))
+    if mode == "ocr":
         try:
-            df = execute_sparql(ttl, query)
-            return {"ok": True, "columns": list(df.columns),
-                    "rows": df.fillna("").values.tolist()}
+            return {"ok": True, "text": _run_ocr(payload.get("file_path", ""),
+                                                 payload.get("ocr_mode", "Original"), user_id)}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
-
-    @fastapi_app.get("/api/health")
-    async def api_health():
-        return {"ok": True,
-                "backends": ["digital-humanities", "yt-media-pipeline"],
-                "time": time.time()}
-
-    # Offline PyVis assets served from Digital_Humanities/lib
-    lib_dir = (DH_SRC / "lib").resolve()
-
-    @fastapi_app.get("/lib/{rel_path:path}")
-    async def serve_lib(rel_path: str):
-        target = (lib_dir / rel_path).resolve()
-        if not str(target).startswith(str(lib_dir)) or not target.is_file():
-            raise HTTPException(status_code=404, detail="asset not found")
-        return FileResponse(str(target))
+    return {"ok": False, "error": f"Unknown ingest mode {mode!r}"}
 
 
-def create_app() -> FastAPI:
-    fastapi_app = FastAPI(title="Talos Discourse Studio")
-    _register_api_routes(fastapi_app)
-    demo = build_app()
-    return gr.mount_gradio_app(fastapi_app, demo, path="/")
+@app.post("/api/synthesize_graph")
+async def api_synthesize(payload: Dict[str, Any] = Body(...)):
+    ttl, html_doc, note = _synthesize_graph(
+        payload.get("text", ""),
+        payload.get("user_id", "researcher_alpha"),
+        payload.get("project_id", "assembly_deliberation"),
+    )
+    try:
+        graph_json = _ttl_to_graph_json(ttl)
+    except Exception:
+        graph_json = {"nodes": [], "edges": []}
+    return {"ok": bool(ttl), "ttl": ttl, "html": html_doc, "note": note,
+            "nodes": graph_json["nodes"], "edges": graph_json["edges"],
+            "health": _health_fields(ttl)}
 
 
-app = create_app()
-demo = app  # backwards-compatible alias for scripts that expect a gradio demo
+@app.post("/api/ingest/upload")
+async def api_ingest_upload(
+    file: UploadFile = File(...),
+    mode: str = Form("audio"),
+    language: str = Form("Auto-Detect"),
+    ocr_mode: str = Form("Original"),
+    user_id: str = Form("researcher_alpha"),
+    project_id: str = Form("assembly_deliberation"),
+):
+    proj = resolve_project_dir(user_id, project_id)
+    target = proj / "input" / (file.filename or "upload.bin")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(await file.read())
+    if mode == "scan":
+        try:
+            return {"ok": True, "text": _run_ocr(str(target), ocr_mode, user_id)}
+        except Exception as exc:
+            return {"ok": False, "error": f"OCR failed: {exc}"}
+    if mode == "text":
+        try:
+            return {"ok": True, "text": target.read_text(encoding="utf-8", errors="replace")}
+        except Exception as exc:
+            return {"ok": False, "error": f"Could not read text file: {exc}"}
+    return _transcribe_local_audio(str(target), language)
+
+
+@app.post("/api/keys")
+async def api_save_keys(payload: Dict[str, Any] = Body(...)):
+    user_id = payload.get("user_id", "")
+    keys = {str(k): str(v) for k, v in payload.get("keys", {}).items() if v}
+    msgs = []
+    if keys:
+        msgs.append(save_user_keys(user_id, keys))
+    provider = payload.get("provider", "deepseek")
+    msgs.append(save_llm_provider(user_id, provider))
+    return {"ok": True, "message": " | ".join(msgs)}
+
+
+@app.get("/api/keys")
+async def api_get_keys(user_id: str = Query("")):
+    return {"ok": True,
+            "keys": {k: mask_key(v) for k, v in load_user_keys(user_id).items()},
+            "provider": resolve_llm_provider(user_id)}
+
+
+@app.post("/api/sparql")
+async def api_sparql(payload: Dict[str, Any] = Body(...)):
+    ttl = payload.get("ttl", "")
+    query = payload.get("query", "")
+    try:
+        df = execute_sparql(ttl, query)
+        return {"ok": True, "columns": list(df.columns),
+                "rows": df.fillna("").values.tolist()}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.get("/api/presets")
+async def api_presets():
+    return {"ok": True, "presets": list(PRESET_SPARQL_QUERIES.keys())}
+
+
+@app.get("/api/health")
+async def api_health():
+    return {"ok": True,
+            "backends": ["digital-humanities", "yt-media-pipeline"],
+            "time": time.time()}
+
+
+# Offline PyVis assets served from Digital_Humanities/lib
+lib_dir = (DH_SRC / "lib").resolve()
+
+
+@app.get("/lib/{rel_path:path}")
+async def serve_lib(rel_path: str):
+    target = (lib_dir / rel_path).resolve()
+    if not str(target).startswith(str(lib_dir)) or not target.is_file():
+        raise HTTPException(status_code=404, detail="asset not found")
+    return FileResponse(str(target))
+
+
+# ── 6. React SPA (dist/) at "/" ──────────────────────────────────────────────
+DIST_DIR = PROJECT_ROOT / "dist"
+
+if DIST_DIR.is_dir():
+    # Mounted last, so the /api/* and /lib/* routes above take precedence.
+    app.mount("/", StaticFiles(directory=str(DIST_DIR), html=True), name="spa")
+else:
+    @app.get("/")
+    async def spa_missing():
+        return {
+            "ok": False,
+            "message": "React build missing — run: npm install --legacy-peer-deps "
+                       "&& npm run build (requires Node 20+).",
+        }
+
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=7860)

@@ -53,6 +53,7 @@ import {
 } from 'lucide-react';
 
 import { api, HealthReport } from './api';
+import LoggingPage from './components/LoggingPage';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 interface GraphNodeData {
@@ -1272,12 +1273,58 @@ export default function App() {
     setTerminalHistory(prev => [...prev, ...entries].slice(-120));
   };
 
-  // Tab-completion palette for the whitelisted sandbox commands
+  // Context-aware tab completion (commands, then per-command arguments:
+  // cd → sandbox projects, cat/rm → project files, ls → flags & projects)
   const getTerminalCompletions = (input: string): string[] => {
-    const palette = ['help', 'clear', 'pwd', 'ls', 'cd', 'cat', 'mkdir', 'rm', 'touch', 'tree', 'head'];
-    const q = input.trim().toLowerCase();
-    if (!q) return [];
-    return palette.filter(c => c.startsWith(q) && c !== q);
+    const trimmed = input.trimStart();
+    if (!trimmed) return [];
+
+    const KNOWN_COMMANDS = [
+      'cd', 'ls', 'pwd', 'mkdir', 'touch', 'cat', 'rm', 'tree', 'head',
+      'whoami', 'history', 'status', 'help', 'clear'
+    ];
+
+    // Case 1: First word (command name completion)
+    if (!trimmed.includes(' ')) {
+      const lower = trimmed.toLowerCase();
+      return KNOWN_COMMANDS.filter(cmd => cmd.startsWith(lower) && cmd !== lower);
+    }
+
+    // Case 2: Arguments after command
+    const firstSpaceIdx = trimmed.indexOf(' ');
+    const cmd = trimmed.substring(0, firstSpaceIdx).toLowerCase();
+    const rawArg = trimmed.substring(firstSpaceIdx + 1);
+    const arg = rawArg.trimStart().toLowerCase();
+
+    if (cmd === 'cd') {
+      const candidates = [...projectsList, '..', '~', '/workspaces'];
+      return candidates
+        .filter(c => c.toLowerCase().startsWith(arg))
+        .map(c => `cd ${c}`);
+    }
+
+    if (cmd === 'cat') {
+      return projectFiles
+        .map(f => f.name)
+        .filter(fname => fname.toLowerCase().startsWith(arg))
+        .map(fname => `cat ${fname}`);
+    }
+
+    if (cmd === 'rm') {
+      const candidates = [...projectFiles.map(f => f.name), ...projectsList];
+      return candidates
+        .filter(c => c.toLowerCase().startsWith(arg))
+        .map(c => `rm ${c}`);
+    }
+
+    if (cmd === 'ls') {
+      const candidates = ['-la', '-l', '..', ...projectsList];
+      return candidates
+        .filter(c => c.toLowerCase().startsWith(arg))
+        .map(c => `ls ${c}`);
+    }
+
+    return [];
   };
 
   const applyAutocomplete = (target?: string) => {
@@ -1772,6 +1819,29 @@ export default function App() {
   const metadataGraphDensity = metadataNodeCount > 1 ? (metadataEdgeCount / (metadataNodeCount * (metadataNodeCount - 1))).toFixed(3) : '0.000';
   const metadataAvgDegree = metadataNodeCount > 0 ? ((2 * metadataEdgeCount) / metadataNodeCount).toFixed(2) : '0.00';
   const namedGraphUri = `urn:graph:deliberation:${currentCase.id}`;
+
+  // ── Authentication gate: the studio renders only after a successful
+  //    login/registration against the Digital_Humanities user enclave ──
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const handleLoginSuccess = async (username: string) => {
+    setCurrentUser(username);
+    setIsAuthenticated(true);
+    setActiveScreen(1);
+    addLog(`Session authenticated for user ${username}`);
+    try {
+      const res = await api.projects(username);
+      if (res.projects.length) {
+        setProjectsList(res.projects);
+        setActiveProject(res.projects[0]);
+      }
+    } catch { /* sandbox listing syncs on demand */ }
+  };
+
+  if (!isAuthenticated) {
+    return (
+      <LoggingPage onLoginSuccess={handleLoginSuccess} defaultUsername={currentUser} />
+    );
+  }
 
   return (
     <div id="talos-app" className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-blue-600 selection:text-white">

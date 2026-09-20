@@ -22,6 +22,8 @@ export interface HealthReport {
   connectivity_ratio?: number | string;
   fragmentation_index?: number | string;
   siloed_components?: number | string;
+  procedural_equality?: number | string;
+  is_healthy?: boolean;
   health_verdict?: string;
   error?: string;
 }
@@ -55,6 +57,7 @@ export interface IngestResponse {
   note?: string;
   db_registered?: boolean;
   video_id?: string;
+  health?: HealthReport;
 }
 
 export interface AuthResponse {
@@ -104,7 +107,7 @@ export const api = {
 
   ingestUpload: async (
     file: File,
-    mode: 'audio' | 'scan' | 'text',
+    mode: 'audio' | 'scan' | 'text' | 'ttl',
     opts: { language?: string; ocrMode?: string; userId: string; projectId: string }
   ): Promise<IngestResponse> => {
     const fd = new FormData();
@@ -164,6 +167,9 @@ export const api = {
       user_id: userId,
       project_id: projectId,
     }),
+
+  healthReport: (ttl: string) =>
+    post<{ ok: boolean; error?: string; health: HealthReport }>('/api/health_report', { ttl }),
 
   divergence: (textA: string, textB: string) =>
     post<{

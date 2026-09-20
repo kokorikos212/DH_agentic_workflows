@@ -324,6 +324,8 @@ def _health_fields(ttl: str) -> Dict[str, Any]:
             "connectivity_ratio": rep.get("connectivity_ratio", "—"),
             "fragmentation_index": rep.get("fragmentation_index", "—"),
             "siloed_components": siloing.get("siloed_components", "—"),
+            "procedural_equality": rep.get("procedural_equality", "—"),
+            "is_healthy": bool(siloing.get("is_healthy", False)),
             "health_verdict": str(rep.get("health_verdict", "—")),
         }
     except Exception as exc:
@@ -557,6 +559,16 @@ async def api_ingest_upload(
             return {"ok": True, "text": target.read_text(encoding="utf-8", errors="replace")}
         except Exception as exc:
             return {"ok": False, "error": f"Could not read text file: {exc}"}
+    if mode == "ttl":
+        # Upload a Turtle graph for direct display in the visualization panel
+        try:
+            ttl_text = target.read_text(encoding="utf-8", errors="replace")
+            graph_json = _ttl_to_graph_json(ttl_text)
+            return {"ok": True, "ttl": ttl_text,
+                    "nodes": graph_json["nodes"], "edges": graph_json["edges"],
+                    "health": _health_fields(ttl_text)}
+        except Exception as exc:
+            return {"ok": False, "error": f"TTL parse failed: {exc}"}
     return _transcribe_local_audio(str(target), language)
 
 
@@ -760,6 +772,18 @@ async def api_terminal(payload: Dict[str, Any] = Body(...)):
         return {"ok": True, "output": output, "cwd": new_cwd}
     except Exception as exc:
         return {"ok": False, "error": str(exc), "cwd": cwd}
+
+
+@app.post("/api/health_report")
+async def api_health_report(payload: Dict[str, Any] = Body(...)):
+    """Ontology invariant verification (I–V) against a TTL graph."""
+    ttl = payload.get("ttl", "")
+    if not ttl.strip():
+        return {"ok": False, "error": "Empty TTL."}
+    health = _health_fields(ttl)
+    if "error" in health:
+        return {"ok": False, "error": health["error"]}
+    return {"ok": True, "health": health}
 
 
 @app.get("/api/health")

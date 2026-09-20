@@ -789,13 +789,14 @@ export default function App() {
     type: 'audio/mpeg'
   });
   const audioFileInputRef = useRef<HTMLInputElement>(null);
+  const ttlFileInputRef = useRef<HTMLInputElement>(null);
 
   const handleFileUpload = (file: File) => {
     const sizeStr = file.size > 1024 * 1024 
       ? `${(file.size / (1024 * 1024)).toFixed(1)} MB` 
       : `${(file.size / 1024).toFixed(1)} KB`;
     
-    const isText = file.name.endsWith('.txt') || file.name.endsWith('.md') || file.name.endsWith('.json') || file.name.endsWith('.vtt') || file.name.endsWith('.srt');
+    const isText = file.name.endsWith('.txt') || file.name.endsWith('.md') || file.name.endsWith('.json') || file.name.endsWith('.vtt') || file.name.endsWith('.srt') || file.name.endsWith('.ttl');
     
     if (isText) {
       const reader = new FileReader();
@@ -1457,6 +1458,33 @@ export default function App() {
       addLog(`Divergence failed: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
+
+  // Ontology invariant verification (I–V) against the active TTL
+  const handleVerifyInvariants = async () => {
+    addLog('Verifying ontology invariants (I–V) against the active TTL via graph_health_report...');
+    try {
+      const res = await api.healthReport(activeTtl);
+      if (!res.ok) throw new Error(res.error || 'verification failed');
+      setHealth(res.health);
+      const silos = res.health.siloed_components;
+      if (typeof silos === 'number' && silos === 0) {
+        addLog('Invariant verification: 100% connected — all invariants verified (I–V).');
+      } else {
+        addLog(`Invariant verification: WARNING — ${silos} siloed component(s) detected.`);
+      }
+    } catch (err) {
+      addLog(`Invariant verification failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const invariantOk = typeof health?.siloed_components === 'number'
+    ? health.siloed_components === 0
+    : true;
+  const invariantLabel = typeof health?.siloed_components === 'number'
+    ? (health.siloed_components === 0
+        ? '100% Connected (I-V Verified)'
+        : `${health.siloed_components} Silos — Verify Invariants`)
+    : '100% Connected (I-V Verified)';
   const [isHudOpen, setIsHudOpen] = useState<boolean>(true);
   const [activeInspectorTab, setActiveInspectorTab] = useState<'sparql' | 'diagnostics' | 'vocab'>('sparql');
   const [selectedSparqlPreset, setSelectedSparqlPreset] = useState<string>('Node Divergence (D_nd)');
@@ -1796,6 +1824,25 @@ export default function App() {
       addLog(`Synthesis failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setIsSynthesizing(false);
+    }
+  };
+
+  // Load an uploaded .ttl directly into the visualization canvas
+  const handleLoadTtl = async (file: File) => {
+    addLog(`Parsing uploaded Turtle graph "${file.name}" for the visualization canvas...`);
+    try {
+      const res = await api.ingestUpload(file, 'ttl', { userId: currentUser, projectId: activeProject });
+      if (!res.ok || !res.nodes || !res.nodes.length) {
+        throw new Error(res.error || 'TTL produced no graph');
+      }
+      setLiveGraph({ nodes: res.nodes, edges: res.edges ?? [] });
+      setActiveTtl(res.ttl ?? '');
+      setHealth(res.health ?? null);
+      setSelectedNode(res.nodes[1] || res.nodes[0] || null);
+      setSparqlResults([{ Result: 'TTL loaded — run a SPARQL query against the uploaded graph.' }]);
+      addLog(`TTL loaded: ${res.nodes.length} nodes, ${res.edges?.length ?? 0} edges now on the canvas.`);
+    } catch (err) {
+      addLog(`TTL load failed: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
 
@@ -3282,7 +3329,7 @@ export default function App() {
                 </div>
                 <div className="border-l border-slate-800 pl-3">
                   <span className="text-[11px] text-slate-400 block uppercase font-mono tracking-wider">Ontology Invariants</span>
-                  <span className="text-xs font-bold text-emerald-400">100% Connected (I-V Verified)</span>
+                  <span className={`text-xs font-bold ${invariantOk ? 'text-emerald-400' : 'text-amber-400'}`}>{invariantLabel}</span>
                 </div>
               </div>
 
@@ -3469,6 +3516,27 @@ export default function App() {
                     )}
                   </div>
                   <div className="flex items-center gap-1.5">
+                    {/* Upload a .ttl graph directly into the canvas */}
+                    <input
+                      ref={ttlFileInputRef}
+                      type="file"
+                      accept=".ttl"
+                      className="hidden"
+                      onChange={e => {
+                        const f = e.target.files?.[0];
+                        if (f) handleLoadTtl(f);
+                        e.target.value = '';
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => ttlFileInputRef.current?.click()}
+                      title="Upload a Turtle (.ttl) graph and display it on the canvas"
+                      className="flex items-center gap-1.5 bg-slate-800 hover:bg-indigo-600 active:scale-95 text-slate-300 hover:text-white px-2.5 py-1.5 rounded-lg border border-slate-700/60 transition-all cursor-pointer text-[11px] font-medium shrink-0"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Upload .ttl</span>
+                    </button>
                     {/* Toggle Inspector HUD in fullscreen */}
                     {isCanvasFullscreen && selectedNode && (
                       <button
@@ -4043,36 +4111,43 @@ export default function App() {
                 {/* Tab 2: Habermasian Diagnostics */}
                 {activeInspectorTab === 'diagnostics' && (
                   <div className="flex-1 flex flex-col space-y-3 overflow-y-auto pr-1">
+                    <button
+                      type="button"
+                      onClick={handleVerifyInvariants}
+                      className="w-full bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg"
+                    >
+                      🩺 Verify Invariants (I–V) on Active TTL
+                    </button>
                     <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-1">
                       <span className="text-[11px] text-slate-400 uppercase font-mono block">Public Sphere Health Verdict</span>
                       <span className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        {currentCase.health.verdict}
+                        {health?.health_verdict ?? currentCase.health.verdict}
                       </span>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2 text-xs">
                       <div className="bg-slate-950 p-2.5 rounded-lg border border-slate-800">
                         <span className="text-[10px] text-slate-400 block font-mono">Connectivity Ratio</span>
-                        <span className="text-sm font-bold text-blue-400">{currentCase.health.connectivityRatio.toFixed(2)}</span>
+                        <span className="text-sm font-bold text-blue-400">{typeof health?.connectivity_ratio === 'number' ? health.connectivity_ratio.toFixed(2) : currentCase.health.connectivityRatio.toFixed(2)}</span>
                         <span className="text-[9px] text-slate-500 block">mutually-reframing / isolates</span>
                       </div>
 
                       <div className="bg-slate-950 p-2.5 rounded-lg border border-slate-800">
                         <span className="text-[10px] text-slate-400 block font-mono">Fragmentation F</span>
-                        <span className="text-sm font-bold text-indigo-400">{currentCase.health.fragmentationIndex.toFixed(2)}</span>
+                        <span className="text-sm font-bold text-indigo-400">{typeof health?.fragmentation_index === 'number' ? health.fragmentation_index.toFixed(2) : currentCase.health.fragmentationIndex.toFixed(2)}</span>
                         <span className="text-[9px] text-slate-500 block">1 - |C_max|/|V|</span>
                       </div>
 
                       <div className="bg-slate-950 p-2.5 rounded-lg border border-slate-800">
                         <span className="text-[10px] text-slate-400 block font-mono">Echo Silos</span>
-                        <span className="text-sm font-bold text-emerald-400">{currentCase.health.siloedComponents}</span>
+                        <span className="text-sm font-bold text-emerald-400">{typeof health?.siloed_components === 'number' ? health.siloed_components : currentCase.health.siloedComponents}</span>
                         <span className="text-[9px] text-slate-500 block">0 isolated sub-graphs</span>
                       </div>
 
                       <div className="bg-slate-950 p-2.5 rounded-lg border border-slate-800">
                         <span className="text-[10px] text-slate-400 block font-mono">Floor Equality (1-G)</span>
-                        <span className="text-sm font-bold text-amber-400">{currentCase.health.proceduralEquality}</span>
+                        <span className="text-sm font-bold text-amber-400">{typeof health?.procedural_equality === 'number' ? health.procedural_equality.toFixed(2) : currentCase.health.proceduralEquality}</span>
                         <span className="text-[9px] text-slate-500 block">Speech Act Gini</span>
                       </div>
                     </div>

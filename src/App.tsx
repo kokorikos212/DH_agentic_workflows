@@ -767,9 +767,10 @@ export default function App() {
   ]);
 
   // Screen 2 Ingestion
-  const [ingestMode, setIngestMode] = useState<'video' | 'audio' | 'scan'>('audio');
+  const [ingestMode, setIngestMode] = useState<'video' | 'audio' | 'scan' | 'channel'>('audio');
   const [streamUrl, setStreamUrl] = useState<string>('https://www.youtube.com/watch?v=parliament-assembly-live');
-  const [channelMode, setChannelMode] = useState<boolean>(false);
+  const [channelInput, setChannelInput] = useState<string>('');
+  const [channelMaxVideos, setChannelMaxVideos] = useState<number>(2);
   const [streamFormat, setStreamFormat] = useState<string>('mp3');
   const [audioLanguage, setAudioLanguage] = useState<string>('Greek');
   const [audioTask, setAudioTask] = useState<'transcribe' | 'translate'>('transcribe');
@@ -1542,11 +1543,12 @@ export default function App() {
     }
     try {
       let text = '';
-      if (ingestMode === 'video' && channelMode) {
-        // Whole-channel SQL registration (+ pipeline for the first videos)
-        const res = await api.ingestChannel(streamUrl, currentUser, activeProject, true, 2);
+      if (ingestMode === 'channel') {
+        // Whole-channel SQL registration + pipeline for the first N videos
+        if (!channelInput.trim()) throw new Error('Provide a channel URL, @handle or UC id.');
+        const res = await api.ingestChannel(channelInput.trim(), currentUser, activeProject, true, channelMaxVideos);
         if (!res.ok) throw new Error(res.error || 'channel registration failed');
-        addLog(`Channel "${res.channel_title}" registered: ${res.videos_registered} videos in the yt-media-pipeline SQL DB.`);
+        addLog(`Channel "${res.channel_title}" registered: ${res.videos_registered} videos in the project SQL DB (databases/).`);
         if (!res.processed || !res.processed.length) {
           addLog('Channel registration complete — ingest individual video IDs to run the pipeline on them.');
           setHarvestProgress(100);
@@ -2737,6 +2739,16 @@ export default function App() {
                     <Camera className="w-3.5 h-3.5" />
                     <span>📷 Document / PDF Scan</span>
                   </button>
+
+                  <button
+                    onClick={() => setIngestMode('channel')}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
+                      ingestMode === 'channel' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <FolderTree className="w-3.5 h-3.5" />
+                    <span>🌐 Channel Harvest</span>
+                  </button>
                 </div>
               </div>
 
@@ -2829,15 +2841,6 @@ export default function App() {
                         placeholder="https://www.youtube.com/watch?v=... or dQw4w9WgXcQ"
                         className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white font-mono"
                       />
-                      <label className="flex items-center gap-1.5 mt-2 text-[11px] text-slate-400 cursor-pointer select-none">
-                        <input
-                          type="checkbox"
-                          checked={channelMode}
-                          onChange={e => setChannelMode(e.target.checked)}
-                          className="accent-blue-600"
-                        />
-                        <span>🌐 Whole Channel — register all videos in SQL DB & run pipeline</span>
-                      </label>
                     </div>
                     <div className="w-32">
                       <label className="text-xs text-slate-400 block mb-1">Format</label>
@@ -2858,6 +2861,45 @@ export default function App() {
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>Harvest Stream</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {ingestMode === 'channel' && (
+                  <div className="flex flex-col md:flex-row gap-3">
+                    <div className="flex-1">
+                      <label className="text-xs text-slate-400 block mb-1">YouTube Channel URL, @handle or UC id</label>
+                      <input
+                        type="text"
+                        value={channelInput}
+                        onChange={e => setChannelInput(e.target.value)}
+                        placeholder="https://www.youtube.com/@channel or UCxxxxxxxxxxxxxxxxxxxxxx"
+                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                      />
+                      <span className="text-[10px] text-slate-500 block mt-1">
+                        Registers the channel + every video in the project SQL DB (databases/), then runs the full pipeline on the first N videos.
+                      </span>
+                    </div>
+                    <div className="w-28">
+                      <label className="text-xs text-slate-400 block mb-1">Pipeline Videos</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={10}
+                        value={channelMaxVideos}
+                        onChange={e => setChannelMaxVideos(Math.max(1, Math.min(10, Number(e.target.value) || 1)))}
+                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                      />
+                    </div>
+                    <div className="flex items-end">
+                      <button
+                        onClick={handleRunIngestion}
+                        disabled={isHarvesting}
+                        className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-1.5"
+                      >
+                        <FolderTree className="w-3.5 h-3.5" />
+                        <span>Register Channel & Run Pipeline</span>
                       </button>
                     </div>
                   </div>

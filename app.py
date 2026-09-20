@@ -858,7 +858,8 @@ def _build_agent_system_prompt() -> str:
     return "\n\n".join(blocks)
 
 
-AGENT_SYSTEM_PROMPT = _build_agent_system_prompt()
+# NOTE: AGENT_SYSTEM_PROMPT is built after YT_AGENT_TOOL_DEFS below,
+# because the manifest block references that definition.
 
 # ── YT-Media-Pipeline tools, callable by the studio agent ───────────────────
 YT_AGENT_TOOL_DEFS = [
@@ -970,6 +971,8 @@ def _yt_agent_tool(name: str, user_id: str, project_id: str, **args: Any) -> str
 
 
 YT_AGENT_TOOL_NAMES = {t["function"]["name"] for t in YT_AGENT_TOOL_DEFS}
+
+AGENT_SYSTEM_PROMPT = _build_agent_system_prompt()
 
 
 @app.get("/api/agent/tools")

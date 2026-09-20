@@ -769,6 +769,7 @@ export default function App() {
   // Screen 2 Ingestion
   const [ingestMode, setIngestMode] = useState<'video' | 'audio' | 'scan'>('audio');
   const [streamUrl, setStreamUrl] = useState<string>('https://www.youtube.com/watch?v=parliament-assembly-live');
+  const [channelMode, setChannelMode] = useState<boolean>(false);
   const [streamFormat, setStreamFormat] = useState<string>('mp3');
   const [audioLanguage, setAudioLanguage] = useState<string>('Greek');
   const [audioTask, setAudioTask] = useState<'transcribe' | 'translate'>('transcribe');
@@ -1541,7 +1542,20 @@ export default function App() {
     }
     try {
       let text = '';
-      if (ingestMode === 'video') {
+      if (ingestMode === 'video' && channelMode) {
+        // Whole-channel SQL registration (+ pipeline for the first videos)
+        const res = await api.ingestChannel(streamUrl, currentUser, activeProject, true, 2);
+        if (!res.ok) throw new Error(res.error || 'channel registration failed');
+        addLog(`Channel "${res.channel_title}" registered: ${res.videos_registered} videos in the yt-media-pipeline SQL DB.`);
+        if (!res.processed || !res.processed.length) {
+          addLog('Channel registration complete — ingest individual video IDs to run the pipeline on them.');
+          setHarvestProgress(100);
+          setIsHarvesting(false);
+          return;
+        }
+        addLog(`Ingestion pipeline processed ${res.processed.length} video(s) of the channel.`);
+        text = `[Channel pipeline: ${res.channel_title}]\n` + res.processed.map(v => v.title).join('\n');
+      } else if (ingestMode === 'video') {
         const res = await api.ingestStream(streamUrl, streamFormat, audioLanguage, currentUser, activeProject);
         if (!res.ok || !res.text) throw new Error(res.error || 'stream harvest returned no transcript');
         text = res.text;
@@ -2815,6 +2829,15 @@ export default function App() {
                         placeholder="https://www.youtube.com/watch?v=... or dQw4w9WgXcQ"
                         className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white font-mono"
                       />
+                      <label className="flex items-center gap-1.5 mt-2 text-[11px] text-slate-400 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={channelMode}
+                          onChange={e => setChannelMode(e.target.checked)}
+                          className="accent-blue-600"
+                        />
+                        <span>🌐 Whole Channel — register all videos in SQL DB & run pipeline</span>
+                      </label>
                     </div>
                     <div className="w-32">
                       <label className="text-xs text-slate-400 block mb-1">Format</label>

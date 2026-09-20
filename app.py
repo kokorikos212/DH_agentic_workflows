@@ -946,6 +946,113 @@ async def api_agent(payload: Dict[str, Any] = Body(...)):
             "tool_calls": tool_log}
 
 
+@app.post("/api/ingest/channel")
+async def api_ingest_channel(payload: Dict[str, Any] = Body(...)):
+    """Register a whole YouTube channel in the SQL DB (channel + every video
+    row, yt-media-pipeline persistence schema) and optionally run the full
+    ingestion pipeline for the first few videos."""
+    channel = payload.get("channel", "").strip()
+    user_id = payload.get("user_id", "")
+    project_id = payload.get("project_id", "")
+    process = bool(payload.get("process", False))
+    max_videos = max(1, min(int(payload.get("max_videos", 3) or 3), 10))
+
+    if not channel:
+        return {"ok": False, "error": "Empty channel URL / ID / handle."}
+    if channel.startswith("@"):
+        link = f"https://www.youtube.com/{channel}"
+    elif channel.startswith("UC") and len(channel) == 24:
+        link = f"https://www.youtube.com/channel/{channel}"
+    else:
+        link = channel
+
+    # Listing a channel root returns only tab pseudo-entries; point at the
+    # videos tab to get the actual video catalogue.
+    listing_link = link
+    if "/videos" not in link and "/shorts" not in link and "/streams" not in link \
+            and "/playlist" not in link:
+        listing_link = link.rstrip("/") + "/videos"
+    try:
+        import yt_dlp
+        with yt_dlp.YoutubeDL({"quiet": True, "extract_flat": True,
+                               "skip_download": True}) as ydl:
+            info = ydl.extract_info(listing_link, download=False) or {}
+        entries = [e for e in (info.get("entries") or []) if e]
+    except Exception as exc:
+        return {"ok": False, "error": f"Channel extraction failed: {exc}"}
+
+    channel_id = info.get("channel_id") or info.get("uploader_id") or ""
+    channel_title = info.get("channel") or info.get("uploader") or channel
+
+    try:
+        from core.persistence import Database
+        db = Database(str(YT_SRC / "db" / "youtube_channels.db"))
+        if channel_id:
+            existing = db.execute(
+                "SELECT relational_channel_id FROM Channels WHERE channel_id = ?",
+                (channel_id,))
+            if not existing:
+                db.execute(
+                    "INSERT INTO Channels (channel_id, title, video_count) "
+                    "VALUES (?, ?, ?)",
+                    (channel_id, channel_title, len(entries)))
+                db.conn.commit()
+            rel_id = existing[0][0] if existing else db.execute(
+                "SELECT relational_channel_id FROM Channels WHERE channel_id = ?",
+                (channel_id,))[0][0]
+        else:
+            rel_id = None
+        known_ids = {row[0] for row in db.execute(
+            "SELECT video_youtube_id FROM Vids WHERE video_youtube_id IS NOT NULL")}
+        registered = 0
+        videos: List[Dict[str, Any]] = []
+        for e in entries:
+            vid = e.get("id")
+            # Skip channel-tab pseudo-entries (their id equals the channel id)
+            if not vid or vid in known_ids or vid == channel_id:
+                continue
+            upload_date = e.get("upload_date") or ""
+            publish = (f"{upload_date[:4]}-{upload_date[4:6]}-{upload_date[6:]}"
+                       if len(upload_date) == 8 else "")
+            db.execute(
+                "INSERT INTO Vids (title, video_length, viewCount, "
+                "publish_date, video_youtube_id, video_youtube_link, "
+                "related_channel_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (e.get("title") or vid, int(e.get("duration") or 0),
+                 int(e.get("view_count") or 0), publish, vid,
+                 f"https://www.youtube.com/watch?v={vid}", rel_id))
+            videos.append({"id": vid, "title": e.get("title") or vid})
+            registered += 1
+        db.commit()
+        db.close()
+    except Exception as exc:
+        return {"ok": False, "error": f"SQL registration failed: {exc}"}
+
+    # Optional: run the full ingestion pipeline (harvest -> ASR -> transcript
+    # -> synthesis) for the first few videos of the channel.
+    processed: List[Dict[str, Any]] = []
+    if process:
+        for v in videos[:max_videos]:
+            try:
+                res = _ingest_stream(f"https://www.youtube.com/watch?v={v['id']}",
+                                     "mp3", user_id, project_id)
+                if not res.get("ok"):
+                    continue
+                asr = _transcribe_local_audio(res["file_path"], "Auto-Detect")
+                if not asr.get("ok"):
+                    continue
+                save_transcribed_document(user_id, project_id, v["id"],
+                                          asr["text"])
+                processed.append({"id": v["id"], "title": v["title"],
+                                  "transcript_chars": len(asr["text"])})
+            except Exception:
+                continue
+
+    return {"ok": True, "channel_id": channel_id, "channel_title": channel_title,
+            "videos_registered": registered, "videos": videos[:50],
+            "processed": processed}
+
+
 @app.get("/api/health")
 async def api_health():
     return {"ok": True,

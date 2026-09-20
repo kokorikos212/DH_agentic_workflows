@@ -91,6 +91,16 @@ export interface AgentResponse {
   tool_calls?: AgentToolCallResult[];
 }
 
+export interface ChannelIngestResponse {
+  ok: boolean;
+  error?: string;
+  channel_id?: string;
+  channel_title?: string;
+  videos_registered?: number;
+  videos?: Array<{ id: string; title: string }>;
+  processed?: Array<{ id: string; title: string; transcript_chars: number }>;
+}
+
 export const api = {
   synthesize: (text: string, userId: string, projectId: string) =>
     post<SynthesizeResponse>('/api/synthesize_graph', {
@@ -116,6 +126,21 @@ export const api = {
       language,
       user_id: userId,
       project_id: projectId,
+    }),
+
+  ingestChannel: (
+    channel: string,
+    userId: string,
+    projectId: string,
+    process: boolean,
+    maxVideos: number
+  ) =>
+    post<ChannelIngestResponse>('/api/ingest/channel', {
+      channel,
+      user_id: userId,
+      project_id: projectId,
+      process,
+      max_videos: maxVideos,
     }),
 
   ingestUpload: async (

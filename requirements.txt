@@ -30,6 +30,7 @@ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0
 python-dotenv
 pyyaml
 yt-dlp
+mutagen==1.48.1                 # AudioDownloader ID3 tagging (post-download step)
 huggingface-hub==0.36.2          # <1.0.0 required: gradio 4.44 imports HfFolder
 
 # ── Whisper ASR (needs the CPU torch from step 2) ────────────────────────────

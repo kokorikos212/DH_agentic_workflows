@@ -1556,7 +1556,12 @@ export default function App() {
           return;
         }
         addLog(`Ingestion pipeline processed ${res.processed.length} video(s) of the channel.`);
-        text = `[Channel pipeline: ${res.channel_title}]\n` + res.processed.map(v => v.title).join('\n');
+        res.processed.forEach(v => addLog(`  ✓ ${v.title} (${v.transcript_chars} chars, transcript saved to sandbox)`));
+        // The corpus buffer is left untouched — channel runs are batch
+        // operations; their transcripts land in the sandbox documents/ dir.
+        setHarvestProgress(100);
+        setIsHarvesting(false);
+        return;
       } else if (ingestMode === 'video') {
         const res = await api.ingestStream(streamUrl, streamFormat, audioLanguage, currentUser, activeProject);
         if (!res.ok || !res.text) throw new Error(res.error || 'stream harvest returned no transcript');

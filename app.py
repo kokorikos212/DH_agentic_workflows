@@ -27,6 +27,7 @@ REST layer:
 from __future__ import annotations
 
 import html as _html
+import json
 import re
 import sys
 import time
@@ -1058,8 +1059,11 @@ async def api_agent(payload: Dict[str, Any] = Body(...)):
             else:
                 handler = tool_map.get(name)
                 if handler is None and name in YT_AGENT_TOOL_NAMES:
-                    def _call_yt_tool():
-                        return _yt_agent_tool(name, user_id, payload.get("project_id", ""), **args)
+                    _project_id = payload.get("project_id", "")
+
+                    def _call_yt_tool(**kwargs):
+                        return _yt_agent_tool(name, user_id, _project_id, **kwargs)
+
                     handler = _call_yt_tool
                 if handler is None:
                     result, status = f"Unknown tool '{name}'.", "error"

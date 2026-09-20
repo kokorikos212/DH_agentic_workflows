@@ -34,8 +34,13 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+import logging
 import pandas as pd
 import uvicorn
+
+# yt-dlp 2026.x prints a Python 3.10 deprecation notice at import; it is
+# purely cosmetic — keep the log clean.
+logging.getLogger("yt_dlp").setLevel(logging.ERROR)
 from fastapi import Body, FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -139,10 +144,15 @@ def _project_db_dir(user_id: str, project_id: str) -> Path:
 
 
 def _normalize_yt_input(link: str) -> str:
-    """Accept a bare YouTube video ID and expand it to a watch URL."""
+    """Accept a bare YouTube video ID and expand it to a watch URL, stripping
+    playlist/index query parameters so single-video flows never touch a mix."""
     link = link.strip()
     if _YT_ID_RE.match(link):
         return f"https://www.youtube.com/watch?v={link}"
+    if "watch?v=" in link:
+        vid = link.split("watch?v=")[1].split("&")[0]
+        if _YT_ID_RE.match(vid):
+            return f"https://www.youtube.com/watch?v={vid}"
     return link
 
 

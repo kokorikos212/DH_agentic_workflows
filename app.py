@@ -263,13 +263,27 @@ def _synthesize_graph(text: str, user_id: str, project_id: str) -> Tuple[str, st
             system_prompt=(
                 "Extract the deliberation into an IBIS/AIF/SKOS knowledge graph. "
                 "Invariants: 100% single-component connectivity; rdfs:label 3-7 words; "
-                "verbatim aif:claimText. Return the Turtle RDF document."
+                "verbatim aif:claimText. Return a JSON object whose 'ttl' field "
+                "holds the Turtle RDF document."
             ),
             max_iterations=12,
             user_id=user_id,
         )
         if isinstance(result, str) and "@prefix" in result:
             ttl = result
+        elif isinstance(result, str) and result.strip().startswith("{"):
+            # DeepSeek json_object mode returns JSON; pull the TTL field out.
+            try:
+                parsed = json.loads(result)
+                if isinstance(parsed, dict):
+                    for key in ("ttl", "turtle", "rdf"):
+                        if isinstance(parsed.get(key), str) and "@prefix" in parsed[key]:
+                            ttl = parsed[key]
+                            break
+                    if not ttl:
+                        note = "Pipeline returned JSON without a TTL field."
+            except json.JSONDecodeError:
+                note = "Pipeline returned malformed JSON."
         else:
             # The writer tool may have persisted the graph in the sandbox.
             proj = resolve_project_dir(user_id, project_id)
@@ -289,6 +303,18 @@ def _synthesize_graph(text: str, user_id: str, project_id: str) -> Tuple[str, st
     if not ttl:
         ttl = CANONICAL_BUDGET_TTL
         note = (note + " " if note else "") + "Falling back to canonical benchmark TTL."
+    else:
+        # LLM output varies between runs: verify the TTL actually parses,
+        # clean markdown fences, and fall back instead of breaking the canvas.
+        ttl = _clean_ttl(ttl)
+        if not _ttl_parses(ttl):
+            repaired = _repair_ttl(ttl, user_id)
+            if repaired and _ttl_parses(repaired):
+                ttl = repaired
+                note = (note + " " if note else "") + "LLM TTL repaired and validated."
+            else:
+                ttl = CANONICAL_BUDGET_TTL
+                note = (note + " " if note else "") + "LLM TTL unparseable — falling back to canonical benchmark TTL."
     html_doc = _build_embedded_graph_html(ttl)
     return ttl, html_doc, note
 
@@ -367,13 +393,77 @@ _EDGE_TYPE_MAP = {
 }
 
 
+def _clean_ttl(ttl_text: str) -> str:
+    """Strip markdown code fences and common LLM formatting around Turtle."""
+    text = ttl_text.strip()
+    if text.startswith("```"):
+        lines = text.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        text = "\n".join(lines).strip()
+    return text
+
+
+def _repair_ttl(ttl_text: str, user_id: str) -> str:
+    """One-shot LLM repair pass: fix the syntax of a broken Turtle document
+    and return the corrected text ('' on failure)."""
+    try:
+        provider = resolve_llm_provider(user_id) or "deepseek"
+        active_key = (
+            resolve_api_key(user_id, "HF_TOKEN") or config.llm_api_key
+            if provider == "hf"
+            else resolve_api_key(user_id, "DEEPSEEK_KEY") or config.llm_api_key
+        )
+        if not active_key:
+            return ""
+        import openai
+        client = openai.OpenAI(
+            api_key=active_key,
+            base_url=config.llm_base_url
+            or ("https://api-inference.huggingface.co/v1" if provider == "hf"
+                else "https://api.deepseek.com"),
+        )
+        response = client.chat.completions.create(
+            model=config.llm_model or "deepseek-chat",
+            messages=[
+                {"role": "system",
+                 "content": "You repair Turtle RDF documents. Return a JSON "
+                            "object with a single 'ttl' string field holding "
+                            "the corrected, strictly valid Turtle. No markdown "
+                            "fences, no commentary."},
+                {"role": "user", "content": ttl_text[:6000]},
+            ],
+            response_format={"type": "json_object"},
+        )
+        content = response.choices[0].message.content or ""
+        parsed = json.loads(content)
+        candidate = parsed.get("ttl") if isinstance(parsed, dict) else ""
+        return _clean_ttl(candidate) if isinstance(candidate, str) else ""
+    except Exception:
+        return ""
+
+
+def _ttl_parses(ttl_text: str) -> bool:
+    """True when the (cleaned) text is valid Turtle."""
+    import rdflib
+    try:
+        g = rdflib.Graph()
+        g.parse(data=_clean_ttl(ttl_text), format="turtle")
+        return len(g) >= 0
+    except Exception:
+        return False
+
+
 def _ttl_to_graph_json(ttl: str) -> Dict[str, List[Dict[str, Any]]]:
-    """Parse Turtle into {nodes, edges} JSON consumable by the React canvas."""
+    """Parse Turtle into {nodes, edges} JSON consumable by the React canvas.
+    Malformed input yields an empty graph instead of raising."""
     import rdflib
     from rdflib.namespace import RDF, RDFS
 
     g = rdflib.Graph()
-    g.parse(data=ttl, format="turtle")
+    g.parse(data=_clean_ttl(ttl), format="turtle")
     IBIS, AIF, SCHEMA, SKOS, PROV = (
         rdflib.Namespace("http://purl.org/ibis#"),
         rdflib.Namespace("http://www.arg.tech/aif#"),

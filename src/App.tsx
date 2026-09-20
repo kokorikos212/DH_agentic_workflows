@@ -1779,6 +1779,40 @@ AVAILABLE UNIX NAVIGATION COMMANDS:
       .catch(() => { /* sandbox may not exist yet — keep current listing */ });
     return () => { cancelled = true; };
   }, [currentUser, activeProject]);
+
+  // Live vocabulary divergence (backend: src/tools/statistics.py)
+  const [vocabCorpusB, setVocabCorpusB] = useState<string>(BENCHMARK_CASES[1]?.corpusText ?? '');
+  const [vocabStats, setVocabStats] = useState<{
+    jsd?: number;
+    chi2_p?: number;
+    cosine?: number;
+    topTerms: Array<{ word: string; z_score: number; count_a: number; count_b: number }>;
+  } | null>(null);
+  const handleComputeDivergence = async () => {
+    addLog('Computing corpus divergence (JSD, chi2, weighted log-odds) via Digital_Humanities statistics engine...');
+    try {
+      const res = await api.divergence(corpusBuffer, vocabCorpusB);
+      if (!res.ok) throw new Error(res.error || 'divergence failed');
+      const cols = res.log_odds?.columns ?? [];
+      const rows = res.log_odds?.rows ?? [];
+      const idx = (name: string) => cols.indexOf(name);
+      const topTerms = rows.slice(0, 15).map(r => ({
+        word: String(r[idx('word')] ?? ''),
+        z_score: Number(r[idx('z_score')] ?? 0),
+        count_a: Number(r[idx('count_a')] ?? 0),
+        count_b: Number(r[idx('count_b')] ?? 0),
+      })).filter(t => t.word);
+      setVocabStats({
+        jsd: res.divergence?.jsd,
+        chi2_p: res.divergence?.chi2_p_value,
+        cosine: res.divergence?.cosine_similarity,
+        topTerms,
+      });
+      addLog(`Divergence computed: JSD=${res.divergence?.jsd}, chi2 p=${res.divergence?.chi2_p_value}, cosine=${res.divergence?.cosine_similarity}.`);
+    } catch (err) {
+      addLog(`Divergence failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
   const [isHudOpen, setIsHudOpen] = useState<boolean>(true);
   const [activeInspectorTab, setActiveInspectorTab] = useState<'sparql' | 'diagnostics' | 'vocab'>('sparql');
   const [selectedSparqlPreset, setSelectedSparqlPreset] = useState<string>('Node Divergence (D_nd)');
@@ -4373,19 +4407,34 @@ AVAILABLE UNIX NAVIGATION COMMANDS:
                 {activeInspectorTab === 'vocab' && (
                   <div className="flex-1 flex flex-col space-y-3 overflow-hidden">
                     <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
+                      <span className="text-[11px] font-semibold text-slate-300 block">Corpus B (live divergence vs active buffer)</span>
+                      <textarea
+                        value={vocabCorpusB}
+                        onChange={e => setVocabCorpusB(e.target.value)}
+                        rows={3}
+                        className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-[11px] text-white font-mono resize-y"
+                      />
+                      <button
+                        onClick={handleComputeDivergence}
+                        className="w-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg"
+                      >
+                        ⚡ Compute Live Divergence (Backend)
+                      </button>
+                    </div>
+                    <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
                       <span className="text-[11px] font-semibold text-slate-300 block">Corpus Divergence (Monroe et al.)</span>
                       <div className="grid grid-cols-3 gap-1 text-center font-mono text-[11px]">
                         <div className="bg-slate-900 p-1.5 rounded">
                           <span className="text-slate-400 text-[9px] block">JSD</span>
-                          <span className="text-blue-400 font-bold">{currentCase.vocabDivergence.jsd}</span>
+                          <span className="text-blue-400 font-bold">{vocabStats?.jsd !== undefined ? vocabStats.jsd.toFixed(3) : currentCase.vocabDivergence.jsd}</span>
                         </div>
                         <div className="bg-slate-900 p-1.5 rounded">
                           <span className="text-slate-400 text-[9px] block">Chi2 p</span>
-                          <span className="text-emerald-400 font-bold">&lt; 0.001</span>
+                          <span className="text-emerald-400 font-bold">{vocabStats?.chi2_p !== undefined ? vocabStats.chi2_p.toExponential(2) : '&lt; 0.001'}</span>
                         </div>
                         <div className="bg-slate-900 p-1.5 rounded">
                           <span className="text-slate-400 text-[9px] block">Cosine</span>
-                          <span className="text-indigo-400 font-bold">{currentCase.vocabDivergence.cosine}</span>
+                          <span className="text-indigo-400 font-bold">{vocabStats?.cosine !== undefined ? vocabStats.cosine.toFixed(3) : currentCase.vocabDivergence.cosine}</span>
                         </div>
                       </div>
                     </div>
@@ -4402,7 +4451,7 @@ AVAILABLE UNIX NAVIGATION COMMANDS:
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-800/60">
-                            {currentCase.vocabDivergence.topTerms.map((term, idx) => (
+                            {(vocabStats?.topTerms.length ? vocabStats.topTerms : currentCase.vocabDivergence.topTerms).map((term, idx) => (
                               <tr key={idx} className="hover:bg-slate-900/50">
                                 <td className="p-1.5 text-slate-200 font-semibold">{term.word}</td>
                                 <td className={`p-1.5 text-right ${term.z_score > 0 ? 'text-blue-400' : 'text-amber-400'}`}>

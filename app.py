@@ -492,6 +492,24 @@ async def api_presets():
     return {"ok": True, "presets": list(PRESET_SPARQL_QUERIES.keys())}
 
 
+@app.post("/api/divergence")
+async def api_divergence(payload: Dict[str, Any] = Body(...)):
+    text_a = payload.get("text_a", "")
+    text_b = payload.get("text_b", "")
+    if not text_a.strip() or not text_b.strip():
+        return {"ok": False, "error": "Both corpora are required."}
+    try:
+        stats = compute_corpus_divergence(text_a, text_b)
+        logodds_df = compute_log_odds_ratio(text_a, text_b, top_n=15)
+        return {"ok": True,
+                "divergence": {k: (float(v) if isinstance(v, (int, float)) else v)
+                               for k, v in stats.items()},
+                "log_odds": {"columns": list(logodds_df.columns),
+                             "rows": logodds_df.fillna("").values.tolist()}}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
 @app.get("/api/health")
 async def api_health():
     return {"ok": True,

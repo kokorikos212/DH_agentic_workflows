@@ -149,4 +149,12 @@ export const api = {
       keys,
       provider,
     }),
+
+  divergence: (textA: string, textB: string) =>
+    post<{
+      ok: boolean;
+      error?: string;
+      divergence?: { jsd?: number; chi2_p_value?: number; cosine_similarity?: number; [k: string]: unknown };
+      log_odds?: { columns: string[]; rows: (string | number)[][] };
+    }>('/api/divergence', { text_a: textA, text_b: textB }),
 };

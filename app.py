@@ -795,15 +795,56 @@ async def api_health_report(payload: Dict[str, Any] = Body(...)):
     return {"ok": True, "health": health}
 
 
-AGENT_SYSTEM_PROMPT = (
-    "You are the Talos Discourse Studio agent, operating inside the user's "
-    "sandboxed Digital_Humanities workspace. You have access to tools drawn "
-    "from the Talos pipeline: linguistic tagging, triple generation, "
-    "conversation analysis, file writing, semantic graph generation, and "
-    "Obsidian note building. Call a tool whenever the user's request matches "
-    "one of these actions; otherwise answer concisely. Never claim to have "
-    "run a tool you did not call."
-)
+def _extract_yt_agent_prompt() -> str:
+    """Pull the YT-Media-Pipeline agent charter + skills catalogue as text
+    (read from source, no package import side effects)."""
+    try:
+        import ast
+        module_text = (YT_SRC / "agent" / "prompt.py").read_text(encoding="utf-8")
+        tree = ast.parse(module_text)
+        parts: List[str] = []
+        for node in tree.body:
+            if isinstance(node, ast.Assign):
+                for target in node.targets:
+                    if isinstance(target, ast.Name) and target.id == "SYSTEM_PROMPT":
+                        parts.append(ast.literal_eval(node.value))
+        skills = YT_SRC / "skills.md"
+        if skills.is_file():
+            parts.append("## Skills\n" + skills.read_text(encoding="utf-8").strip())
+        return "\n".join(part for part in parts if part)
+    except Exception:
+        return ""
+
+
+def _build_agent_system_prompt() -> str:
+    """Compose the studio agent prompt from the two project charters:
+    Digital_Humanities (ontologist pipeline prompt) and yt-media-pipeline
+    (agent charter + skills), plus the live tool manifest."""
+    blocks = [
+        "You are the Talos Discourse Studio agent, a conversational assistant "
+        "for a computational social science workbench that turns deliberative "
+        "discourse into RDF knowledge graphs (IBIS/AIF/SKOS/PROV-O), SPARQL "
+        "analytics and corpus statistics. Reply in natural language and match "
+        "the user's tone; use the callable tools below when the request maps "
+        "to one of them, and never claim to have run a tool you did not call.",
+    ]
+    try:
+        from src.prompts import SYSTEM_PROMPT as _DH_PROMPT
+        blocks.append("## Digital Humanities pipeline instructions\n" + _DH_PROMPT)
+    except Exception:
+        pass
+    yt_prompt = _extract_yt_agent_prompt()
+    if yt_prompt:
+        blocks.append("## YT-Media-Pipeline agent charter (capabilities & skills)\n"
+                      + yt_prompt[:6000])
+    blocks.append("## Callable tools\n" + "\n".join(
+        f"- **{t.get('function', {}).get('name')}**: "
+        f"{t.get('function', {}).get('description', '').strip()}"
+        for t in ALL_TOOL_DEFINITIONS))
+    return "\n\n".join(blocks)
+
+
+AGENT_SYSTEM_PROMPT = _build_agent_system_prompt()
 
 
 @app.get("/api/agent/tools")
@@ -868,8 +909,6 @@ async def api_agent(payload: Dict[str, Any] = Body(...)):
             "tools": tool_defs,
             "tool_choice": "auto",
         }
-        if provider != "hf":
-            kwargs["response_format"] = {"type": "json_object"}
         try:
             response = client.chat.completions.create(**kwargs)
         except Exception as exc:

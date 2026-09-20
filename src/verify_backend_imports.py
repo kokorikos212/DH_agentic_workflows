@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 # ── Cross-repository path binding (same protocol as app.py) ───────────────
-PROJECT_ROOT = Path(__file__).resolve().parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent  # repo root
 WORKSPACE_ROOT = PROJECT_ROOT.parent
 DH_SRC = WORKSPACE_ROOT / "Digital_Humanities"
 YT_SRC = WORKSPACE_ROOT / "yt-media-pipeline"

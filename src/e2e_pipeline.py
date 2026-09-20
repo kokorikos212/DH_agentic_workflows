@@ -19,7 +19,7 @@ import os
 import sys
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent  # repo root
 WORKSPACE_ROOT = PROJECT_ROOT.parent
 DH_SRC = WORKSPACE_ROOT / "Digital_Humanities"
 YT_SRC = WORKSPACE_ROOT / "yt-media-pipeline"

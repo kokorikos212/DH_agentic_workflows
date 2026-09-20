@@ -15,3 +15,6 @@ output/
 
 # Sandbox runtime data (Digital_Humanities user settings land here)
 data/
+
+# graphify runtime state (interpreter pointers are machine-specific)
+graphify-out/.graphify_*

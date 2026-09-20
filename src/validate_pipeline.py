@@ -10,6 +10,10 @@ from __future__ import annotations
 
 import sys
 import time
+from pathlib import Path
+
+# app.py lives at the repo root; this script lives in src/
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import app
 

@@ -130,6 +130,13 @@ _LANG_MAP = {"Greek": "el", "English": "en", "Czech": "cs", "Auto-Detect": None}
 _YT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
 
+def _project_db_dir(user_id: str, project_id: str) -> Path:
+    """The user project's `databases` folder (created on demand)."""
+    db_dir = resolve_project_dir(user_id, project_id) / "databases"
+    db_dir.mkdir(parents=True, exist_ok=True)
+    return db_dir
+
+
 def _normalize_yt_input(link: str) -> str:
     """Accept a bare YouTube video ID and expand it to a watch URL."""
     link = link.strip()
@@ -138,15 +145,16 @@ def _normalize_yt_input(link: str) -> str:
     return link
 
 
-def _register_yt_download(url: str, info: Dict[str, Any]) -> bool:
-    """Register a harvested video in the yt-media-pipeline political SQL DB.
-
-    Mirrors the registration flow of ``core/persistence.py`` (Database /
-    Vids schema) used by the pipeline's own downloaders.
+def _register_yt_download(url: str, info: Dict[str, Any],
+                          user_id: str = "", project_id: str = "") -> bool:
+    """Register a harvested video in the user project's SQL DB
+    (``<project>/databases/youtube_channels.db``, the yt-media-pipeline
+    political schema). Mirrors ``core/persistence.py`` Database / Vids.
     """
     try:
         from core.persistence import Database
-        db = Database(str(YT_SRC / "db" / "youtube_channels.db"))
+        db_dir = _project_db_dir(user_id, project_id) if user_id else YT_SRC / "db"
+        db = Database(str(db_dir / "youtube_channels.db"))
         upload_date = info.get("upload_date") or ""
         publish = (f"{upload_date[:4]}-{upload_date[4:6]}-{upload_date[6:]}"
                    if len(upload_date) == 8 else upload_date)
@@ -492,7 +500,7 @@ async def api_ingest(payload: Dict[str, Any] = Body(...)):
                 info = ydl.extract_info(link, download=False) or {}
         except Exception:
             info = {}
-        db_ok = _register_yt_download(link, info)
+        db_ok = _register_yt_download(link, info, user_id, project_id)
 
         asr = _transcribe_local_audio(file_path, payload.get("language", "Auto-Detect"))
         if not asr.get("ok"):
@@ -837,14 +845,131 @@ def _build_agent_system_prompt() -> str:
     if yt_prompt:
         blocks.append("## YT-Media-Pipeline agent charter (capabilities & skills)\n"
                       + yt_prompt[:6000])
-    blocks.append("## Callable tools\n" + "\n".join(
-        f"- **{t.get('function', {}).get('name')}**: "
-        f"{t.get('function', {}).get('description', '').strip()}"
-        for t in ALL_TOOL_DEFINITIONS))
+    def _fmt_tools(defs) -> str:
+        return "\n".join(
+            f"- **{t.get('function', {}).get('name')}**: "
+            f"{t.get('function', {}).get('description', '').strip()}"
+            for t in defs)
+
+    blocks.append("## Callable tools\n"
+                  + _fmt_tools(ALL_TOOL_DEFINITIONS)
+                  + "\n\n## YT-Media-Pipeline tools\n"
+                  + _fmt_tools(YT_AGENT_TOOL_DEFS))
     return "\n\n".join(blocks)
 
 
 AGENT_SYSTEM_PROMPT = _build_agent_system_prompt()
+
+# ── YT-Media-Pipeline tools, callable by the studio agent ───────────────────
+YT_AGENT_TOOL_DEFS = [
+    {"type": "function", "function": {
+        "name": "query_database",
+        "description": "Execute a READ-ONLY SQL SELECT query against the user "
+                       "project's SQL database (Channels/Playlists/Vids/video_comments "
+                       "schema). db_path: 'political' (default) or 'player'.",
+        "parameters": {"type": "object", "properties": {
+            "sql": {"type": "string", "description": "SELECT query to run"},
+            "db_path": {"type": "string",
+                        "description": "'political' (default) or 'player'"},
+        }, "required": ["sql"]}}},
+    {"type": "function", "function": {
+        "name": "list_directory",
+        "description": "List files and directories inside the user's project "
+                       "sandbox. Inspection only.",
+        "parameters": {"type": "object", "properties": {
+            "relative_path": {"type": "string",
+                              "description": "Path relative to the project "
+                                             "sandbox (default '.')"},
+        }, "required": []}}},
+    {"type": "function", "function": {
+        "name": "download_video",
+        "description": "Download a single YouTube video (URL or 11-char ID) as "
+                       "mp3/m4a/wav/mp4 into the project sandbox and register "
+                       "it in the project SQL database.",
+        "parameters": {"type": "object", "properties": {
+            "url": {"type": "string", "description": "YouTube URL or video ID"},
+            "fmt": {"type": "string", "description": "mp3 (default), m4a, wav, mp4"},
+        }, "required": ["url"]}}},
+    {"type": "function", "function": {
+        "name": "video_comments",
+        "description": "Fetch the comments (top-level + replies) of a single "
+                       "YouTube video. use_mock=True serves canned comments "
+                       "without API credentials.",
+        "parameters": {"type": "object", "properties": {
+            "video_id_or_url": {"type": "string"},
+            "top_n": {"type": "integer"},
+            "use_mock": {"type": "boolean"},
+        }, "required": ["video_id_or_url"]}}},
+    {"type": "function", "function": {
+        "name": "harvest",
+        "description": "Harvest YouTube channel metadata, video stats and "
+                       "comments into the pipeline database. use_mock=True "
+                       "runs offline against canned data.",
+        "parameters": {"type": "object", "properties": {
+            "channel_ids": {"type": "array", "items": {"type": "string"}},
+            "with_comments": {"type": "boolean"},
+            "max_videos_per_channel": {"type": "integer"},
+            "use_mock": {"type": "boolean"},
+        }, "required": []}}},
+]
+
+
+def _yt_agent_tool(name: str, user_id: str, project_id: str, **args: Any) -> str:
+    """Dispatch a YT pipeline tool with sandbox-scoped paths."""
+    import agent.tools as yt_tools
+    if name == "query_database":
+        db_dir = _project_db_dir(user_id, project_id)
+        db_path = args.get("db_path")
+        if not db_path or db_path in ("political", "youtube", "youtube_channels"):
+            db_path = str(db_dir / "youtube_channels.db")
+        elif db_path == "player":
+            db_path = str(db_dir / "player.db")
+        elif db_path == "duckdb":
+            db_path = str(db_dir / "analytics.duckdb")
+        else:
+            given = Path(str(db_path))
+            db_path = str(given if given.is_absolute() else db_dir / given)
+        return yt_tools.query_database(
+            args.get("sql", ""), db_path=db_path,
+            filter_blank_text=bool(args.get("filter_blank_text", True)))
+    if name == "list_directory":
+        sandbox = resolve_project_dir(user_id, project_id).resolve()
+        rel = args.get("relative_path", ".") or "."
+        target = (sandbox / rel).resolve()
+        if not str(target).startswith(str(sandbox)):
+            return "Error: path escapes the project sandbox."
+        if not target.exists():
+            return f"Path not found: {rel}"
+        lines = []
+        for child in sorted(target.iterdir()):
+            kind = "DIR " if child.is_dir() else "FILE"
+            lines.append(f"{kind}  {child.name}")
+        return "\n".join(lines) if lines else "(empty directory)"
+    if name == "download_video":
+        out = str(resolve_project_dir(user_id, project_id) / "input" / "audio")
+        result = yt_tools.download_video(
+            args.get("url", ""), fmt=args.get("fmt", "mp3"), output_dir=out,
+            save_name=args.get("save_name"))
+        url = args.get("url", "")
+        vid = (url.split("v=")[-1].split("&")[0] if "v=" in url
+               else url if len(url) == 11 else "")
+        _register_yt_download(url, {"id": vid}, user_id, project_id)
+        return result
+    if name == "video_comments":
+        return yt_tools.video_comments(
+            args.get("video_id_or_url", ""),
+            top_n=args.get("top_n"),
+            use_mock=bool(args.get("use_mock", False)))
+    if name == "harvest":
+        return yt_tools.harvest(
+            channel_ids=args.get("channel_ids"),
+            with_comments=bool(args.get("with_comments", True)),
+            max_videos_per_channel=int(args.get("max_videos_per_channel", 0) or 0),
+            use_mock=bool(args.get("use_mock", False)))
+    return f"Error: unknown YT tool '{name}'."
+
+
+YT_AGENT_TOOL_NAMES = {t["function"]["name"] for t in YT_AGENT_TOOL_DEFS}
 
 
 @app.get("/api/agent/tools")
@@ -854,7 +979,7 @@ async def api_agent_tools():
         {"name": t.get("function", {}).get("name", ""),
          "description": t.get("function", {}).get("description", ""),
          "parameters": t.get("function", {}).get("parameters", {}).get("properties", {})}
-        for t in ALL_TOOL_DEFINITIONS
+        for t in (ALL_TOOL_DEFINITIONS + YT_AGENT_TOOL_DEFS)
     ]}
 
 
@@ -891,7 +1016,8 @@ async def api_agent(payload: Dict[str, Any] = Body(...)):
             else "https://api.deepseek.com"),
     )
 
-    tool_defs = filter_tool_definitions(set()) or ALL_TOOL_DEFINITIONS
+    tool_defs = (filter_tool_definitions(set()) or ALL_TOOL_DEFINITIONS) \
+        + YT_AGENT_TOOL_DEFS
     tool_map = _build_tool_map(set())
 
     messages = [{"role": "system", "content": AGENT_SYSTEM_PROMPT}]
@@ -928,6 +1054,10 @@ async def api_agent(payload: Dict[str, Any] = Body(...)):
                 result, status = "Error: could not parse tool arguments.", "error"
             else:
                 handler = tool_map.get(name)
+                if handler is None and name in YT_AGENT_TOOL_NAMES:
+                    def _call_yt_tool():
+                        return _yt_agent_tool(name, user_id, payload.get("project_id", ""), **args)
+                    handler = _call_yt_tool
                 if handler is None:
                     result, status = f"Unknown tool '{name}'.", "error"
                 else:
@@ -986,7 +1116,8 @@ async def api_ingest_channel(payload: Dict[str, Any] = Body(...)):
 
     try:
         from core.persistence import Database
-        db = Database(str(YT_SRC / "db" / "youtube_channels.db"))
+        db_dir = _project_db_dir(user_id, project_id)
+        db = Database(str(db_dir / "youtube_channels.db"))
         if channel_id:
             existing = db.execute(
                 "SELECT relational_channel_id FROM Channels WHERE channel_id = ?",

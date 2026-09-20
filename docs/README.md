@@ -18,6 +18,8 @@ by a FastAPI backend (`app.py`) that wires two sibling engine repositories:
 
 ```
 app.py                  FastAPI entry point (SPA + REST layer + /lib assets)
+config/                 Node toolchain configs (package.json, tsconfig,
+                        vite.config — npm runs with --prefix config)
 src/                    React SPA + Python pipeline scripts
 src/components/         SPA components (login gate, …)
 src/tools/              local Vis.js canvas engine, SPARQL presets
@@ -41,8 +43,8 @@ venv/bin/python -m pip install torch --index-url https://download.pytorch.org/wh
 venv/bin/python -m pip install -r requirements.txt
 
 # 3. Build the SPA (Node 20+; system Node 18 is too old for Vite 8)
-npm install --legacy-peer-deps
-npm run build          # produces dist/, served by app.py at "/"
+npm --prefix config install --legacy-peer-deps
+npm --prefix config run build    # produces dist/, served by app.py at "/"
 
 # 4. Launch
 venv/bin/python app.py          # http://localhost:7860

@@ -18,11 +18,11 @@
     "jsx": "react-jsx",
     "paths": {
       "@/*": [
-        "./*"
+        "../*"
       ]
     },
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "exclude": ["node_modules", "dist", "venv"]
+  "exclude": ["node_modules", "dist", "venv", "../node_modules", "../dist", "../venv"]
 }

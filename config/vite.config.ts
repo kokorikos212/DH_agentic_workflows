@@ -3,12 +3,16 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import {defineConfig} from 'vite';
 
+// This config lives in config/ and runs with its cwd there, so the Vite
+// project root is the repository root (index.html, src/).
 export default defineConfig(() => {
   return {
+    root: '..',
+    // outDir defaults to 'dist' under the Vite root — i.e. the repo root.
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(__dirname, '..'),
       },
     },
     server: {

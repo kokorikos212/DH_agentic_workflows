@@ -511,6 +511,104 @@ async def api_divergence(payload: Dict[str, Any] = Body(...)):
         return {"ok": False, "error": str(exc)}
 
 
+HELP_TEXT = """================================================================================
+🏛️  TALOS: AGENTIC DISCOURSE EXTRACTION & DEMOCRATIC DELIBERATION ENGINE
+================================================================================
+Author:     Panos Mavroudis (Department of Applied Mathematics)
+Supervisor: TALOS Project (AI4SSH) — https://talos-ai4ssh.uoc.gr/
+Host Lab:   TALOS Artificial Intelligence for Social Sciences and Humanities
+            University of Crete, Greece
+================================================================================
+
+OVERVIEW & RESEARCH MISSION:
+--------------------------------------------------------------------------------
+Talos is an interdisciplinary computational social science framework designed to
+evaluate democratic deliberation and political discourse within institutional and
+civic bodies (such as student union assemblies and parliamentary sessions).
+
+The original research question investigates whether rival political factions produce
+substantive policy divergence on concrete issues, or if practical differences are
+minimal—leading to escalated rhetorical framing, ideological posturing, and emotional
+intensity to capture collective attention. By translating unstructured
+debate records into computable semantic graphs and statistical divergence models,
+Talos operationalizes Habermasian communicative action and computational social
+choice metrics.
+
+CORE SYSTEM CAPABILITIES & FUNCTIONS:
+--------------------------------------------------------------------------------
+1. Multi-Tenant Sandboxed Workspaces & Batch Retrieval
+   • Structured user authentication, session isolation, and project spaces.
+   • Unique execution batch architecture (BATCH_{UUID}) with manifest.json logging
+     to process, track, and package bulk multimodal runs via a single ID.
+
+2. Multimodal Ingestion Deck
+   • Media stream and YouTube harvesting via yt-dlp to 16kHz mono audio.
+   • Multilingual speech-to-text transcription via Whisper (el, en, cs).
+   • Vision-Language OCR for printed manifests, scanned flyers, and council acts.
+
+3. Micro-Ontology Knowledge Graph Synthesis
+   • Extracts natural language arguments into W3C-compliant RDF Turtle (.ttl):
+     - IBIS (http://purl.org/ibis#): Friction, issues, positions, rebuttals.
+     - AIF (http://www.arg.tech/aif#): Formal claim reification and support edges.
+     - SKOS (http://www.w3.org/2004/02/skos/core#): Institutional concept hubs and MTs.
+     - PROV-O (http://www.w3.org/ns/prov#): Reified speech acts and speaker attribution.
+     - Schema.org: Civic agents, organizations, and aboutness relations.
+
+4. Deterministic Pipeline Invariants (I–V)
+   • 100% Graph Connectivity: Automatically binds isolated degree-0 nodes.
+   • Speech-Act Noise Filter: Strips phatic chatter and administrative overhead.
+   • Typed Edge Directionality: Rigorously structures rebuts/supports vectors.
+   • Concise Label Abstraction: Enforces 3–7 word rdfs:label limits.
+   • Canonical URI Normalization: Deduplicates coreferences across speaker turns.
+
+5. Discourse Statistics & Vocabulary Divergence Engine
+   • Computes Monroe et al. Weighted Log-Odds ratios with uninformative Dirichlet
+     priors to isolate discriminative faction vocabularies.
+   • Quantifies distributional distance via Jensen-Shannon Divergence (JSD),
+     Pearson's Chi-Square (χ²) independence tests, and Vector Cosine Similarity.
+
+6. Interactive Visualization & SPARQL Analytics
+   • Talos RDF Viewer: PyVis/Vis.js interactive network with physics freeze,
+     node filtering, wildcard searches, and live node deletion.
+   • Thesis SPARQL Suite: Executes queries for Node Divergence (D_nd), Hub-Node
+     Centrality (W_hub), and Discourse Quality Index (DQI) benchmarks.
+   • Obsidian PKM Vault Exporter: Generates atomic MindPixel notes with YAML frontmatter
+     and wikilinks for personal knowledge management.
+
+CLI USAGE EXAMPLES:
+--------------------------------------------------------------------------------
+• Process a conversation or transcript into an RDF graph:
+  $ python run_pipeline.py --input data/assembly.txt --output-dir output/
+
+• Run batch vocabulary divergence across two faction corpora:
+  $ python -m src.cli.analyze_factions \\
+      --dir-a data/projects/demo/faction_a/ \\
+      --dir-b data/projects/demo/faction_b/ \\
+      --out-dir analysis_results/
+
+• Launch the complete web studio locally:
+  $ python3 app.py (Default: http://localhost:7860)
+
+For project documentation and research updates, visit: https://talos-ai4ssh.uoc.gr/
+================================================================================
+
+AVAILABLE UNIX NAVIGATION COMMANDS:
+--------------------------------------------------------------------------------
+  cd <project>      Switch active project (e.g., cd parliament_debate_2026)
+  cd ..             Move up to /workspaces root directory
+  ls [-la]          List directory contents (projects at root, files in project)
+  pwd               Print current working directory path
+  mkdir <name>      Create a new project workspace directory
+  touch <filename>  Create a new file in the current project
+  cat <filename>    Display file contents or summary
+  rm <target>       Remove a file (or "rm -r <project>" to remove project)
+  whoami            Print current authenticated identity
+  status            Display gateway and active project telemetry
+  clear             Clear the terminal window buffer
+  history           Show command execution history
+================================================================================"""
+
+
 # Whitelisted command palette only — no arbitrary shell, no pipes/redirects.
 # execute_project_bash additionally confines paths to the project sandbox and
 # blocks dangerous commands (its own BLOCKED_COMMANDS guardrail).
@@ -524,6 +622,29 @@ async def api_terminal(payload: Dict[str, Any] = Body(...)):
     command = payload.get("command", "").strip()
     cwd = payload.get("cwd", "")
     head = command.split()[0].lower() if command else ""
+
+    # Virtual commands answered server-side without touching the shell
+    if head == "help":
+        return {"ok": True, "output": HELP_TEXT, "cwd": cwd}
+    if head == "whoami":
+        return {"ok": True, "cwd": cwd,
+                "output": f"Authenticated identity: {user_id or 'anonymous'}"}
+    if head == "status":
+        proj = resolve_project_dir(user_id, project_id)
+        try:
+            n_files = sum(1 for f in proj.rglob("*") if f.is_file()) if proj.exists() else 0
+        except Exception:
+            n_files = 0
+        return {"ok": True, "cwd": cwd, "output": (
+            "TALOS GATEWAY TELEMETRY\n"
+            f"  user      : {user_id or 'anonymous'}\n"
+            f"  project   : {project_id}\n"
+            f"  sandbox   : {proj}\n"
+            f"  files     : {n_files}\n"
+            f"  provider  : {resolve_llm_provider(user_id)}\n"
+            f"  health    : {'ok' if proj.exists() else 'project not initialized'}"
+        )}
+
     if head not in TERMINAL_ALLOWED_COMMANDS:
         return {"ok": False, "cwd": cwd,
                 "error": (f"Command '{head or '(empty)'}' not allowed. Available: "

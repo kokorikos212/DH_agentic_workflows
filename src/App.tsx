@@ -1223,6 +1223,22 @@ export default function App() {
       }
     ];
 
+    // history is answered locally from the session's command log
+    if (trimmed.toLowerCase() === 'history') {
+      const histLines = commandHistory.length
+        ? [...commandHistory].map((c, i) => `  ${String(i + 1).padStart(3)}  ${c}`)
+        : ['  (no commands yet)'];
+      entries.push({
+        id: `${cmdId}-res`,
+        type: 'output',
+        cwd: terminalCwd,
+        text: 'Command history:',
+        lines: histLines
+      });
+      setTerminalHistory(prev => [...prev, ...entries].slice(-120));
+      return;
+    }
+
     // Real execution — Digital_Humanities sandboxed bash with a whitelisted
     // command palette (ls, pwd, cd, cat, mkdir, rm, touch, tree, head)
     try {
@@ -1235,7 +1251,7 @@ export default function App() {
           type: 'output',
           cwd: res.cwd ?? terminalCwd,
           text: res.output,
-          lines: res.output.split('\n').slice(0, 40)
+          lines: res.output.split('\n').slice(0, 200)
         });
       } else {
         entries.push({

@@ -78,6 +78,19 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+export interface AgentToolCallResult {
+  tool: string;
+  details: string;
+  status: 'done' | 'error';
+}
+
+export interface AgentResponse {
+  ok: boolean;
+  reply?: string;
+  error?: string;
+  tool_calls?: AgentToolCallResult[];
+}
+
 export const api = {
   synthesize: (text: string, userId: string, projectId: string) =>
     post<SynthesizeResponse>('/api/synthesize_graph', {
@@ -167,6 +180,25 @@ export const api = {
       user_id: userId,
       project_id: projectId,
     }),
+
+  agent: (
+    message: string,
+    userId: string,
+    projectId: string,
+    history: Array<{ role: string; content: string }>
+  ) =>
+    post<AgentResponse>('/api/agent', {
+      message,
+      user_id: userId,
+      project_id: projectId,
+      history,
+    }),
+
+  agentTools: () =>
+    fetch('/api/agent/tools').then(r => r.json()) as Promise<{
+      ok: boolean;
+      tools: Array<{ name: string; description: string }>;
+    }>,
 
   healthReport: (ttl: string) =>
     post<{ ok: boolean; error?: string; health: HealthReport }>('/api/health_report', { ttl }),

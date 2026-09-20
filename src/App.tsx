@@ -929,7 +929,7 @@ export default function App() {
     }
   }, [agentMessages, isAgentOpen, isAgentMinimized, isAgentThinking]);
 
-  const handleSendAgentMessage = (rawText?: string) => {
+  const handleSendAgentMessage = async (rawText?: string) => {
     const textToSend = rawText !== undefined ? rawText : agentInput;
     const trimmed = textToSend.trim();
     if (!trimmed || isAgentThinking) return;
@@ -950,248 +950,42 @@ export default function App() {
       ? `${deepseekKey.slice(0, 7)}...${deepseekKey.slice(-4)}`
       : deepseekKey;
 
-    setTimeout(() => {
+    try {
+      // Real DeepSeek agent with the Digital_Humanities pipeline tool map
+      // (tagging, triples, conversation analysis, writer, graphs, Obsidian)
+      const history = agentMessages.slice(-8).map(m => ({
+        role: m.role === 'user' ? 'user' : 'assistant',
+        content: m.content
+      }));
+      const res = await api.agent(trimmed, currentUser, activeProject, history);
+      if (!res.ok) throw new Error(res.error || 'agent failed');
+
+      const agentMsg: AgentMessage = {
+        id: `agent-${Date.now()}`,
+        role: 'agent',
+        content: res.reply || '(no reply)',
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        toolCalls: (res.tool_calls ?? []).map(tc => ({
+          tool: tc.tool,
+          details: tc.details,
+          status: tc.status === 'error' ? 'error' : 'done'
+        })),
+        apiKeyUsed: activeKeyFormatted || 'unset',
+        providerUsed: 'DeepSeek Chat'
+      };
+      setAgentMessages(prev => [...prev, agentMsg]);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setAgentMessages(prev => [...prev, {
+        id: `agent-${Date.now()}`,
+        role: 'system',
+        content: `Agent error: ${message}`,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      }]);
+      addLog(`Agent request failed: ${message}`);
+    } finally {
       setIsAgentThinking(false);
-      const lower = trimmed.toLowerCase();
-      const agentMsgId = `agent-${Date.now()}`;
-      const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-      // 1. INITIATE INGESTION GIVEN A LINK
-      const urlMatch = trimmed.match(/(https?:\/\/[^\s]+|www\.[^\s]+)/i);
-      if (lower.includes('ingest') || lower.includes('harvest') || lower.includes('transcribe') || urlMatch) {
-        const targetUrl = urlMatch ? urlMatch[0] : streamUrl;
-        setStreamUrl(targetUrl);
-        setIngestMode('video');
-
-        setIsHarvesting(true);
-        setHarvestProgress(20);
-        addLog(`[Talos Agent] Initiated ingestion pipeline for stream: ${targetUrl}`);
-
-        const harvestInterval = setInterval(() => {
-          setHarvestProgress(p => {
-            if (p >= 90) {
-              clearInterval(harvestInterval);
-              setIsHarvesting(false);
-              const generatedTranscript = `[Whisper ASR Ingestion for ${targetUrl}]:\n` +
-                `Speaker_1: "Deliberation priority must address the structural variance across student factions."\n` +
-                `Speaker_2: "We formally move to record dissenting positions in the RDF Turtle micro-ontology."`;
-              setCorpusBuffer(generatedTranscript);
-              addLog(`[Talos Agent] Speech harvesting finished. Buffer populated (${generatedTranscript.length} chars).`);
-              return 100;
-            }
-            return p + 25;
-          });
-        }, 400);
-
-        setAgentMessages(prev => [
-          ...prev,
-          {
-            id: agentMsgId,
-            role: 'agent',
-            timestamp,
-            apiKeyUsed: activeKeyFormatted,
-            providerUsed: llmProvider,
-            toolCalls: [
-              {
-                tool: 'initiate_ingestion',
-                target: targetUrl,
-                details: `Stream: ${targetUrl} | Pipeline: yt-dlp + Whisper ASR (16kHz mono)`,
-                status: 'done'
-              }
-            ],
-            content: `I have initiated the multimodal speech ingestion pipeline for **${targetUrl}**.\n\n• Audio extraction is operating via \`yt-dlp\` downsampling to 16kHz mono.\n• Whisper ASR speech-to-text decoding is active.\n• Resulting transcript is being routed into your Ingestion Deck corpus buffer.`
-          }
-        ]);
-        return;
-      }
-
-      // 2. CREATE FILE
-      if (lower.includes('create') || lower.includes('touch') || lower.includes('make file') || lower.includes('add file')) {
-        const fileMatch = trimmed.match(/([a-zA-Z0-9_\-.]+\.(ttl|md|txt|json|csv|py|owl|rdf|html))/i)
-          || trimmed.match(/(?:file|named|name)\s+([a-zA-Z0-9_\-.]+)/i);
-
-        const filename = fileMatch ? fileMatch[1] : `note_${Date.now().toString().slice(-4)}.ttl`;
-        const ext = filename.split('.').pop()?.toLowerCase() || 'txt';
-
-        let inferredType = 'Document';
-        let relDir = 'documents';
-        if (ext === 'ttl' || ext === 'owl' || ext === 'rdf') {
-          inferredType = 'Turtle RDF';
-          relDir = 'rdf';
-        } else if (ext === 'md') {
-          inferredType = 'Markdown';
-          relDir = 'documents';
-        } else if (ext === 'json') {
-          inferredType = 'JSON Schema';
-          relDir = 'manifests';
-        }
-
-        const sizeStr = `${(Math.random() * 8 + 3).toFixed(1)} KB`;
-        const newFileObj = {
-          name: filename,
-          type: inferredType,
-          size: sizeStr,
-          relPath: `${relDir}/${filename}`
-        };
-
-        setProjectFiles(prev => {
-          if (prev.some(f => f.name === filename)) return prev;
-          return [newFileObj, ...prev];
-        });
-
-        addLog(`[Talos Agent] Created file "${filename}" (${sizeStr}) in project /workspaces/${activeProject}`);
-
-        setAgentMessages(prev => [
-          ...prev,
-          {
-            id: agentMsgId,
-            role: 'agent',
-            timestamp,
-            apiKeyUsed: activeKeyFormatted,
-            providerUsed: llmProvider,
-            toolCalls: [
-              {
-                tool: 'create_file',
-                target: `${relDir}/${filename}`,
-                details: `Workspace: /workspaces/${activeProject} | Type: ${inferredType} | Size: ${sizeStr}`,
-                status: 'done'
-              }
-            ],
-            content: `Successfully created **\`${filename}\`** in project **${activeProject}**.\n\nThe file is registered at \`/workspaces/${activeProject}/${relDir}/${filename}\` and is immediately accessible via the Unix Terminal (\`cat ${filename}\`) and the GUI Files Table.`
-          }
-        ]);
-        return;
-      }
-
-      // 3. DELETE FILE
-      if (lower.includes('delete') || lower.includes('remove') || lower.includes('rm ') || lower.includes('drop file')) {
-        const fileMatch = trimmed.match(/([a-zA-Z0-9_\-.]+\.[a-zA-Z0-9]+)/i)
-          || trimmed.match(/(?:file|named|name)\s+([a-zA-Z0-9_\-.]+)/i);
-
-        let targetFile = fileMatch ? fileMatch[1] : '';
-        if (!targetFile && projectFiles.length > 0) {
-          const found = projectFiles.find(f => lower.includes(f.name.toLowerCase()));
-          if (found) targetFile = found.name;
-        }
-
-        if (targetFile) {
-          const exists = projectFiles.some(f => f.name.toLowerCase() === targetFile.toLowerCase());
-          if (exists) {
-            setProjectFiles(prev => prev.filter(f => f.name.toLowerCase() !== targetFile.toLowerCase()));
-            addLog(`[Talos Agent] Deleted file "${targetFile}" from /workspaces/${activeProject}`);
-
-            setAgentMessages(prev => [
-              ...prev,
-              {
-                id: agentMsgId,
-                role: 'agent',
-                timestamp,
-                apiKeyUsed: activeKeyFormatted,
-                providerUsed: llmProvider,
-                toolCalls: [
-                  {
-                    tool: 'delete_file',
-                    target: targetFile,
-                    details: `Purged from /workspaces/${activeProject}`,
-                    status: 'done'
-                  }
-                ],
-                content: `Deleted **\`${targetFile}\`** from the active sandbox workspace **${activeProject}**.\n\nThe file index has been synchronized across the system.`
-              }
-            ]);
-            return;
-          }
-        }
-
-        setAgentMessages(prev => [
-          ...prev,
-          {
-            id: agentMsgId,
-            role: 'agent',
-            timestamp,
-            apiKeyUsed: activeKeyFormatted,
-            providerUsed: llmProvider,
-            toolCalls: [
-              {
-                tool: 'delete_file',
-                target: targetFile || 'unknown',
-                details: 'File not found in project sandbox',
-                status: 'error'
-              }
-            ],
-            content: `Could not locate file **\`${targetFile || 'specified'}\`** in active project **${activeProject}**.\n\nCurrent available files in workspace:\n${projectFiles.map(f => `• \`${f.name}\` (${f.size})`).join('\n')}`
-          }
-        ]);
-        return;
-      }
-
-      // 4. LIST FILES / PROJECT STATUS
-      if (lower.includes('list') || lower.includes('files') || lower.includes('status') || lower.includes('ls')) {
-        setAgentMessages(prev => [
-          ...prev,
-          {
-            id: agentMsgId,
-            role: 'agent',
-            timestamp,
-            apiKeyUsed: activeKeyFormatted,
-            providerUsed: llmProvider,
-            toolCalls: [
-              {
-                tool: 'inspect_project',
-                target: activeProject,
-                details: `${projectFiles.length} sandboxed files | Gateway: ${currentUser}`,
-                status: 'done'
-              }
-            ],
-            content: `**Workspace Telemetry for \`${activeProject}\`:**\n• **Active User:** \`${currentUser}\`\n• **API Enclave:** \`${llmProvider}\` (Key: \`${activeKeyFormatted}\`)\n• **Working Directory:** \`/workspaces/${activeProject}\`\n\n**Sandboxed Files (${projectFiles.length}):**\n${projectFiles.map(f => `• \`${f.name}\` — *${f.type}* (${f.size})`).join('\n')}`
-          }
-        ]);
-        return;
-      }
-
-      // 5. SWITCH PROJECT
-      if (lower.includes('switch project') || lower.includes('change project') || lower.includes('cd ')) {
-        const projMatch = projectsList.find(p => lower.includes(p.toLowerCase()));
-        if (projMatch) {
-          setActiveProject(projMatch);
-          setTerminalCwd(projMatch);
-          addLog(`[Talos Agent] Switched active workspace to "${projMatch}".`);
-          setAgentMessages(prev => [
-            ...prev,
-            {
-              id: agentMsgId,
-              role: 'agent',
-              timestamp,
-              apiKeyUsed: activeKeyFormatted,
-              providerUsed: llmProvider,
-              toolCalls: [
-                {
-                  tool: 'switch_workspace',
-                  target: projMatch,
-                  details: `Switched active project to ${projMatch}`,
-                  status: 'done'
-                }
-              ],
-              content: `Switched active project workspace to **\`${projMatch}\`**.\nAll subsequent file operations and analytics now target this project space.`
-            }
-          ]);
-          return;
-        }
-      }
-
-      // 6. DEFAULT GENERAL RESEARCH / DELIBERATION RESPONSE
-      setAgentMessages(prev => [
-        ...prev,
-        {
-          id: agentMsgId,
-          role: 'agent',
-          timestamp,
-          apiKeyUsed: activeKeyFormatted,
-          providerUsed: llmProvider,
-          content: `I have processed your query with **${llmProvider}** for project **${activeProject}**.\n\nIn this workspace, you can manage discourse micro-ontologies (IBIS, AIF, SKOS, PROV-O), execute Jensen-Shannon Divergence (JSD) benchmarks, and run automated speech transcription via Whisper ASR.\n\n**Quick actions available:**\n• *"Create file analysis_results.ttl"*\n• *"Delete transcript_session_01.md"*\n• *"Ingest https://www.youtube.com/watch?v=parliament-assembly-live"*\n• *"List project files"*`
-        }
-      ]);
-    }, 650);
+    }
   };
 
   const executeTerminalCommand = async (rawCmd: string) => {

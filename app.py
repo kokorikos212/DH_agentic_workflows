@@ -62,6 +62,7 @@ from src.auth import (  # noqa: E402
     create_project,
 )
 from src.config import resolve_project_dir  # noqa: E402
+from src.config import config  # noqa: E402
 from src.auth_keys import (  # noqa: E402
     load_user_keys,
     save_user_keys,
@@ -75,6 +76,8 @@ from src.ingestion import (  # noqa: E402
     save_transcribed_document,
 )
 from src.pipeline import run_pipeline  # noqa: E402
+from src.pipeline import _build_tool_map  # noqa: E402
+from src.tools import ALL_TOOL_DEFINITIONS, filter_tool_definitions  # noqa: E402
 from src.visualizer import render_rdf_graph, execute_sparql_query  # noqa: E402
 from src.queries import PRESET_SPARQL_QUERIES, execute_sparql  # noqa: E402
 from src.analytics.health_diagnostics import graph_health_report  # noqa: E402
@@ -572,10 +575,16 @@ async def api_ingest_upload(
     return _transcribe_local_audio(str(target), language)
 
 
+# The pipeline/agent resolve "DEEPSEEK_KEY" / "HF_TOKEN"; the UI vault uses
+# friendly names, so map them before persisting.
+_KEY_NAME_MAP = {"deepseek": "DEEPSEEK_KEY", "hf": "HF_TOKEN"}
+
+
 @app.post("/api/keys")
 async def api_save_keys(payload: Dict[str, Any] = Body(...)):
     user_id = payload.get("user_id", "")
-    keys = {str(k): str(v) for k, v in payload.get("keys", {}).items() if v}
+    keys = {_KEY_NAME_MAP.get(str(k), str(k)): str(v)
+            for k, v in payload.get("keys", {}).items() if v}
     msgs = []
     if keys:
         msgs.append(save_user_keys(user_id, keys))
@@ -784,6 +793,118 @@ async def api_health_report(payload: Dict[str, Any] = Body(...)):
     if "error" in health:
         return {"ok": False, "error": health["error"]}
     return {"ok": True, "health": health}
+
+
+AGENT_SYSTEM_PROMPT = (
+    "You are the Talos Discourse Studio agent, operating inside the user's "
+    "sandboxed Digital_Humanities workspace. You have access to tools drawn "
+    "from the Talos pipeline: linguistic tagging, triple generation, "
+    "conversation analysis, file writing, semantic graph generation, and "
+    "Obsidian note building. Call a tool whenever the user's request matches "
+    "one of these actions; otherwise answer concisely. Never claim to have "
+    "run a tool you did not call."
+)
+
+
+@app.get("/api/agent/tools")
+async def api_agent_tools():
+    """Tool descriptions drawn from the Digital_Humanities pipeline."""
+    return {"ok": True, "tools": [
+        {"name": t.get("function", {}).get("name", ""),
+         "description": t.get("function", {}).get("description", ""),
+         "parameters": t.get("function", {}).get("parameters", {}).get("properties", {})}
+        for t in ALL_TOOL_DEFINITIONS
+    ]}
+
+
+@app.post("/api/agent")
+async def api_agent(payload: Dict[str, Any] = Body(...)):
+    """Conversational agent backed by the real DeepSeek API, with tool-calling
+    over the Digital_Humanities pipeline tool map (the same tools the
+    agentic synthesis loop uses)."""
+    message = payload.get("message", "").strip()
+    if not message:
+        return {"ok": False, "error": "Empty message."}
+    user_id = payload.get("user_id", "")
+    history = payload.get("history", []) or []
+
+    provider = resolve_llm_provider(user_id) or config.llm_provider or "deepseek"
+    model = config.llm_model or "deepseek-chat"
+    if provider == "hf" and model == "deepseek-chat":
+        model = "Qwen/Qwen2.5-72B-Instruct"
+    active_key = (
+        resolve_api_key(user_id, "HF_TOKEN") or config.llm_api_key
+        if provider == "hf"
+        else resolve_api_key(user_id, "DEEPSEEK_KEY") or config.llm_api_key
+    )
+    if not active_key:
+        return {"ok": False,
+                "error": "No API key configured for the agent. Save a DeepSeek "
+                         "key in the Client Key Enclave (Screen 1) first."}
+
+    import openai
+    client = openai.OpenAI(
+        api_key=active_key,
+        base_url=config.llm_base_url
+        or ("https://api-inference.huggingface.co/v1" if provider == "hf"
+            else "https://api.deepseek.com"),
+    )
+
+    tool_defs = filter_tool_definitions(set()) or ALL_TOOL_DEFINITIONS
+    tool_map = _build_tool_map(set())
+
+    messages = [{"role": "system", "content": AGENT_SYSTEM_PROMPT}]
+    for item in history[-8:]:
+        role = item.get("role")
+        if role in ("user", "assistant") and item.get("content"):
+            messages.append({"role": role, "content": str(item["content"])[:2000]})
+    messages.append({"role": "user", "content": message})
+
+    tool_log: List[Dict[str, Any]] = []
+    for _iteration in range(1, 7):
+        kwargs: dict = {
+            "model": model,
+            "messages": messages,
+            "tools": tool_defs,
+            "tool_choice": "auto",
+        }
+        if provider != "hf":
+            kwargs["response_format"] = {"type": "json_object"}
+        try:
+            response = client.chat.completions.create(**kwargs)
+        except Exception as exc:
+            return {"ok": False, "error": f"LLM request failed: {exc}",
+                    "tool_calls": tool_log}
+        response_message = response.choices[0].message
+        tool_calls = response_message.tool_calls
+        if not tool_calls:
+            return {"ok": True, "reply": response_message.content or "",
+                    "tool_calls": tool_log}
+        messages.append(response_message)
+        for tool_call in tool_calls:
+            name = tool_call.function.name
+            try:
+                args = json.loads(tool_call.function.arguments or "{}")
+            except json.JSONDecodeError:
+                result, status = "Error: could not parse tool arguments.", "error"
+            else:
+                handler = tool_map.get(name)
+                if handler is None:
+                    result, status = f"Unknown tool '{name}'.", "error"
+                else:
+                    try:
+                        result = str(handler(**args))[:4000]
+                        status = "done"
+                    except Exception as exc:
+                        result, status = f"Tool error: {exc}", "error"
+            tool_log.append({"tool": name, "details": str(args)[:200], "status": status})
+            messages.append({
+                "role": "tool",
+                "tool_call_id": tool_call.id,
+                "content": result,
+            })
+    return {"ok": True, "reply": "(stopped after max tool iterations)",
+            "tool_calls": tool_log}
 
 
 @app.get("/api/health")

@@ -1192,7 +1192,7 @@ export default function App() {
     }, 650);
   };
 
-  const executeTerminalCommand = (rawCmd: string) => {
+  const executeTerminalCommand = async (rawCmd: string) => {
     const trimmed = rawCmd.trim();
     if (!trimmed) return;
 
@@ -1202,14 +1202,13 @@ export default function App() {
     setTerminalInput('');
 
     const cmdId = `cmd-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-    const currentPath = terminalCwd ? `/workspaces/${terminalCwd}` : '/workspaces';
 
-    // Split command
-    const parts = trimmed.split(/\s+/);
-    const cmd = parts[0].toLowerCase();
-    const args = parts.slice(1);
+    if (trimmed.toLowerCase() === 'clear' || trimmed.toLowerCase() === 'cls') {
+      setTerminalHistory([]);
+      return;
+    }
 
-    const newEntries: Array<{
+    const entries: Array<{
       id: string;
       type: 'command' | 'output' | 'error' | 'success' | 'info';
       cwd: string;
@@ -1224,463 +1223,45 @@ export default function App() {
       }
     ];
 
-    if (cmd === 'clear' || cmd === 'cls') {
-      setTerminalHistory([]);
-      return;
-    } else if (cmd === 'pwd') {
-      newEntries.push({
-        id: `${cmdId}-res`,
-        type: 'output',
-        cwd: terminalCwd,
-        text: currentPath
-      });
-    } else if (cmd === 'ls' || cmd === 'dir' || cmd === 'll') {
-      if (!terminalCwd) {
-        // At /workspaces root: list all project directories
-        const lines = [
-          `total ${projectsList.length}`,
-          ...projectsList.map(p => {
-            const isCurrent = p === activeProject;
-            return `drwxr-xr-x  4  ${currentUser.padEnd(16)}  staff  4096  Sep 20 06:12  📁 ${p}/${isCurrent ? '  (active)' : ''}`;
-          }),
-          '',
-          `💡 Tip: Type "cd <project_name>" to enter a project workspace.`
-        ];
-        newEntries.push({
-          id: `${cmdId}-res`,
-          type: 'info',
-          cwd: terminalCwd,
-          text: `Contents of ${currentPath}:`,
-          lines
-        });
-      } else {
-        // Inside a project: list files
-        const lines = [
-          `total ${projectFiles.length + 2}`,
-          `drwxr-xr-x  2  ${currentUser.padEnd(16)}  staff  4096  Sep 20 06:12  .`,
-          `drwxr-xr-x  4  ${currentUser.padEnd(16)}  staff  4096  Sep 20 06:12  ..`,
-          ...projectFiles.map(f => {
-            const icon = f.type.toLowerCase().includes('audio') ? '🎵' : f.type.toLowerCase().includes('rdf') || f.name.endsWith('.ttl') ? '🕸️' : '📄';
-            return `-rw-r--r--  1  ${currentUser.padEnd(16)}  staff  ${f.size.padStart(8)}  Sep 20 06:12  ${icon} ${f.name}`;
-          })
-        ];
-        newEntries.push({
+    // Real execution — Digital_Humanities sandboxed bash with a whitelisted
+    // command palette (ls, pwd, cd, cat, mkdir, rm, touch, tree, head)
+    try {
+      const res = await api.terminal(trimmed, terminalCwd, currentUser, activeProject);
+      if (!res.ok) throw new Error(res.error || 'command failed');
+      setTerminalCwd(res.cwd ?? terminalCwd);
+      if (res.output) {
+        entries.push({
           id: `${cmdId}-res`,
           type: 'output',
-          cwd: terminalCwd,
-          text: `Contents of ${currentPath}:`,
-          lines
-        });
-      }
-    } else if (cmd === 'cd') {
-      const target = args[0] ? args[0].replace(/\/$/, '') : '';
-      if (!target || target === '~' || target === '/' || target === '/workspaces') {
-        setTerminalCwd('');
-        newEntries.push({
-          id: `${cmdId}-res`,
-          type: 'info',
-          cwd: '',
-          text: `Navigated to top-level workspace root: /workspaces`
-        });
-      } else if (target === '..') {
-        if (terminalCwd) {
-          setTerminalCwd('');
-          newEntries.push({
-            id: `${cmdId}-res`,
-            type: 'info',
-            cwd: '',
-            text: `Moved up to /workspaces (All projects directory)`
-          });
-        } else {
-          newEntries.push({
-            id: `${cmdId}-res`,
-            type: 'output',
-            cwd: '',
-            text: `Already at top-level workspace root: /workspaces`
-          });
-        }
-      } else {
-        // Match target against projectsList
-        const cleanTarget = target.replace(/^\.\//, '').replace(/^\/workspaces\//, '');
-        const matched = projectsList.find(p => p.toLowerCase() === cleanTarget.toLowerCase());
-        if (matched) {
-          setTerminalCwd(matched);
-          setActiveProject(matched);
-          addLog(`Terminal [cd]: Switched project context to "${matched}"`);
-          newEntries.push({
-            id: `${cmdId}-res`,
-            type: 'success',
-            cwd: matched,
-            text: `Changed directory to /workspaces/${matched}`
-          });
-        } else {
-          newEntries.push({
-            id: `${cmdId}-res`,
-            type: 'error',
-            cwd: terminalCwd,
-            text: `bash: cd: ${target}: No such file or directory. Available projects: ${projectsList.join(', ')}`
-          });
-        }
-      }
-    } else if (cmd === 'mkdir') {
-      if (!args[0]) {
-        newEntries.push({
-          id: `${cmdId}-res`,
-          type: 'error',
-          cwd: terminalCwd,
-          text: 'mkdir: missing operand. Usage: mkdir <project_name>'
+          cwd: res.cwd ?? terminalCwd,
+          text: res.output,
+          lines: res.output.split('\n').slice(0, 40)
         });
       } else {
-        const safe = args[0].trim().replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase();
-        if (projectsList.includes(safe)) {
-          newEntries.push({
-            id: `${cmdId}-res`,
-            type: 'error',
-            cwd: terminalCwd,
-            text: `mkdir: cannot create directory '${safe}': File or project already exists`
-          });
-        } else {
-          setProjectsList(prev => [...prev, safe]);
-          addLog(`Terminal [mkdir]: Created project directory "/workspaces/${safe}/"`);
-          newEntries.push({
-            id: `${cmdId}-res`,
-            type: 'success',
-            cwd: terminalCwd,
-            text: `Created new project directory: /workspaces/${safe}/ (Type "cd ${safe}" to enter)`
-          });
-        }
-      }
-    } else if (cmd === 'touch') {
-      if (!args[0]) {
-        newEntries.push({
-          id: `${cmdId}-res`,
-          type: 'error',
-          cwd: terminalCwd,
-          text: 'touch: missing file operand. Usage: touch <filename>'
-        });
-      } else {
-        const fname = args[0].trim();
-        const ext = fname.split('.').pop()?.toLowerCase() || '';
-        const ftype = ext === 'ttl' ? 'Turtle RDF' : ext === 'md' ? 'Markdown' : ext === 'mp3' || ext === 'wav' ? 'Audio' : 'Plaintext';
-        setProjectFiles(prev => {
-          if (prev.some(f => f.name === fname)) return prev;
-          return [...prev, { name: fname, type: ftype, size: '0 B', relPath: fname }];
-        });
-        addLog(`Terminal [touch]: Created file "${fname}" in /workspaces/${terminalCwd || 'root'}`);
-        newEntries.push({
+        entries.push({
           id: `${cmdId}-res`,
           type: 'success',
-          cwd: terminalCwd,
-          text: `Created file: ${fname}`
+          cwd: res.cwd ?? terminalCwd,
+          text: ''
         });
       }
-    } else if (cmd === 'cat') {
-      if (!args[0]) {
-        newEntries.push({
-          id: `${cmdId}-res`,
-          type: 'error',
-          cwd: terminalCwd,
-          text: 'cat: missing file operand. Usage: cat <filename>'
-        });
-      } else {
-        const fname = args[0].trim();
-        const f = projectFiles.find(item => item.name.toLowerCase() === fname.toLowerCase());
-        if (f) {
-          let preview = '';
-          if (f.name.endsWith('.ttl')) {
-            preview = `@prefix ibis: <http://purl.org/ibis#> .\n@prefix ex: <http://example.org/ontology/> .\n@prefix prov: <http://www.w3.org/ns/prov#> .\n\nex:Claim_01 a ibis:Position ;\n  ibis:respondsTo ex:Issue_01 ;\n  prov:wasAttributedTo ex:Speaker_Maria .\n# Size: ${f.size}`;
-          } else if (f.name.endsWith('.mp3') || f.name.endsWith('.wav')) {
-            preview = `[Binary Audio File: ${f.name} - ${f.size}, MPEG-3 / RIFF container, 44.1kHz stereo]`;
-          } else if (f.name.endsWith('.md') || f.name.endsWith('.txt')) {
-            preview = `# Hansard Parliamentary Transcript\n[00:00:04.100] Speaker Maria: "We propose allocating the budget surplus..."\n[00:00:17.300] Speaker Alex: "Research equipment must take immediate priority..."`;
-          } else {
-            preview = `[Plaintext file buffer: ${f.name} (${f.size})]`;
-          }
-          newEntries.push({
-            id: `${cmdId}-res`,
-            type: 'output',
-            cwd: terminalCwd,
-            text: preview
-          });
-        } else {
-          newEntries.push({
-            id: `${cmdId}-res`,
-            type: 'error',
-            cwd: terminalCwd,
-            text: `cat: ${fname}: No such file or directory`
-          });
-        }
-      }
-    } else if (cmd === 'rm') {
-      if (!args[0]) {
-        newEntries.push({
-          id: `${cmdId}-res`,
-          type: 'error',
-          cwd: terminalCwd,
-          text: 'rm: missing operand. Usage: rm <filename> or rm -r <project>'
-        });
-      } else {
-        const target = args[args.length - 1];
-        if (projectsList.includes(target) && (parts.includes('-r') || parts.includes('-rf') || parts.includes('-f'))) {
-          if (projectsList.length <= 1) {
-            newEntries.push({
-              id: `${cmdId}-res`,
-              type: 'error',
-              cwd: terminalCwd,
-              text: `rm: cannot delete sole remaining project '${target}'`
-            });
-          } else {
-            setProjectsList(prev => prev.filter(p => p !== target));
-            if (activeProject === target) {
-              const fallback = projectsList.find(p => p !== target) || '';
-              setActiveProject(fallback);
-              setTerminalCwd(fallback);
-            }
-            newEntries.push({
-              id: `${cmdId}-res`,
-              type: 'success',
-              cwd: terminalCwd,
-              text: `Removed project directory: ${target}/`
-            });
-          }
-        } else {
-          const fileMatch = projectFiles.find(f => f.name.toLowerCase() === target.toLowerCase());
-          if (fileMatch) {
-            setProjectFiles(prev => prev.filter(f => f.name.toLowerCase() !== target.toLowerCase()));
-            newEntries.push({
-              id: `${cmdId}-res`,
-              type: 'success',
-              cwd: terminalCwd,
-              text: `Removed file: ${target}`
-            });
-          } else {
-            newEntries.push({
-              id: `${cmdId}-res`,
-              type: 'error',
-              cwd: terminalCwd,
-              text: `rm: cannot remove '${target}': No such file or directory`
-            });
-          }
-        }
-      }
-    } else if (cmd === 'whoami') {
-      newEntries.push({
-        id: `${cmdId}-res`,
-        type: 'output',
-        cwd: terminalCwd,
-        text: `${currentUser} (W3C Authenticated Principal)`
-      });
-    } else if (cmd === 'date') {
-      newEntries.push({
-        id: `${cmdId}-res`,
-        type: 'output',
-        cwd: terminalCwd,
-        text: new Date().toUTCString()
-      });
-    } else if (cmd === 'echo') {
-      newEntries.push({
-        id: `${cmdId}-res`,
-        type: 'output',
-        cwd: terminalCwd,
-        text: args.join(' ')
-      });
-    } else if (cmd === 'uname' || cmd === 'uname -a') {
-      newEntries.push({
-        id: `${cmdId}-res`,
-        type: 'output',
-        cwd: terminalCwd,
-        text: 'Linux talos-gateway-node 6.1.0-w3c-rdf #1 SMP PREEMPT x86_64 GNU/Linux'
-      });
-    } else if (cmd === 'history') {
-      newEntries.push({
-        id: `${cmdId}-res`,
-        type: 'output',
-        cwd: terminalCwd,
-        text: 'Command History:',
-        lines: commandHistory.map((h, i) => `  ${(i + 1).toString().padStart(3, ' ')}  ${h}`)
-      });
-    } else if (cmd === 'status') {
-      newEntries.push({
-        id: `${cmdId}-res`,
-        type: 'info',
-        cwd: terminalCwd,
-        text: 'Talos Workspace Gateway Status:',
-        lines: [
-          `  User:           ${currentUser}`,
-          `  Active Project: ${activeProject}`,
-          `  Working Dir:    ${currentPath}`,
-          `  Total Projects: ${projectsList.length} (${projectsList.join(', ')})`,
-          `  Files Loaded:   ${projectFiles.length} sandboxed files`,
-          `  API Enclave:    DeepSeek Chat (V3) [Encrypted]`
-        ]
-      });
-    } else if (cmd === 'help') {
-      const helpBanner = `================================================================================
-🏛️  TALOS: AGENTIC DISCOURSE EXTRACTION & DEMOCRATIC DELIBERATION ENGINE
-================================================================================
-Author:     Panos Mavroudis (Department of Applied Mathematics)
-Supervisor: TALOS Project (AI4SSH) — https://talos-ai4ssh.uoc.gr/
-Host Lab:   TALOS Artificial Intelligence for Social Sciences and Humanities
-            University of Crete, Greece
-================================================================================
-
-OVERVIEW & RESEARCH MISSION:
---------------------------------------------------------------------------------
-Talos is an interdisciplinary computational social science framework designed to 
-evaluate democratic deliberation and political discourse within institutional and 
-civic bodies (such as student union assemblies and parliamentary sessions).
-
-The original research question investigates whether rival political factions produce 
-substantive policy divergence on concrete issues, or if practical differences are 
-minimal—leading to escalated rhetorical framing, ideological posturing, and emotional 
-intensity to capture collective attention. By translating unstructured 
-debate records into computable semantic graphs and statistical divergence models, 
-Talos operationalizes Habermasian communicative action and computational social 
-choice metrics.
-
-CORE SYSTEM CAPABILITIES & FUNCTIONS:
---------------------------------------------------------------------------------
-1. Multi-Tenant Sandboxed Workspaces & Batch Retrieval
-   • Structured user authentication, session isolation, and project spaces.
-   • Unique execution batch architecture (BATCH_{UUID}) with manifest.json logging 
-     to process, track, and package bulk multimodal runs via a single ID.
-
-2. Multimodal Ingestion Deck
-   • Media stream and YouTube harvesting via yt-dlp to 16kHz mono audio.
-   • Multilingual speech-to-text transcription via Whisper (el, en, cs).
-   • Vision-Language OCR for printed manifests, scanned flyers, and council acts.
-
-3. Micro-Ontology Knowledge Graph Synthesis
-   • Extracts natural language arguments into W3C-compliant RDF Turtle (.ttl):
-     - IBIS (http://purl.org/ibis#): Friction, issues, positions, rebuttals.
-     - AIF (http://www.arg.tech/aif#): Formal claim reification and support edges.
-     - SKOS (http://www.w3.org/2004/02/skos/core#): Institutional concept hubs and MTs.
-     - PROV-O (http://www.w3.org/ns/prov#): Reified speech acts and speaker attribution.
-     - Schema.org: Civic agents, organizations, and aboutness relations.
-
-4. Deterministic Pipeline Invariants (I–V)
-   • 100% Graph Connectivity: Automatically binds isolated degree-0 nodes.
-   • Speech-Act Noise Filter: Strips phatic chatter and administrative overhead.
-   • Typed Edge Directionality: Rigorously structures rebuts/supports vectors.
-   • Concise Label Abstraction: Enforces 3–7 word rdfs:label limits.
-   • Canonical URI Normalization: Deduplicates coreferences across speaker turns.
-
-5. Discourse Statistics & Vocabulary Divergence Engine
-   • Computes Monroe et al. Weighted Log-Odds ratios with uninformative Dirichlet 
-     priors to isolate discriminative faction vocabularies.
-   • Quantifies distributional distance via Jensen-Shannon Divergence (JSD), 
-     Pearson's Chi-Square (χ²) independence tests, and Vector Cosine Similarity.
-
-6. Interactive Visualization & SPARQL Analytics
-   • Talos RDF Viewer: PyVis/Vis.js interactive network with physics freeze, 
-     node filtering, wildcard searches, and live node deletion.
-   • Thesis SPARQL Suite: Executes queries for Node Divergence (D_nd), Hub-Node 
-     Centrality (W_hub), and Discourse Quality Index (DQI) benchmarks.
-   • Obsidian PKM Vault Exporter: Generates atomic MindPixel notes with YAML frontmatter 
-     and wikilinks for personal knowledge management.
-
-CLI USAGE EXAMPLES:
---------------------------------------------------------------------------------
-• Process a conversation or transcript into an RDF graph:
-  $ python run_pipeline.py --input data/assembly.txt --output-dir output/
-
-• Run batch vocabulary divergence across two faction corpora:
-  $ python -m src.cli.analyze_factions \\
-      --dir-a data/projects/demo/faction_a/ \\
-      --dir-b data/projects/demo/faction_b/ \\
-      --out-dir analysis_results/
-
-• Launch the complete web studio locally:
-  $ python3 app.py (Default: http://localhost:7860)
-
-For project documentation and research updates, visit: https://talos-ai4ssh.uoc.gr/
-================================================================================
-
-AVAILABLE UNIX NAVIGATION COMMANDS:
---------------------------------------------------------------------------------
-  cd <project>      Switch active project (e.g., cd parliament_debate_2026)
-  cd ..             Move up to /workspaces root directory
-  ls [-la]          List directory contents (projects at root, files in project)
-  pwd               Print current working directory path
-  mkdir <name>      Create a new project workspace directory
-  touch <filename>  Create a new file in the current project
-  cat <filename>    Display file contents or summary
-  rm <target>       Remove a file (or "rm -r <project>" to remove project)
-  whoami            Print current authenticated identity
-  status            Display gateway and active project telemetry
-  clear             Clear the terminal window buffer
-  history           Show command execution history
-================================================================================`;
-
-      newEntries.push({
-        id: `${cmdId}-res`,
-        type: 'info',
-        cwd: terminalCwd,
-        text: helpBanner
-      });
-    } else {
-      newEntries.push({
+    } catch (err) {
+      entries.push({
         id: `${cmdId}-res`,
         type: 'error',
         cwd: terminalCwd,
-        text: `bash: ${cmd}: command not found. Type "help" to view available Unix commands.`
+        text: err instanceof Error ? err.message : String(err)
       });
     }
-
-    setTerminalHistory(prev => [...prev, ...newEntries]);
+    setTerminalHistory(prev => [...prev, ...entries].slice(-120));
   };
 
-  // Terminal Autocompletion Engine
+  // Tab-completion palette for the whitelisted sandbox commands
   const getTerminalCompletions = (input: string): string[] => {
-    const trimmed = input.trimStart();
-    if (!trimmed) return [];
-
-    const KNOWN_COMMANDS = [
-      'cd', 'ls', 'pwd', 'mkdir', 'touch', 'cat', 'rm',
-      'whoami', 'date', 'echo', 'uname', 'history', 'status', 'help', 'clear'
-    ];
-
-    // Case 1: First word (command name completion)
-    if (!trimmed.includes(' ')) {
-      const lower = trimmed.toLowerCase();
-      return KNOWN_COMMANDS.filter(cmd => cmd.startsWith(lower));
-    }
-
-    // Case 2: Arguments after command
-    const firstSpaceIdx = trimmed.indexOf(' ');
-    const cmd = trimmed.substring(0, firstSpaceIdx).toLowerCase();
-    const rawArg = trimmed.substring(firstSpaceIdx + 1);
-    const arg = rawArg.trimStart().toLowerCase();
-
-    if (cmd === 'cd') {
-      const candidates = [...projectsList, '..', '~', '/workspaces'];
-      return candidates
-        .filter(c => c.toLowerCase().startsWith(arg))
-        .map(c => `cd ${c}`);
-    }
-
-    if (cmd === 'cat') {
-      return projectFiles
-        .map(f => f.name)
-        .filter(fname => fname.toLowerCase().startsWith(arg))
-        .map(fname => `cat ${fname}`);
-    }
-
-    if (cmd === 'rm') {
-      const candidates = [...projectFiles.map(f => f.name), ...projectsList];
-      return candidates
-        .filter(c => c.toLowerCase().startsWith(arg))
-        .map(c => `rm ${c}`);
-    }
-
-    if (cmd === 'ls') {
-      const candidates = ['-la', '-l', '..', ...projectsList];
-      return candidates
-        .filter(c => c.toLowerCase().startsWith(arg))
-        .map(c => `ls ${c}`);
-    }
-
-    return [];
+    const palette = ['help', 'clear', 'pwd', 'ls', 'cd', 'cat', 'mkdir', 'rm', 'touch', 'tree', 'head'];
+    const q = input.trim().toLowerCase();
+    if (!q) return [];
+    return palette.filter(c => c.startsWith(q) && c !== q);
   };
 
   const applyAutocomplete = (target?: string) => {

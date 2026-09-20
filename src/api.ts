@@ -150,6 +150,14 @@ export const api = {
       provider,
     }),
 
+  terminal: (command: string, cwd: string, userId: string, projectId: string) =>
+    post<{ ok: boolean; output?: string; cwd?: string; error?: string }>('/api/terminal', {
+      command,
+      cwd,
+      user_id: userId,
+      project_id: projectId,
+    }),
+
   divergence: (textA: string, textB: string) =>
     post<{
       ok: boolean;

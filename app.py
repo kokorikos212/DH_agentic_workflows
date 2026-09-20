@@ -84,6 +84,7 @@ from src.tools.statistics import (  # noqa: E402
 )
 from src.tools.file_manager import list_project_directory  # noqa: E402
 from src.tools.transcription import transcribe_document_image  # noqa: E402
+from src.tools.terminal import execute_project_bash  # noqa: E402
 
 # yt-media-pipeline — multimodal ingestion & harvesting
 from core.audio import AudioDownloader, transcribe_audio  # noqa: E402
@@ -508,6 +509,33 @@ async def api_divergence(payload: Dict[str, Any] = Body(...)):
                              "rows": logodds_df.fillna("").values.tolist()}}
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
+
+
+# Whitelisted command palette only — no arbitrary shell, no pipes/redirects.
+# execute_project_bash additionally confines paths to the project sandbox and
+# blocks dangerous commands (its own BLOCKED_COMMANDS guardrail).
+TERMINAL_ALLOWED_COMMANDS = {"ls", "pwd", "cd", "cat", "mkdir", "rm", "touch", "tree", "head"}
+
+
+@app.post("/api/terminal")
+async def api_terminal(payload: Dict[str, Any] = Body(...)):
+    user_id = payload.get("user_id", "")
+    project_id = payload.get("project_id", "")
+    command = payload.get("command", "").strip()
+    cwd = payload.get("cwd", "")
+    head = command.split()[0].lower() if command else ""
+    if head not in TERMINAL_ALLOWED_COMMANDS:
+        return {"ok": False, "cwd": cwd,
+                "error": (f"Command '{head or '(empty)'}' not allowed. Available: "
+                          + ", ".join(sorted(TERMINAL_ALLOWED_COMMANDS)))}
+    if any(ch in command for ch in ("|", ";", "&&", ">", "<", "$(", "`")):
+        return {"ok": False, "cwd": cwd,
+                "error": "Shell metacharacters (pipes, redirects, substitutions) are not allowed."}
+    try:
+        output, new_cwd = execute_project_bash(user_id, project_id, command, cwd)
+        return {"ok": True, "output": output, "cwd": new_cwd}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc), "cwd": cwd}
 
 
 @app.get("/api/health")

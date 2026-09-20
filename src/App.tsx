@@ -1026,7 +1026,7 @@ export default function App() {
         : ['  (no commands yet)'];
       entries.push({
         id: `${cmdId}-res`,
-        type: 'output',
+        type: 'info',
         cwd: terminalCwd,
         text: 'Command history:',
         lines: histLines
@@ -2222,14 +2222,11 @@ export default function App() {
 
                               {entry.type === 'output' && (
                                 <div className="text-slate-300 whitespace-pre-wrap pl-2 border-l border-slate-800/80">
-                                  {entry.text}
-                                  {entry.lines && (
-                                    <div className="space-y-0.5 mt-0.5">
-                                      {entry.lines.map((line, li) => (
+                                  {entry.lines && entry.lines.length
+                                    ? entry.lines.map((line, li) => (
                                         <div key={li} className="text-slate-300">{line}</div>
-                                      ))}
-                                    </div>
-                                  )}
+                                      ))
+                                    : entry.text}
                                 </div>
                               )}
 

@@ -1,6 +1,0 @@
-{
-  "api_keys": {
-    "deepseek": "sk-test123"
-  },
-  "llm_provider": "deepseek"
-}

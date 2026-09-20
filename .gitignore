@@ -12,3 +12,6 @@ venv/
 __pycache__/
 *.pyc
 output/
+
+# Sandbox runtime data (Digital_Humanities user settings land here)
+data/

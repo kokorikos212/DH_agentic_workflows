@@ -1723,6 +1723,14 @@ export default function App() {
         const res = await api.ingestStream(streamUrl, streamFormat, audioLanguage, currentUser, activeProject);
         if (!res.ok || !res.text) throw new Error(res.error || 'stream harvest returned no transcript');
         text = res.text;
+        // The stream pipeline ends with graph synthesis — adopt the live graph
+        if (res.nodes && res.edges && res.nodes.length) {
+          setLiveGraph({ nodes: res.nodes, edges: res.edges });
+          setActiveTtl(res.ttl ?? activeTtl);
+          setSelectedNode(res.nodes[1] || res.nodes[0] || null);
+          addLog(`Ingestion pipeline synthesized a live graph (${res.nodes.length} nodes, ${res.edges.length} edges).`);
+        }
+        addLog(`Video registered in yt-media-pipeline SQL DB: ${res.db_registered ? 'yes' : 'no'}${res.video_id ? ` (id: ${res.video_id})` : ''}.`);
       } else if (ingestMode === 'audio') {
         if (!uploadedFile?.file) throw new Error('No audio file staged — upload or drop one first.');
         if (uploadedFile.content) {
@@ -2961,11 +2969,12 @@ export default function App() {
                 {ingestMode === 'video' && (
                   <div className="flex flex-col md:flex-row gap-3">
                     <div className="flex-1">
-                      <label className="text-xs text-slate-400 block mb-1">Stream / Media URL (AudioDownloader queue)</label>
+                      <label className="text-xs text-slate-400 block mb-1">YouTube URL or Video ID (AudioDownloader queue)</label>
                       <input
                         type="text"
                         value={streamUrl}
                         onChange={e => setStreamUrl(e.target.value)}
+                        placeholder="https://www.youtube.com/watch?v=... or dQw4w9WgXcQ"
                         className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white font-mono"
                       />
                     </div>

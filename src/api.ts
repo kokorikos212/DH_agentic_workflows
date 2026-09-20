@@ -48,6 +48,13 @@ export interface IngestResponse {
   text?: string;
   error?: string;
   message?: string;
+  file_path?: string;
+  ttl?: string;
+  nodes?: GraphNodeData[];
+  edges?: GraphEdgeData[];
+  note?: string;
+  db_registered?: boolean;
+  video_id?: string;
 }
 
 export interface AuthResponse {

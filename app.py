@@ -124,6 +124,75 @@ ex:Speaker_Maria a schema:Person ;
 """
 
 _LANG_MAP = {"Greek": "el", "English": "en", "Czech": "cs", "Auto-Detect": None}
+_YT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
+
+
+def _normalize_yt_input(link: str) -> str:
+    """Accept a bare YouTube video ID and expand it to a watch URL."""
+    link = link.strip()
+    if _YT_ID_RE.match(link):
+        return f"https://www.youtube.com/watch?v={link}"
+    return link
+
+
+def _register_yt_download(url: str, info: Dict[str, Any]) -> bool:
+    """Register a harvested video in the yt-media-pipeline political SQL DB.
+
+    Mirrors the registration flow of ``core/persistence.py`` (Database /
+    Vids schema) used by the pipeline's own downloaders.
+    """
+    try:
+        from core.persistence import Database
+        db = Database(str(YT_SRC / "db" / "youtube_channels.db"))
+        upload_date = info.get("upload_date") or ""
+        publish = (f"{upload_date[:4]}-{upload_date[4:6]}-{upload_date[6:]}"
+                   if len(upload_date) == 8 else upload_date)
+        video_youtube_id = info.get("id") or url.rsplit("v=", 1)[-1]
+        db.execute(
+            "INSERT INTO Vids (title, viewCount, video_length, likeCount, "
+            "commentCount, publish_date, video_youtube_id, video_youtube_link) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (info.get("title") or "",
+             int(info.get("view_count") or 0),
+             int(info.get("duration") or 0),
+             int(info.get("like_count") or 0),
+             int(info.get("comment_count") or 0),
+             publish, video_youtube_id, url),
+        )
+        db.commit()
+        db.close()
+        return True
+    except Exception:
+        return False
+
+
+def _ensure_all_user_skeletons() -> None:
+    """Idempotent backfill of the canonical per-user folder structure."""
+    try:
+        from src.auth import USERS_DIR, ensure_user_skeleton
+        for child in USERS_DIR.iterdir():
+            if child.is_dir() and not child.name.startswith("."):
+                ensure_user_skeleton(child)
+    except Exception:
+        pass
+
+
+def _migrate_legacy_user_settings() -> None:
+    """Move settings.json files written by the old CWD-relative key path."""
+    legacy_dir = PROJECT_ROOT / "data" / "users"
+    if not legacy_dir.is_dir():
+        return
+    try:
+        from src.auth_keys import get_user_settings_path
+        for child in legacy_dir.iterdir():
+            src_file = child / "settings.json"
+            if child.is_dir() and src_file.is_file():
+                dst = get_user_settings_path(child.name)
+                if not dst.exists():
+                    dst.write_text(src_file.read_text(encoding="utf-8"),
+                                   encoding="utf-8")
+    except Exception:
+        pass
 
 # ── 3. Offline-capable Talos canvas embedding ────────────────────────────────
 _CDN_RE = re.compile(r'https?://[^"\']*vis-network[^"\']*')
@@ -359,6 +428,8 @@ def _ttl_to_graph_json(ttl: str) -> Dict[str, List[Dict[str, Any]]]:
 
 # ── 5. FastAPI app & REST layer ──────────────────────────────────────────────
 app = FastAPI(title="Talos Discourse Studio")
+_ensure_all_user_skeletons()
+_migrate_legacy_user_settings()
 
 
 @app.post("/api/auth")
@@ -397,12 +468,44 @@ async def api_ingest(payload: Dict[str, Any] = Body(...)):
     user_id = payload.get("user_id", "researcher_alpha")
     project_id = payload.get("project_id", "assembly_deliberation")
     if mode == "stream":
-        res = _ingest_stream(payload.get("url", ""), payload.get("format", "mp3"),
-                             user_id, project_id)
-        if res.get("ok"):
-            return {**res, **_transcribe_local_audio(res["file_path"],
-                                                     payload.get("language", "Auto-Detect"))}
-        return res
+        # Full ingestion pipeline: harvest (URL or bare YT ID) → SQL
+        # registration → Whisper ASR → transcript persisted with provenance
+        # → knowledge graph synthesis (Invariants I–V).
+        link = _normalize_yt_input(payload.get("url", ""))
+        if not link.strip():
+            return {"ok": False, "error": "Empty URL or video ID."}
+        res = _ingest_stream(link, payload.get("format", "mp3"), user_id, project_id)
+        if not res.get("ok"):
+            return res
+        file_path = res["file_path"]
+
+        # SQL registration (yt-media-pipeline political schema)
+        info: Dict[str, Any] = {}
+        try:
+            import yt_dlp
+            with yt_dlp.YoutubeDL({"quiet": True, "skip_download": True}) as ydl:
+                info = ydl.extract_info(link, download=False) or {}
+        except Exception:
+            info = {}
+        db_ok = _register_yt_download(link, info)
+
+        asr = _transcribe_local_audio(file_path, payload.get("language", "Auto-Detect"))
+        if not asr.get("ok"):
+            return {**res, "asr_error": asr.get("error"), "db_registered": db_ok,
+                    "video_id": info.get("id")}
+        transcript = asr["text"]
+        save_transcribed_document(user_id, project_id, Path(file_path).stem,
+                                  transcript)
+        ttl, _html_doc, note = _synthesize_graph(transcript[:6000], user_id, project_id)
+        try:
+            graph_json = _ttl_to_graph_json(ttl)
+        except Exception:
+            graph_json = {"nodes": [], "edges": []}
+        return {"ok": True, "file_path": file_path, "text": transcript,
+                "transcript": transcript, "ttl": ttl,
+                "nodes": graph_json["nodes"], "edges": graph_json["edges"],
+                "note": note, "db_registered": db_ok,
+                "video_id": info.get("id"), "engine": asr.get("engine")}
     if mode == "audio":
         return _transcribe_local_audio(payload.get("file_path", ""),
                                        payload.get("language", "Auto-Detect"))

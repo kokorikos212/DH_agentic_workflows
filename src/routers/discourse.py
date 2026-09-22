@@ -5,7 +5,13 @@ from typing import Any, Dict
 
 from fastapi import APIRouter, Body
 
-from ..services.graph_service import health_fields, synthesize_graph, ttl_to_graph_json
+from ..core.discourse_graph import (
+    PRESET_QUERIES,
+    build_discourse_graph,
+    execute_query,
+    health_fields,
+    ttl_to_graph_json,
+)
 
 logger = logging.getLogger("talos.routers.discourse")
 
@@ -14,7 +20,7 @@ router = APIRouter()
 
 @router.post("/api/synthesize_graph")
 def api_synthesize(payload: Dict[str, Any] = Body(...)):
-    ttl, html_doc, note = synthesize_graph(
+    ttl, html_doc, note = build_discourse_graph(
         payload.get("text", ""),
         payload.get("user_id", "researcher_alpha"),
         payload.get("project_id", "assembly_deliberation"),
@@ -30,12 +36,10 @@ def api_synthesize(payload: Dict[str, Any] = Body(...)):
 
 @router.post("/api/sparql")
 def api_sparql(payload: Dict[str, Any] = Body(...)):
-    from src.queries import execute_sparql  # Digital_Humanities
-
     ttl = payload.get("ttl", "")
     query = payload.get("query", "")
     try:
-        df = execute_sparql(ttl, query)
+        df = execute_query(ttl, query)
         return {"ok": True, "columns": list(df.columns),
                 "rows": df.fillna("").values.tolist()}
     except Exception as exc:
@@ -44,9 +48,14 @@ def api_sparql(payload: Dict[str, Any] = Body(...)):
 
 @router.get("/api/presets")
 def api_presets():
-    from src.queries import PRESET_SPARQL_QUERIES  # Digital_Humanities
+    """The deliberative-quality metrics this deployment defines.
 
-    return {"ok": True, "presets": list(PRESET_SPARQL_QUERIES.keys())}
+    Served from this repository's own registry rather than the engine's: the
+    frontend currently ships its own copy of the queries client-side, so this
+    endpoint is the server-side record of what the metrics *are* — see
+    ``docs/EXPLAINABILITY_GRAPH.md``.
+    """
+    return {"ok": True, "presets": list(PRESET_QUERIES.keys())}
 
 
 @router.post("/api/divergence")

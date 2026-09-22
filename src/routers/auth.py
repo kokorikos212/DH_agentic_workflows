@@ -10,7 +10,7 @@ from typing import Any, Dict
 from fastapi import APIRouter, Body, Query
 
 from ..paths import PROJECT_ROOT
-from ..services.ingest_service import safe_list_dir
+from ..core.ingestion.service import read_sandbox_file, safe_list_dir
 
 logger = logging.getLogger("talos.routers.auth")
 
@@ -50,9 +50,29 @@ def api_projects(payload: Dict[str, Any] = Body(...)):
 
 
 @router.get("/api/files")
-def api_files(user_id: str = Query(""), project_id: str = Query("")):
-    df = safe_list_dir(user_id, project_id)
+def api_files(user_id: str = Query(""), project_id: str = Query(""),
+              rel_path: str = Query("")):
+    """List the project sandbox (root by default, or a subdirectory).
+
+    Non-recursive: ``rel_path=documents`` returns the transcript Markdown
+    files that the ingestion pipeline writes.
+    """
+    df = safe_list_dir(user_id, project_id, rel_path)
     return {"ok": True, "columns": list(df.columns), "rows": df.fillna("").values.tolist()}
+
+
+@router.get("/api/files/read")
+def api_read_file(user_id: str = Query(""), project_id: str = Query(""),
+                  rel_path: str = Query("")):
+    """Serve a text file from inside the project sandbox.
+
+    The read is confined to the caller's project root — ``..`` segments,
+    absolute paths and symlinks escaping the sandbox are rejected by
+    ``core.ingestion.service.read_sandbox_file``. This is what lets the
+    Studio load a freshly transcribed document into the corpus buffer
+    without a manual copy-paste.
+    """
+    return read_sandbox_file(user_id, project_id, rel_path)
 
 
 @router.post("/api/keys")

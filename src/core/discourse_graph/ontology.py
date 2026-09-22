@@ -1,0 +1,136 @@
+"""Canonical ontology for the Talos discourse graph.
+
+Every URI the studio writes, reads or normalizes is declared here exactly
+once, so the rest of ``discourse_graph`` never spells an IRI inline.
+
+The vocabulary
+--------------
+The graph is an **IBIS** argumentation structure (Issues, Positions) whose
+nodes are also typed as **AIF** I-nodes so the argumentation can be exported
+to standard interchange tooling. On top of that:
+
+* ``skos:Concept`` — the topics a claim is about, so hub centrality is a
+  graph property rather than a keyword count.
+* ``schema:Person`` / ``prov:Activity`` — who asserted what, and which
+  reified speech act carried it.
+* ``ex:`` — the studio's own terms (``ex:justificationWeight``,
+  ``ex:SpeechAct``, ``ex:durationSeconds``) that the metrics in
+  :mod:`~talos_src.core.discourse_graph.sparql` aggregate over.
+
+Namespace URIs are load-bearing
+-------------------------------
+These strings are **not** interchangeable with their plausible variants. The
+LLM writes TTL against them, the SPARQL presets match on them, the React
+canvas maps edge types through them, and Digital_Humanities' analytics
+resolve them. ``http://www.arg.tech/aif#`` is the one this project has always
+used for AIF (not ``arg.dundee.ac.uk``), and ``https://schema.org/`` is the
+canonical Schema.org scheme (not ``http://``). Changing either silently
+disconnects the graph from every consumer, so :func:`normalize_namespace`
+exists to *detect* the drifted variants rather than to rewrite them.
+"""
+
+from __future__ import annotations
+
+from typing import Optional
+
+from rdflib import Graph, Namespace, URIRef
+from rdflib.namespace import RDF, RDFS, XSD  # noqa: F401 — re-exported
+
+# ── Canonical namespaces ────────────────────────────────────────────────────
+IBIS = Namespace("http://purl.org/ibis#")
+AIF = Namespace("http://www.arg.tech/aif#")
+SKOS = Namespace("http://www.w3.org/2004/02/skos/core#")
+PROV = Namespace("http://www.w3.org/ns/prov#")
+SCHEMA = Namespace("https://schema.org/")
+EX = Namespace("http://example.org/ontology/")
+
+#: Prefix → namespace, in the order they should be written into a document.
+PREFIXES = {
+    "ibis": IBIS,
+    "aif": AIF,
+    "skos": SKOS,
+    "prov": PROV,
+    "schema": SCHEMA,
+    "ex": EX,
+    "rdf": RDF,
+    "rdfs": RDFS,
+    "xsd": XSD,
+}
+
+#: Namespace drift seen in the wild. LLM output and hand-written TTL
+#: occasionally emit the ``http://`` Schema.org scheme or the Dundee AIF host;
+#: those IRIs are *different nodes* to rdflib, so Invariant V flags them
+#: instead of silently merging them with the canonical ones.
+LEGACY_NAMESPACE_ALIASES = {
+    "http://schema.org/": SCHEMA,
+    "http://www.arg.dundee.ac.uk/aif#": AIF,
+}
+
+# ── Predicates that carry discourse structure ───────────────────────────────
+#: Directed disagreement. These are what the rebuttal invariants and the
+#: reciprocity metric count.
+REBUTTAL_PREDICATES = (IBIS.rebuts, AIF.conflicts)
+
+#: Position → Issue attachment: the edge that makes a claim *responsive*.
+RESPONSE_PREDICATES = (IBIS.respondsTo,)
+
+#: Person → Position attribution.
+ASSERTION_PREDICATES = (IBIS.asserts,)
+
+#: Position → evidence.
+EVIDENCE_PREDICATES = (SCHEMA.isBasedOn, SCHEMA.mentions, PROV.wasAttributedTo)
+
+
+def bind_prefixes(graph: Graph) -> Graph:
+    """Bind every canonical prefix onto ``graph`` so serialization is stable.
+
+    Called before any Turtle write, so a synthesized document declares the
+    same nine prefixes every time and diffs stay readable.
+    """
+    for prefix, namespace in PREFIXES.items():
+        graph.bind(prefix, namespace)
+    return graph
+
+
+def short_name(uri: object) -> str:
+    """The local name of an IRI — the last path or fragment segment.
+
+    ``http://purl.org/ibis#Issue`` → ``Issue``. Used for canvas labels and
+    for the fallback label when a node carries no ``rdfs:label``.
+    """
+    return str(uri).split("/")[-1].split("#")[-1]
+
+
+def normalize_namespace(uri: URIRef) -> Optional[URIRef]:
+    """Rewrite a known-drifted namespace onto its canonical form.
+
+    Returns the canonical IRI when ``uri`` lives in a namespace listed in
+    :data:`LEGACY_NAMESPACE_ALIASES`, otherwise ``None`` — meaning "already
+    canonical, or a namespace this module does not own". Returning ``None``
+    rather than the input keeps the caller's intent obvious: it only acts on
+    a hit.
+    """
+    text = str(uri)
+    for legacy, canonical in LEGACY_NAMESPACE_ALIASES.items():
+        if text.startswith(legacy):
+            return URIRef(str(canonical) + text[len(legacy):])
+    return None
+
+
+def node_type(graph: Graph, uri: URIRef) -> str:
+    """Classify a node into the studio's five canvas vocabulary terms.
+
+    Order matters: ``ibis:Issue`` is checked before the Position test because
+    an Issue also carries ``aif:I-node`` in some graphs, and misclassifying it
+    would colour the debate's root question as a claim.
+    """
+    types = set(graph.objects(uri, RDF.type))
+    if IBIS.Issue in types:
+        return "ibis:Issue"
+    if IBIS.Position in types or AIF["I-node"] in types:
+        return "ibis:Position"
+    if SCHEMA.Person in types:
+        return "schema:Person"
+    if PROV.Activity in types:
+        return "prov:Activity"
+    return "skos:Concept"

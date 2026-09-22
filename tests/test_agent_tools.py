@@ -22,7 +22,7 @@ import core.audio  # noqa: E402,F401  — yt-media-pipeline
 import src.config  # noqa: E402,F401  — Digital_Humanities (resolve_project_dir)
 import src.ingestion  # noqa: E402,F401  — Digital_Humanities (save_transcribed_document)
 
-REGISTRY = talos_src.agent.registry.TOOL_REGISTRY
+REGISTRY = talos_src.core.agent.registry.TOOL_REGISTRY
 
 
 def test_all_tools_emit_valid_openai_schemas():

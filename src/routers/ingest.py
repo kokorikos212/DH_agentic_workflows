@@ -1,6 +1,6 @@
 """Ingestion endpoints: stream harvest, multipart upload, channel ingest.
 
-All business logic lives in services/ingest_service.py; this router keeps
+All business logic lives in core/ingestion/service.py; this router keeps
 the HTTP contract only. Blocking work runs in FastAPI's threadpool (sync
 endpoints) or is explicitly offloaded with run_in_threadpool, and long
 pipelines run as managed background jobs (GET /api/jobs/{id} to poll).
@@ -12,16 +12,17 @@ from typing import Any, Dict
 from fastapi import APIRouter, Body, File, Form, Query, UploadFile
 from starlette.concurrency import run_in_threadpool
 
-from ..services.graph_service import health_fields, ttl_to_graph_json
-from ..services.ingest_service import (
+from ..core.discourse_graph import health_fields, ttl_to_graph_json
+from ..core.ingestion.service import (
     parse_channel_limit,
+    persist_transcript,
     run_channel_sync,
     run_ocr,
     run_stream_pipeline,
     submit_channel_job,
     transcribe_local_audio,
 )
-from ..services.jobs import JOB_MANAGER
+from ..core.ingestion.jobs import JOB_MANAGER
 
 logger = logging.getLogger("talos.routers.ingest")
 
@@ -94,7 +95,19 @@ async def api_ingest_upload(
                     "health": health_fields(ttl_text)}
         except Exception as exc:
             return {"ok": False, "error": f"TTL parse failed: {exc}"}
-    return await run_in_threadpool(transcribe_local_audio, str(target), language)
+    # Audio ASR (also the fallthrough for unrecognized modes). The transcript
+    # is persisted into the sandbox documents/ dir here — local uploads used
+    # to return text in the response body only, which left nothing on disk for
+    # the Studio to stage. `rel_path` is the document handle the UI needs.
+    res = await run_in_threadpool(transcribe_local_audio, str(target), language)
+    if res.get("ok"):
+        rel_path = persist_transcript(user_id, project_id, target.stem,
+                                      res.get("text", ""))
+        if rel_path:
+            res["rel_path"] = rel_path
+            logger.info("[ingest:upload] transcript persisted to %s (user=%s project=%s)",
+                        rel_path, user_id, project_id)
+    return res
 
 
 @router.post("/api/ingest/channel")

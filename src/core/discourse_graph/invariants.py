@@ -1,0 +1,353 @@
+"""Invariants I–V — the structural contract every Talos graph must satisfy.
+
+These are the rules the synthesis prompt asks the LLM to respect, restated as
+checks that can be run against the resulting Turtle. They are *verified*, not
+merely requested: :func:`verify_invariants` parses the document and reports
+per-invariant verdicts, and
+:func:`~talos_src.core.discourse_graph.builder.build_discourse_graph` runs it
+on every synthesis so a malformed graph is visible in the logs and in the
+response rather than silently shipped to the canvas.
+
+===========================  ==================================================
+Invariant                    What it protects
+===========================  ==================================================
+I — Connectivity             One debate, not a pile of islands. A graph that
+                             fragments into components means the extraction
+                             failed to relate claims to the issue.
+II — Phatic noise purge      Backchannels ("Okay.", "Yeah.") are turn-taking,
+                             not deliberation. They must never become nodes.
+III — Directed rebuttals     ``rebuts``/``conflicts`` link two *distinct*
+                             typed Positions. A self-loop or an untyped
+                             endpoint silently corrupts every conflict metric.
+IV — Concise labels          3–7 word summaries keep the canvas readable and
+                             hold verbatim wording in ``aif:claimText``.
+V — Canonical URIs           One namespace per concept. A drifted IRI is a
+                             different node to rdflib, so it fractures the
+                             graph without any error being raised.
+===========================  ==================================================
+
+Nothing here raises on a violating graph — a verifier that throws is useless
+for reporting. The only failure mode is an unparseable document, which is
+reported as a top-level ``error``.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any, Dict, List
+
+from rdflib import Graph, URIRef
+
+from .ontology import (
+    AIF,
+    IBIS,
+    RDF,
+    RDFS,
+    node_type,
+    normalize_namespace,
+    short_name,
+)
+
+logger = logging.getLogger("talos.core.discourse_graph.invariants")
+
+#: Backchannel tokens. Lower-cased and stripped of trailing punctuation before
+#: comparison, so "Okay." and "okay" are the same violation. These are the
+#: turn-taking noises a transcription produces that carry no propositional
+#: content — a node labelled with one of them adds a vertex and no meaning.
+PHATIC_TOKENS = frozenset({
+    "okay", "ok", "yeah", "yep", "yes", "no", "nope", "mm-hmm", "mmhmm", "hmm",
+    "uh-huh", "uhuh", "right", "sure", "thanks", "thank you", "hello", "hi",
+    "hey", "good morning", "good afternoon", "well", "so", "i mean",
+    "you know", "like", "exactly", "absolutely", "agreed", "correct", "true",
+    "interesting", "wow", "oh", "ah", "um", "uh", "er", "huh", "cool", "nice",
+})
+
+#: Invariant IV applies its 3-word floor only to the nodes whose labels are
+#: LLM-abstracted summaries. A ``schema:Person`` label is a proper name —
+#: "Representative Alex" is two words and correct — so those nodes are held to
+#: the ceiling only. The ceiling is the bound the canvas actually enforces
+#: (``visualizer.GraphBuilder.abstract_label`` truncates past it).
+_MIN_WORDS_SUMMARY_NODE = 3
+_MAX_WORDS_ANY_LABEL = 7
+
+#: Node types whose ``rdfs:label`` is a generated summary rather than a name.
+_SUMMARY_NODE_TYPES = frozenset({"ibis:Issue", "ibis:Position"})
+
+
+def _clean_label(value: str) -> str:
+    return value.strip().strip(".!?,;:").strip().lower()
+
+
+def _uris(graph: Graph) -> List[URIRef]:
+    """Every URI that appears as a subject or an object of some triple."""
+    found: List[URIRef] = []
+    seen = set()
+    for subject, _predicate, obj in graph:
+        for term in (subject, obj):
+            if isinstance(term, URIRef) and term not in seen:
+                seen.add(term)
+                found.append(term)
+    return found
+
+
+# ── I — single-component connectivity ───────────────────────────────────────
+
+def check_connectivity(graph: Graph) -> Dict[str, Any]:
+    """Invariant I: every node must reach every other through some path.
+
+    Components are computed over URI→URI links only. A node attached solely
+    by a literal (a label, a claim text) is therefore counted as an orphan,
+    which is the intent: a claim that relates to nothing is extraction noise
+    even though it carries a label.
+
+    Passes on an empty graph — there is nothing to fragment.
+    """
+    uris = _uris(graph)
+    if not uris:
+        return {"passed": True, "detail": "empty graph", "violations": []}
+
+    parent = {uri: uri for uri in uris}
+
+    def find(node: URIRef) -> URIRef:
+        while parent[node] != node:
+            parent[node] = parent[parent[node]]  # path compression
+            node = parent[node]
+        return node
+
+    linked = set()
+    for subject, _predicate, obj in graph:
+        if isinstance(subject, URIRef) and isinstance(obj, URIRef):
+            linked.add(subject)
+            linked.add(obj)
+            root_a, root_b = find(subject), find(obj)
+            if root_a != root_b:
+                parent[root_b] = root_a
+
+    components: Dict[URIRef, List[URIRef]] = {}
+    for uri in uris:
+        components.setdefault(find(uri), []).append(uri)
+
+    orphans = [uri for uri in uris if uri not in linked]
+    # Orphans are their own singleton components, so they are already counted
+    # in len(components); listing them separately says *why* it fragmented.
+    if len(components) == 1:
+        detail = f"1 component over {len(uris)} nodes"
+    else:
+        detail = (f"{len(components)} components over {len(uris)} nodes "
+                  f"({len(orphans)} orphaned)")
+    return {
+        "passed": len(components) == 1,
+        "detail": detail,
+        "violations": [short_name(uri) for uri in orphans][:20],
+    }
+
+
+# ── II — phatic noise purge ─────────────────────────────────────────────────
+
+def check_phatic_noise(graph: Graph) -> Dict[str, Any]:
+    """Invariant II: no node may be labelled with a backchannel token.
+
+    A label counts as phatic when *every* word in it is a phatic token, so
+    "Okay, so" and "Yeah right" are violations while "So the budget" is not.
+    """
+    violations: List[str] = []
+    # Scanned by label, not by rdf:type — a backchannel that made it into the
+    # graph is usually an untyped node, which is exactly the case this
+    # invariant exists to catch.
+    for subject, _predicate, label in graph.triples((None, RDFS.label, None)):
+        cleaned = _clean_label(str(label))
+        if not cleaned:
+            continue
+        words = [word.strip(",.!?") for word in cleaned.replace("-", " ").split()]
+        if words and all(word in PHATIC_TOKENS for word in words):
+            violations.append(f"{short_name(subject)}: {str(label)!r}")
+    return {
+        "passed": not violations,
+        "detail": (f"{len(violations)} phatic node(s)" if violations
+                   else "no phatic nodes"),
+        "violations": violations[:20],
+    }
+
+
+# ── III — directed rebuttals ────────────────────────────────────────────────
+
+def check_directed_rebuttals(graph: Graph) -> Dict[str, Any]:
+    """Invariant III: a rebuttal links two distinct, typed Positions.
+
+    Three ways a rebuttal edge can be meaningless, all checked here:
+
+    * a **self-loop** (``A rebuts A``) — a claim cannot conflict with itself;
+    * a **literal object** — there is no position at the other end;
+    * an **untyped endpoint** — a node that is not a ``ibis:Position`` or
+      ``aif:I-node`` is not a claim, so the conflict metrics that join
+      through ``ibis:asserts`` will not see it.
+    """
+    violations: List[str] = []
+    rebuttals = 0
+    for subject, predicate, obj in graph:
+        if predicate not in (IBIS.rebuts, AIF.conflicts):
+            continue
+        rebuttals += 1
+        edge = f"{short_name(subject)} --{short_name(predicate)}--> {short_name(obj)}"
+        if not isinstance(obj, URIRef):
+            violations.append(f"{edge} (object is not a resource)")
+            continue
+        if subject == obj:
+            violations.append(f"{edge} (self-loop)")
+            continue
+        for endpoint in (subject, obj):
+            if node_type(graph, endpoint) not in _SUMMARY_NODE_TYPES:
+                violations.append(f"{edge} ({short_name(endpoint)} is not a typed Position)")
+                break
+    return {
+        "passed": not violations,
+        "detail": (f"{len(violations)} malformed of {rebuttals} rebuttal(s)"
+                   if violations else f"{rebuttals} directed rebuttal(s)"),
+        "violations": violations[:20],
+    }
+
+
+# ── IV — concise labels ─────────────────────────────────────────────────────
+
+def check_label_bounds(graph: Graph) -> Dict[str, Any]:
+    """Invariant IV: labels are 3–7 words (see the module note on the floor)."""
+    violations: List[str] = []
+    labelled = 0
+    for subject, _predicate, label in graph.triples((None, RDFS.label, None)):
+        if not isinstance(subject, URIRef):
+            continue
+        labelled += 1
+        words = str(label).split()
+        kind = node_type(graph, subject)
+        floor = _MIN_WORDS_SUMMARY_NODE if kind in _SUMMARY_NODE_TYPES else 1
+        if len(words) > _MAX_WORDS_ANY_LABEL:
+            violations.append(f"{short_name(subject)}: {len(words)} words (max "
+                              f"{_MAX_WORDS_ANY_LABEL}) — {str(label)[:60]!r}")
+        elif len(words) < floor:
+            violations.append(f"{short_name(subject)}: {len(words)} word(s) "
+                              f"(min {floor} for {kind}) — {str(label)[:60]!r}")
+    return {
+        "passed": not violations,
+        "detail": (f"{len(violations)} of {labelled} label(s) out of bounds"
+                   if violations else f"{labelled} label(s) within bounds"),
+        "violations": violations[:20],
+    }
+
+
+# ── V — canonical URI normalization ─────────────────────────────────────────
+
+def check_uri_canonicalization(graph: Graph) -> Dict[str, Any]:
+    """Invariant V: every IRI lives in a canonical namespace and is well-formed.
+
+    Flags three defects, none of which rdflib reports on its own:
+
+    * a **drifted namespace** (``http://schema.org/`` instead of ``https://``)
+      — a different node, silently splitting the graph in two;
+    * an **empty local name** (``http://purl.org/ibis#``) — a node nothing can
+      refer to;
+    * a **local name containing whitespace** — the signature of an LLM
+      interpolating a sentence into an IRI.
+    """
+    violations: List[str] = []
+    for uri in _uris(graph):
+        text = str(uri)
+        canonical = normalize_namespace(uri)
+        if canonical is not None:
+            violations.append(f"drifted namespace: {text} → {canonical}")
+            continue
+        local = short_name(uri)
+        if not local:
+            violations.append(f"empty local name: {text}")
+        elif any(char.isspace() for char in local):
+            violations.append(f"whitespace in IRI: {text}")
+    return {
+        "passed": not violations,
+        "detail": (f"{len(violations)} non-canonical IRI(s)" if violations
+                   else "all IRIs canonical"),
+        "violations": violations[:20],
+    }
+
+
+#: The five checks in order, with the id and name used in reports and docs.
+CHECKS = (
+    ("I", "Single-component connectivity", check_connectivity),
+    ("II", "Phatic noise purge", check_phatic_noise),
+    ("III", "Directed rebuttals", check_directed_rebuttals),
+    ("IV", "Concise labels (3–7 words)", check_label_bounds),
+    ("V", "Canonical URI normalization", check_uri_canonicalization),
+)
+
+
+def verify_invariants(ttl: str) -> Dict[str, Any]:
+    """Run all five invariant checks over a Turtle document.
+
+    Returns ``{"ok", "triples", "invariants": [...], "failed": [...]}``, or
+    ``{"ok": False, "error": ...}`` when the document does not parse — an
+    unparseable graph has no structure to check, and saying so is more useful
+    than five meaningless verdicts.
+    """
+    import rdflib
+
+    graph = rdflib.Graph()
+    try:
+        graph.parse(data=ttl, format="turtle")
+    except Exception as exc:
+        return {"ok": False, "error": f"Turtle did not parse: {exc}"}
+
+    results = []
+    for invariant_id, name, check in CHECKS:
+        verdict = check(graph)
+        results.append({"id": invariant_id, "name": name, **verdict})
+    failed = [r["id"] for r in results if not r["passed"]]
+    return {
+        "ok": not failed,
+        "triples": len(graph),
+        "invariants": results,
+        "failed": failed,
+    }
+
+
+def summarize(report: Dict[str, Any]) -> str:
+    """One line for a log or a synthesis note. Never raises."""
+    if "error" in report:
+        return f"invariant check skipped ({report['error']})"
+    if report.get("ok"):
+        return f"invariants I–V hold ({report.get('triples', 0)} triples)"
+    return "invariant violations: " + ", ".join(report.get("failed", []))
+
+
+# ── Invariant verification as the UI consumes it ────────────────────────────
+
+def health_fields(ttl: str) -> Dict[str, Any]:
+    """Invariant summary in the shape the Studio's health panel expects.
+
+    Distinct from :func:`verify_invariants` on purpose. ``verify_invariants``
+    is this repository's *own* structural reading of the five invariants and
+    runs with nothing but rdflib. ``health_fields`` is the **presentation
+    adapter**: it asks Digital_Humanities' analytics engine
+    (``src.analytics.health_diagnostics.graph_health_report``) for the
+    deliberative-health numbers the frontend renders — connectivity ratio,
+    fragmentation index, procedural equality — and reshapes them to the
+    ``HealthReport`` interface in ``frontend/src/api.ts``.
+
+    The two are complementary, not duplicates: the invariants say whether the
+    *document* is well-formed; the health report says whether the *debate* it
+    describes is healthy. Failures are reported as ``{"error": ...}`` so a
+    diagnostics outage degrades the panel instead of failing the request.
+    """
+    from src.analytics.health_diagnostics import graph_health_report  # DH
+
+    try:
+        rep = graph_health_report(ttl)
+        siloing = rep.get("siloing", {})
+        return {
+            "connectivity_ratio": rep.get("connectivity_ratio", "—"),
+            "fragmentation_index": rep.get("fragmentation_index", "—"),
+            "siloed_components": siloing.get("siloed_components", "—"),
+            "procedural_equality": rep.get("procedural_equality", "—"),
+            "is_healthy": bool(siloing.get("is_healthy", False)),
+            "health_verdict": str(rep.get("health_verdict", "—")),
+        }
+    except Exception as exc:
+        logger.warning("[health] diagnostics failed: %s", exc)
+        return {"error": f"Diagnostics failed: {exc}"}

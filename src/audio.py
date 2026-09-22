@@ -2,9 +2,10 @@
 
 ``AudioDownloader`` and ``transcribe_audio`` are implemented by the
 ``core.audio`` package in yt-media-pipeline, and that is what every consumer
-in this repository imports directly: ``talos_src.services.ingest_service``,
-``talos_src.e2e_pipeline``, ``talos_src.cli``, ``verify_backend_imports`` and
-the test suite all do ``from core.audio import ...``.
+in this repository imports directly: ``talos_src.core.ingestion.service``,
+``scripts/e2e_pipeline.py``, ``scripts/cli.py``,
+``scripts/verify_backend_imports.py`` and the test suite all do
+``from core.audio import ...``.
 
 This module used to carry a private copy of that engine, which drifted out of
 date with it. It was never imported under any reachable name — ``src.audio``

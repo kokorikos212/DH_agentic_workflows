@@ -1,0 +1,237 @@
+"""The deliberative-quality metrics, as SPARQL over the discourse graph.
+
+Each entry in :data:`PRESET_QUERIES` is a metric from the deliberation-quality
+literature expressed directly against the ontology in
+:mod:`~talos_src.core.discourse_graph.ontology`. They are the operational
+definitions the rest of the system is measured by, which is why they live
+beside the graph builder rather than in the frontend: a metric whose query is
+not readable next to the vocabulary it joins over is a number nobody can
+audit. ``docs/EXPLAINABILITY_GRAPH.md`` documents the derivation of each.
+
+======================================  ==========================================
+Preset                                  Reads
+======================================  ==========================================
+``Discourse Quality Index (DQI)``       Per speaker: mean assertion strength
+                                        (``ex:justificationWeight``) blended
+                                        50/50 with rebuttal rate.
+``Claim Justification Score (Jc)``      Per claim: weight of supporting
+                                        evidence, bounded at 1.0.
+``Discourse Reciprocity (R)``           Cross-speaker interaction rate —
+                                        the share of claims answered by
+                                        someone else.
+``Procedural Floor Time Distribution``  Speaking seconds per participant from
+                                        reified ``ex:SpeechAct`` turns.
+``Hub Centrality (W_hub)``              Degree centrality of each
+                                        ``skos:Concept`` — which topics the
+                                        debate actually orbits.
+``Node Divergence (D_nd)``              Issue → competing positions, for
+                                        faction detection.
+======================================  ==========================================
+
+Execution is delegated
+----------------------
+The queries are this repository's; the *executor* is not. Running SPARQL is
+Digital_Humanities' job (``src.queries.execute_sparql``) — one engine, already
+phase-aware about parse vs. query errors, already covered by
+``tests/test_queries.py``. :func:`execute_query` is the studio-side entry
+point that reaches it, so callers import a name that belongs to this
+subsystem instead of knowing where the engine lives.
+"""
+
+from __future__ import annotations
+
+from typing import Dict
+
+# ── Canonical SPARQL Presets ──────────────────────────────────────────────────
+PRESET_QUERIES: Dict[str, str] = {
+    "Node Divergence (D_nd)": """PREFIX ibis: <http://purl.org/ibis#>
+PREFIX aif: <http://www.arg.tech/aif#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+SELECT ?issueLabel ?faction1 ?pos1Label ?pos2Label
+WHERE {
+  ?issue a ibis:Issue ;
+         rdfs:label ?issueLabel .
+
+  ?pos1 ibis:respondsTo ?issue ;
+        rdfs:label ?pos1Label ;
+        ibis:rebuts ?pos2 .
+
+  ?pos2 ibis:respondsTo ?issue ;
+        rdfs:label ?pos2Label .
+}""",
+
+    "Hub Centrality (W_hub)": """PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+SELECT ?concept ?conceptLabel (COUNT(?connected) AS ?degreeCentrality)
+WHERE {
+  ?concept a skos:Concept ;
+           rdfs:label ?conceptLabel .
+  { ?concept ?p ?connected . }
+  UNION
+  { ?connected ?p2 ?concept . }
+}
+GROUP BY ?concept ?conceptLabel
+ORDER BY DESC(?degreeCentrality)""",
+
+    "Discourse Quality Index (DQI)": """PREFIX ex: <http://example.org/ontology/>
+PREFIX ibis: <http://purl.org/ibis#>
+PREFIX aif: <http://www.arg.tech/aif#>
+PREFIX schema: <https://schema.org/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT
+    ?speaker
+    (COUNT(DISTINCT ?claim) AS ?totalClaims)
+    (SUM(COALESCE(xsd:float(?weight), 0.0)) / COUNT(DISTINCT ?claim) AS ?meanJustification)
+    (COUNT(DISTINCT ?rebuttal) AS ?rebuttalCount)
+    (0.5 * (SUM(COALESCE(xsd:float(?weight), 0.0)) / COUNT(DISTINCT ?claim)) + 0.5 * (IF(COUNT(DISTINCT ?claim) > 0, xsd:float(COUNT(DISTINCT ?rebuttal)) / xsd:float(COUNT(DISTINCT ?claim)), 0.0)) AS ?compositeDQI)
+WHERE {
+    ?speaker a schema:Person .
+    ?speaker ibis:asserts ?claim .
+    ?claim a ibis:Position .
+    OPTIONAL { ?claim ex:justificationWeight ?weight . }
+    OPTIONAL {
+        ?claim (ibis:rebuts|aif:conflicts) ?otherClaim .
+        BIND(?otherClaim AS ?rebuttal)
+    }
+}
+GROUP BY ?speaker
+ORDER BY DESC(?compositeDQI)""",
+
+    "Claim Justification Score (Jc)": """PREFIX ex: <http://example.org/ontology/>
+PREFIX ibis: <http://purl.org/ibis#>
+PREFIX schema: <https://schema.org/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT
+    ?claim
+    (SAMPLE(?claimLabel) AS ?labelSample)
+    (COUNT(DISTINCT ?evidence) AS ?evidenceCount)
+    (SUM(COALESCE(xsd:float(?weight), 0.0)) AS ?rawJustification)
+    (IF(SUM(COALESCE(xsd:float(?weight), 0.0)) > 1.0, 1.0, SUM(COALESCE(xsd:float(?weight), 0.0))) AS ?boundedJustificationScore)
+WHERE {
+    ?claim a ibis:Position ;
+           rdfs:label ?claimLabel .
+
+    OPTIONAL {
+        ?claim (schema:isBasedOn|schema:mentions) ?evidence .
+        ?evidence ex:justificationWeight ?weight .
+    }
+}
+GROUP BY ?claim
+ORDER BY DESC(?boundedJustificationScore)""",
+
+    "Discourse Reciprocity (R)": """PREFIX ibis: <http://purl.org/ibis#>
+PREFIX aif: <http://www.arg.tech/aif#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT
+    ?totalClaims
+    ?crossSpeakerInteractions
+    (IF(?totalClaims > 0, xsd:float(?crossSpeakerInteractions) / xsd:float(?totalClaims), 0.0) AS ?reciprocityScore)
+WHERE {
+    {
+        SELECT (COUNT(DISTINCT ?c) AS ?totalClaims) WHERE {
+            ?c a ibis:Position .
+        }
+    }
+    {
+        SELECT (COUNT(DISTINCT ?interaction) AS ?crossSpeakerInteractions) WHERE {
+            VALUES ?predicate { ibis:rebuts aif:conflicts ibis:respondsTo ibis:reframes }
+
+            ?c1 ?predicate ?c2 .
+            ?s1 ibis:asserts ?c1 .
+            ?s2 ibis:asserts ?c2 .
+
+            FILTER(?s1 != ?s2)
+
+            BIND(CONCAT(STR(?c1), "->", STR(?predicate), "->", STR(?c2)) AS ?interaction)
+        }
+    }
+}""",
+
+    "Procedural Floor Time Distribution (Ti)": """PREFIX ex: <http://example.org/ontology/>
+PREFIX schema: <https://schema.org/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT
+    ?speaker
+    (SAMPLE(?speakerNameStr) AS ?speakerName)
+    (SUM(COALESCE(xsd:float(?duration), 0.0)) AS ?totalFloorTimeSeconds)
+    (COUNT(?turn) AS ?turnCount)
+WHERE {
+    ?turn a ex:SpeechAct ;
+          schema:speaker ?speaker ;
+          ex:durationSeconds ?duration .
+
+    OPTIONAL {
+        ?speaker rdfs:label ?speakerNameLbl .
+        BIND(STR(?speakerNameLbl) AS ?speakerNameStr)
+    }
+}
+GROUP BY ?speaker
+ORDER BY DESC(?totalFloorTimeSeconds)"""
+}
+
+
+def execute_query(ttl_content: str, sparql_query: str):
+    """Run a SPARQL query against a Turtle document, returning a DataFrame.
+
+    Delegates to Digital_Humanities' ``execute_sparql`` — the canonical engine
+    for this workspace. It reports failures phase-aware (``input`` / ``parse``
+    / ``query``) in an ``Error`` + ``Phase`` row instead of raising, and
+    returns a genuinely empty frame for a query with no matches, so callers
+    can tell "no results" apart from "the query was wrong".
+
+    A local rdflib path exists only for the case where the engine package is
+    not on ``sys.path`` at all (a bare ``import`` of this module outside the
+    application). It is not a simulator: on a failure it reports the error,
+    and it never invents result rows. An earlier revision of this module
+    returned canned DataFrames of plausible-looking speakers and scores when
+    rdflib was unavailable — fabricated deliberation metrics presented as
+    query output, which is worse than an error and has been removed.
+    """
+    import pandas as pd
+
+    try:
+        from src.queries import execute_sparql  # Digital_Humanities
+    except ImportError:
+        return _execute_locally(ttl_content, sparql_query)
+    return execute_sparql(ttl_content, sparql_query)
+
+
+def _execute_locally(ttl_content: str, sparql_query: str):
+    """Minimal rdflib executor used only when the DH engine is unimportable."""
+    import pandas as pd
+
+    if not ttl_content or not ttl_content.strip():
+        return pd.DataFrame([{"Error": "Empty RDF document.",
+                              "Phase": "input"}])
+    if not sparql_query or not sparql_query.strip():
+        return pd.DataFrame([{"Error": "Empty SPARQL query.", "Phase": "input"}])
+
+    import rdflib
+
+    graph = rdflib.Graph()
+    try:
+        graph.parse(data=ttl_content, format="turtle")
+    except Exception as exc:
+        return pd.DataFrame([{"Error": f"Turtle parse failed: {exc}",
+                              "Phase": "parse"}])
+    try:
+        results = graph.query(sparql_query)
+    except Exception as exc:
+        return pd.DataFrame([{"Error": f"SPARQL query failed: {exc}",
+                              "Phase": "query"}])
+
+    if isinstance(results, bool):  # ASK
+        return pd.DataFrame({"Result": [str(results)]})
+    if not hasattr(results, "vars") or results.vars is None:  # CONSTRUCT/DESCRIBE
+        return pd.DataFrame({"Graph": [str(results.serialize(format="turtle"))]})
+    columns = [str(var) for var in results.vars]
+    rows = [[str(value) if value is not None else "" for value in row]
+            for row in results]
+    return pd.DataFrame(rows, columns=columns)

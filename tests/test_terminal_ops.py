@@ -12,7 +12,7 @@ import app  # noqa: E402 — binds engine roots + loads talos_src
 from app import talos_src  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
-from talos_src.services.jobs import JOB_MANAGER, TERMINAL  # noqa: E402
+from talos_src.core.ingestion.jobs import JOB_MANAGER, TERMINAL  # noqa: E402
 
 client = TestClient(app.app)
 

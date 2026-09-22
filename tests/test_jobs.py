@@ -15,7 +15,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 import app  # noqa: E402 — binds engine roots + loads talos_src
 from app import talos_src  # noqa: E402
 
-from talos_src.services.jobs import JOB_MANAGER, TERMINAL  # noqa: E402
+from talos_src.core.ingestion.jobs import JOB_MANAGER, TERMINAL  # noqa: E402
 
 
 def _wait(job_id: str, timeout: float = 10.0) -> dict:
@@ -82,8 +82,8 @@ def test_unknown_job_reported():
 def test_channel_processor_ticks_progress_to_100(monkeypatch):
     """The per-video loop must advance progress on every video — including
     failures — and end at exactly 100% (generator-based islice limit)."""
-    from talos_src.services import ingest_service
-    from talos_src.services.jobs import JobState
+    from talos_src.core.ingestion import service as ingest_service
+    from talos_src.core.ingestion.jobs import JobState
 
     import src.ingestion  # Digital_Humanities
 
@@ -106,8 +106,8 @@ def test_channel_processor_ticks_progress_to_100(monkeypatch):
 def test_channel_processor_continues_after_failed_video(monkeypatch):
     """One crashing video must not stop the batch — progress still advances
     and the surviving videos are processed."""
-    from talos_src.services import ingest_service
-    from talos_src.services.jobs import JobState
+    from talos_src.core.ingestion import service as ingest_service
+    from talos_src.core.ingestion.jobs import JobState
 
     import src.ingestion  # Digital_Humanities
 

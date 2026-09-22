@@ -13,13 +13,13 @@ from typing import Any, Dict
 
 from fastapi import APIRouter, Body
 
-from ..services.ingest_service import (
+from ..core.ingestion.service import (
     parse_channel_limit,
     run_stream_pipeline,
     submit_channel_job,
     transcribe_local_audio,
 )
-from ..services.jobs import JOB_MANAGER
+from ..core.ingestion.jobs import JOB_MANAGER
 
 logger = logging.getLogger("talos.routers.terminal")
 

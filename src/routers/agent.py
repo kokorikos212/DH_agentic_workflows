@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Body
 
-from ..agent.registry import TOOL_REGISTRY
+from ..core.agent.registry import TOOL_REGISTRY
 from ..paths import YT_SRC
 
 logger = logging.getLogger("talos.routers.agent")

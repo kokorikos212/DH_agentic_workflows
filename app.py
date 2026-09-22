@@ -53,25 +53,15 @@ def _deprecated_feature(self, message):  # noqa: E306 — patched method
 
 _yt_dlp.YoutubeDL.deprecated_feature = _deprecated_feature
 
-# ── 1. Cross-repository path binding ──────────────────────────────────────────
 PROJECT_ROOT = Path(__file__).resolve().parent
-WORKSPACE_ROOT = PROJECT_ROOT.parent
 
-# Sibling roots first so Digital_Humanities' absolute `from src.*` imports
-# always resolve to itself and never to this UI package's shadow modules.
-for _p in (WORKSPACE_ROOT / "Digital_Humanities",
-           WORKSPACE_ROOT / "yt-media-pipeline"):
-    _s = str(_p)
-    if _s not in sys.path:
-        sys.path.insert(0, _s)
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.append(str(PROJECT_ROOT))
-
-# ── 2. Backend package load (src/ under the talos_src alias) ─────────────────
-# The name `src` on sys.path belongs to Digital_Humanities (step 1), so this
-# repository's Python package in src/ is loaded under the alias `talos_src`.
-# Inside the package, modules import each other relatively (from ..services
-# import …) and reach the engines via their bound names (src.* / core.*).
+# ── 1. Backend package load (src/ under the talos_src alias) ─────────────────
+# Loaded first, and by file path, because that needs nothing on sys.path. It
+# has to come before the path binding below, not after: the name `src` on
+# sys.path belongs to Digital_Humanities, so this repository's Python package
+# is loaded under the alias `talos_src` rather than under its directory name.
+# Inside the package, modules import each other relatively and reach the
+# engines through their bound names (src.* / core.*).
 _spec = importlib.util.spec_from_file_location(
     "talos_src", PROJECT_ROOT / "src" / "__init__.py",
     submodule_search_locations=[str(PROJECT_ROOT / "src")],
@@ -80,7 +70,16 @@ talos_src = importlib.util.module_from_spec(_spec)
 sys.modules["talos_src"] = talos_src
 _spec.loader.exec_module(talos_src)
 
+# ── 2. Cross-repository path binding ─────────────────────────────────────────
+# One definition, in talos_src.paths. Sibling roots to the front so the
+# engines' absolute `from src.*` / `from core.*` imports resolve to
+# themselves; project root to the back so `import app` works for the tests.
+# Safe here because every engine import in the backend is function-local —
+# nothing has been resolved yet at this point.
 from talos_src import paths  # noqa: E402
+
+paths.bind_engine_paths()
+
 from talos_src.routers import (  # noqa: E402
     agent as agent_router,
     auth as auth_router,
@@ -133,9 +132,9 @@ else:
     async def spa_missing():
         return {
             "ok": False,
-            "message": "React build missing — run: npm --prefix config install "
-                       "--legacy-peer-deps && npm --prefix config run build "
-                       "(requires Node 20+).",
+            "message": "React build missing — from the repository root run: "
+                       "npm run build (requires Node 20+; it installs the "
+                       "frontend/ workspace and emits dist/).",
         }
 
 

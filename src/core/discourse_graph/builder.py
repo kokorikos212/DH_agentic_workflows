@@ -43,6 +43,7 @@ import time
 from typing import Tuple
 
 from .invariants import summarize, verify_invariants
+from .ontology import PREFIXES
 from .repair import clean_ttl, repair_ttl, ttl_parses
 from .visualizer import build_embedded_graph_html
 
@@ -85,14 +86,55 @@ ex:Speaker_Maria a schema:Person ;
     ibis:asserts ex:Claim_HousingSubsidies .
 """
 
+#: The vocabulary block, generated from :data:`~.ontology.PREFIXES` rather than
+#: typed out. The extraction model is the one component of this system that
+#: cannot read the code, so the prompt has to *state* the namespaces — and a
+#: hand-written copy is a second source of truth that drifts. It already did: a
+#: live synthesis run emitted ``@prefix aif:
+#: <https://www.arg.dundee.ac.uk/aif#>`` and typed 20 claim nodes with it,
+#: because the prompt named no namespaces at all and the model fell back on the
+#: AIF URI that dominates its training data.
+_NAMESPACE_BLOCK = "\n".join(
+    f"  @prefix {prefix}: <{namespace}> ."
+    for prefix, namespace in PREFIXES.items()
+)
+
 #: Sent to the pipeline on every synthesis. It carries the ontology, the five
 #: invariants and the output envelope, because the extraction model is the one
 #: component of this system that cannot read the code.
 SYSTEM_PROMPT = (
-    "Extract the deliberation into an IBIS/AIF/SKOS knowledge graph. "
-    "Invariants: 100% single-component connectivity; rdfs:label 3-7 words; "
-    "verbatim aif:claimText. Return a JSON object whose 'ttl' field "
-    "holds the Turtle RDF document."
+    "Extract the deliberation into an IBIS/AIF/SKOS knowledge graph.\n"
+    "\n"
+    "Use exactly these namespace declarations. They are load-bearing: the\n"
+    "SPARQL presets, the canvas and the analytics all match on them, so any\n"
+    "other spelling of the same vocabulary is a different node.\n"
+    f"{_NAMESPACE_BLOCK}\n"
+    "\n"
+    "In particular aif: is <http://www.arg.tech/aif#>, never the\n"
+    "arg.dundee.ac.uk host, and schema: is https, never http.\n"
+    "\n"
+    "Type every node with the classes below. Do not invent local classes\n"
+    "such as ex:Argument — an argument IS an ibis:Position, and a node typed\n"
+    "any other way is invisible to the conflict metrics and the canvas.\n"
+    "  ibis:Issue           the question under deliberation\n"
+    "  ibis:Position        a claim or argument (also type it aif:I-node)\n"
+    "  skos:Concept         a topic a claim is about\n"
+    "  schema:Person        a speaker\n"
+    "  prov:Activity        a reified speech act\n"
+    "\n"
+    "Invariants, all of which must hold:\n"
+    "  I.   Every node is reachable from every other — one connected\n"
+    "       component, no orphans.\n"
+    "  II.  No phatic noise (greetings, thanks, filler) as nodes.\n"
+    "  III. Rebuttals are directed: ibis:rebuts/aif:conflicts point from the\n"
+    "       disagreeing position to the one it attacks, never both ways.\n"
+    "  IV.  rdfs:label is 3-7 words on every node; a 3-word floor applies to\n"
+    "       ibis:Issue and ibis:Position only. aif:claimText holds the\n"
+    "       verbatim wording, unsummarized.\n"
+    "  V.   Every IRI lives in a namespace above, with a non-empty local name\n"
+    "       and no whitespace in it.\n"
+    "\n"
+    "Return a JSON object whose 'ttl' field holds the Turtle RDF document."
 )
 
 

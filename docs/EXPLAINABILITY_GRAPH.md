@@ -33,10 +33,19 @@ An empty corpus is refused before any API call is paid for. Returns
 ### Stage 2 — Extract
 
 `src.pipeline.run_pipeline` (Digital_Humanities) is driven with
-[`SYSTEM_PROMPT`](../src/core/discourse_graph/builder.py#L91) and up to 12
+[`SYSTEM_PROMPT`](../src/core/discourse_graph/builder.py#L105) and up to 12
 iterations. The prompt states the ontology, the invariants and the output
 envelope, because the extraction model is the one component of this system
 that cannot read the code.
+
+It states the ontology *literally* — the nine namespace declarations are
+generated from `ontology.PREFIXES`, and the node classes are listed by name.
+A hand-written copy would be a second source of truth that drifts, and this
+one did: the prompt named no namespaces and no classes, so a live run reached
+for the AIF URI that dominates its training data and typed 11 of 20 nodes
+`ex:Argument`, a local class nothing downstream recognizes. Both defects are
+the same defect, and both are now fixed at the source rather than only caught
+by [Invariant V](#3-invariant-specification-table) after the fact.
 
 The response arrives in one of three shapes, all legitimate:
 
@@ -120,6 +129,19 @@ anything — which is precisely what
 [Invariant V](#3-invariant-specification-table) catches.
 `LEGACY_NAMESPACE_ALIASES` in `ontology.py` maps the drifted forms to the
 canonical ones so the violation can be reported with its correction.
+
+That table is **derived, not hand-listed**: every entry contributes its
+`http`/`https` twin, and so does every canonical namespace. The rule is
+scheme-insensitive because the drift is. A live synthesis run emitted
+`https://www.arg.dundee.ac.uk/aif#` — the *other scheme* of a listed host —
+and a hand-written table carrying only the `http://` spelling let all 20
+mis-typed claim nodes pass as canonical.
+
+The twin rule does not make `normalize_namespace` scheme-blind, which would be
+self-defeating: the twin of the legacy `http://schema.org/` is the canonical
+`https://schema.org/`, so a blind match would flag the correct Schema.org
+namespace as drift from itself and fail every valid graph. Twins that are
+themselves canonical are therefore skipped.
 
 ### The two-label rule
 

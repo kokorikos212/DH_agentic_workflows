@@ -66,6 +66,45 @@ LEGACY_NAMESPACE_ALIASES = {
     "http://www.arg.dundee.ac.uk/aif#": AIF,
 }
 
+
+#: The namespaces this module owns. A URI outside these is somebody else's.
+CANONICAL_NAMESPACES = (IBIS, AIF, SKOS, PROV, SCHEMA, EX)
+_CANONICAL_TEXTS = frozenset(str(ns) for ns in CANONICAL_NAMESPACES)
+
+
+def _scheme_swap(text: str) -> Optional[str]:
+    """``http://x`` ↔ ``https://x``. ``None`` for anything else."""
+    for scheme in ("http://", "https://"):
+        if text.startswith(scheme):
+            return ("https://" if scheme == "http://" else "http://") + \
+                text[len(scheme):]
+    return None
+
+
+def _register_scheme_twins(table: dict) -> None:
+    """Add every entry's scheme-swapped spelling, mapping to the same canonical.
+
+    Drift is not limited to the spellings someone thought to list. A live
+    synthesis run emitted ``https://www.arg.dundee.ac.uk/aif#Claim`` while the
+    table carried only the ``http://`` spelling, so ``startswith`` missed it
+    and Invariant V passed 20 mis-typed nodes as canonical. Same vocabulary at
+    the other scheme is a different IRI to rdflib, and this module's policy is
+    one namespace per concept — so both the canonical namespaces *and* the
+    legacy keys contribute their twin.
+
+    A twin that is itself canonical is skipped: the twin of the legacy
+    ``http://schema.org/`` is the canonical ``https://schema.org/``, and
+    flagging that would fail every correctly-written graph.
+    """
+    entries = [(str(ns), ns) for ns in CANONICAL_NAMESPACES] + list(table.items())
+    for spelling, canonical in entries:
+        twin = _scheme_swap(spelling)
+        if twin and twin not in _CANONICAL_TEXTS:
+            table.setdefault(twin, canonical)
+
+
+_register_scheme_twins(LEGACY_NAMESPACE_ALIASES)
+
 # ── Predicates that carry discourse structure ───────────────────────────────
 #: Directed disagreement. These are what the rebuttal invariants and the
 #: reciprocity metric count.

@@ -41,7 +41,7 @@ scripts/                out-of-band entry points (never imported by app.py)
   verify_backend_imports.py  Phase-1 import & render checks
   cli.py, harness_cli.py  vendored copies of yt-media-pipeline's CLIs
   legacy/                 retired entry points — see scripts/legacy/README.md
-tests/                  offline pytest suite (358 passing, 13 skipped)
+tests/                  offline pytest suite (376 passing, 13 skipped)
 dist/                   the built SPA that app.py serves at "/" (git-ignored)
 docs/                   documentation: this file, EXPLAINABILITY_GRAPH.md
 graphify-out/           project knowledge graph (graph.html, GRAPH_REPORT.md)
@@ -143,7 +143,7 @@ stores.
 ## Validation
 
 ```bash
-venv/bin/python -m pytest tests/ -q                    # the suite: 358 pass, 13 skip
+venv/bin/python -m pytest tests/ -q                    # the suite: 376 pass, 13 skip
 venv/bin/python scripts/verify_backend_imports.py      # imports + PyVis render checks
 venv/bin/python scripts/e2e_pipeline.py                # audio → ASR → TTL → canvas → SPARQL
 ```

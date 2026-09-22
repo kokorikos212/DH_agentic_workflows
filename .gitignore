@@ -1,0 +1,23 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# Python runtime & artifacts
+venv/
+__pycache__/
+*.pyc
+output/
+
+# Sandbox runtime data (Digital_Humanities user settings land here)
+data/
+
+# graphify runtime state (interpreter pointers are machine-specific)
+graphify-out/.graphify_*
+
+# AI session notes (kept local, not part of the project)
+COMPACT_SUMMARY.md

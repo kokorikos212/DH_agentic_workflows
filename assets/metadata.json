@@ -1,0 +1,6 @@
+{
+  "name": "Talos Discourse Graph Studio",
+  "description": "Full-stack discourse extraction engine for democratic deliberation, connecting multimodal ingestion to RDF knowledge graphs, SPARQL diagnostics, and vocabulary divergence analytics.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

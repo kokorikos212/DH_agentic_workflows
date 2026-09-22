@@ -1,0 +1,37 @@
+# Talos Discourse Studio — pinned dependency set (Python 3.10, CPU only)
+# Verified 2026-09-20 against the local venv/ (see README launch notes).
+#
+# Install order matters:
+#   1. python3 -m venv venv          (use /usr/bin/python3, NOT conda's python3)
+#   2. venv/bin/python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+#   3. venv/bin/python -m pip install -r requirements.txt
+
+# ── Web backend (FastAPI serves the React SPA + REST layer; no Gradio) ───────
+fastapi==0.115.2
+starlette==0.37.2
+uvicorn>=0.30.0
+python-multipart>=0.0.9
+
+# ── Data & knowledge graph ───────────────────────────────────────────────────
+pandas==2.3.3
+numpy==2.2.6
+rdflib==7.6.0
+pyvis==0.3.2
+networkx==3.4.2
+
+# ── Backend engines (Digital_Humanities / yt-media-pipeline) ─────────────────
+openai==2.41.0
+pydantic==2.13.4
+pydantic-settings==2.15.0
+scipy
+scikit-learn
+spacy==3.8.14
+https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+python-dotenv
+pyyaml
+yt-dlp==2026.8.19               # 2025.x clients SABR/PO-token blocked; needs Node >= 22 (nvm install 22)
+mutagen==1.48.1                 # AudioDownloader ID3 tagging (post-download step)
+huggingface-hub==0.36.2          # <1.0.0 required: gradio 4.44 imports HfFolder
+
+# ── Whisper ASR (needs the CPU torch from step 2) ────────────────────────────
+openai-whisper

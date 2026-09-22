@@ -1,0 +1,84 @@
+"""Discourse analytics endpoints: synthesis, SPARQL, divergence, health."""
+
+import logging
+from typing import Any, Dict
+
+from fastapi import APIRouter, Body
+
+from ..services.graph_service import health_fields, synthesize_graph, ttl_to_graph_json
+
+logger = logging.getLogger("talos.routers.discourse")
+
+router = APIRouter()
+
+
+@router.post("/api/synthesize_graph")
+def api_synthesize(payload: Dict[str, Any] = Body(...)):
+    ttl, html_doc, note = synthesize_graph(
+        payload.get("text", ""),
+        payload.get("user_id", "researcher_alpha"),
+        payload.get("project_id", "assembly_deliberation"),
+    )
+    try:
+        graph_json = ttl_to_graph_json(ttl)
+    except Exception:
+        graph_json = {"nodes": [], "edges": []}
+    return {"ok": bool(ttl), "ttl": ttl, "html": html_doc, "note": note,
+            "nodes": graph_json["nodes"], "edges": graph_json["edges"],
+            "health": health_fields(ttl)}
+
+
+@router.post("/api/sparql")
+def api_sparql(payload: Dict[str, Any] = Body(...)):
+    from src.queries import execute_sparql  # Digital_Humanities
+
+    ttl = payload.get("ttl", "")
+    query = payload.get("query", "")
+    try:
+        df = execute_sparql(ttl, query)
+        return {"ok": True, "columns": list(df.columns),
+                "rows": df.fillna("").values.tolist()}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@router.get("/api/presets")
+def api_presets():
+    from src.queries import PRESET_SPARQL_QUERIES  # Digital_Humanities
+
+    return {"ok": True, "presets": list(PRESET_SPARQL_QUERIES.keys())}
+
+
+@router.post("/api/divergence")
+def api_divergence(payload: Dict[str, Any] = Body(...)):
+    from src.tools.statistics import (  # Digital_Humanities
+        compute_corpus_divergence,
+        compute_log_odds_ratio,
+    )
+
+    text_a = payload.get("text_a", "")
+    text_b = payload.get("text_b", "")
+    if not text_a.strip() or not text_b.strip():
+        return {"ok": False, "error": "Both corpora are required."}
+    try:
+        stats = compute_corpus_divergence(text_a, text_b)
+        logodds_df = compute_log_odds_ratio(text_a, text_b, top_n=15)
+        return {"ok": True,
+                "divergence": {k: (float(v) if isinstance(v, (int, float)) else v)
+                               for k, v in stats.items()},
+                "log_odds": {"columns": list(logodds_df.columns),
+                             "rows": logodds_df.fillna("").values.tolist()}}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@router.post("/api/health_report")
+def api_health_report(payload: Dict[str, Any] = Body(...)):
+    """Ontology invariant verification (I–V) against a TTL graph."""
+    ttl = payload.get("ttl", "")
+    if not ttl.strip():
+        return {"ok": False, "error": "Empty TTL."}
+    health = health_fields(ttl)
+    if "error" in health:
+        return {"ok": False, "error": health["error"]}
+    return {"ok": True, "health": health}

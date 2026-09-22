@@ -1,0 +1,146 @@
+"""Ingestion endpoints: stream harvest, multipart upload, channel ingest.
+
+All business logic lives in services/ingest_service.py; this router keeps
+the HTTP contract only. Blocking work runs in FastAPI's threadpool (sync
+endpoints) or is explicitly offloaded with run_in_threadpool, and long
+pipelines run as managed background jobs (GET /api/jobs/{id} to poll).
+"""
+
+import logging
+from typing import Any, Dict
+
+from fastapi import APIRouter, Body, File, Form, Query, UploadFile
+from starlette.concurrency import run_in_threadpool
+
+from ..services.graph_service import health_fields, ttl_to_graph_json
+from ..services.ingest_service import (
+    parse_channel_limit,
+    run_channel_sync,
+    run_ocr,
+    run_stream_pipeline,
+    submit_channel_job,
+    transcribe_local_audio,
+)
+from ..services.jobs import JOB_MANAGER
+
+logger = logging.getLogger("talos.routers.ingest")
+
+router = APIRouter()
+
+
+@router.post("/api/ingest")
+def api_ingest(payload: Dict[str, Any] = Body(...)):
+    mode = payload.get("mode", "audio")
+    user_id = payload.get("user_id", "researcher_alpha")
+    project_id = payload.get("project_id", "assembly_deliberation")
+    if mode == "stream":
+        # Full ingestion pipeline: harvest (URL or bare YT ID) → SQL
+        # registration → Whisper ASR → transcript persisted with provenance
+        # → knowledge graph synthesis (Invariants I–V). Stage timings come
+        # back in `stages` so the UI can show where the time went.
+        return run_stream_pipeline(
+            payload.get("url", ""), payload.get("format", "mp3"),
+            payload.get("language", "Auto-Detect"), user_id, project_id)
+    if mode == "audio":
+        return transcribe_local_audio(payload.get("file_path", ""),
+                                      payload.get("language", "Auto-Detect"))
+    if mode == "ocr":
+        try:
+            return {"ok": True, "text": run_ocr(payload.get("file_path", ""),
+                                                payload.get("ocr_mode", "Original"), user_id)}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+    return {"ok": False, "error": f"Unknown ingest mode {mode!r}"}
+
+
+@router.post("/api/ingest/upload")
+async def api_ingest_upload(
+    file: UploadFile = File(...),
+    mode: str = Form("audio"),
+    language: str = Form("Auto-Detect"),
+    ocr_mode: str = Form("Original"),
+    user_id: str = Form("researcher_alpha"),
+    project_id: str = Form("assembly_deliberation"),
+):
+    from src.config import resolve_project_dir  # Digital_Humanities
+
+    proj = resolve_project_dir(user_id, project_id)
+    target = proj / "input" / (file.filename or "upload.bin")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(await file.read())
+    logger.info("[ingest:upload] mode=%s file=%s (%.1f KB) user=%s project=%s",
+                mode, file.filename, target.stat().st_size / 1024,
+                user_id, project_id)
+    # Heavy branches run in the threadpool so a long OCR/parse/ASR job never
+    # blocks the event loop (this endpoint stays async for the file upload).
+    if mode == "scan":
+        try:
+            text = await run_in_threadpool(run_ocr, str(target), ocr_mode, user_id)
+            return {"ok": True, "text": text}
+        except Exception as exc:
+            return {"ok": False, "error": f"OCR failed: {exc}"}
+    if mode == "text":
+        try:
+            return {"ok": True, "text": target.read_text(encoding="utf-8", errors="replace")}
+        except Exception as exc:
+            return {"ok": False, "error": f"Could not read text file: {exc}"}
+    if mode == "ttl":
+        # Upload a Turtle graph for direct display in the visualization panel
+        try:
+            ttl_text = target.read_text(encoding="utf-8", errors="replace")
+            graph_json = await run_in_threadpool(ttl_to_graph_json, ttl_text)
+            return {"ok": True, "ttl": ttl_text,
+                    "nodes": graph_json["nodes"], "edges": graph_json["edges"],
+                    "health": health_fields(ttl_text)}
+        except Exception as exc:
+            return {"ok": False, "error": f"TTL parse failed: {exc}"}
+    return await run_in_threadpool(transcribe_local_audio, str(target), language)
+
+
+@router.post("/api/ingest/channel")
+def api_ingest_channel(payload: Dict[str, Any] = Body(...)):
+    """Register a whole YouTube channel in the SQL DB (channel + every video
+    row, yt-media-pipeline persistence schema) and optionally run the full
+    ingestion pipeline for up to `limit` videos (arbitrary scale — no clamp).
+
+    With ``background=True`` the registration + processing run in a managed
+    worker thread: the response returns a job id immediately and the UI polls
+    ``GET /api/jobs/{job_id}`` for progress. Background jobs always reach
+    100% progress and emit a terminal log line, success or failure.
+    """
+    channel = payload.get("channel", "").strip()
+    user_id = payload.get("user_id", "")
+    project_id = payload.get("project_id", "")
+    process = bool(payload.get("process", False))
+    background = bool(payload.get("background", False))
+    limit = parse_channel_limit(payload.get("limit", payload.get("max_videos")))
+
+    if not channel:
+        return {"ok": False, "error": "Empty channel URL / ID / handle."}
+
+    if background:
+        return submit_channel_job(channel, user_id, project_id, limit,
+                                  process=process)
+
+    # Synchronous path (legacy contract — the SPA and terminal use jobs).
+    return run_channel_sync(channel, user_id, project_id, limit,
+                            process=process)
+
+
+@router.get("/api/jobs/{job_id}")
+def api_job_status(job_id: str):
+    """Poll a background job: progress, stage, logs, terminal status."""
+    state = JOB_MANAGER.get(job_id)
+    if state is None:
+        return {"ok": False, "error": f"Unknown job {job_id}."}
+    return {"ok": True, "job": state.snapshot()}
+
+
+@router.get("/api/jobs")
+def api_jobs_list(user_id: str = Query(""), project_id: str = Query(""),
+                  active_only: bool = Query(False)):
+    """List background jobs (optionally filtered to user/project/active)."""
+    return {"ok": True,
+            "jobs": JOB_MANAGER.list_jobs(user_id=user_id,
+                                          project_id=project_id,
+                                          active_only=active_only)}

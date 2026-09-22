@@ -1,0 +1,64 @@
+"""ToolRegistry: single registration and dispatch point for studio tools.
+
+Routers import ``TOOL_REGISTRY`` for the LLM tool manifest and dispatch every
+tool call through it; adding a capability is one ``register(...)`` line in
+this module plus one new tool file under ``src/agent/tools/``.
+"""
+
+from typing import Any, Dict, List
+
+from pydantic import ValidationError
+
+from .base_tool import BaseAgentTool
+from .tools import (
+    DownloadVideoTool,
+    HarvestTool,
+    ListDirectoryTool,
+    QueryDatabaseTool,
+    TranscribeAudioTool,
+    VideoCommentsTool,
+)
+
+
+class ToolRegistry:
+    """Name → tool registry with schema generation and validated dispatch."""
+
+    def __init__(self) -> None:
+        self._tools: Dict[str, BaseAgentTool] = {}
+
+    def register(self, tool: BaseAgentTool) -> None:
+        self._tools[tool.name] = tool
+
+    def names(self) -> set:
+        return set(self._tools)
+
+    def get_definitions(self) -> List[Dict[str, Any]]:
+        """Function definitions for the LLM (OpenAI-compatible format)."""
+        return [tool.to_openai_tool() for tool in self._tools.values()]
+
+    def dispatch(self, name: str, user: str, project: str,
+                 arguments: Dict[str, Any]) -> str:
+        """Validate the LLM-provided arguments against the Pydantic schema
+        and execute the tool inside the user/project sandbox.
+
+        Soft failures (unknown tool, invalid arguments) return an error
+        string the LLM can react to; real exceptions propagate so the agent
+        loop can mark the call status as 'error'.
+        """
+        tool = self._tools.get(name)
+        if tool is None:
+            return f"Error: Tool '{name}' not found."
+        try:
+            validated = tool.args_schema(**arguments)
+        except ValidationError as exc:
+            return f"Error: invalid arguments for '{name}': {exc}"
+        return tool.run(user=user, project=project, **validated.model_dump())
+
+
+TOOL_REGISTRY = ToolRegistry()
+TOOL_REGISTRY.register(QueryDatabaseTool())
+TOOL_REGISTRY.register(ListDirectoryTool())
+TOOL_REGISTRY.register(DownloadVideoTool())
+TOOL_REGISTRY.register(VideoCommentsTool())
+TOOL_REGISTRY.register(HarvestTool())
+TOOL_REGISTRY.register(TranscribeAudioTool())

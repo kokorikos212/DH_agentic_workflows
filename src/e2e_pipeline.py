@@ -3,7 +3,7 @@
 
 Pipeline under test:
   1. Ingest a real audio file from yt-media-pipeline/downloads/
-  2. Whisper ASR via yt-media-pipeline/core/audio.py:transcribe_audio
+  2. Whisper ASR via yt-media-pipeline/core/audio/transcriber.py
   3. Persist the transcript into a sandboxed Digital_Humanities batch workspace
   4. Graph extraction via Digital_Humanities/src/pipeline.py:run_pipeline
   5. Rendering via Digital_Humanities/src/visualizer.py:render_rdf_graph

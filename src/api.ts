@@ -45,6 +45,13 @@ export interface SparqlResponse {
   error?: string;
 }
 
+export interface IngestStage {
+  stage: string;
+  ok: boolean;
+  seconds: number;
+  detail?: string;
+}
+
 export interface IngestResponse {
   ok: boolean;
   text?: string;
@@ -58,6 +65,7 @@ export interface IngestResponse {
   db_registered?: boolean;
   video_id?: string;
   health?: HealthReport;
+  stages?: IngestStage[];
 }
 
 export interface AuthResponse {
@@ -99,6 +107,36 @@ export interface ChannelIngestResponse {
   videos_registered?: number;
   videos?: Array<{ id: string; title: string }>;
   processed?: Array<{ id: string; title: string; transcript_chars: number }>;
+  job_id?: string;
+}
+
+export interface ChannelJobResult {
+  channel_id: string;
+  channel_title: string;
+  videos_registered: number;
+  videos: Array<{ id: string; title: string }>;
+  processed_count: number;
+  processed: Array<{ id: string; title: string; transcript_chars: number }>;
+}
+
+export interface JobSnapshot {
+  id: string;
+  kind: string;
+  status: 'queued' | 'running' | 'completed' | 'failed';
+  progress: number;
+  stage: string;
+  detail: string;
+  logs: string[];
+  result?: ChannelJobResult | null;
+  error?: string | null;
+  started_at?: number | null;
+  finished_at?: number | null;
+}
+
+export interface JobStatusResponse {
+  ok: boolean;
+  error?: string;
+  job?: JobSnapshot;
 }
 
 export const api = {
@@ -133,15 +171,21 @@ export const api = {
     userId: string,
     projectId: string,
     process: boolean,
-    maxVideos: number
+    limit: number | null
   ) =>
     post<ChannelIngestResponse>('/api/ingest/channel', {
       channel,
       user_id: userId,
       project_id: projectId,
       process,
-      max_videos: maxVideos,
+      limit,
+      background: true,
     }),
+
+  jobStatus: async (jobId: string): Promise<JobStatusResponse> => {
+    const res = await fetch(`/api/jobs/${jobId}`);
+    return res.json() as Promise<JobStatusResponse>;
+  },
 
   ingestUpload: async (
     file: File,

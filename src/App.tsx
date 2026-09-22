@@ -1544,10 +1544,18 @@ export default function App() {
     try {
       let text = '';
       if (ingestMode === 'channel') {
-        // Whole-channel SQL registration + pipeline for the first N videos
+        // Whole-channel SQL registration + pipeline — runs as a managed
+        // background job; the UI polls /api/jobs/{id} for progress.
         if (!channelInput.trim()) throw new Error('Provide a channel URL, @handle or UC id.');
-        const res = await api.ingestChannel(channelInput.trim(), currentUser, activeProject, true, channelMaxVideos);
+        const limit = channelMaxVideos > 0 ? Math.floor(channelMaxVideos) : null;
+        const res = await api.ingestChannel(channelInput.trim(), currentUser, activeProject, true, limit);
         if (!res.ok) throw new Error(res.error || 'channel registration failed');
+        if (res.job_id) {
+          addLog(`Channel job ${res.job_id} started${res.channel_title ? ` for "${res.channel_title}"` : ''} — polling progress…`);
+          await pollChannelJob(res.job_id);
+          return;
+        }
+        // Legacy synchronous fallback (backend without background jobs)
         addLog(`Channel "${res.channel_title}" registered: ${res.videos_registered} videos in the project SQL DB (databases/).`);
         if (!res.processed || !res.processed.length) {
           addLog('Channel registration complete — ingest individual video IDs to run the pipeline on them.');
@@ -1574,6 +1582,9 @@ export default function App() {
           addLog(`Ingestion pipeline synthesized a live graph (${res.nodes.length} nodes, ${res.edges.length} edges).`);
         }
         addLog(`Video registered in yt-media-pipeline SQL DB: ${res.db_registered ? 'yes' : 'no'}${res.video_id ? ` (id: ${res.video_id})` : ''}.`);
+        // Per-stage timings from the backend pipeline (download → SQL → ASR → synthesis)
+        (res.stages || []).forEach(s =>
+          addLog(`  · ${s.stage}: ${s.ok ? 'ok' : 'FAILED'} in ${s.seconds}s${s.detail ? ` — ${s.detail}` : ''}`));
       } else if (ingestMode === 'audio') {
         if (!uploadedFile?.file) throw new Error('No audio file staged — upload or drop one first.');
         if (uploadedFile.content) {
@@ -1597,6 +1608,60 @@ export default function App() {
       setIsHarvesting(false);
       setHarvestProgress(0);
       addLog(`Ingestion failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  // Poll a background channel job until it reaches a terminal state.
+  // The backend guarantees every job ends at 100% progress with a terminal
+  // log line, so the harvest bar always completes deterministically.
+  const pollChannelJob = async (jobId: string) => {
+    let logIdx = 0;
+    for (;;) {
+      await new Promise(r => setTimeout(r, 1500));
+      try {
+        const jr = await api.jobStatus(jobId);
+        if (!jr.ok || !jr.job) {
+          addLog(`Job ${jobId} status unavailable: ${jr.error || 'unknown error'}`);
+          setHarvestProgress(100);
+          setIsHarvesting(false);
+          return;
+        }
+        const job = jr.job;
+        setHarvestProgress(job.progress);
+        if (job.logs.length > logIdx) {
+          job.logs.slice(logIdx).forEach(l => addLog(`[job] ${l}`));
+          logIdx = job.logs.length;
+        }
+        if (job.status === 'completed') {
+          setHarvestProgress(100);
+          setIsHarvesting(false);
+          const r = job.result;
+          if (r) {
+            addLog(`Channel "${r.channel_title}" registered: ${r.videos_registered} videos in the project SQL DB (databases/).`);
+            if (r.processed_count) {
+              addLog(`Ingestion pipeline processed ${r.processed_count} video(s) of the channel.`);
+              (r.processed || []).forEach((v: { title: string; transcript_chars: number }) =>
+                addLog(`  ✓ ${v.title} (${v.transcript_chars} chars, transcript saved to sandbox)`));
+            } else {
+              addLog('Channel registration complete — ingest individual video IDs to run the pipeline on them.');
+            }
+          } else {
+            addLog(`Channel job ${jobId} completed (100%).`);
+          }
+          return;
+        }
+        if (job.status === 'failed') {
+          setHarvestProgress(100);
+          setIsHarvesting(false);
+          addLog(`Channel job ${jobId} FAILED: ${job.error || job.detail || 'see server logs'}`);
+          return;
+        }
+      } catch (err) {
+        setHarvestProgress(100);
+        setIsHarvesting(false);
+        addLog(`Job polling failed: ${err instanceof Error ? err.message : String(err)}`);
+        return;
+      }
     }
   };
 
@@ -1633,6 +1698,9 @@ export default function App() {
       setActiveTtl(res.ttl);
       setHealth(res.health);
       setSelectedNode(res.nodes[1] || res.nodes[0] || null);
+      // Make sure the split layout is active so the fresh graph is visible
+      // in the Talos RDF viewport (not hidden behind inspector-max).
+      setStudioLayoutMode('split');
       setSparqlResults([{ Result: 'Graph synthesized — run a SPARQL query against the live TTL.' }]);
       addLog(`Synthesis complete: ${res.nodes.length} nodes, ${res.edges.length} edges (100% connected canvas). ${res.note}`);
     } catch (err) {
@@ -1697,6 +1765,13 @@ export default function App() {
     setCurrentUser(username);
     setIsAuthenticated(true);
     setActiveScreen(1);
+    // Reload the telemetry dock for the new session: logs from any previous
+    // user or pre-login activity are wiped before this session's first line.
+    setTelemetryLogs([
+      `[${new Date().toLocaleTimeString()}] Authentic Talos RDF Visualizer initialized (Vis.js engine online).`,
+      `[${new Date().toLocaleTimeString()}] In-memory rdflib SPARQL execution layer active.`,
+      `[${new Date().toLocaleTimeString()}] Namespace Color Tokens: ibis:Issue(#F59E0B), ibis:Position(#10B981), ibis:rebuts(#EF4444), skos:Concept(#8B5CF6), schema:Person(#0EA5E9).`
+    ]);
     addLog(`Session authenticated for user ${username}`);
     try {
       const res = await api.projects(username);
@@ -2722,7 +2797,7 @@ export default function App() {
                     }`}
                   >
                     <Tv className="w-3.5 h-3.5" />
-                    <span>📺 Video / Stream Feed</span>
+                    <span> Video / Stream Feed</span>
                   </button>
 
                   <button
@@ -2732,7 +2807,7 @@ export default function App() {
                     }`}
                   >
                     <Mic className="w-3.5 h-3.5" />
-                    <span>🎙️ Audio Speech</span>
+                    <span> Audio Speech</span>
                   </button>
 
                   <button
@@ -2742,7 +2817,7 @@ export default function App() {
                     }`}
                   >
                     <Camera className="w-3.5 h-3.5" />
-                    <span>📷 Document / PDF Scan</span>
+                    <span> Document / PDF Scan</span>
                   </button>
 
                   <button
@@ -2887,13 +2962,12 @@ export default function App() {
                       </span>
                     </div>
                     <div className="w-28">
-                      <label className="text-xs text-slate-400 block mb-1">Pipeline Videos</label>
+                      <label className="text-xs text-slate-400 block mb-1">Pipeline Videos (0 = all)</label>
                       <input
                         type="number"
                         min={1}
-                        max={10}
-                        value={channelMaxVideos}
-                        onChange={e => setChannelMaxVideos(Math.max(1, Math.min(10, Number(e.target.value) || 1)))}
+                        value={channelMaxVideos > 0 ? channelMaxVideos : ''}
+                        onChange={e => setChannelMaxVideos(Number(e.target.value) || 0)}
                         className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white font-mono"
                       />
                     </div>
@@ -3113,37 +3187,6 @@ export default function App() {
               )}
             </div>
 
-            {/* Ingested Corpus Buffer */}
-            <div className="bg-slate-900 p-5 rounded-2xl border border-slate-800 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-sm font-semibold text-white">Ingested Corpus Buffer</h2>
-                  <p className="text-xs text-slate-400">Pushed to Screen 3 Discourse Graph Studio for ontology synthesis.</p>
-                </div>
-                <span className="text-xs font-mono text-slate-400">{corpusBuffer.length} chars</span>
-              </div>
-
-              <textarea
-                value={corpusBuffer}
-                onChange={e => setCorpusBuffer(e.target.value)}
-                rows={6}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-200 font-mono focus:outline-none focus:border-blue-500"
-              />
-
-              <div className="flex justify-end gap-3">
-                <button
-                  onClick={() => {
-                    addLog(`Pushed corpus (${corpusBuffer.length} chars) to Screen 3.`);
-                    setActiveScreen(3);
-                  }}
-                  className="bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-5 py-2 rounded-lg flex items-center gap-2 shadow-lg shadow-blue-600/25"
-                >
-                  <span>Push to Analysis Buffer (Screen 3)</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
             {/* Telemetry */}
             <div className="bg-slate-950 border border-slate-800 rounded-xl overflow-hidden">
               <button
@@ -3158,7 +3201,10 @@ export default function App() {
               </button>
 
               {isTelemetryOpen && (
-                <div className="p-3 bg-slate-950 font-mono text-[11px] text-slate-400 space-y-1 max-h-32 overflow-y-auto">
+                <div
+                  title="Drag the bottom-right corner to resize"
+                  className="p-3 bg-slate-950 border-t border-slate-800 font-mono text-[11px] text-slate-400 space-y-1 min-h-24 max-h-[26rem] overflow-y-auto resize-y"
+                >
                   {telemetryLogs.map((log, i) => (
                     <div key={i}><span className="text-blue-400">&gt;</span> {log}</div>
                   ))}
@@ -3335,6 +3381,36 @@ export default function App() {
                     <Star className="w-2.5 h-2.5 text-amber-400 fill-amber-400" />
                   </div>
                   <span>Agent Assistant</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Ingested Corpus Buffer — the synthesis entry point, wired
+                directly to graph creation and the Talos RDF viewport */}
+            <div className="bg-slate-900 p-5 rounded-2xl border border-slate-800 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-sm font-semibold text-white">Ingested Corpus Buffer</h2>
+                  <p className="text-xs text-slate-400">Type or paste the corpus here — synthesis consumes this buffer and renders the resulting graph in the Talos RDF viewport below.</p>
+                </div>
+                <span className="text-xs font-mono text-slate-400">{corpusBuffer.length} chars</span>
+              </div>
+
+              <textarea
+                value={corpusBuffer}
+                onChange={e => setCorpusBuffer(e.target.value)}
+                rows={6}
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-200 font-mono focus:outline-none focus:border-blue-500"
+              />
+
+              <div className="flex justify-end gap-3">
+                <button
+                  onClick={handleRunSynthesis}
+                  disabled={isSynthesizing}
+                  className="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-semibold px-5 py-2 rounded-lg flex items-center gap-2 shadow-lg shadow-blue-600/25"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isSynthesizing ? 'animate-spin' : ''}`} />
+                  <span>{isSynthesizing ? 'Synthesizing…' : 'Synthesize & Display in RDF Viewport'}</span>
                 </button>
               </div>
             </div>

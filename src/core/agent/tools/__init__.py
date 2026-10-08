@@ -2,6 +2,12 @@
 
 from .audio_tools import TranscribeAudioTool
 from .db_tools import ListDirectoryTool, QueryDatabaseTool
+from .discourse_tools import (
+    DescribeGraphTool,
+    QueryDiscourseGraphTool,
+    ReadCurrentCorpusTool,
+    ontology_brief,
+)
 from .yt_tools import DownloadVideoTool, HarvestTool, VideoCommentsTool
 
 __all__ = [
@@ -11,4 +17,8 @@ __all__ = [
     "DownloadVideoTool",
     "HarvestTool",
     "VideoCommentsTool",
+    "ReadCurrentCorpusTool",
+    "QueryDiscourseGraphTool",
+    "DescribeGraphTool",
+    "ontology_brief",
 ]

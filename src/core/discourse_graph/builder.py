@@ -164,21 +164,12 @@ def _ttl_from_sandbox(user_id: str, project_id: str) -> Tuple[str, str]:
     them, so "the result is not a string" is not a failure — it usually means
     the document is already saved.
     """
-    from src.config import resolve_project_dir  # Digital_Humanities
+    from ..sandbox_files import newest_sandbox_file
 
-    try:
-        project = resolve_project_dir(user_id, project_id)
-        candidates = sorted(
-            (path for path in project.rglob("*.ttl") if path.is_file()),
-            key=lambda path: path.stat().st_mtime, reverse=True,
-        )
-    except Exception as exc:
-        logger.warning("[synthesize] sandbox scan failed: %s", exc)
+    found = newest_sandbox_file(user_id, project_id, "*.ttl")
+    if found is None:
         return "", ""
-    if candidates:
-        return candidates[0].read_text(encoding="utf-8"), \
-            "Loaded graph persisted by the pipeline writer tool."
-    return "", ""
+    return found[1], "Loaded graph persisted by the pipeline writer tool."
 
 
 def build_discourse_graph(text: str, user_id: str,

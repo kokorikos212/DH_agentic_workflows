@@ -97,11 +97,17 @@ interface BenchmarkCase {
   };
 }
 
+// Corpus characters posted with each agent message. The backend caps the
+// context at 50 000; slicing here keeps a large buffer from riding along whole.
+const AGENT_CORPUS_MAX = 50000;
+
 interface AgentToolCall {
   tool: string;
   target?: string;
   details: string;
   status: 'done' | 'running' | 'error';
+  /** Full SPARQL text when the call was a graph query (details is truncated). */
+  query?: string;
 }
 
 interface AgentMessage {
@@ -964,7 +970,13 @@ export default function App() {
         role: m.role === 'user' ? 'user' : 'assistant',
         content: m.content
       }));
-      const res = await api.agent(trimmed, currentUser, activeProject, history);
+      // The corpus on screen and the active graph ride beside the message, so
+      // the agent can read them via its own tools (never as model-supplied
+      // arguments).
+      const res = await api.agent(trimmed, currentUser, activeProject, history, {
+        corpus: corpusBuffer.slice(0, AGENT_CORPUS_MAX),
+        ttl: activeTtl,
+      });
       if (!res.ok) throw new Error(res.error || 'agent failed');
 
       const agentMsg: AgentMessage = {
@@ -975,7 +987,8 @@ export default function App() {
         toolCalls: (res.tool_calls ?? []).map(tc => ({
           tool: tc.tool,
           details: tc.details,
-          status: tc.status === 'error' ? 'error' : 'done'
+          status: tc.status === 'error' ? 'error' : 'done',
+          query: tc.query
         })),
         apiKeyUsed: activeKeyFormatted || 'unset',
         providerUsed: 'DeepSeek Chat'
@@ -4605,6 +4618,11 @@ export default function App() {
                             </div>
                           )}
                           <div className="text-[10px] text-slate-400">{tc.details}</div>
+                          {tc.query && (
+                            <pre className="mt-1.5 p-2 rounded bg-slate-900/80 border border-slate-800 text-[10px] leading-relaxed text-emerald-300 whitespace-pre-wrap break-words overflow-x-auto">
+                              {tc.query}
+                            </pre>
+                          )}
                         </div>
                       ))}
                     </div>

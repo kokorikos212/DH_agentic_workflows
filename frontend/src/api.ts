@@ -99,6 +99,15 @@ export interface AgentToolCallResult {
   tool: string;
   details: string;
   status: 'done' | 'error';
+  /** Full SPARQL text when the call was a graph query (details is truncated). */
+  query?: string;
+}
+
+/** What the user is looking at, sent beside the message so the agent's
+ *  corpus/graph tools can read it without the model passing it as an argument. */
+export interface AgentRequestContext {
+  corpus?: string;
+  ttl?: string;
 }
 
 export interface AgentResponse {
@@ -287,13 +296,18 @@ export const api = {
     message: string,
     userId: string,
     projectId: string,
-    history: Array<{ role: string; content: string }>
+    history: Array<{ role: string; content: string }>,
+    context?: AgentRequestContext
   ) =>
     post<AgentResponse>('/api/agent', {
       message,
       user_id: userId,
       project_id: projectId,
       history,
+      // Only sent when present: an empty buffer must not look like a corpus
+      // the agent can read (the backend falls back to the sandbox instead).
+      ...(context?.corpus ? { corpus: context.corpus } : {}),
+      ...(context?.ttl ? { ttl: context.ttl } : {}),
     }),
 
   agentTools: () =>

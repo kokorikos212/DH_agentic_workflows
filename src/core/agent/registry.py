@@ -11,10 +11,13 @@ from pydantic import ValidationError
 
 from .base_tool import BaseAgentTool
 from .tools import (
+    DescribeGraphTool,
     DownloadVideoTool,
     HarvestTool,
     ListDirectoryTool,
     QueryDatabaseTool,
+    QueryDiscourseGraphTool,
+    ReadCurrentCorpusTool,
     TranscribeAudioTool,
     VideoCommentsTool,
 )
@@ -62,3 +65,6 @@ TOOL_REGISTRY.register(DownloadVideoTool())
 TOOL_REGISTRY.register(VideoCommentsTool())
 TOOL_REGISTRY.register(HarvestTool())
 TOOL_REGISTRY.register(TranscribeAudioTool())
+TOOL_REGISTRY.register(ReadCurrentCorpusTool())
+TOOL_REGISTRY.register(QueryDiscourseGraphTool())
+TOOL_REGISTRY.register(DescribeGraphTool())

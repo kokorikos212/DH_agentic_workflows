@@ -12,7 +12,9 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Body
 
+from ..core.agent.context import set_agent_context
 from ..core.agent.registry import TOOL_REGISTRY
+from ..core.agent.tools.discourse_tools import ontology_brief
 from ..paths import YT_SRC
 
 logger = logging.getLogger("talos.routers.agent")
@@ -20,6 +22,12 @@ logger = logging.getLogger("talos.routers.agent")
 router = APIRouter()
 
 _AGENT_SYSTEM_PROMPT: Optional[str] = None
+
+#: Caps on the per-request context posted by the SPA. The corpus rides along
+#: with every agent message, so an accidental multi-megabyte paste must not
+#: become a multi-megabyte prompt; the TTL cap only stops a runaway body.
+_CONTEXT_CORPUS_MAX = 50_000
+_CONTEXT_TTL_MAX = 2_000_000
 
 
 def _extract_yt_agent_prompt() -> str:
@@ -77,6 +85,9 @@ def _build_agent_system_prompt() -> str:
                   + _fmt_tools(ALL_TOOL_DEFINITIONS)
                   + "\n\n## Studio tools\n"
                   + _fmt_tools(TOOL_REGISTRY.get_definitions()))
+    # Static block (namespaces, graph structure, how to answer from SPARQL),
+    # generated from the ontology — nothing per-request enters this prompt.
+    blocks.append(ontology_brief())
     return "\n\n".join(blocks)
 
 
@@ -117,8 +128,24 @@ def api_agent(payload: Dict[str, Any] = Body(...)):
         return {"ok": False, "error": "Empty message."}
     user_id = payload.get("user_id", "")
     history = payload.get("history", []) or []
-    logger.info("[agent] message=%r history=%d turns user=%s",
-                message[:120], len(history), user_id)
+
+    # Per-request ambient context for the corpus/graph tools (see
+    # core.agent.context): the buffer on screen and the graph on the canvas
+    # travel beside the message, never through tool arguments — the corpus is
+    # untrusted text and must not be able to redirect a tool at another
+    # source. FastAPI runs this sync endpoint in a threadpool worker whose
+    # context is a per-call copy, so the value is confined to this request.
+    corpus = payload.get("corpus") if isinstance(payload.get("corpus"), str) else ""
+    ttl = payload.get("ttl") if isinstance(payload.get("ttl"), str) else ""
+    set_agent_context(
+        corpus=corpus[:_CONTEXT_CORPUS_MAX],
+        ttl=ttl[:_CONTEXT_TTL_MAX],
+        corpus_source="the studio corpus buffer" if corpus else "",
+        ttl_source="the active graph on the canvas" if ttl else "",
+    )
+    logger.info("[agent] message=%r history=%d turns user=%s "
+                "(context: corpus=%d chars, ttl=%d chars)",
+                message[:120], len(history), user_id, len(corpus), len(ttl))
 
     provider = resolve_llm_provider(user_id) or config.llm_provider or "deepseek"
     model = config.llm_model or "deepseek-chat"
@@ -186,6 +213,7 @@ def api_agent(payload: Dict[str, Any] = Body(...)):
             try:
                 args = json.loads(tool_call.function.arguments or "{}")
             except json.JSONDecodeError:
+                args = {}
                 result, status = "Error: could not parse tool arguments.", "error"
             else:
                 handler = tool_map.get(name)
@@ -209,7 +237,13 @@ def api_agent(payload: Dict[str, Any] = Body(...)):
                     except Exception as exc:
                         result, status = f"Tool error: {exc}", "error"
                         logger.warning("[agent] tool %s raised: %s", name, exc)
-            tool_log.append({"tool": name, "details": str(args)[:200], "status": status})
+            entry: Dict[str, Any] = {"tool": name, "details": str(args)[:200],
+                                     "status": status}
+            # A SPARQL query is shown to the user in full; `details` is capped
+            # at 200 chars and would cut it mid-clause.
+            if isinstance(args.get("sparql"), str) and args["sparql"].strip():
+                entry["query"] = args["sparql"]
+            tool_log.append(entry)
             messages.append({
                 "role": "tool",
                 "tool_call_id": tool_call.id,

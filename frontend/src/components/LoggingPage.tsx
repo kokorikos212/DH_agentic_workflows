@@ -9,13 +9,16 @@ export interface LoggingPageProps {
 
 const DEMO_PASSWORD = 'demo1234';
 
-export default function LoggingPage({ onLoginSuccess, defaultUsername = 'researcher_alpha' }: LoggingPageProps) {
+export default function LoggingPage({ onLoginSuccess, defaultUsername = 'Panos' }: LoggingPageProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
 
   // Form State
   const [username, setUsername] = useState<string>(defaultUsername);
   const [email, setEmail] = useState<string>('analyst@talos-discourse.org');
-  const [password, setPassword] = useState<string>('••••••••••••');
+  // The literal four-character value "****", not a display mask: the field is
+  // type="password", so it renders as dots either way, and these characters
+  // are what the form actually submits.
+  const [password, setPassword] = useState<string>('****');
   const [confirmPassword, setConfirmPassword] = useState<string>('••••••••••••');
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
@@ -61,23 +64,23 @@ export default function LoggingPage({ onLoginSuccess, defaultUsername = 'researc
   };
 
   const handleQuickDemo = async () => {
-    setUsername('researcher_alpha');
-    setPassword('••••••••••••');
+    setUsername('Panos');
+    setPassword('****');
     setIsLoading(true);
     try {
       // Seamless demo access: signs in the demo user, seeding the sandbox
       // account on first use (register → login).
-      let res = await api.login('researcher_alpha', DEMO_PASSWORD);
+      let res = await api.login('Panos', DEMO_PASSWORD);
       if (!res.ok) {
-        await api.register('researcher_alpha', DEMO_PASSWORD);
-        res = await api.login('researcher_alpha', DEMO_PASSWORD);
+        await api.register('Panos', DEMO_PASSWORD);
+        res = await api.login('Panos', DEMO_PASSWORD);
       }
       setIsLoading(false);
       if (!res.ok) {
         setErrorMsg(res.message || 'Demo access failed.');
         return;
       }
-      onLoginSuccess('researcher_alpha');
+      onLoginSuccess('Panos');
     } catch (err) {
       setIsLoading(false);
       setErrorMsg(`Backend unavailable: ${err instanceof Error ? err.message : String(err)}`);
@@ -162,7 +165,7 @@ export default function LoggingPage({ onLoginSuccess, defaultUsername = 'researc
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="e.g. researcher_alpha"
+                placeholder="e.g. Panos"
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-blue-500 transition-colors font-mono"
               />
             </div>
@@ -273,7 +276,7 @@ export default function LoggingPage({ onLoginSuccess, defaultUsername = 'researc
             className="text-[11px] font-mono text-slate-400 hover:text-blue-400 flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Sparkles className="w-3 h-3 text-amber-400" />
-            <span>Quick Demo: Log in as <strong>researcher_alpha</strong></span>
+            <span>Quick Demo: Log in as <strong>Panos</strong></span>
           </button>
         </div>
 

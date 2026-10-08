@@ -743,7 +743,7 @@ export default function App() {
   const [activeScreen, setActiveScreen] = useState<1 | 2 | 3>(3);
 
   // Session & User
-  const [currentUser, setCurrentUser] = useState<string>('researcher_alpha');
+  const [currentUser, setCurrentUser] = useState<string>('Panos');
   const [activeProject, setActiveProject] = useState<string>('assembly_deliberation');
   const [projectsList, setProjectsList] = useState<string[]>([
     'assembly_deliberation',

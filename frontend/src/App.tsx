@@ -922,6 +922,8 @@ export default function App() {
   const [isAgentMaximized, setIsAgentMaximized] = useState<boolean>(false);
   const [agentInput, setAgentInput] = useState<string>('');
   const [isAgentThinking, setIsAgentThinking] = useState<boolean>(false);
+  // Which agent reply was last copied, so its button can flash a confirmation.
+  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
   const agentMessagesEndRef = useRef<HTMLDivElement>(null);
   const agentInputRef = useRef<HTMLInputElement>(null);
 
@@ -4577,6 +4579,30 @@ export default function App() {
                       <span className="font-semibold text-amber-300">Talos Agent</span>
                       <span>•</span>
                       <span>{msg.timestamp}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (navigator.clipboard) {
+                            navigator.clipboard.writeText(msg.content);
+                          }
+                          setCopiedMessageId(msg.id);
+                          setTimeout(() => setCopiedMessageId(null), 1500);
+                        }}
+                        className="ml-0.5 flex items-center gap-1 text-slate-500 hover:text-amber-300 transition-colors cursor-pointer"
+                        title="Copy this response"
+                      >
+                        {copiedMessageId === msg.id ? (
+                          <>
+                            <Check className="w-3 h-3 text-emerald-400" />
+                            <span className="text-emerald-400">Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
                     </>
                   )}
                 </div>

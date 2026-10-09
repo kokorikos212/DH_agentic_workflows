@@ -11,6 +11,7 @@ from pydantic import ValidationError
 
 from .base_tool import BaseAgentTool
 from .tools import (
+    ChannelPlaylistsTool,
     DescribeGraphTool,
     DownloadVideoTool,
     HarvestTool,
@@ -68,3 +69,4 @@ TOOL_REGISTRY.register(TranscribeAudioTool())
 TOOL_REGISTRY.register(ReadCurrentCorpusTool())
 TOOL_REGISTRY.register(QueryDiscourseGraphTool())
 TOOL_REGISTRY.register(DescribeGraphTool())
+TOOL_REGISTRY.register(ChannelPlaylistsTool())

@@ -1,7 +1,11 @@
 """YouTube-harvesting agent tools: download, channel harvest, comments.
 
 Execution hooks wrap the yt-media-pipeline ``agent.tools`` API; downloads
-also register a row in the project SQL database.
+also register a row in the project SQL database. ``download_channel_playlists``
+wraps the engine module of the same name, which the human promotes from
+``yt-media-pipeline/proposals/`` (the staged-proposal protocol), so its import
+is deferred into ``run()`` and reported as an actionable error when the module
+is not installed yet.
 """
 
 from typing import List, Optional
@@ -82,3 +86,63 @@ class VideoCommentsTool(BaseAgentTool):
 
         return yt_tools.video_comments(
             video_id_or_url, top_n=top_n, use_mock=bool(use_mock))
+
+
+class ChannelPlaylistsInput(BaseModel):
+    channel_id: str = Field(
+        description="YouTube channel: a UC… id, a /channel/UC… or /user/… "
+                    "URL, or an @handle")
+    fmt: str = Field(default="mp3", description="mp3 (default), m4a, wav, mp4")
+    max_playlists: Optional[int] = Field(
+        default=None, description="Cap on playlists processed (null = all)")
+    max_videos_per_playlist: Optional[int] = Field(
+        default=None, description="Cap on videos per playlist (null = all)")
+    include_playlists: Optional[List[str]] = Field(
+        default=None,
+        description="Only these playlists, by id or title (null = all)")
+    dry_run: bool = Field(
+        default=False,
+        description="Enumerate and report counts only; download nothing")
+    use_mock: bool = Field(
+        default=False,
+        description="Run the whole flow offline against canned data")
+
+
+class ChannelPlaylistsTool(BaseAgentTool):
+    name = "download_channel_playlists"
+    description = (
+        "Download every video of every playlist on a YouTube channel: "
+        "enumerate the channel's playlists, enumerate each playlist's videos, "
+        "download them as mp3/m4a/wav/mp4, register them in the pipeline "
+        "databases and write a JSON run manifest. Re-running skips files "
+        "already downloaded. Files land under the engine's downloads/ tree "
+        "(downloads/manifests/ holds the manifest). use_mock=True exercises "
+        "the whole flow offline; dry_run=True reports counts and writes "
+        "nothing.")
+    args_schema = ChannelPlaylistsInput
+
+    def run(self, user: str, project: str, channel_id: str, fmt: str = "mp3",
+            max_playlists: Optional[int] = None,
+            max_videos_per_playlist: Optional[int] = None,
+            include_playlists: Optional[List[str]] = None,
+            dry_run: bool = False, use_mock: bool = False) -> str:
+        try:
+            from agent.channel_playlists import (  # yt-media-pipeline
+                download_channel_playlists,
+            )
+        except ImportError as exc:
+            # The staged proposal is promoted by hand (python cli.py
+            # promote-proposal …), so until then the module is simply absent.
+            return ("Error: the engine module 'agent.channel_playlists' is not "
+                    "installed yet — promote the staged proposal in "
+                    "yt-media-pipeline (see its PROPOSAL.md) and add the import "
+                    f"to agent/tools.py there. [{exc}]")
+
+        return download_channel_playlists(
+            channel_id=channel_id,
+            fmt=fmt,
+            max_playlists=max_playlists,
+            max_videos_per_playlist=max_videos_per_playlist,
+            include_playlists=include_playlists,
+            dry_run=bool(dry_run),
+            use_mock=bool(use_mock))

@@ -134,6 +134,10 @@ NATURAL-LANGUAGE AGENT COMMANDS (type these in the agent window):
   MEDIA INGESTION
     • "Ingest <YouTube URL or 11-char ID>"— download + SQL registration
     • "Download <URL> as mp4/mp3/wav/m4a"
+    • "Download all playlists of channel UCxxxx"
+                                          — enumerate the channel's playlists,
+                                            download every video, register in
+                                            the pipeline DBs, write a manifest
     • "Transcribe <file path>"            — Whisper ASR (el / en / cs / auto)
   YOUTUBE HARVESTING
     • "Harvest channel UCxxxx"            — channel metadata, video stats, comments
@@ -150,6 +154,10 @@ NATURAL-LANGUAGE AGENT COMMANDS (type these in the agent window):
     • "Generate triples"                  — RDF (IBIS / AIF / SKOS / PROV-O)
     • "Build Obsidian note <filename>.md"
     • "Semantic graph: <topic>"           — network visualization
+    • "Read the current text"             — the corpus loaded in the studio, or
+                                            the newest transcript in the project
+    • "Ask the graph: <question>"         — read-only SPARQL over the active
+                                            discourse graph (query shown)
   TYPICAL PIPELINE ORDER
     harvest → transcribe → analyze → generate_triples → build_obsidian_note / export_rdf
 

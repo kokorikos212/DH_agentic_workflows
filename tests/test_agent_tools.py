@@ -73,6 +73,41 @@ def test_missing_file_reports_available_audio(tmp_path):
     assert "not found" in out and "clip.mp3" in out
 
 
+def test_channel_playlists_schema_requires_channel_id():
+    spec = REGISTRY._tools["download_channel_playlists"].to_openai_tool()
+    params = spec["function"]["parameters"]
+    assert params["required"] == ["channel_id"]
+    # Optional engine knobs carry their defaults; nothing is required twice.
+    assert params["properties"]["fmt"]["default"] == "mp3"
+    assert params["properties"]["use_mock"]["default"] is False
+
+
+def test_channel_playlists_reports_unpromoted_engine_module():
+    # The engine module is promoted by hand, so it may legitimately be absent.
+    # A None entry in sys.modules makes the deferred import raise ImportError.
+    with mock.patch.dict(sys.modules, {"agent.channel_playlists": None}):
+        out = REGISTRY.dispatch("download_channel_playlists", "u", "p",
+                                {"channel_id": "UCgEIyVHg3gwh6ocI-ArSACg"})
+    assert out.startswith("Error: the engine module 'agent.channel_playlists'")
+    assert "promote the staged proposal" in out
+
+
+def test_channel_playlists_dispatches_to_engine():
+    engine = mock.Mock()
+    engine.download_channel_playlists.return_value = '{"status": "ok"}'
+    with mock.patch.dict(sys.modules, {"agent.channel_playlists": engine}):
+        out = REGISTRY.dispatch("download_channel_playlists", "u", "p",
+                                {"channel_id": "@channel",
+                                 "fmt": "mp4",
+                                 "max_playlists": 2,
+                                 "use_mock": True})
+    assert out == '{"status": "ok"}'
+    engine.download_channel_playlists.assert_called_once_with(
+        channel_id="@channel", fmt="mp4", max_playlists=2,
+        max_videos_per_playlist=None, include_playlists=None,
+        dry_run=False, use_mock=True)
+
+
 def test_transcribe_dispatches_engine_and_persists(tmp_path):
     tool = REGISTRY._tools["transcribe_audio"]
     (tmp_path / "input" / "audio").mkdir(parents=True)

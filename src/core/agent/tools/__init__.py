@@ -8,7 +8,12 @@ from .discourse_tools import (
     ReadCurrentCorpusTool,
     ontology_brief,
 )
-from .yt_tools import DownloadVideoTool, HarvestTool, VideoCommentsTool
+from .yt_tools import (
+    ChannelPlaylistsTool,
+    DownloadVideoTool,
+    HarvestTool,
+    VideoCommentsTool,
+)
 
 __all__ = [
     "TranscribeAudioTool",
@@ -17,6 +22,7 @@ __all__ = [
     "DownloadVideoTool",
     "HarvestTool",
     "VideoCommentsTool",
+    "ChannelPlaylistsTool",
     "ReadCurrentCorpusTool",
     "QueryDiscourseGraphTool",
     "DescribeGraphTool",

@@ -13,8 +13,12 @@ that lives entirely inside this repository.
 
 | Vendored at | Copied from | Upstream ref | Size |
 |---|---|---|---|
-| `engines/Digital_Humanities/` | `Digital_Humanities/src`, `Digital_Humanities/assets/precomputed` | `main` @ `bca8568` | 952K, 62 files |
-| `engines/yt-media-pipeline/` | `yt-media-pipeline/{core,agent,config,analytics,exporters}`, `skills.md`, `data/{channel_ids,moke}.json` | `unified-platform` @ `85f7582` | 648K, 31 files |
+| `engines/Digital_Humanities/` | `Digital_Humanities/src`, `Digital_Humanities/assets/precomputed` | `main` @ `bca8568` | 684K, 62 files |
+| `engines/yt-media-pipeline/` | `yt-media-pipeline/{core,agent,config,analytics,exporters}`, `skills.md` | `unified-platform` @ `85f7582` | 348K, 29 files |
+
+The channel roster (`data/{channel_ids,moke}.json`) is **not** vendored under
+`engines/`: it is runtime configuration, not code, so it lives with the other
+runtime data at `data/` (below).
 
 **Both copies include uncommitted working-tree state**, because that is what was
 running at vendoring time (2026-10-10):
@@ -105,7 +109,37 @@ committed):
 | `data/{channel_ids,moke}.json` | `yt-media-pipeline/data/` | Channel roster, offline mock set |
 
 The two roster files are the exception to the data ignore rules: they are small,
-needed at runtime, and committed — see the negations in `.gitignore`.
+needed at runtime, and committed — see the negations in `.gitignore`. Everything
+else here is moved, never copied, and gitignored; the engines' own copies were
+left in place (the roster files exist in both trees on purpose — `yt`'s
+`data/` holds 30 git-tracked files and must not be disturbed).
+
+### Symlinks left in the engines
+
+Each moved path has a symlink at its old location so the engines' own apps keep
+resolving the same data instead of silently starting empty copies beside it:
+
+| Symlink | Points at |
+|---|---|
+| `Digital_Humanities/data/users/{Panos,researcher_alpha,Savas,Maya,demo,alice}` | this repo's `data/users/<account>` |
+| `Digital_Humanities/output`, `Digital_Humanities/.env` | this repo's `output/`, `.env` |
+| `yt-media-pipeline/db`, `yt-media-pipeline/downloads` | this repo's `db/`, `downloads/` |
+
+**One known cosmetic cost.** `Digital_Humanities/.gitignore` and
+`yt-media-pipeline/.gitignore` ignore their data roots with *trailing-slash*
+patterns (`output/`, `db/`, `downloads/`), which git matches against
+**directories only**. A symlink is not a directory to git, so the three
+directory symlinks now show up as `?? output` (DH) and `?? db`, `?? downloads`
+(yt) in those repos' `git status`. That takes them from 8→9 and 9→11 dirty
+entries. Nothing is staged, committed or pushed, and no file content changed —
+the links are simply visible now.
+
+Removing the links would clear those entries, but at a worse price: the engines
+would then create *new, empty* `output/`, `db/` and `downloads/` trees on their
+next run, which is the exact divergence this layout exists to prevent. The
+one-line fix, if the entries are unwanted, is to drop the trailing slash from
+those three patterns in each engine's `.gitignore` — a deliberate edit to the
+engines, so it is left to their owner rather than done from here.
 
 ## Re-syncing
 
@@ -134,8 +168,51 @@ and `./venv/bin/python scripts/verify_backend_imports.py`.
 - `./venv/bin/python scripts/verify_backend_imports.py` — all checks pass
 - `./venv/bin/python scripts/harness_cli.py --manifest` — the tool catalogue
   loads from the vendored `agent/`
-- `git status` in **both** engine checkouts shows no new files after a full
-  session — the proof that nothing writes into them any more
+- The app booted on `:7860` and driven as `Panos`: `/api/projects` lists the 5
+  real projects, the sandbox terminal `ls`/`cat` read the real transcripts, and
+  `download_channel_playlists` dispatches through `TOOL_REGISTRY` in mock
+  dry-run mode.
+- **The litmus:** after a full session, `git status` in both engine checkouts
+  shows no new files and no file modified within the session. The counts are
+  the pre-existing local state plus exactly the symlinks documented above —
+  **9** in `Digital_Humanities` (baseline 8) and **11** in `yt-media-pipeline`
+  (baseline 9). `find -newermt "-3 hours"` is empty in both trees.
+
+## Repaired while moving: the doubled account directories
+
+`Panos` and `alice` were stored one level too deep — `data/users/<user>/<user>/`
+— with the real content in the inner directory. This is **pre-existing**, not a
+side-effect of the move: the untouched `~/Desktop/py/YTsinc/agentic_workflows/`
+checkout has the identical layout. It was noticed here because it broke the
+account outright once the data was in one place:
+
+- `authenticate_user("Panos", …)` looked at `data/users/Panos/.credentials.json`
+  and reported *"User does not exist."*
+- `list_user_projects("Panos")` returned `[]`, so the UI showed no projects.
+- `get_user_settings_path("Panos")` missed `settings.json`, so the account's
+  saved API keys and LLM provider were never loaded.
+- The sandbox resolved to an empty skeleton instead of the 251-file workspace
+  (`politico`, `assembly_deliberation`, `test_project`, …).
+
+Nothing in the codebase builds a doubled path — every consumer in `src/auth.py`
+and `src/auth_keys.py` uses `USERS_DIR / username` — so the nesting was an
+accident of history, not a convention. It was flattened in place on 2026-10-10:
+26 entries merged up, 22 emptied directories pruned, **zero conflicts** (the
+outer level held no files). The file count under `data/users/Panos` is 251
+before and after. `/tmp/talos-flatten-manifest.txt` records every move.
+
+`alice` was nested the same way but empty at both levels; only the redundant
+empty directory was removed.
+
+### Still open
+
+The Quick Demo button in the login page (`frontend/src/components/LoggingPage.tsx`)
+posts `Panos` / `demo1234`, then falls back to `register` — which *cannot*
+succeed for an existing account (`"Username already exists."`). `demo1234` is
+also not the stored password, so the button now reports *"Invalid password."*
+(the account is found; the constant is simply wrong). Left alone deliberately:
+it is a credential question for the account's owner, not something to be reset
+from here.
 
 ## Known, unfixed
 

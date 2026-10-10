@@ -4,10 +4,43 @@
 closure only*, not the whole repositories. This file is the sync contract: what
 was copied, from where, what was changed, and what to do when re-syncing.
 
-The engines' own checkouts (`../Digital_Humanities`, `../yt-media-pipeline`)
-are untouched and remain their canonical homes. They are **never** written to
-from here — not committed, not pushed, not patched. Everything below is a copy
-that lives entirely inside this repository.
+The engines' own checkouts (`../agentic_workflows/Digital_Humanities`,
+`../agentic_workflows/yt-media-pipeline`) are untouched and remain their
+canonical homes. They are **never** written to from here — not committed, not
+pushed, not patched. Everything below is a copy that lives entirely inside this
+repository.
+
+## Where this repository sits
+
+```
+~/Desktop/py/portfolio/
+├── DH_agentic_workflows/        this repository (the studio)
+└── agentic_workflows/
+    ├── Digital_Humanities/      engine checkout — canonical, never written to
+    └── yt-media-pipeline/       engine checkout — canonical, never written to
+```
+
+It sits **beside** the engines, not above them. On 2026-10-10 it was moved here
+from `portfolio/agentic_workflows/DH_agentic_workflows`, where it had been the
+only entry in a directory whose name it merely repeated. The binding did not
+change — `src/paths.py` resolves the engines relative to this repository — only
+the relative hops: `../agentic_workflows/<engine>` instead of `../<engine>`.
+
+Because the move was `mv` within one filesystem it was instant and carried the
+tree whole: working tree, `.git`, all commits, branch `restructure/self-contained`.
+Three things needed repointing afterwards:
+
+- **The engine symlinks** (table below) were rewritten with `os.path.relpath`,
+  so they still resolve to this repository's data.
+- **The Claude Code project directory.** Session history is keyed by a slug of
+  the working directory, so `~/.claude/projects/-home-thinpan-Desktop-py-portfolio-DH-agentic-workflows`
+  is a symlink to the pre-move directory, which the running session kept
+  writing to during the move.
+- **A shim at the old path.** `portfolio/agentic_workflows/DH_agentic_workflows`
+  is a symlink to this repository, so shells holding a stale cwd keep working —
+  including the `talos()` launcher in `~/.bashrc`, which still `cd`s to the old
+  path. It can be deleted once every terminal has been restarted; the launcher
+  lives outside this repository and was deliberately not edited.
 
 ## What is vendored
 
@@ -121,9 +154,14 @@ resolving the same data instead of silently starting empty copies beside it:
 
 | Symlink | Points at |
 |---|---|
-| `Digital_Humanities/data/users/{Panos,researcher_alpha,Savas,Maya,demo,alice}` | this repo's `data/users/<account>` |
+| `Digital_Humanities/data/users/Panos` | this repo's `data/users/Panos` |
 | `Digital_Humanities/output`, `Digital_Humanities/.env` | this repo's `output/`, `.env` |
 | `yt-media-pipeline/db`, `yt-media-pipeline/downloads` | this repo's `db/`, `downloads/` |
+
+All six accounts were linked at first (`Panos`, `researcher_alpha`, `Savas`,
+`Maya`, `demo`, `alice`). Five were deleted by the account owner on 2026-10-10 —
+their links were dangling afterwards and were removed with them, leaving
+`Panos` the only live account.
 
 **One known cosmetic cost.** `Digital_Humanities/.gitignore` and
 `yt-media-pipeline/.gitignore` ignore their data roots with *trailing-slash*
@@ -147,17 +185,23 @@ There is no automated sync, deliberately: the closure is small and the two
 patches are the whole divergence. To refresh from upstream:
 
 ```bash
-cd /home/thinpan/Desktop/py/portfolio/agentic_workflows
+cd /home/thinpan/Desktop/py/portfolio/DH_agentic_workflows
 rsync -a --exclude=__pycache__ --exclude=*.pyc \
-  Digital_Humanities/src/ \
-  DH_agentic_workflows/engines/Digital_Humanities/src/
+  ../agentic_workflows/Digital_Humanities/src/ \
+  engines/Digital_Humanities/src/
 rsync -a --exclude=__pycache__ --exclude=*.pyc \
-  yt-media-pipeline/core/ yt-media-pipeline/agent/ yt-media-pipeline/config/ \
-  yt-media-pipeline/analytics/ yt-media-pipeline/exporters/ \
-  DH_agentic_workflows/engines/yt-media-pipeline/
+  ../agentic_workflows/yt-media-pipeline/core/ \
+  ../agentic_workflows/yt-media-pipeline/agent/ \
+  ../agentic_workflows/yt-media-pipeline/config/ \
+  ../agentic_workflows/yt-media-pipeline/analytics/ \
+  ../agentic_workflows/yt-media-pipeline/exporters/ \
+  engines/yt-media-pipeline/
 # then: re-apply the two [VENDORED PATCH] blocks, which rsync just overwrote,
 # and re-check the excluded-files table above still holds.
 ```
+
+The engines live in the *sibling* directory `../agentic_workflows/`, not in this
+repository's parent — see "Where this repository sits" below.
 
 Then run `./venv/bin/python -m pytest tests/ -q` (expect 408 passed, 13 skipped)
 and `./venv/bin/python scripts/verify_backend_imports.py`.
@@ -180,11 +224,29 @@ and `./venv/bin/python scripts/verify_backend_imports.py`.
 
 ## Repaired while moving: the doubled account directories
 
-`Panos` and `alice` were stored one level too deep — `data/users/<user>/<user>/`
-— with the real content in the inner directory. This is **pre-existing**, not a
-side-effect of the move: the untouched `~/Desktop/py/YTsinc/agentic_workflows/`
-checkout has the identical layout. It was noticed here because it broke the
-account outright once the data was in one place:
+`Panos` and `alice` ended up one level too deep — `data/users/<user>/<user>/` —
+with the real content in the inner directory. **The move caused this.** The
+Phase 2 loop ran `mv <engine>/data/users/$u <repo>/data/users/$u` without
+checking whether the destination already existed; for these two it did, and `mv`
+into an existing directory *nests* instead of replacing:
+
+- `Panos/` — a skeleton (`documents graphs input notes`) had already been created
+  in this repository by Phase 1's own verification, which calls
+  `resolve_project_dir("Panos", "assembly_deliberation")`; the app's
+  `ensure_all_user_skeletons()` completes the shape at boot.
+- `alice/` — same, except the skeleton came from the test suite
+  (`tests/test_ingestion.py` resolves `alice`/`debate_analysis`).
+
+The other four accounts had no skeleton waiting and moved cleanly, which is the
+tell: had the nesting been historical, all six would show it.
+
+> An earlier draft of this section called the nesting pre-existing and cited the
+> `YTsinc` checkout as an untouched witness. That was wrong: `~/Desktop/py/YTsinc`
+> is a **symlink to `~/Desktop/py/portfolio`**, so it is the same tree and the
+> check proved nothing. Kept here so the retracted reasoning is not repeated.
+
+Whichever the cause, the effect was that the account broke outright once the
+data was in one place:
 
 - `authenticate_user("Panos", …)` looked at `data/users/Panos/.credentials.json`
   and reported *"User does not exist."*
@@ -195,14 +257,15 @@ account outright once the data was in one place:
   (`politico`, `assembly_deliberation`, `test_project`, …).
 
 Nothing in the codebase builds a doubled path — every consumer in `src/auth.py`
-and `src/auth_keys.py` uses `USERS_DIR / username` — so the nesting was an
-accident of history, not a convention. It was flattened in place on 2026-10-10:
+and `src/auth_keys.py` uses `USERS_DIR / username` — so the nesting came from
+the move, not from any code path. It was flattened in place on 2026-10-10:
 26 entries merged up, 22 emptied directories pruned, **zero conflicts** (the
 outer level held no files). The file count under `data/users/Panos` is 251
 before and after. `/tmp/talos-flatten-manifest.txt` records every move.
 
 `alice` was nested the same way but empty at both levels; only the redundant
-empty directory was removed.
+empty directory was removed. (The account itself was deleted by its owner later
+the same day, along with four others — see the symlink table above.)
 
 ### Still open
 

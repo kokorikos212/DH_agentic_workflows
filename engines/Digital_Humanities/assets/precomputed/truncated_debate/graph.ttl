@@ -1,0 +1,138 @@
+@prefix aif: <http://www.arg.dundee.ac.uk/aif#> .
+@prefix ex: <http://example.org/ontology/> .
+@prefix ibis: <http://purl.org/ibis#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix schema: <https://schema.org/> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+ex:Debate_BirthrightCitizenship a ibis:Issue ;
+    rdfs:label "Birthright citizenship debate"^^xsd:string ;
+    schema:about ex:14thAmendment,
+        ex:Claim_CitizenshipTest,
+        ex:Claim_Deists,
+        ex:Claim_DisputeOpenBorders,
+        ex:Claim_EliminateBirthright,
+        ex:Claim_Keep14th,
+        ex:Claim_MultipleCountries,
+        ex:Claim_OriginalIntentDispute,
+        ex:SecondAmendmentDebate,
+        ex:SpeechAct_Turn .
+
+ex:Claim_CitizenshipTest a ibis:Position ;
+    rdfs:label "Implement citizenship test"^^xsd:string ;
+    ibis:asserts ex:Speaker_Originalist ;
+    ibis:respondsTo ex:Claim_EliminateBirthright ;
+    schema:mentions ex:14thAmendment .
+
+ex:Claim_Deists a aif:I-node ;
+    rdfs:label "Founders were deists"^^xsd:string ;
+    ibis:asserts ex:Speaker_Originalist ;
+    ibis:rebuts ex:Claim_SeparationChurchState .
+
+ex:Claim_DisputeOpenBorders a aif:I-node ;
+    rdfs:label "Open borders disputed"^^xsd:string ;
+    ibis:rebuts ex:Claim_OpenBorders ;
+    aif:conflicts ex:Claim_OpenBorders .
+
+ex:Claim_FamilySeparation a ibis:Position ;
+    rdfs:label "Birthright citizenship causes family separation"^^xsd:string ;
+    ibis:asserts ex:Speaker_Originalist .
+
+ex:Claim_MultipleCountries a ibis:Position ;
+    rdfs:label "Multiple countries have birthright citizenship"^^xsd:string ;
+    ibis:asserts ex:Speaker_Progressive ;
+    ibis:endorses ex:Claim_Keep14th .
+
+ex:Claim_OriginalIntentDispute a aif:I-node ;
+    rdfs:label "Original intent unknowable"^^xsd:string ;
+    ibis:rebuts ex:Claim_OriginalIntent ;
+    aif:conflicts ex:Claim_OriginalIntent .
+
+ex:Claim_SeparationChurchState a aif:I-node ;
+    rdfs:label "Separation of church and state changed"^^xsd:string ;
+    ibis:asserts ex:Speaker_Progressive ;
+    schema:mentions ex:Evidence_Jefferson .
+
+ex:Evidence_EnglishCommonLaw a schema:Thing ;
+    rdfs:label "English common law principle"^^xsd:string ;
+    ex:justificationWeight "0.5" .
+
+ex:Evidence_HartCeller a schema:Thing ;
+    rdfs:label "Hart-Celler Act 1910 border comparison"^^xsd:string ;
+    ex:justificationWeight "0.5" .
+
+ex:Evidence_Jefferson a schema:Person ;
+    rdfs:label "Thomas Jefferson wall of separation"^^xsd:string .
+
+ex:Evidence_Trumbull a schema:Thing ;
+    rdfs:label "Senator Trumbull statement"^^xsd:string ;
+    ex:justificationWeight "0.5" .
+
+ex:Evidence_WongKimArk a schema:Thing ;
+    rdfs:label "Wong Kim Ark case"^^xsd:string ;
+    ex:justificationWeight "0.5" .
+
+ex:SecondAmendmentDebate a ibis:Issue ;
+    rdfs:label "Second Amendment interpretation"^^xsd:string .
+
+ex:Speaker_Trump a schema:Person ;
+    rdfs:label "Donald Trump"^^xsd:string ;
+    ex:justificationWeight "0.5"^^xsd:float ;
+    schema:jobTitle ex:Us_President .
+
+ex:SpeechAct_Turn a ex:SpeechAct ;
+    rdfs:label "Speaker turn"^^xsd:string ;
+    ex:durationSeconds ex:45 ;
+    ibis:asserts ex:Claim_EliminateBirthright ;
+    schema:speaker ex:Speaker_Originalist .
+
+ex:Claim_BirthrightIncentivizes a ibis:Position ;
+    rdfs:label "Birthright incentivizes illegal immigration"^^xsd:string ;
+    ibis:asserts ex:Speaker_Originalist .
+
+ex:Claim_Keep14th a ibis:Position ;
+    rdfs:label "Preserve 14th Amendment"^^xsd:string ;
+    ibis:asserts ex:Speaker_Progressive ;
+    ibis:endorses ex:Claim_BirthrightIncentivizes,
+        ex:Claim_FamilySeparation ;
+    ibis:rebuts ex:Claim_EliminateBirthright ;
+    aif:conflicts ex:Claim_EliminateBirthright ;
+    aif:supports ex:Claim_BirthrightIncentivizes ;
+    prov:wasAttributedTo ex:Speaker_Progressive ;
+    schema:isBasedOn ex:Evidence_EnglishCommonLaw,
+        ex:Evidence_Trumbull,
+        ex:Evidence_WongKimArk ;
+    schema:mentions ex:14thAmendment,
+        ex:Constitution,
+        ex:Speaker_Trump .
+
+ex:Claim_OpenBorders a ibis:Position ;
+    rdfs:label "US had open borders"^^xsd:string ;
+    ibis:asserts ex:Speaker_Originalist ;
+    schema:isBasedOn ex:Evidence_HartCeller .
+
+ex:Claim_OriginalIntent a aif:I-node ;
+    rdfs:label "Original intent governs interpretation"^^xsd:string ;
+    ibis:asserts ex:Speaker_Originalist .
+
+ex:Constitution a schema:Thing ;
+    rdfs:label "US Constitution"^^xsd:string ;
+    ex:justificationWeight "0.5"^^xsd:float .
+
+ex:14thAmendment a schema:Thing ;
+    rdfs:label ex:14Th_Amendment,
+        "14th Amendment"^^xsd:string ;
+    ex:justificationWeight "0.5"^^xsd:float .
+
+ex:Speaker_Progressive a schema:Person ;
+    rdfs:label "Progressive speaker"^^xsd:string .
+
+ex:Claim_EliminateBirthright a ibis:Position ;
+    rdfs:label "Eliminate birthright citizenship"^^xsd:string ;
+    ibis:asserts ex:Speaker_Originalist ;
+    prov:wasAttributedTo ex:Speaker_Originalist ;
+    schema:mentions ex:Constitution .
+
+ex:Speaker_Originalist a schema:Person ;
+    rdfs:label "Originalist speaker"^^xsd:string .

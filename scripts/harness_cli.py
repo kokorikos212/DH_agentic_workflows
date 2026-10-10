@@ -5,8 +5,8 @@
    **Vendored.** A byte-identical copy of ``yt-media-pipeline/harness_cli.py``,
    which is its canonical home. It lives here so the acquisition harness can
    be driven from the studio's checkout. The only edit is the path binding
-   below, which points at the sibling checkout rather than at this file's
-   directory.
+   below, which points at the vendored engine under ``engines/`` rather than
+   at this file's directory.
 
 Usage
 -----
@@ -50,14 +50,19 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 from pathlib import Path
 import sys
 from typing import Any, Optional
 
-# This CLI drives yt-media-pipeline's agent harness (`agent.tools`,
-# `agent.registry`, …), so that checkout is what belongs on sys.path — not
-# this directory. See the vendoring note in scripts/README.md.
-YT_ROOT = Path(__file__).resolve().parent.parent.parent / "yt-media-pipeline"
+# This CLI drives the vendored yt-media-pipeline agent harness (`agent.tools`,
+# `agent.registry`, …), so the engine root under engines/ — not this directory
+# — is what belongs on sys.path. TALOS_PROJECT_ROOT names this repository as
+# the owner of the databases and downloads those tools read and write. See
+# docs/VENDORED.md.
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+YT_ROOT = PROJECT_ROOT / "engines" / "yt-media-pipeline"
+os.environ.setdefault("TALOS_PROJECT_ROOT", str(PROJECT_ROOT))
 if str(YT_ROOT) not in sys.path:
     sys.path.insert(0, str(YT_ROOT))
 

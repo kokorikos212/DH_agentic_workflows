@@ -11,9 +11,13 @@ from pathlib import Path
 
 import pytest
 
-# The CLI (`python -m src.cli.analyze_factions`) lives in Digital_Humanities;
-# run it from that repo's root (monkeypatch restores cwd after each test).
-_DH_SRC = Path(__file__).resolve().parent.parent.parent / "Digital_Humanities"
+# The CLI (`python -m src.cli.analyze_factions`) lives in the vendored
+# Digital_Humanities tree; `-m` resolves it from cwd, so run it from that
+# root (monkeypatch restores cwd after each test). The child inherits
+# TALOS_PROJECT_ROOT from tests/conftest.py, so it reads and writes data in
+# this repository either way; cwd is only about making `src` importable.
+_DH_SRC = (Path(__file__).resolve().parent.parent
+           / "engines" / "Digital_Humanities")
 
 
 @pytest.fixture(autouse=True)

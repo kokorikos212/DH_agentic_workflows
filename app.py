@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Talos Discourse Studio — FastAPI bootstrap (thin presentation shell).
 
-This module only: configures logging, binds the sibling engine repos
-(Digital_Humanities / yt-media-pipeline), loads this repository's backend
-package (src/, under the ``talos_src`` alias — see below), mounts the REST
-routers and serves static assets (/lib/*, dist/).
+This module only: configures logging, binds the vendored engines under
+``engines/`` (Digital_Humanities / yt-media-pipeline — see docs/VENDORED.md),
+loads this repository's backend package (src/, under the ``talos_src`` alias —
+see below), mounts the REST routers and serves static assets (/lib/*, dist/).
 
 All business logic lives in src/routers/, src/services/ and src/agent/.
 """
@@ -80,6 +80,23 @@ from talos_src import paths  # noqa: E402
 
 paths.bind_engine_paths()
 
+# ── 2b. Engine configuration ─────────────────────────────────────────────────
+# The engines read DEEPSEEK_KEY / HF_TOKEN / YOUTUBE_API_KEY from
+# <PROJECT_ROOT>/.env — load_env() resolves that against project_root, which
+# bind_engine_paths() has just pinned to this repository. Without this call the
+# studio only ever saw keys the launching shell happened to export.
+# load_env() raises when the file is missing or carries no key; that must not
+# stop the app from booting, so the failure is logged and the environment is
+# left exactly as it was.
+try:
+    from src.config import config as engine_config  # noqa: E402
+
+    engine_config.load_env()
+    logger.info("engine configuration loaded from %s",
+                engine_config.project_root / ".env")
+except Exception as _exc:  # noqa: BLE001 — a missing .env is not fatal
+    logger.info("engine .env not loaded (%s); relying on the environment", _exc)
+
 from talos_src.routers import (  # noqa: E402
     agent as agent_router,
     auth as auth_router,
@@ -109,8 +126,8 @@ def api_health():
             "time": time.time()}
 
 
-# ── 4. Offline PyVis assets served from Digital_Humanities/lib ────────────────
-lib_dir = (paths.DH_SRC / "lib").resolve()
+# ── 4. Offline PyVis assets served from this repository's lib/ ───────────────
+lib_dir = (PROJECT_ROOT / "lib").resolve()
 
 
 @app.get("/lib/{rel_path:path}")

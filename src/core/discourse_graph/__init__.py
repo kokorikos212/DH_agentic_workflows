@@ -33,7 +33,7 @@ detail of this package.
 
 .. warning::
    This package is ``talos_src.core.discourse_graph`` at runtime, never
-   ``core.discourse_graph``. Two sibling repositories on ``sys.path`` already
+   ``core.discourse_graph``. The two vendored engines on ``sys.path`` already
    own the names ``src`` and ``core``; see :mod:`talos_src.core` for the full
    explanation. Import it relatively or under the ``talos_src`` alias.
 """

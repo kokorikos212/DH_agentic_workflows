@@ -7,7 +7,8 @@
    where changes belong. It lives here so the acquisition pipelines can be
    driven from the studio's checkout without a second terminal in a second
    repository. The only edit is the path binding below, which points at the
-   sibling checkout instead of assuming this file *is* the repo root.
+   vendored engine under ``engines/`` instead of assuming this file *is* the
+   repo root, and names this repository as the data owner.
 
 Usage::
 
@@ -24,13 +25,20 @@ Usage::
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import sys
 from typing import Optional
 
-# The commands below import `config.*` and `core.*` from yt-media-pipeline, so
-# that checkout — not this directory — is what belongs on sys.path.
-YT_ROOT = Path(__file__).resolve().parent.parent.parent / "yt-media-pipeline"
+# The commands below import `config.*` and `core.*` from the vendored
+# yt-media-pipeline engine (see docs/VENDORED.md), so its root — not this
+# directory — is what belongs on sys.path. PROJECT_ROOT is this repository,
+# which owns the data: TALOS_PROJECT_ROOT is what tells the engine so.
+# Mirrors `bind_engine_paths()` in src/paths.py, which this script cannot
+# import (it would claim the bare name `src` before the engine is bound).
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+YT_ROOT = PROJECT_ROOT / "engines" / "yt-media-pipeline"
+os.environ.setdefault("TALOS_PROJECT_ROOT", str(PROJECT_ROOT))
 if str(YT_ROOT) not in sys.path:
     sys.path.insert(0, str(YT_ROOT))
 
@@ -47,13 +55,14 @@ app = typer.Typer(
 
 
 def _project_path(path: Path) -> Path:
-    """Anchor a settings-relative path to the yt-media-pipeline root.
+    """Anchor a settings-relative path to this repository root.
 
-    Not ``Path(__file__).parent``: this copy of the CLI lives in the studio's
-    ``scripts/``, and anchoring there would resolve the database, checkpoints
-    and Obsidian vault into the wrong checkout.
+    ``settings`` already hands back absolute paths under TALOS_PROJECT_ROOT
+    (the vendored ``Settings`` validator), so this is only the fallback for a
+    value that is still relative — and the root it falls back to is the
+    repository that owns the data, not the engine that reads it.
     """
-    return path if path.is_absolute() else YT_ROOT / path
+    return path if path.is_absolute() else PROJECT_ROOT / path
 
 
 def _load_sentiment_lookup(sentiment_json: Optional[Path]) -> dict:

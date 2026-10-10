@@ -1,8 +1,8 @@
 {
   "python.defaultInterpreterPath": "venv/bin/python",
   "python.analysis.extraPaths": [
-    "../Digital_Humanities",
-    "../yt-media-pipeline",
+    "engines/Digital_Humanities",
+    "engines/yt-media-pipeline",
     "src"
   ],
   "python.analysis.autoImportCompletions": false

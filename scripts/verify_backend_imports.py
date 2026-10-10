@@ -1,25 +1,27 @@
 #!/usr/bin/env python3
 """Phase 1 — Path & Dependency Check.
 
-Verifies clean sibling imports from Digital_Humanities/src and
-yt-media-pipeline/core, then runs a synthetic 5-node RDF parse through
-Digital_Humanities' PyVis generator (render_rdf_graph) to confirm rendering
-without missing local assets.
+Verifies clean imports from the vendored Digital_Humanities/src and
+yt-media-pipeline/core engines, then runs a synthetic 5-node RDF parse
+through Digital_Humanities' PyVis generator (render_rdf_graph) to confirm
+rendering without missing local assets.
 
 Usage:
-    ../Digital_Humanities/venv/bin/python verify_backend_imports.py
+    ./venv/bin/python scripts/verify_backend_imports.py
 """
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
 # ── Cross-repository path binding (same protocol as app.py) ───────────────
 PROJECT_ROOT = Path(__file__).resolve().parent.parent  # repo root
-WORKSPACE_ROOT = PROJECT_ROOT.parent
-DH_SRC = WORKSPACE_ROOT / "Digital_Humanities"
-YT_SRC = WORKSPACE_ROOT / "yt-media-pipeline"
+ENGINES_ROOT = PROJECT_ROOT / "engines"
+DH_SRC = ENGINES_ROOT / "Digital_Humanities"
+YT_SRC = ENGINES_ROOT / "yt-media-pipeline"
 
+os.environ.setdefault("TALOS_PROJECT_ROOT", str(PROJECT_ROOT))
 for p in (DH_SRC, YT_SRC):
     s = str(p)
     if s not in sys.path:
@@ -113,16 +115,17 @@ def _check_render(dh) -> None:
     # Control panel: physics freeze toggle + wildcard search + delete controls
     assert ("Freeze" in html or "freeze" in html), "physics freeze toggle missing"
     assert "search" in html.lower(), "node search control missing"
-    # Local asset parity: the lib/ copies that can replace the CDN bundle
+    # Local asset parity: this repository's lib/ copies, which app.py serves
+    # at /lib/* and which can replace the CDN bundle.
     for asset in (
-        DH_SRC / "lib" / "vis-9.1.2" / "vis-network.min.js",
-        DH_SRC / "lib" / "vis-9.1.2" / "vis-network.css",
-        DH_SRC / "lib" / "tom-select" / "tom-select.complete.min.js",
+        PROJECT_ROOT / "lib" / "vis-9.1.2" / "vis-network.min.js",
+        PROJECT_ROOT / "lib" / "vis-9.1.2" / "vis-network.css",
+        PROJECT_ROOT / "lib" / "tom-select" / "tom-select.complete.min.js",
     ):
         assert asset.is_file(), f"local asset missing: {asset}"
 
 
-print("── Digital_Humanities/src sibling imports")
+print("── Digital_Humanities/src engine imports")
 dh = None
 try:
     dh = _import_dh()
@@ -132,7 +135,7 @@ except Exception as exc:
     print(f"  FAIL  Digital_Humanities/src package imports: {exc}")
     CHECKS.append(("Digital_Humanities/src imports", False, str(exc)))
 
-print("── yt-media-pipeline/core sibling imports")
+print("── yt-media-pipeline/core engine imports")
 yt = None
 try:
     yt = _import_yt()
@@ -172,4 +175,4 @@ for name, ok, err in CHECKS:
 if failed:
     print(f"\n{len(failed)} check(s) FAILED")
     sys.exit(1)
-print("\nAll checks passed — sibling backends are importable and PyVis renders.")
+print("\nAll checks passed — the vendored engines are importable and PyVis renders.")

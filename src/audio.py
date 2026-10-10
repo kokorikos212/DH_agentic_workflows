@@ -1,8 +1,9 @@
 """Compatibility shim — the audio engine lives in ``core.audio``.
 
-``AudioDownloader`` and ``transcribe_audio`` are implemented by the
-``core.audio`` package in yt-media-pipeline, and that is what every consumer
-in this repository imports directly: ``talos_src.core.ingestion.service``,
+``AudioDownloader`` and ``transcribe_audio`` are implemented by the vendored
+``core.audio`` package under ``engines/yt-media-pipeline`` (see
+``docs/VENDORED.md``), and that is what every consumer in this repository
+imports directly: ``talos_src.core.ingestion.service``,
 ``scripts/e2e_pipeline.py``, ``scripts/cli.py``,
 ``scripts/verify_backend_imports.py`` and the test suite all do
 ``from core.audio import ...``.
@@ -27,9 +28,11 @@ try:
     from core.audio import AudioDownloader, transcribe_audio
 except ImportError as exc:  # `core.*` resolves only with the engine on sys.path
     raise ImportError(
-        "talos_src.audio re-exports the yt-media-pipeline audio engine, so "
-        "that package must be importable: add the yt-media-pipeline root to "
-        "sys.path first (app.py and tests/conftest.py both do this on startup)."
+        "talos_src.audio re-exports the vendored yt-media-pipeline audio "
+        "engine, so that package must be importable: add "
+        "engines/yt-media-pipeline to sys.path first (src/paths.py's "
+        "bind_engine_paths() does this on startup, as do app.py and "
+        "tests/conftest.py)."
     ) from exc
 
 __all__ = ["AudioDownloader", "transcribe_audio"]

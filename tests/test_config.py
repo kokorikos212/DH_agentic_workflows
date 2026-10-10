@@ -17,12 +17,20 @@ class TestConfig:
     """Verify Config dataclass behaviour."""
 
     def test_project_root_resolves_to_repo_root(self):
-        """Config.project_root should point to the repo root directory."""
+        """Config.project_root should point at the repository that owns the data.
+
+        The vendored config reads ``TALOS_PROJECT_ROOT`` (set by
+        tests/conftest.py, exactly as app.py sets it) so the engine anchors its
+        ``data/``, ``output/`` and ``.env`` to this repository. With the
+        variable unset it falls back to the engine checkout — see
+        docs/VENDORED.md.
+        """
         cfg = Config()
         root = cfg.project_root
         assert root.is_dir()
-        # The repo root should contain run_pipeline.py
-        assert (root / "run_pipeline.py").exists()
+        # The data-owning root is the one with the application entry point.
+        assert (root / "app.py").exists()
+        assert (root / "engines").is_dir()
 
     def test_output_dir_is_under_project_root(self):
         """output_dir should be a subdirectory of project_root."""

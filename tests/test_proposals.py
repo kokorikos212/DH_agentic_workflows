@@ -2,11 +2,26 @@
 
 from __future__ import annotations
 
+import importlib.util
+import sys
+from pathlib import Path
+
 import pytest
 
 import agent.tools  # noqa: F401 — registers all tools incl. propose_feature
 import agent.proposal_writer as pw
 from agent.registry import registry
+
+# The promote-proposal CLI under test is this repository's scripts/cli.py —
+# the copy that actually runs here, and the one ahead of the engine's. It used
+# to be reachable as a bare `import cli` only because the sibling
+# yt-media-pipeline checkout was on sys.path; scripts/ is not a package, so it
+# is loaded by path, the same way app.py loads src/.
+_CLI_PATH = Path(__file__).resolve().parent.parent / "scripts" / "cli.py"
+_spec = importlib.util.spec_from_file_location("studio_cli", _CLI_PATH)
+cli = importlib.util.module_from_spec(_spec)
+sys.modules["studio_cli"] = cli
+_spec.loader.exec_module(cli)
 
 PASSING_CODE = (
     "def double(x: int) -> int:\n"
@@ -96,8 +111,6 @@ def test_propose_feature_sanitizes_name(proposals_tmp):
 def test_cli_list_and_promote(tmp_path, monkeypatch):
     from pathlib import Path
 
-    import cli
-
     monkeypatch.setattr(cli, "_proposals_root", lambda: tmp_path / "proposals")
     monkeypatch.setattr(cli, "_project_root", lambda: tmp_path)
     monkeypatch.setattr(
@@ -132,8 +145,6 @@ def test_cli_list_and_promote(tmp_path, monkeypatch):
 
 def test_cli_promote_rejects_escape(tmp_path, monkeypatch):
     from pathlib import Path
-
-    import cli
 
     monkeypatch.setattr(cli, "_proposals_root", lambda: tmp_path / "proposals")
     monkeypatch.setattr(cli, "_project_root", lambda: tmp_path)

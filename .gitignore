@@ -16,6 +16,30 @@ output/
 # Sandbox runtime data (Digital_Humanities user settings land here)
 data/
 
+# Runtime data roots this app owns (moved in from the engines — see
+# docs/VENDORED.md). Databases, downloaded media and generated corpora are
+# large or machine-specific, so the code is committed and none of this is.
+db/
+downloads/
+logs/
+models/
+exports/
+checkpoint.json
+
+# ── Vendored engines (engines/ — see docs/VENDORED.md) ─────────────────────
+# The engines' code is committed; anything they *produce* is not. The backup
+# directory is created on import by agent/tools.py.
+engines/yt-media-pipeline/.agent_backups/
+
+# `data/` above excludes the vendored roster as well. Re-include the directory
+# first — git never descends into an excluded directory, so a bare file-level
+# negation would be silently ignored — then the two data files the runtime
+# genuinely needs: the channel roster `harvest` reads and the offline mock set.
+!engines/yt-media-pipeline/data/
+engines/yt-media-pipeline/data/*
+!engines/yt-media-pipeline/data/channel_ids.json
+!engines/yt-media-pipeline/data/moke.json
+
 # graphify runtime state (interpreter pointers are machine-specific)
 graphify-out/.graphify_*
 

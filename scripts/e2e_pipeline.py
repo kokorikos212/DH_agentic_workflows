@@ -2,7 +2,7 @@
 """Phase 3 — End-to-End verification: audio → ASR → graph → Talos canvas → SPARQL.
 
 Pipeline under test:
-  1. Ingest a real audio file from yt-media-pipeline/downloads/
+  1. Ingest a real audio file from this repository's downloads/
   2. Whisper ASR via yt-media-pipeline/core/audio/transcriber.py
   3. Persist the transcript into a sandboxed Digital_Humanities batch workspace
   4. Graph extraction via Digital_Humanities/src/pipeline.py:run_pipeline
@@ -20,10 +20,11 @@ import sys
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent  # repo root
-WORKSPACE_ROOT = PROJECT_ROOT.parent
-DH_SRC = WORKSPACE_ROOT / "Digital_Humanities"
-YT_SRC = WORKSPACE_ROOT / "yt-media-pipeline"
+ENGINES_ROOT = PROJECT_ROOT / "engines"
+DH_SRC = ENGINES_ROOT / "Digital_Humanities"
+YT_SRC = ENGINES_ROOT / "yt-media-pipeline"
 
+os.environ.setdefault("TALOS_PROJECT_ROOT", str(PROJECT_ROOT))
 for p in (DH_SRC, YT_SRC):
     s = str(p)
     if s not in sys.path:
@@ -76,15 +77,15 @@ def step(name: str, ok: bool, detail: str = "") -> None:
 
 print("══ Phase 3: End-to-End Integration Verification ══")
 
-# ── 1. Audio harvest: real file from yt-media-pipeline/downloads ───────────
+# ── 1. Audio harvest: a real file from this repository's downloads/ ────────
 # Prefer speech recordings (debates/talk) over music; smallest speech file wins.
 speech_first = lambda p: 0 if "debate" in p.name.lower() or "affirmation" in p.name.lower() else 1  # noqa: E731
 downloads = sorted(
-    (p for p in (YT_SRC / "downloads").glob("*.mp3") if p.is_file()),
+    (p for p in (PROJECT_ROOT / "downloads").glob("*.mp3") if p.is_file()),
     key=lambda p: (speech_first(p), p.stat().st_size),
 )
 if not downloads:
-    step("audio file available in yt-media-pipeline/downloads", False, "no .mp3 files")
+    step("audio file available in downloads/", False, "no .mp3 files")
     sys.exit(1)
 audio = downloads[0]
 size_mb = audio.stat().st_size / 1e6

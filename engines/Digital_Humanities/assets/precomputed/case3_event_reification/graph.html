@@ -1,0 +1,225 @@
+<html>
+    <head>
+        <meta charset="utf-8">
+        
+            <script src="lib/bindings/utils.js"></script>
+            <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/vis-network/9.1.2/dist/dist/vis-network.min.css" integrity="sha512-WgxfT5LWjfszlPHXRmBWHkV2eceiWTOBvrKCNbdgDYTHrT2AeLCGbF4sZlZw3UMN3WtL0tGUoIAKsu8mllg/XA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+            <script src="https://cdnjs.cloudflare.com/ajax/libs/vis-network/9.1.2/dist/vis-network.min.js" integrity="sha512-LnvoEWDFrqGHlHmDD2101OrLcbsfkrzoSpvtSQtxK3RMnRV0eOkhhBN2dXHKRrUU8p2DGRTk35n4O8nWSVe1mQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+            
+        
+<center>
+<h1></h1>
+</center>
+
+<!-- <link rel="stylesheet" href="../node_modules/vis/dist/vis.min.css" type="text/css" />
+<script type="text/javascript" src="../node_modules/vis/dist/vis.js"> </script>-->
+        <link
+          href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.0-beta3/dist/css/bootstrap.min.css"
+          rel="stylesheet"
+          integrity="sha384-eOJMYsd53ii+scO/bJGFsiCZc+5NDVN2yr8+0RDqr0Ql0h+rP48ckxlpbzKgwra6"
+          crossorigin="anonymous"
+        />
+        <script
+          src="https://cdn.jsdelivr.net/npm/bootstrap@5.0.0-beta3/dist/js/bootstrap.bundle.min.js"
+          integrity="sha384-JEW9xMcG8R+pH31jmWH6WWP0WintQrMb4s7ZOdauHnUtxwoG2vI5DkLtS3qm9Ekf"
+          crossorigin="anonymous"
+        ></script>
+
+
+        <center>
+          <h1></h1>
+        </center>
+        <style type="text/css">
+
+             #mynetwork {
+                 width: 100%;
+                 height: calc(100vh - 40px);
+                 background-color: #ffffff;
+                 border: 1px solid lightgray;
+                 position: relative;
+                 float: left;
+             }
+
+             
+
+             
+
+             
+        </style>
+    </head>
+
+
+    <body>
+        <div class="card" style="width: 100%">
+            
+            
+            
+<div style="padding:10px;background:linear-gradient(135deg,#f5f7fa 0%,#c3cfe2 100%);border:1px solid #ddd;border-radius:8px;margin-bottom:10px;box-shadow:0 2px 4px rgba(0,0,0,0.1);">
+  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+    <input type="text" id="nodeSearch" placeholder="Search node (use * as wildcard)..."
+      style="padding:6px 12px;border:1px solid #ccc;border-radius:4px;font-size:14px;min-width:200px;flex:1;max-width:300px;">
+    <button onclick="searchNode()"
+      style="padding:6px 12px;background:#4CAF50;color:white;border:none;border-radius:4px;cursor:pointer;font-size:14px;">Search</button>
+    <button onclick="resetAll()"
+      style="padding:6px 12px;background:#2196F3;color:white;border:none;border-radius:4px;cursor:pointer;font-size:14px;">Reset</button>
+    <button id="freezeBtn" onclick="toggleFreeze()"
+      style="padding:6px 12px;background:#F5B027;color:white;border:none;border-radius:4px;cursor:pointer;font-size:14px;">Freeze (OFF)</button>
+    <button onclick="deleteSelectedNode()"
+      style="padding:6px 12px;background:#F54927;color:white;border:none;border-radius:4px;cursor:pointer;font-size:14px;">Delete node</button>
+  </div>
+</div>
+<style>
+  button:hover{opacity:0.8;transform:translateY(-1px);}
+  #nodeSearch:focus{outline:none;border-color:#4CAF50;box-shadow:0 0 5px rgba(76,175,80,0.3);}
+  body,html{margin:0;padding:0;height:100%;overflow:hidden;}
+  #mynetwork{height:calc(100vh - 120px)!important;width:100%!important;}
+</style>
+<script>
+  var isPhysicsEnabled=true;
+  var isDragMode=false;
+  function searchNode(){
+    var pattern=document.getElementById('nodeSearch').value;
+    if(!pattern){alert("Please enter a search term");return;}
+    var matches=[];
+    try{var regex=new RegExp(pattern.replace(/\*/g,'.*'),'i');}
+    catch(e){alert("Invalid expression: "+e.message);return;}
+    network.body.data.nodes.forEach(function(node){
+      if(regex.test(node.label)||regex.test(node.title)){
+        matches.push(node.id);
+        network.body.data.nodes.update({id:node.id,color:{background:'yellow'},font:{bold:true}});
+      }
+    });
+    if(matches.length>0){network.selectNodes(matches);network.fit({nodes:matches,animation:true});alert(matches.length+" node(s) found");}
+    else{alert("No matching nodes found.");}
+  }
+  function resetAll(){window.location.reload();}
+  function deleteSelectedNode(){
+    var selectedNodes=network.getSelectedNodes();
+    if(selectedNodes.length===0){alert("Please select a node to delete");return;}
+    if(selectedNodes.length>1){alert("Please select only one node to delete");return;}
+    if(confirm("Delete this node and all its connections?")){
+      network.body.data.edges.remove(network.getConnectedEdges(selectedNodes[0]));
+      network.body.data.nodes.remove(selectedNodes[0]);
+      network.redraw();
+    }
+  }
+  function toggleFreeze(){
+    var btn=document.getElementById('freezeBtn');
+    isPhysicsEnabled=!isPhysicsEnabled;
+    if(isPhysicsEnabled){
+      network.setOptions({physics:{enabled:true,stabilization:{iterations:100}}});
+      btn.innerHTML='Freeze (OFF)';btn.style.background='#F5B027';isDragMode=false;
+      setTimeout(function(){network.fit({animation:{duration:1000,easingFunction:'easeInOutQuad'}});},200);
+    }else{
+      network.setOptions({physics:{enabled:false},edges:{smooth:{enabled:true,type:'straightCross',forceDirection:'none'}}});
+      btn.innerHTML='Freeze (ON)';btn.style.background='#F44336';isDragMode=true;
+      network.on('dragEnd',function(p){if(isDragMode&&p.nodes.length>0)network.redraw();});
+      network.on('dragging',function(p){if(isDragMode&&p.nodes.length>0)network.redraw();});
+    }
+  }
+  document.getElementById('nodeSearch').addEventListener('keypress',function(e){if(e.key==='Enter')searchNode();});
+  network.once('stabilizationIterationsDone',function(){network.fit({animation:{duration:1000,easingFunction:'easeInOutQuad'}});});
+  window.addEventListener('resize',function(){if(network){network.redraw();network.fit();}});
+  window.addEventListener('message',function(e){if(e.data==='talos-fit'){setTimeout(function(){if(network){network.fit({animation:{duration:500}})}},100);}});
+</script>
+
+<div id="mynetwork" class="card-body"></div>
+        </div>
+
+        
+        
+
+        <script type="text/javascript">
+
+              // initialize global variables.
+              var edges;
+              var nodes;
+              var allNodes;
+              var allEdges;
+              var nodeColors;
+              var originalNodes;
+              var network;
+              var container;
+              var options, data;
+              var filter = {
+                  item : '',
+                  property : '',
+                  value : []
+              };
+
+              
+
+              
+
+              // This method is responsible for drawing the graph, returns the drawn network
+              function drawGraph() {
+                  var container = document.getElementById('mynetwork');
+
+                  
+
+                  // parsing and collecting nodes and edges from the python
+                  nodes = new vis.DataSet([{"color": "#DFF2FF", "font": {"color": "black"}, "id": "http://example.org/ontology/Dr_Chen", "label": "Dr. Chen", "shape": "ellipse", "title": "http://example.org/ontology/Dr_Chen"}, {"color": "#FFA07A", "font": {"color": "black"}, "id": "http://schema.org/Person", "label": "Person", "shape": "ellipse", "title": "http://schema.org/Person"}, {"color": "#DFF2FF", "font": {"color": "black"}, "id": "http://example.org/ontology/Claim_ML_Bias", "label": "ML models can detect bias", "shape": "ellipse", "title": "http://example.org/ontology/Claim_ML_Bias"}, {"color": "#E0E0E0", "font": {"color": "black"}, "id": "ML models can detect bias_label_ML models can detect bias", "label": "ML models can detect bias", "shape": "box", "title": "ML models can detect bias"}, {"color": "#87CEEB", "font": {"color": "black"}, "id": "http://example.org/ontology/PresentationEvent", "label": "Research presentation at Stanford", "shape": "ellipse", "title": "http://example.org/ontology/PresentationEvent"}, {"color": "#FFA07A", "font": {"color": "black"}, "id": "http://purl.org/ibis#Position", "label": "Position", "shape": "ellipse", "title": "http://purl.org/ibis#Position"}, {"color": "#DFF2FF", "font": {"color": "black"}, "id": "http://example.org/ontology/ResearchFindings", "label": "Research Findings", "shape": "ellipse", "title": "http://example.org/ontology/ResearchFindings"}, {"color": "#FFA07A", "font": {"color": "black"}, "id": "http://schema.org/CreativeWork", "label": "CreativeWork", "shape": "ellipse", "title": "http://schema.org/CreativeWork"}, {"color": "#DFF2FF", "font": {"color": "black"}, "id": "http://example.org/ontology/StanfordUniversity", "label": "Stanford University", "shape": "ellipse", "title": "http://example.org/ontology/StanfordUniversity"}, {"color": "#E0E0E0", "font": {"color": "black"}, "id": "Stanford University_label_Stanford University", "label": "Stanford University", "shape": "box", "title": "Stanford University"}, {"color": "#E0E0E0", "font": {"color": "black"}, "id": "Dr. Chen_jobTitle_Professor", "label": "Professor", "shape": "box", "title": "Professor"}, {"color": "#E0E0E0", "font": {"color": "black"}, "id": "Research presentation at Stanford_label_Research presentation at Stanford", "label": "Research presentation at Stanford", "shape": "box", "title": "Research presentation at Stanford"}, {"color": "#FFA07A", "font": {"color": "black"}, "id": "http://www.w3.org/ns/prov#Activity", "label": "Activity", "shape": "ellipse", "title": "http://www.w3.org/ns/prov#Activity"}, {"color": "#FFA07A", "font": {"color": "black"}, "id": "http://schema.org/CollegeOrUniversity", "label": "CollegeOrUniversity", "shape": "ellipse", "title": "http://schema.org/CollegeOrUniversity"}, {"color": "#E0E0E0", "font": {"color": "black"}, "id": "ML models can detect bias_claimText_Machine learning models can detect bias in political speeches.", "label": "Machine learnin...tical speeches.", "shape": "box", "title": "Machine learning models can detect bias in political speeches."}, {"color": "#E0E0E0", "font": {"color": "black"}, "id": "Research presentation at Stanford_startedAtTime_2026-08-03", "label": "2026-08-03", "shape": "box", "title": "2026-08-03"}, {"color": "#E0E0E0", "font": {"color": "black"}, "id": "Research Findings_label_Research Findings", "label": "Research Findings", "shape": "box", "title": "Research Findings"}, {"color": "#E0E0E0", "font": {"color": "black"}, "id": "Dr. Chen_label_Dr. Chen", "label": "Dr. Chen", "shape": "box", "title": "Dr. Chen"}, {"color": "#FFA07A", "font": {"color": "black"}, "id": "http://www.arg.tech/aif#I-node", "label": "I-node", "shape": "ellipse", "title": "http://www.arg.tech/aif#I-node"}]);
+                  edges = new vis.DataSet([{"arrows": "to", "color": "#85C1E9", "from": "http://example.org/ontology/Dr_Chen", "label": "type", "title": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "to": "http://schema.org/Person"}, {"arrows": "to", "color": "#98D8C8", "from": "http://example.org/ontology/Claim_ML_Bias", "label": "label", "title": "http://www.w3.org/2000/01/rdf-schema#label", "to": "ML models can detect bias_label_ML models can detect bias"}, {"arrows": "to", "color": "#4ECDC4", "from": "http://example.org/ontology/PresentationEvent", "label": "wasAssociatedWith", "title": "http://www.w3.org/ns/prov#wasAssociatedWith", "to": "http://example.org/ontology/Dr_Chen"}, {"arrows": "to", "color": "#85C1E9", "from": "http://example.org/ontology/Claim_ML_Bias", "label": "type", "title": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "to": "http://purl.org/ibis#Position"}, {"arrows": "to", "color": "#FFEAA7", "from": "http://example.org/ontology/PresentationEvent", "label": "used", "title": "http://www.w3.org/ns/prov#used", "to": "http://example.org/ontology/ResearchFindings"}, {"arrows": "to", "color": "#85C1E9", "from": "http://example.org/ontology/ResearchFindings", "label": "type", "title": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "to": "http://schema.org/CreativeWork"}, {"arrows": "to", "color": "#98D8C8", "from": "http://example.org/ontology/StanfordUniversity", "label": "label", "title": "http://www.w3.org/2000/01/rdf-schema#label", "to": "Stanford University_label_Stanford University"}, {"arrows": "to", "color": "#F7DC6F", "from": "http://example.org/ontology/Dr_Chen", "label": "jobTitle", "title": "http://schema.org/jobTitle", "to": "Dr. Chen_jobTitle_Professor"}, {"arrows": "to", "color": "#98D8C8", "from": "http://example.org/ontology/PresentationEvent", "label": "label", "title": "http://www.w3.org/2000/01/rdf-schema#label", "to": "Research presentation at Stanford_label_Research presentation at Stanford"}, {"arrows": "to", "color": "#45B7D1", "from": "http://example.org/ontology/Dr_Chen", "label": "asserts", "title": "http://purl.org/ibis#asserts", "to": "http://example.org/ontology/Claim_ML_Bias"}, {"arrows": "to", "color": "#85C1E9", "from": "http://example.org/ontology/PresentationEvent", "label": "type", "title": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "to": "http://www.w3.org/ns/prov#Activity"}, {"arrows": "to", "color": "#85C1E9", "from": "http://example.org/ontology/StanfordUniversity", "label": "type", "title": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "to": "http://schema.org/CollegeOrUniversity"}, {"arrows": "to", "color": "#96CEB4", "from": "http://example.org/ontology/Claim_ML_Bias", "label": "claimText", "title": "http://www.arg.tech/aif#claimText", "to": "ML models can detect bias_claimText_Machine learning models can detect bias in political speeches."}, {"arrows": "to", "color": "#DDA0DD", "from": "http://example.org/ontology/PresentationEvent", "label": "startedAtTime", "title": "http://www.w3.org/ns/prov#startedAtTime", "to": "Research presentation at Stanford_startedAtTime_2026-08-03"}, {"arrows": "to", "color": "#98D8C8", "from": "http://example.org/ontology/ResearchFindings", "label": "label", "title": "http://www.w3.org/2000/01/rdf-schema#label", "to": "Research Findings_label_Research Findings"}, {"arrows": "to", "color": "#FF6B6B", "from": "http://example.org/ontology/PresentationEvent", "label": "atLocation", "title": "http://www.w3.org/ns/prov#atLocation", "to": "http://example.org/ontology/StanfordUniversity"}, {"arrows": "to", "color": "#98D8C8", "from": "http://example.org/ontology/Dr_Chen", "label": "label", "title": "http://www.w3.org/2000/01/rdf-schema#label", "to": "Dr. Chen_label_Dr. Chen"}, {"arrows": "to", "color": "#85C1E9", "from": "http://example.org/ontology/Claim_ML_Bias", "label": "type", "title": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "to": "http://www.arg.tech/aif#I-node"}, {"arrows": "to", "color": "#BB8FCE", "from": "http://example.org/ontology/Claim_ML_Bias", "label": "wasAttributedTo", "title": "http://www.w3.org/ns/prov#wasAttributedTo", "to": "http://example.org/ontology/Dr_Chen"}]);
+
+                  nodeColors = {};
+                  allNodes = nodes.get({ returnType: "Object" });
+                  for (nodeId in allNodes) {
+                    nodeColors[nodeId] = allNodes[nodeId].color;
+                  }
+                  allEdges = edges.get({ returnType: "Object" });
+                  // adding nodes and edges to the graph
+                  data = {nodes: nodes, edges: edges};
+
+                  var options = {
+    "configure": {
+        "enabled": false
+    },
+    "edges": {
+        "color": {
+            "inherit": true
+        },
+        "smooth": {
+            "enabled": true,
+            "type": "dynamic"
+        }
+    },
+    "interaction": {
+        "dragNodes": true,
+        "hideEdgesOnDrag": false,
+        "hideNodesOnDrag": false
+    },
+    "physics": {
+        "enabled": true,
+        "stabilization": {
+            "enabled": true,
+            "fit": true,
+            "iterations": 1000,
+            "onlyDynamicEdges": false,
+            "updateInterval": 50
+        }
+    }
+};
+
+                  
+
+
+                  
+
+                  network = new vis.Network(container, data, options);
+
+                  
+
+                  
+
+                  
+
+
+                  
+
+                  return network;
+
+              }
+              drawGraph();
+        </script>
+    </body>
+</html>

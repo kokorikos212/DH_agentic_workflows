@@ -1,21 +1,29 @@
 """Cross-repository path resolution shared by the whole Talos backend.
 
-Digital_Humanities and yt-media-pipeline live next to this repository; the
-engines are imported through ``sys.path`` so their internal absolute imports
-(``from src.*`` / ``from core.*``) resolve to themselves.
+The two engines — Digital_Humanities and yt-media-pipeline — are **vendored**
+into ``engines/`` inside this repository (the runtime closure only, copied from
+the engine checkouts; provenance and local patches are recorded in
+``docs/VENDORED.md``). They are still imported through ``sys.path`` so their
+internal absolute imports (``from src.*`` / ``from core.*``) resolve to
+themselves.
+
+This repository is the data owner. ``TALOS_PROJECT_ROOT`` is exported before
+binding so the vendored Digital_Humanities config anchors its ``data/``,
+``output/`` and ``.env`` to *this* root rather than to the vendored tree.
 """
 
+import os
 import sys
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent  # DH_agentic_workflows
-WORKSPACE_ROOT = PROJECT_ROOT.parent
-DH_SRC = WORKSPACE_ROOT / "Digital_Humanities"
-YT_SRC = WORKSPACE_ROOT / "yt-media-pipeline"
+ENGINES_ROOT = PROJECT_ROOT / "engines"
+DH_SRC = ENGINES_ROOT / "Digital_Humanities"
+YT_SRC = ENGINES_ROOT / "yt-media-pipeline"
 
 
 def bind_engine_paths() -> None:
-    """Bind the sibling engine roots into ``sys.path``.
+    """Bind the vendored engine roots into ``sys.path``.
 
     Both roots go to ``sys.path[0]``, ahead of this repository's root, so the
     engines' absolute ``from src.*`` and ``from core.*`` imports always
@@ -29,11 +37,15 @@ def bind_engine_paths() -> None:
     ``scripts/`` entry points mirror it for the runs that never import
     ``app``.
 
-    Ordering matters and is preserved deliberately: the sibling roots are
+    Ordering matters and is preserved deliberately: the engine roots are
     *prepended* (so they win over this repository), the project root is
     *appended* (so ``import app`` works for the test suite without ever
     shadowing an engine module).
+
+    ``TALOS_PROJECT_ROOT`` is set with ``setdefault``, so an explicit value
+    from the environment always wins.
     """
+    os.environ.setdefault("TALOS_PROJECT_ROOT", str(PROJECT_ROOT))
     for _p in (DH_SRC, YT_SRC):
         _s = str(_p)
         if _s not in sys.path:

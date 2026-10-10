@@ -181,9 +181,9 @@ def test_skills_manifest_matches_tool_signatures():
     the agent follows patterns that fail validation."""
     import re
     from pathlib import Path
-    # The skills catalogue ships with the yt-media-pipeline engine repo.
-    skills_path = (Path(__file__).resolve().parent.parent.parent
-                   / "yt-media-pipeline" / "skills.md")
+    # The skills catalogue ships with the vendored yt-media-pipeline engine.
+    skills_path = (Path(__file__).resolve().parent.parent
+                   / "engines" / "yt-media-pipeline" / "skills.md")
     skills = skills_path.read_text(encoding="utf-8")
 
     # Every `tool_name(...)` call in skills.md must name a registered tool.

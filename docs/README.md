@@ -5,7 +5,9 @@ ingestion → RDF knowledge graphs → SPARQL diagnostics → vocabulary diverge
 analytics.
 
 The presentation layer is a React SPA (`frontend/src/App.tsx`) served by a
-FastAPI backend (`app.py`) that wires two sibling engine repositories:
+FastAPI backend (`app.py`) that wires two engines, vendored into `engines/`
+(see [VENDORED.md](VENDORED.md) for what was copied and the two local
+patches):
 
 - **Digital_Humanities** — ontology & deliberative analytics core: auth
   enclave, key vault, sandboxed ingestion, agentic pipeline (Invariants I–V),
@@ -30,8 +32,8 @@ frontend/               the React SPA and its whole toolchain
 src/                    the Python backend package (loaded as `talos_src`)
   app-facing:
   routers/                REST routers: auth, ingest, discourse, terminal, agent
-  paths.py                where the sibling checkouts are + engine path binding
-  audio.py                re-export shim → yt-media-pipeline's `core.audio`
+  paths.py                where the vendored engines are + engine path binding
+  audio.py                re-export shim → `core.audio` (engines/yt-media-pipeline)
   core/                   the domain, engine-independent
     discourse_graph/        corpus → RDF → invariants → render → metrics
     ingestion/              acquisition, staging, jobs, persistence
@@ -40,8 +42,11 @@ scripts/                out-of-band entry points (never imported by app.py)
   e2e_pipeline.py         Phase-3 end-to-end (audio → ASR → TTL → canvas)
   verify_backend_imports.py  Phase-1 import & render checks
   cli.py, harness_cli.py  vendored copies of yt-media-pipeline's CLIs
+engines/                vendored runtime closure of both engines (see VENDORED.md)
+  Digital_Humanities/     src/ + assets/precomputed
+  yt-media-pipeline/      core/ agent/ config/ analytics/ exporters/ skills.md data/
   legacy/                 retired entry points — see scripts/legacy/README.md
-tests/                  offline pytest suite (376 passing, 13 skipped)
+tests/                  offline pytest suite (408 passing, 13 skipped)
 dist/                   the built SPA that app.py serves at "/" (git-ignored)
 docs/                   documentation: this file, EXPLAINABILITY_GRAPH.md
 graphify-out/           project knowledge graph (graph.html, GRAPH_REPORT.md)
@@ -70,9 +75,14 @@ Two consequences worth knowing before editing:
   scripts — must repeat the bootstrap. `tests/conftest.py` does; the scripts
   that need it explain why in their header.
 
-The sibling checkouts are at `../Digital_Humanities` and `../yt-media-pipeline`,
-resolved by [src/paths.py](../src/paths.py) and bound by `bind_engine_paths()`,
-which `app.py` calls and is the single definition of that binding.
+The engines are vendored at `engines/Digital_Humanities` and
+`engines/yt-media-pipeline`, resolved by [src/paths.py](../src/paths.py) and
+bound by `bind_engine_paths()`, which `app.py` calls and is the single
+definition of that binding. That function also exports `TALOS_PROJECT_ROOT`,
+which is what makes the engines read and write their `data/`, `output/`, `db/`,
+`downloads/` and `.env` **here** rather than inside the vendored tree — so this
+repository is the data owner even though the engines are the ones with the
+sandbox and database code. See [VENDORED.md](VENDORED.md).
 
 ## Local setup
 
@@ -105,7 +115,7 @@ downloader's ID3 tagging step.
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /api/auth` | login / register against the Digital_Humanities user enclave |
+| `POST /api/auth` | login / register against the engine's user enclave (`data/users/`) |
 | `POST /api/projects`, `GET /api/files` | sandboxed project listing / file table (`rel_path=` for a subdir — the listing is not recursive) |
 | `GET /api/files/read` | read a sandbox text file, traversal-guarded (`..`, absolute paths and escaping symlinks are refused) |
 | `POST /api/ingest` | stream harvest (URL or YT ID) → SQL registration → ASR → synthesis |
@@ -135,15 +145,16 @@ finished transcription from the Ingest Wing into synthesis without a
 copy-paste. `core/ingestion/service.py::persist_transcript` is the single place
 the naming convention lives.
 
-User data lives in the Digital_Humanities enclave
-(`Digital_Humanities/data/users/{uid}/…`) with a canonical per-user skeleton
-(`documents`, `graphs`, `input`, `notes`) plus per-project `databases/` SQL
-stores.
+User data lives in this repository at `data/users/{uid}/…` — the engines'
+`users` enclave, re-anchored here by `TALOS_PROJECT_ROOT` — with a canonical
+per-user skeleton (`documents`, `graphs`, `input`, `notes`) plus per-project
+`databases/` SQL stores. It is git-ignored, like the other data roots
+(`output/`, `db/`, `downloads/`, `.env`).
 
 ## Validation
 
 ```bash
-venv/bin/python -m pytest tests/ -q                    # the suite: 376 pass, 13 skip
+venv/bin/python -m pytest tests/ -q                    # the suite: 408 pass, 13 skip
 venv/bin/python scripts/verify_backend_imports.py      # imports + PyVis render checks
 venv/bin/python scripts/e2e_pipeline.py                # audio → ASR → TTL → canvas → SPARQL
 ```
@@ -159,4 +170,5 @@ See [scripts/legacy/README.md](../scripts/legacy/README.md) for the mapping of
 old call to new home.
 
 Synthesis needs a valid DeepSeek key — save it in the UI vault (Screen 1) or
-set `DEEPSEEK_KEY` in `Digital_Humanities/.env`.
+set `DEEPSEEK_KEY` in this repository's `.env`, which `app.py` loads at startup
+via the engine's `config.load_env()`.

@@ -15,27 +15,19 @@ import shutil
 import pytest
 from pathlib import Path
 
-# These are mirrors of the Digital_Humanities engine tests: they exercise
-# DH's own data/ layout relative to the current directory, so run them with
-# cwd = Digital_Humanities (monkeypatch restores it after every test).
-_DH_SRC = Path(__file__).resolve().parent.parent.parent / "Digital_Humanities"
-
-
-@pytest.fixture(autouse=True)
-def _dh_workspace_cwd(monkeypatch):
-    monkeypatch.chdir(_DH_SRC)
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# Fixtures
-# ═══════════════════════════════════════════════════════════════════════════════
+# These are mirrors of the Digital_Humanities engine tests. They used to run
+# with cwd = Digital_Humanities because the batch workspace was resolved
+# relative to the current directory; the sandbox root now comes from
+# `config.project_root` (the studio, via TALOS_PROJECT_ROOT), so cwd is
+# irrelevant and every expectation below is anchored to the config instead.
+from src.config import config as _engine_config  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
 def cleanup_test_users():
     """Remove test user data between tests to ensure isolation."""
     yield
-    test_dir = Path("data/users/testuser")
+    test_dir = _engine_config.project_root / "data" / "users" / "testuser"
     if test_dir.exists():
         shutil.rmtree(test_dir)
 
@@ -105,8 +97,9 @@ class TestBatchWorkspaceIsolation:
     def test_isolated_directories(self, batch_workspace):
         """Each batch workspace is inside the correct project sandbox."""
         bid, bdir = batch_workspace
-        expected_root = Path("data/users/testuser/projects/testproj/batches")
-        assert str(bdir).startswith(str(expected_root.resolve()))
+        expected_root = (_engine_config.project_root / "data" / "users"
+                         / "testuser" / "projects" / "testproj" / "batches")
+        assert str(bdir).startswith(str(expected_root))
         assert bdir.name == bid
 
 

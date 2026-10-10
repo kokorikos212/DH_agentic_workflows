@@ -2,7 +2,7 @@
 
 Covers schema generation (no schema drift), sandbox path-traversal
 rejection, and validated dispatch with mocked engines. Importing ``app``
-binds the sibling engine roots, so the engine modules are patchable.
+binds the vendored engine roots, so the engine modules are patchable.
 """
 
 import sys

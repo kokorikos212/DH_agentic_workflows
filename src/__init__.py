@@ -10,8 +10,9 @@ three layers:
   invariants, rendering, metrics), ``ingestion`` (acquisition, staging, jobs)
   and ``agent`` (the tool-calling loop). Engine-independent: it reaches
   Digital_Humanities and yt-media-pipeline through their published modules.
-* :mod:`~talos_src.paths` — where the sibling checkouts are, and the one
-  function that binds them onto ``sys.path``.
+* :mod:`~talos_src.paths` — where the vendored engines are (``engines/``, see
+  ``docs/VENDORED.md``), and the one function that binds them onto ``sys.path``
+  and names this repository as the data owner.
 
 Anything importing this package must use the ``talos_src`` name, never
 ``src``: the name ``src`` on ``sys.path`` belongs to Digital_Humanities, and

@@ -2,8 +2,8 @@
 
 Multimodal harvest (yt-dlp AudioDownloader), Whisper ASR, document OCR,
 sandbox file listing, the full single-video stream pipeline, and whole-
-channel registration/processing — all wrapping the two sibling engine
-repositories. Long pipelines accept an optional ``job`` (JobState) and
+channel registration/processing — all wrapping the two vendored engines under
+``engines/``. Long pipelines accept an optional ``job`` (JobState) and
 broadcast deterministic progress into it.
 """
 

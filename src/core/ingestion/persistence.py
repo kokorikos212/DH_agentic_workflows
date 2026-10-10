@@ -8,7 +8,7 @@ import logging
 from pathlib import Path
 from typing import Any, Dict
 
-from ...paths import YT_SRC
+from ...paths import PROJECT_ROOT
 
 logger = logging.getLogger("talos.core.ingestion.persistence")
 
@@ -31,7 +31,9 @@ def register_yt_download(url: str, info: Dict[str, Any],
     try:
         from core.persistence import Database
 
-        db_dir = project_db_dir(user_id, project_id) if user_id else YT_SRC / "db"
+        # No project sandbox named: fall back to this repository's db/, the
+        # same root the engine's own settings now resolve to.
+        db_dir = project_db_dir(user_id, project_id) if user_id else PROJECT_ROOT / "db"
         _video_id = info.get("id") or url.rsplit("v=", 1)[-1]
         logger.info("[ingest:sql] registering video '%s' (%s) in %s",
                     info.get("title") or _video_id, _video_id,

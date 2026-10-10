@@ -1,21 +1,27 @@
 """Shared offline fixtures for the media-pipeline test suite."""
 
 import importlib.util
+import os
 import sys
 from pathlib import Path
 
 import pytest
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
-_DH_SRC = _PROJECT_ROOT.parent / "Digital_Humanities"
-_YT_SRC = _PROJECT_ROOT.parent / "yt-media-pipeline"
+_DH_SRC = _PROJECT_ROOT / "engines" / "Digital_Humanities"
+_YT_SRC = _PROJECT_ROOT / "engines" / "yt-media-pipeline"
 
-# Bind the sibling engine roots so `core.*` and `src.*` resolve to
-# yt-media-pipeline / Digital_Humanities respectively. pytest prepends the
-# repo root to sys.path AFTER conftest loads, so relying on sys.path order
-# alone is unreliable — the Digital_Humanities `src` package is therefore
-# claimed explicitly under its real name here (the app's own backend package
-# is only ever imported as `talos_src`, so there is no collision).
+# Bind the vendored engine roots so `core.*` and `src.*` resolve to
+# yt-media-pipeline / Digital_Humanities respectively, and name this
+# repository as the data owner before anything reads the config. This mirrors
+# `bind_engine_paths()` in src/paths.py, which cannot be imported here — it
+# lives in the package this file is about to claim the name `src` for.
+# pytest prepends the repo root to sys.path AFTER conftest loads, so relying
+# on sys.path order alone is unreliable — the Digital_Humanities `src`
+# package is therefore claimed explicitly under its real name here (the app's
+# own backend package is only ever imported as `talos_src`, so there is no
+# collision).
+os.environ.setdefault("TALOS_PROJECT_ROOT", str(_PROJECT_ROOT))
 for _p in (_DH_SRC, _YT_SRC):
     _s = str(_p)
     if _s not in sys.path:

@@ -1,8 +1,8 @@
-"""Backend smoke tests — sibling imports, RDF rendering, ingest helpers.
+"""Backend smoke tests — engine imports, RDF rendering, ingest helpers.
 
 Ports the checks from ``src/verify_backend_imports.py`` (the Phase-1 path &
 dependency check) and the offline stages of ``src/validate_pipeline.py`` into
-the suite, so a broken sibling path or a PyVis regression fails a test run
+the suite, so a broken engine path or a PyVis regression fails a test run
 instead of only being caught by running the scripts by hand. Both scripts stay
 in place as runnable entry points; these are the same assertions with
 per-check reporting.
@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DH_SRC = PROJECT_ROOT.parent / "Digital_Humanities"
+DH_SRC = PROJECT_ROOT / "engines" / "Digital_Humanities"
 
 # ── Synthetic 5-node deliberative RDF (Issue + 2 Positions + 2 Speakers) ─────
 # Same fixture graph as src/verify_backend_imports.py — 2 positions responding
@@ -149,7 +149,7 @@ class TestRdfRendering:
     )
     def test_local_asset_copies_present(self, relpath):
         """The bundled lib/ copies that can replace the CDN bundle."""
-        asset = DH_SRC / relpath
+        asset = PROJECT_ROOT / relpath
         assert asset.is_file(), f"local asset missing: {asset}"
 
 

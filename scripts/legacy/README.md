@@ -8,12 +8,13 @@ should be run, extended, or treated as a reference for current behaviour.
 Everything below was verified by searching the whole repository for importers
 and textual references: **zero** for all six.
 
-## Stale copies of sibling repositories
+## Stale copies of the engines
 
-These are byte-identical duplicates of files that live in the sibling
+These are byte-identical duplicates of files that live in the engine
 checkouts. They were copied here at some point and then stopped tracking their
 originals. Each one's canonical home is named; **changes belong there, not
-here**, and if you need the capability, use the sibling's own entry point.
+here**, and if you need the capability use the engines themselves — or, for
+what the platform actually runs, `engines/` (see `docs/VENDORED.md`).
 
 | File | Identical to | What it is |
 | --- | --- | --- |

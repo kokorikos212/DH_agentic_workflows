@@ -1,6 +1,6 @@
 """Offline tests for the corpus- and graph-aware agent tools.
 
-Importing ``app`` binds the sibling engine roots, so the DH SPARQL executor and
+Importing ``app`` binds the vendored engine roots, so the DH SPARQL executor and
 the sandbox guard under test are the real ones; only the sandbox location is
 redirected (``resolve_project_dir``), the way ``test_agent_tools.py`` does it.
 The request context is set directly through ``set_agent_context`` — the

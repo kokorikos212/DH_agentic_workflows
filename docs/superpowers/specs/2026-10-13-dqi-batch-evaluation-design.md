@@ -51,7 +51,7 @@ by reading the source. The evidence column quotes observed output.
 | D2 | Degree centrality counts every triple touching a concept, including its `rdf:type` and `rdfs:label` | Hub preset | every graph | reciprocal `A↔B` → degree `4`; truth `1` |
 | D3 | `SUM(duration)` / `COUNT(turn)` aggregate over the speaker's label cross product | Ti preset | speaker with 2 `rdfs:label` triples | 2 turns / 105 s → **4 turns / 210 s** |
 | D4 | Same cross product, applied to `ex:durationSeconds` | Ti preset | turn with 2 duration values | 1 turn / 50 s → 2 turns / 95 s |
-| D5 | Jc projects `rdfs:label` with no `PREFIX rdfs:` declared | Jc preset | every graph | hard parse error |
+| D5 | Jc projects `rdfs:label` with no `PREFIX rdfs:` declared | Jc preset | — | **does not reproduce.** `Graph.query()` seeds a query with `graph.namespaces()` and `Graph()` binds `rdfs` by default, so the undeclared prefix resolves; verified with a Turtle that binds neither and a full-IRI `rdfs:label` predicate, which still returns a row. Downgraded to hygiene: the declaration is added and pinned by a test, but nothing claims a parse failure. |
 | D6 | `?faction1` selected but never bound | D_nd preset | every graph | column of `None` |
 | D7 | Jc reads weights only from evidence nodes; DQI reads them from claims | Jc preset | any graph whose weights sit on claims | same graph → DQI reports values, Jc reports `0.0` |
 | D8 | `health_fields` never populates `procedural_equality` | `invariants.py:338` | every graph | `—` in all three graph shapes tested; `graph_health_report` never returns the key, and `compute_procedural_equality` is called from nowhere |
@@ -139,6 +139,13 @@ computed over a row set with exactly one row per counted entity.** Where a
 property is many-valued or optional, the fan-out is collapsed by a `GROUP BY`
 inside a subquery, never by joining a second per-entity subquery.
 
+**These bodies were re-derived under rdflib 7.6.0, not only under the standard.**
+The versions first drafted here aggregated over a wrapper that itself aggregated
+over a subquery, joined a label subquery inside `OPTIONAL`, and wrapped
+aggregates with `COALESCE` from the outside. All three failed on real graphs, each
+in the way recorded under the preset it belongs to; the bodies below are the ones
+that were executed, and the plan carries the same text.
+
 #### DQI — rewritten and verified
 
 The verification note matters: the first formulation tried here joined a second
@@ -154,19 +161,19 @@ PREFIX aif: <http://www.arg.tech/aif#>
 PREFIX schema: <https://schema.org/>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
-SELECT
-    ?speaker
-    (COUNT(?claim) AS ?totalClaims)
-    (AVG(?claimWeight) AS ?meanJustification)
-    (SUM(?rebuttalEdges) AS ?rebuttalCount)
-    (SUM(IF(?rebuttalEdges > 0, 1, 0)) AS ?rebuttingClaims)
-    (0.5 * AVG(?claimWeight)
-     + 0.5 * (SUM(IF(?rebuttalEdges > 0, 1, 0)) / COUNT(?claim)) AS ?compositeDQI)
+SELECT ?speaker
+       (COUNT(?claim) AS ?totalClaims)
+       (AVG(COALESCE(?claimWeight, 0.0e0)) AS ?meanJustification)
+       (SUM(COALESCE(?rebuttalEdges, 0)) AS ?rebuttalCount)
+       (SUM(IF(COALESCE(?rebuttalEdges, 0) > 0, 1, 0)) AS ?rebuttingClaims)
+       (xsd:float(0.5 * AVG(COALESCE(?claimWeight, 0.0e0))
+        + 0.5 * (SUM(IF(COALESCE(?rebuttalEdges, 0) > 0, 1, 0)) / COUNT(?claim)))
+        AS ?compositeDQI)
 WHERE {
     {
         SELECT ?speaker ?claim
-               (COALESCE(xsd:float(MAX(?w)), 0.0) AS ?claimWeight)
-               (COUNT(?otherClaim) AS ?rebuttalEdges)
+               (MAX(COALESCE(xsd:float(?w), 0.0)) AS ?claimWeight)
+               (COUNT(DISTINCT ?otherClaim) AS ?rebuttalEdges)
         WHERE {
             ?speaker a schema:Person ;
                      ibis:asserts ?claim .
@@ -178,17 +185,28 @@ WHERE {
     }
 }
 GROUP BY ?speaker
+HAVING (COUNT(?claim) > 0)
 ORDER BY DESC(?compositeDQI)
 ```
 
 Behaviour of each change:
 
-- `MAX(?w)` inside the per-claim group deduplicates a multi-valued weight
-  deterministically. `SAMPLE` was rejected: rdflib does not guarantee which
-  value it returns.
-- `COALESCE(..., 0.0)` makes a weightless claim contribute `0.0` rather than
-  dropping the claim. A claim with no stated weight is unsubstantiated, not
-  absent.
+- `MAX(COALESCE(xsd:float(?w), 0.0))` inside the per-claim group deduplicates a
+  multi-valued weight deterministically, coerces a non-numeric one to `0.0`, and
+  makes a weightless claim contribute `0.0` rather than dropping the claim. A
+  claim with no stated weight is unsubstantiated, not absent. `SAMPLE` was
+  rejected: rdflib does not guarantee which value it returns.
+- `COALESCE` sits **inside** every aggregate argument, not around the aggregate.
+  rdflib evaluates a query whose row source is a zero-row subquery by
+  synthesising one all-unbound group; `Sum.update` then raises `AttributeError`
+  on the unbound value, which its own `SPARQLTypeError` handling does not catch.
+  `HAVING` cannot prevent this — rdflib evaluates the projection expressions
+  **before** `HAVING` — so the inner `COALESCE` is the guard, and the outer
+  `HAVING (COUNT(?claim) > 0)` is what drops the phantom group from the output.
+- `COUNT(DISTINCT ?otherClaim)` for `?rebuttalEdges`. Without `DISTINCT` the
+  per-claim collapse still cross-joins a claim's weight rows against its
+  rebuttal rows: a claim with two weights and two rebuttals reports `4` edges
+  where there are `2`.
 - `?rebuttalCount` keeps its current meaning (rebuttal **edges**) so the
   frontend's benchmark row keys still line up. `?rebuttingClaims` is new and is
   the normalized term the composite uses.
@@ -213,30 +231,25 @@ PREFIX schema: <https://schema.org/>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
-SELECT
-    ?claim
-    ?labelSample
-    ?evidenceCount
-    ?directWeight
-    ?evidenceWeight
-    ?rawJustification
-    ?boundedJustificationScore
+SELECT ?claim ?labelSample ?evidenceCount ?directWeight ?evidenceWeight
+       ?rawJustification ?boundedJustificationScore
 WHERE {
     {
         SELECT ?claim
                (SAMPLE(?label) AS ?labelSample)
-               (COALESCE(xsd:float(MAX(?dw)), 0.0) AS ?directWeight)
+               (MAX(COALESCE(xsd:float(?dw), 0.0)) AS ?directWeight)
         WHERE {
             ?claim a ibis:Position ;
                    rdfs:label ?label .
             OPTIONAL { ?claim ex:justificationWeight ?dw . }
         }
         GROUP BY ?claim
+        HAVING (COUNT(?label) > 0)
     }
     OPTIONAL {
         SELECT ?claim
                (COUNT(DISTINCT ?evidence) AS ?rawEvidenceCount)
-               (SUM(xsd:float(?ew)) AS ?rawEvidenceWeight)
+               (SUM(COALESCE(xsd:float(?ew), 0.0)) AS ?rawEvidenceWeight)
         WHERE {
             ?claim (schema:isBasedOn|schema:mentions) ?evidence .
             ?evidence ex:justificationWeight ?ew .
@@ -292,38 +305,45 @@ D=2, B=1` (was `6, 5, 5, 4`).
 #### Ti — corrected
 
 ```sparql
-SELECT ?speaker ?speakerName ?totalFloorTimeSeconds ?turnCount
+PREFIX ex: <http://example.org/ontology/>
+PREFIX schema: <https://schema.org/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?speaker
+       (SAMPLE(?turnSpeakerName) AS ?speakerName)
+       (SUM(COALESCE(?turnDuration, 0.0)) AS ?totalFloorTimeSeconds)
+       (COUNT(?turn) AS ?turnCount)
 WHERE {
     {
-        SELECT ?speaker
-               (SUM(?turnDuration) AS ?totalFloorTimeSeconds)
-               (COUNT(?turn) AS ?turnCount)
+        SELECT ?speaker ?turn
+               (MAX(COALESCE(xsd:float(?d), 0.0)) AS ?turnDuration)
+               (SAMPLE(?lbl) AS ?turnSpeakerName)
         WHERE {
-            {
-                SELECT ?speaker ?turn (MAX(xsd:float(?d)) AS ?turnDuration)
-                WHERE {
-                    ?turn a ex:SpeechAct ;
-                          schema:speaker ?speaker ;
-                          ex:durationSeconds ?d .
-                }
-                GROUP BY ?speaker ?turn
-            }
+            ?turn a ex:SpeechAct ;
+                  schema:speaker ?speaker ;
+                  ex:durationSeconds ?d .
+            OPTIONAL { ?speaker rdfs:label ?lbl . }
         }
-        GROUP BY ?speaker
-    }
-    OPTIONAL {
-        SELECT ?speaker (SAMPLE(?lbl) AS ?speakerName)
-        WHERE { ?speaker rdfs:label ?lbl . }
-        GROUP BY ?speaker
+        GROUP BY ?speaker ?turn
     }
 }
+GROUP BY ?speaker
+HAVING (COUNT(?turn) > 0)
 ORDER BY DESC(?totalFloorTimeSeconds)
 ```
 
-Both subqueries emit exactly one row per speaker, so the join is 1:1 and the
-label cannot multiply durations. The inner `GROUP BY ?speaker ?turn` collapses
-repeated `ex:durationSeconds` values (D4). A speaker with no label keeps an
-unbound `?speakerName`, unchanged from current behaviour.
+The label is pulled into the turn-level collapse rather than joined in a second
+subquery, for a measured reason: a separate `OPTIONAL { SELECT ?speaker
+(SAMPLE(?lbl) AS ?speakerName) … GROUP BY ?speaker }` raises
+`rdflib.plugins.sparql.sparql.AlreadyBound` on every graph where no speaker is
+labelled — rdflib fabricates a group for the zero-row subquery, and joining that
+to the outer subquery's own fabricated group collides. Inside the turn-level
+group the `SAMPLE` is ordinary aggregation: exactly one row per turn however many
+labels the speaker carries, and a speaker with no label keeps an unbound
+`?speakerName`, unchanged from current behaviour. The inner `GROUP BY ?speaker
+?turn` collapses repeated `ex:durationSeconds` values (D4), and `MAX` means a turn
+carrying two durations takes the longer one rather than their sum.
 
 Verified: two labels → `2 turns / 105 s` (was `4 / 210`); two durations →
 `1 / 50` (was `2 / 95`); single-label, labelled-absent and multi-speaker cases
@@ -561,8 +581,11 @@ one claim citing a weighted evidence node.
 - The frontend's `BENCHMARK_CASES` literals and unconditional UI claims. The
   batch endpoint is the prerequisite for replacing them; that change is its own
   task.
-- The frontend's duplicate copy of the preset queries (`App.tsx`), which carries
-  the same missing-`rdfs:` defect as D5.
+- The frontend's duplicate copy of the preset queries (`App.tsx`). It holds the
+  pre-rewrite bodies, so it carries D1–D4 as well as D5 — and D5 there is the
+  same hygiene issue, not a parse failure. The batch endpoint is the prerequisite
+  for deleting it; until then the two copies disagree, which is the reason the
+  prompts and presets are generated from one vocabulary in §3.1–3.2.
 - `compositeDQI`'s 50/50 weighting, and any metric's thresholds.
 - Making synthesis fail loudly instead of falling back — `is_fallback` labels
   the fallback, it does not remove it.

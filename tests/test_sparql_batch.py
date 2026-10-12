@@ -260,3 +260,66 @@ class TestDiscourseQualityIndex:
     def test_dqi_returns_no_rows_rather_than_raising_on_an_empty_graph(self):
         assert _rows(DQI, BARE_TTL) == []
         assert _rows(DQI, PERSON_ONLY_TTL) == []
+
+
+JC = "Claim Justification Score (Jc)"
+
+
+class TestClaimJustificationScore:
+    def test_jc_uses_evidence_weights_when_a_claim_has_evidence(self):
+        rows = _by_local(_rows(JC, DELIBERATION_TTL), "claim")
+        labs = rows["Claim_Labs"]
+        assert int(labs["evidenceCount"]) == 1
+        assert float(labs["directWeight"]) == pytest.approx(0.8)
+        assert float(labs["evidenceWeight"]) == pytest.approx(0.7)
+        assert float(labs["rawJustification"]) == pytest.approx(0.7)
+        assert float(labs["boundedJustificationScore"]) == pytest.approx(0.7)
+
+    def test_jc_falls_back_to_the_claims_own_weight_without_evidence(self):
+        rows = _by_local(_rows(JC, DELIBERATION_TTL), "claim")
+        housing = rows["Claim_Housing"]
+        assert int(housing["evidenceCount"]) == 0
+        assert float(housing["evidenceWeight"]) == pytest.approx(0.0)
+        assert float(housing["directWeight"]) == pytest.approx(0.6)
+        assert float(housing["boundedJustificationScore"]) == pytest.approx(0.6)
+        assert float(rows["Claim_Transit"]["boundedJustificationScore"]) == pytest.approx(0.5)
+
+    def test_jc_bounds_an_over_justified_claim_at_one(self):
+        ttl = _TURTLE_PREFIX + """
+        ex:C1 a ibis:Position ; rdfs:label "One" ;
+            ex:justificationWeight "0.9"^^xsd:float ;
+            schema:isBasedOn ex:E1, ex:E2 .
+        ex:E1 a ex:Evidence ; ex:justificationWeight "0.9"^^xsd:float .
+        ex:E2 a ex:Evidence ; ex:justificationWeight "0.9"^^xsd:float .
+        """
+        row = _rows(JC, ttl)[0]
+        assert float(row["rawJustification"]) == pytest.approx(1.8)
+        assert float(row["boundedJustificationScore"]) == pytest.approx(1.0)
+
+    def test_jc_returns_no_rows_rather_than_raising_on_an_empty_graph(self):
+        assert _rows(JC, BARE_TTL) == []
+        assert _rows(JC, PERSON_ONLY_TTL) == []
+
+    def test_jc_degrades_a_non_numeric_weight_to_zero(self):
+        row = _rows(JC, NON_NUMERIC_TTL)[0]
+        assert float(row["directWeight"]) == pytest.approx(0.0)
+        assert float(row["boundedJustificationScore"]) == pytest.approx(0.0)
+
+    def test_jc_falls_back_when_evidence_carries_no_weight(self):
+        """An unweighted evidence node is not evidence for scoring purposes.
+
+        The evidence subquery joins on `ex:justificationWeight`, so a node
+        without one contributes no row at all — the claim falls back to its
+        own weight rather than to zero, which is the third branch of the
+        policy the spec fixes.
+        """
+        ttl = _TURTLE_PREFIX + """
+        ex:C1 a ibis:Position ; rdfs:label "One" ;
+            ex:justificationWeight "0.4"^^xsd:float ;
+            schema:isBasedOn ex:E1 .
+        ex:E1 a ex:Evidence ; rdfs:label "An unweighted document" .
+        """
+        row = _rows(JC, ttl)[0]
+        assert int(row["evidenceCount"]) == 0
+        assert float(row["directWeight"]) == pytest.approx(0.4)
+        assert float(row["boundedJustificationScore"]) == pytest.approx(0.4)

@@ -111,24 +111,39 @@ ORDER BY DESC(?compositeDQI)""",
     "Claim Justification Score (Jc)": """PREFIX ex: <http://example.org/ontology/>
 PREFIX ibis: <http://purl.org/ibis#>
 PREFIX schema: <https://schema.org/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
-SELECT
-    ?claim
-    (SAMPLE(?claimLabel) AS ?labelSample)
-    (COUNT(DISTINCT ?evidence) AS ?evidenceCount)
-    (SUM(COALESCE(xsd:float(?weight), 0.0)) AS ?rawJustification)
-    (IF(SUM(COALESCE(xsd:float(?weight), 0.0)) > 1.0, 1.0, SUM(COALESCE(xsd:float(?weight), 0.0))) AS ?boundedJustificationScore)
+SELECT ?claim ?labelSample ?evidenceCount ?directWeight ?evidenceWeight
+       ?rawJustification ?boundedJustificationScore
 WHERE {
-    ?claim a ibis:Position ;
-           rdfs:label ?claimLabel .
-
-    OPTIONAL {
-        ?claim (schema:isBasedOn|schema:mentions) ?evidence .
-        ?evidence ex:justificationWeight ?weight .
+    {
+        SELECT ?claim
+               (SAMPLE(?label) AS ?labelSample)
+               (MAX(COALESCE(xsd:float(?dw), 0.0)) AS ?directWeight)
+        WHERE {
+            ?claim a ibis:Position ;
+                   rdfs:label ?label .
+            OPTIONAL { ?claim ex:justificationWeight ?dw . }
+        }
+        GROUP BY ?claim
+        HAVING (COUNT(?label) > 0)
     }
+    OPTIONAL {
+        SELECT ?claim
+               (COUNT(DISTINCT ?evidence) AS ?rawEvidenceCount)
+               (SUM(COALESCE(xsd:float(?ew), 0.0)) AS ?rawEvidenceWeight)
+        WHERE {
+            ?claim (schema:isBasedOn|schema:mentions) ?evidence .
+            ?evidence ex:justificationWeight ?ew .
+        }
+        GROUP BY ?claim
+    }
+    BIND(COALESCE(?rawEvidenceCount, 0) AS ?evidenceCount)
+    BIND(COALESCE(?rawEvidenceWeight, 0.0) AS ?evidenceWeight)
+    BIND(IF(?evidenceCount > 0, ?evidenceWeight, ?directWeight) AS ?rawJustification)
+    BIND(IF(?rawJustification > 1.0, 1.0, ?rawJustification) AS ?boundedJustificationScore)
 }
-GROUP BY ?claim
 ORDER BY DESC(?boundedJustificationScore)""",
 
     "Discourse Reciprocity (R)": """PREFIX ibis: <http://purl.org/ibis#>

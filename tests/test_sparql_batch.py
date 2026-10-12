@@ -514,3 +514,67 @@ class TestHealthFields:
         graph.parse(data=DELIBERATION_TTL, format="turtle")
         assert _procedural_equality("not turtle", graph,
                                     compute_procedural_equality) == pytest.approx(0.778)
+
+
+from talos_src.core.discourse_graph import evaluate_presets  # noqa: E402
+
+
+class TestEvaluatePresets:
+    def test_every_preset_is_reported_under_its_full_name(self):
+        report = evaluate_presets(DELIBERATION_TTL)
+        assert set(report["results"]) == set(PRESET_QUERIES)
+        for name, result in report["results"].items():
+            assert result["ok"] is True, f"{name}: {result}"
+            assert result["columns"]
+            assert result["rows"], f"{name} returned no rows"
+
+    def test_a_successful_report_is_marked_ok(self):
+        assert evaluate_presets(DELIBERATION_TTL)["ok"] is True
+
+    def test_no_rows_is_a_finding_and_not_a_failure(self):
+        """Spec §5: 'returned no rows' and 'failed to run' must stay distinct.
+
+        The benchmark-preset R returns one row even on an empty document, so
+        the per-preset flags — not the call-level `ok` — are what carry this.
+        """
+        report = evaluate_presets(BARE_TTL)
+        assert report["results"][DQI]["rows"] == []
+        assert report["results"][DQI]["ok"] is True  # the query ran fine
+        assert "error" not in report["results"][DQI]
+
+    def test_an_unparseable_document_fails_the_whole_call(self):
+        """Spec §5: no `results` — there are no per-preset outcomes to report."""
+        report = evaluate_presets("this is not turtle")
+        assert report["ok"] is False
+        assert report["phase"] == "parse"
+        assert report["error"]
+        assert "results" not in report
+
+    def test_the_benchmark_fallback_graph_is_labelled(self):
+        from talos_src.core.discourse_graph.builder import CANONICAL_BUDGET_TTL
+
+        assert evaluate_presets(CANONICAL_BUDGET_TTL)["is_fallback"] is True
+        assert evaluate_presets(DELIBERATION_TTL)["is_fallback"] is False
+
+    def test_the_report_carries_the_health_panel(self):
+        report = evaluate_presets(DELIBERATION_TTL)
+        assert report["health"]["procedural_equality"] == pytest.approx(0.778)
+        assert report["health"]["health_verdict"] == "siloed"
+
+    def test_one_failing_preset_does_not_take_the_others_with_it(self):
+        """A preset whose query is broken reports that and nothing else does."""
+        import talos_src.core.discourse_graph.sparql as sparql
+
+        broken = dict(PRESET_QUERIES)
+        broken["Hub Centrality (W_hub)"] = "SELECT ?x WHERE { ?x a ?y "
+        original = sparql.PRESET_QUERIES
+        sparql.PRESET_QUERIES = broken
+        try:
+            report = evaluate_presets(DELIBERATION_TTL)
+        finally:
+            sparql.PRESET_QUERIES = original
+
+        assert report["results"]["Hub Centrality (W_hub)"]["ok"] is False
+        assert report["results"]["Hub Centrality (W_hub)"]["phase"] == "query"
+        assert report["results"][DQI]["ok"] is True
+        assert report["results"][DQI]["rows"]

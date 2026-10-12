@@ -54,7 +54,7 @@ from .ontology import (
     short_name,
 )
 from .repair import clean_ttl, repair_ttl, ttl_parses
-from .sparql import PRESET_QUERIES, execute_query
+from .sparql import PRESET_QUERIES, evaluate_presets, execute_query
 from .visualizer import (
     build_embedded_graph_html,
     localize_pyvis_assets,
@@ -70,6 +70,7 @@ __all__ = [
     "ttl_to_graph_json",
     "render_pyvis_html",
     "verify_invariants",
+    "evaluate_presets",
     "execute_query",
     "PRESET_QUERIES",
 ]

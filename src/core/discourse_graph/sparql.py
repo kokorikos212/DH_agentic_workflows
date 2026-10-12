@@ -40,7 +40,9 @@ subsystem instead of knowing where the engine lives.
 
 from __future__ import annotations
 
-from typing import Dict
+from typing import Any, Dict
+
+from .invariants import health_fields
 
 # ── Canonical SPARQL Presets ──────────────────────────────────────────────────
 PRESET_QUERIES: Dict[str, str] = {
@@ -228,6 +230,88 @@ def execute_query(ttl_content: str, sparql_query: str):
     except ImportError:
         return _execute_locally(ttl_content, sparql_query)
     return execute_sparql(ttl_content, sparql_query)
+
+
+def evaluate_presets(ttl_content: str) -> Dict[str, Any]:
+    """Run every preset against one Turtle document and report each outcome.
+
+    The batch is *per-preset*, not all-or-nothing: a document that defeats one
+    query still answers the other five, and the one that failed says so with
+    the phase it failed in. That distinction matters here because the presets
+    read different parts of the graph — a deliberation with no reified turns
+    has no floor time to report but plenty of claim structure.
+
+    ``ok`` means the document parsed and at least one preset produced rows; it
+    is not a claim about every preset. Callers decide what a partial report
+    means for them. ``is_fallback`` says the document is the benchmark graph
+    synthesis substitutes when extraction fails, which is the one case where
+    a complete set of plausible metrics describes no real deliberation.
+
+    The document is parsed once, up front, for two reasons: an unparseable
+    document is a failure of the whole call rather than of six independent
+    queries, and the graph that comes out is what ``health_fields`` needs to
+    compute procedural equality without parsing the same Turtle again.
+    """
+    import rdflib
+
+    is_fallback = _is_canonical_fallback(ttl_content)
+    graph = rdflib.Graph()
+    try:
+        graph.parse(data=ttl_content, format="turtle")
+    except Exception as exc:
+        return {
+            "ok": False,
+            "error": f"Turtle parse failed: {exc}",
+            "phase": "parse",
+            "is_fallback": is_fallback,
+            "health": health_fields(ttl_content),
+        }
+
+    results: Dict[str, Any] = {}
+    any_rows = False
+
+    for name, query in PRESET_QUERIES.items():
+        df = execute_query(ttl_content, query)
+        if "Error" in df.columns:
+            row = df.iloc[0]
+            results[name] = {
+                "ok": False,
+                "error": str(row.get("Error", "")),
+                "phase": str(row.get("Phase", "query")),
+            }
+            continue
+        rows = df.fillna("").values.tolist()
+        results[name] = {
+            "ok": True,
+            "columns": [str(column) for column in df.columns],
+            "rows": rows,
+        }
+        if rows:
+            any_rows = True
+
+    return {
+        "ok": any_rows,
+        "is_fallback": is_fallback,
+        "health": health_fields(ttl_content, graph),
+        "results": results,
+    }
+
+
+def _is_canonical_fallback(ttl_content: str) -> bool:
+    """True when this document is the benchmark graph extraction falls back to.
+
+    Compared with whitespace collapsed, so a reindented copy of the benchmark
+    is still recognised. The comparison is textual rather than graph-isomorphic
+    because the only producer of this document is the fallback branch itself,
+    which assigns the constant directly.
+    """
+    from .builder import CANONICAL_BUDGET_TTL
+
+    def collapsed(text: str) -> str:
+        return " ".join(text.split())
+
+    return bool(ttl_content.strip()) and collapsed(ttl_content) == collapsed(
+        CANONICAL_BUDGET_TTL)
 
 
 def _execute_locally(ttl_content: str, sparql_query: str):

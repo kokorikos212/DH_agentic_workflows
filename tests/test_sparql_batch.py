@@ -104,3 +104,159 @@ class TestSynthesisPrompt:
     def test_prompt_types_evidence_so_it_is_not_an_anonymous_node(self):
         """Jc joins on the weight, but a reader of the graph needs the class."""
         assert abbreviate(EVIDENCE_CLASS) in SYSTEM_PROMPT
+
+
+# ── fixtures ─────────────────────────────────────────────────────────────────
+_TURTLE_PREFIX = """@prefix ex: <http://example.org/ontology/> .
+@prefix ibis: <http://purl.org/ibis#> .
+@prefix aif: <http://www.arg.tech/aif#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix schema: <https://schema.org/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+"""
+
+#: A complete deliberation: one issue, three speakers with one turn each, three
+#: claims of which two rebut each other, one piece of evidence, two concepts.
+DELIBERATION_TTL = _TURTLE_PREFIX + """
+ex:Issue_Surplus a ibis:Issue ; rdfs:label "Surplus Budget Allocation" .
+
+ex:Speaker_Alex a schema:Person ; rdfs:label "Representative Alex" .
+ex:Speaker_Maria a schema:Person ; rdfs:label "Representative Maria" .
+ex:Speaker_Tom a schema:Person ; rdfs:label "Representative Tom" .
+
+ex:Claim_Labs a ibis:Position ; rdfs:label "Fund the labs" ;
+    ex:justificationWeight "0.8"^^xsd:float ;
+    ibis:respondsTo ex:Issue_Surplus ;
+    ibis:rebuts ex:Claim_Housing ;
+    schema:isBasedOn ex:Evidence_CostAudit .
+
+ex:Evidence_CostAudit a ex:Evidence ; rdfs:label "Cost audit" ;
+    ex:justificationWeight "0.7"^^xsd:float .
+
+ex:Claim_Housing a ibis:Position ; rdfs:label "Housing subsidies" ;
+    ex:justificationWeight "0.6"^^xsd:float ;
+    ibis:respondsTo ex:Issue_Surplus ;
+    ibis:rebuts ex:Claim_Labs .
+
+ex:Claim_Transit a ibis:Position ; rdfs:label "Transit expansion" ;
+    ex:justificationWeight "0.5"^^xsd:float ;
+    ibis:respondsTo ex:Issue_Surplus .
+
+ex:Speaker_Alex ibis:asserts ex:Claim_Labs .
+ex:Speaker_Maria ibis:asserts ex:Claim_Housing .
+ex:Speaker_Tom ibis:asserts ex:Claim_Transit .
+
+ex:Turn_Maria a ex:SpeechAct ; schema:speaker ex:Speaker_Maria ;
+    ex:durationSeconds "90"^^xsd:float .
+ex:Turn_Alex a ex:SpeechAct ; schema:speaker ex:Speaker_Alex ;
+    ex:durationSeconds "60"^^xsd:float .
+ex:Turn_Tom a ex:SpeechAct ; schema:speaker ex:Speaker_Tom ;
+    ex:durationSeconds "30"^^xsd:float .
+
+ex:Concept_Housing a skos:Concept ; rdfs:label "Housing" ;
+    skos:related ex:Concept_Labs, ex:Concept_Transit .
+ex:Concept_Labs a skos:Concept ; rdfs:label "Labs" .
+"""
+
+#: One speaker, one claim carrying TWO weights and TWO rebuttals, plus a second
+#: claim. Every per-claim aggregate over the raw join is doubled here.
+FANOUT_TTL = _TURTLE_PREFIX + """
+ex:S1 a schema:Person ; rdfs:label "Speaker One" ; ibis:asserts ex:C1, ex:C2 .
+ex:C1 a ibis:Position ;
+    ex:justificationWeight "0.4"^^xsd:float, "0.8"^^xsd:float ;
+    ibis:rebuts ex:X1, ex:X2 .
+ex:C2 a ibis:Position ; ex:justificationWeight "0.3"^^xsd:float .
+ex:X1 a ibis:Position ; ibis:rebuts ex:X0 .
+ex:X2 a ibis:Position ; ibis:rebuts ex:X0 .
+ex:X0 a ibis:Position .
+"""
+
+#: One speaker with TWO labels and two turns. The label join doubles both the
+#: turn count and the floor time if it is not collapsed to one row per turn.
+MULTI_LABEL_TTL = _TURTLE_PREFIX + """
+ex:S1 a schema:Person ; rdfs:label "Speaker One" ; rdfs:label "S. One" .
+ex:T1 a ex:SpeechAct ; schema:speaker ex:S1 ; ex:durationSeconds "45"^^xsd:integer .
+ex:T2 a ex:SpeechAct ; schema:speaker ex:S1 ; ex:durationSeconds "60"^^xsd:integer .
+"""
+
+#: A non-numeric weight and a non-numeric duration on an otherwise real graph.
+NON_NUMERIC_TTL = _TURTLE_PREFIX + """
+ex:S1 a schema:Person ; rdfs:label "Speaker One" ; ibis:asserts ex:C1 .
+ex:C1 a ibis:Position ; rdfs:label "One" ; ex:justificationWeight "not-a-number" .
+ex:T1 a ex:SpeechAct ; schema:speaker ex:S1 ; ex:durationSeconds "oops" .
+"""
+
+#: No claims, no turns, no concepts — the shape a failed extraction leaves.
+BARE_TTL = _TURTLE_PREFIX + "\nex:Nothing a ibis:Issue .\n"
+
+#: A speaker and nothing else. Every aggregate's row source is empty.
+PERSON_ONLY_TTL = _TURTLE_PREFIX + '''
+ex:S1 a schema:Person ; rdfs:label "Speaker One" .
+'''
+
+
+def _rows(preset: str, ttl: str) -> list:
+    """Run one preset and return its rows as dicts, failing on an Error row.
+
+    The engine reports failures as an ``Error`` + ``Phase`` row rather than
+    raising, so a test that ignored that would read a crash as zero rows.
+    """
+    df = execute_query(ttl, PRESET_QUERIES[preset])
+    assert "Error" not in df.columns, (
+        f"{preset} errored on {ttl[:40]!r}: {df.iloc[0].to_dict()}")
+    return df.fillna("").to_dict("records")
+
+
+def _by_local(rows: list, column: str) -> dict:
+    """Index rows by the local name of a URI-valued column."""
+    return {str(row[column]).rsplit("/", 1)[-1]: row for row in rows}
+
+
+DQI = "Discourse Quality Index (DQI)"
+
+
+class TestDiscourseQualityIndex:
+    def test_dqi_reports_justification_and_engagement_per_speaker(self):
+        rows = _by_local(_rows(DQI, DELIBERATION_TTL), "speaker")
+        assert set(rows) == {"Speaker_Alex", "Speaker_Maria", "Speaker_Tom"}
+
+        alex = rows["Speaker_Alex"]
+        assert int(alex["totalClaims"]) == 1
+        assert float(alex["meanJustification"]) == pytest.approx(0.8)
+        assert int(alex["rebuttalCount"]) == 1
+        assert int(alex["rebuttingClaims"]) == 1
+        assert float(alex["compositeDQI"]) == pytest.approx(0.9)
+
+        tom = rows["Speaker_Tom"]
+        assert int(tom["rebuttalCount"]) == 0
+        assert int(tom["rebuttingClaims"]) == 0
+        assert float(tom["compositeDQI"]) == pytest.approx(0.25)
+
+    def test_dqi_does_not_multiply_a_claim_by_its_weights_and_rebuttals(self):
+        rows = _rows(DQI, FANOUT_TTL)
+        assert len(rows) == 1
+        row = rows[0]
+        assert int(row["totalClaims"]) == 2
+        assert float(row["meanJustification"]) == pytest.approx(0.55)
+        assert int(row["rebuttalCount"]) == 2
+        assert int(row["rebuttingClaims"]) == 1
+        assert float(row["compositeDQI"]) == pytest.approx(0.525)
+
+    def test_dqi_stays_within_its_documented_range(self):
+        for ttl in (DELIBERATION_TTL, FANOUT_TTL, MULTI_LABEL_TTL,
+                    NON_NUMERIC_TTL, PERSON_ONLY_TTL):
+            for row in _rows(DQI, ttl):
+                assert 0.0 <= float(row["compositeDQI"]) <= 1.0
+
+    def test_dqi_treats_a_non_numeric_weight_as_zero_without_dropping_the_claim(self):
+        rows = _rows(DQI, NON_NUMERIC_TTL)
+        assert len(rows) == 1
+        assert int(rows[0]["totalClaims"]) == 1
+        assert float(rows[0]["meanJustification"]) == pytest.approx(0.0)
+        assert float(rows[0]["compositeDQI"]) == pytest.approx(0.0)
+
+    def test_dqi_returns_no_rows_rather_than_raising_on_an_empty_graph(self):
+        assert _rows(DQI, BARE_TTL) == []
+        assert _rows(DQI, PERSON_ONLY_TTL) == []

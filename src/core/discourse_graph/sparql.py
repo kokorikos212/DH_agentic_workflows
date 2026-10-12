@@ -81,23 +81,31 @@ PREFIX aif: <http://www.arg.tech/aif#>
 PREFIX schema: <https://schema.org/>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
-SELECT
-    ?speaker
-    (COUNT(DISTINCT ?claim) AS ?totalClaims)
-    (SUM(COALESCE(xsd:float(?weight), 0.0)) / COUNT(DISTINCT ?claim) AS ?meanJustification)
-    (COUNT(DISTINCT ?rebuttal) AS ?rebuttalCount)
-    (0.5 * (SUM(COALESCE(xsd:float(?weight), 0.0)) / COUNT(DISTINCT ?claim)) + 0.5 * (IF(COUNT(DISTINCT ?claim) > 0, xsd:float(COUNT(DISTINCT ?rebuttal)) / xsd:float(COUNT(DISTINCT ?claim)), 0.0)) AS ?compositeDQI)
+SELECT ?speaker
+       (COUNT(?claim) AS ?totalClaims)
+       (AVG(COALESCE(?claimWeight, 0.0e0)) AS ?meanJustification)
+       (SUM(COALESCE(?rebuttalEdges, 0)) AS ?rebuttalCount)
+       (SUM(IF(COALESCE(?rebuttalEdges, 0) > 0, 1, 0)) AS ?rebuttingClaims)
+       (xsd:float(0.5 * AVG(COALESCE(?claimWeight, 0.0e0))
+        + 0.5 * (SUM(IF(COALESCE(?rebuttalEdges, 0) > 0, 1, 0)) / COUNT(?claim)))
+        AS ?compositeDQI)
 WHERE {
-    ?speaker a schema:Person .
-    ?speaker ibis:asserts ?claim .
-    ?claim a ibis:Position .
-    OPTIONAL { ?claim ex:justificationWeight ?weight . }
-    OPTIONAL {
-        ?claim (ibis:rebuts|aif:conflicts) ?otherClaim .
-        BIND(?otherClaim AS ?rebuttal)
+    {
+        SELECT ?speaker ?claim
+               (MAX(COALESCE(xsd:float(?w), 0.0)) AS ?claimWeight)
+               (COUNT(DISTINCT ?otherClaim) AS ?rebuttalEdges)
+        WHERE {
+            ?speaker a schema:Person ;
+                     ibis:asserts ?claim .
+            ?claim a ibis:Position .
+            OPTIONAL { ?claim ex:justificationWeight ?w . }
+            OPTIONAL { ?claim (ibis:rebuts|aif:conflicts) ?otherClaim . }
+        }
+        GROUP BY ?speaker ?claim
     }
 }
 GROUP BY ?speaker
+HAVING (COUNT(?claim) > 0)
 ORDER BY DESC(?compositeDQI)""",
 
     "Claim Justification Score (Jc)": """PREFIX ex: <http://example.org/ontology/>

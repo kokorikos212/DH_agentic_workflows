@@ -66,15 +66,17 @@ WHERE {
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 
-SELECT ?concept ?conceptLabel (COUNT(DISTINCT ?neighbour) AS ?degreeCentrality)
+SELECT ?concept (SAMPLE(?lbl) AS ?conceptLabel)
+       (COUNT(DISTINCT ?neighbour) AS ?degreeCentrality)
 WHERE {
   ?concept a skos:Concept ;
-           rdfs:label ?conceptLabel .
-  { ?concept ?p ?neighbour . FILTER(?p NOT IN (rdf:type, rdfs:label)) }
+           rdfs:label ?lbl .
+  { ?concept ?p ?neighbour .
+    FILTER(?p NOT IN (rdf:type, rdfs:label) && !isLiteral(?neighbour)) }
   UNION
   { ?neighbour ?p2 ?concept . FILTER(?p2 NOT IN (rdf:type, rdfs:label)) }
 }
-GROUP BY ?concept ?conceptLabel
+GROUP BY ?concept
 ORDER BY DESC(?degreeCentrality)""",
 
     "Discourse Quality Index (DQI)": """PREFIX ex: <http://example.org/ontology/>
@@ -133,11 +135,18 @@ WHERE {
     }
     OPTIONAL {
         SELECT ?claim
-               (COUNT(DISTINCT ?evidence) AS ?rawEvidenceCount)
-               (SUM(COALESCE(xsd:float(?ew), 0.0)) AS ?rawEvidenceWeight)
+               (COUNT(?evidence) AS ?rawEvidenceCount)
+               (SUM(?evidenceWeight) AS ?rawEvidenceWeight)
         WHERE {
-            ?claim (schema:isBasedOn|schema:mentions) ?evidence .
-            ?evidence ex:justificationWeight ?ew .
+            {
+                SELECT ?claim ?evidence
+                       (MAX(COALESCE(xsd:float(?ew), 0.0)) AS ?evidenceWeight)
+                WHERE {
+                    ?claim (schema:isBasedOn|schema:mentions) ?evidence .
+                    ?evidence ex:justificationWeight ?ew .
+                }
+                GROUP BY ?claim ?evidence
+            }
         }
         GROUP BY ?claim
     }

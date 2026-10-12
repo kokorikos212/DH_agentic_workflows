@@ -248,11 +248,18 @@ WHERE {
     }
     OPTIONAL {
         SELECT ?claim
-               (COUNT(DISTINCT ?evidence) AS ?rawEvidenceCount)
-               (SUM(COALESCE(xsd:float(?ew), 0.0)) AS ?rawEvidenceWeight)
+               (COUNT(?evidence) AS ?rawEvidenceCount)
+               (SUM(?evidenceWeight) AS ?rawEvidenceWeight)
         WHERE {
-            ?claim (schema:isBasedOn|schema:mentions) ?evidence .
-            ?evidence ex:justificationWeight ?ew .
+            {
+                SELECT ?claim ?evidence
+                       (MAX(COALESCE(xsd:float(?ew), 0.0)) AS ?evidenceWeight)
+                WHERE {
+                    ?claim (schema:isBasedOn|schema:mentions) ?evidence .
+                    ?evidence ex:justificationWeight ?ew .
+                }
+                GROUP BY ?claim ?evidence
+            }
         }
         GROUP BY ?claim
     }
@@ -282,15 +289,17 @@ and weightless/duplicated weights. All columns bound in all cases.
 #### Hub Centrality — corrected
 
 ```sparql
-SELECT ?concept ?conceptLabel (COUNT(DISTINCT ?neighbour) AS ?degreeCentrality)
+SELECT ?concept (SAMPLE(?lbl) AS ?conceptLabel)
+       (COUNT(DISTINCT ?neighbour) AS ?degreeCentrality)
 WHERE {
   ?concept a skos:Concept ;
-           rdfs:label ?conceptLabel .
-  { ?concept ?p ?neighbour . FILTER(?p NOT IN (rdf:type, rdfs:label)) }
+           rdfs:label ?lbl .
+  { ?concept ?p ?neighbour .
+    FILTER(?p NOT IN (rdf:type, rdfs:label) && !isLiteral(?neighbour)) }
   UNION
   { ?neighbour ?p2 ?concept . FILTER(?p2 NOT IN (rdf:type, rdfs:label)) }
 }
-GROUP BY ?concept ?conceptLabel
+GROUP BY ?concept
 ORDER BY DESC(?degreeCentrality)
 ```
 
@@ -298,6 +307,20 @@ Requires a new `PREFIX rdf:`. `COUNT(DISTINCT ?neighbour)` plus the filters make
 the query match its own documented definition — `W_hub(c) = |{nodes connected to
 c, in either direction}|`. The current query counts a `rdfs:label` **literal** as
 a connected node, and counts a reciprocal pair twice.
+
+Excluding `rdfs:label` by predicate is not enough on its own: any other
+literal-valued property — `skos:prefLabel` is the one an extractor is most
+likely to add to a `skos:Concept` — would still be counted as a neighbour, which
+is the same defect arriving by a different predicate. A literal is not a node
+the debate orbits, so the first branch filters on `!isLiteral(?neighbour)`.
+Only that branch needs it: literals cannot be subjects, so nothing in the second
+branch can be one.
+
+`GROUP BY ?concept` with `SAMPLE(?lbl)` keeps the row grain at one per concept.
+Grouping by the label as well would emit a row per label, so a concept carrying
+two of them would appear twice in a panel that asked "what was this session
+really about" — the same multi-valued-property fan-out the other presets
+collapse with `SAMPLE`.
 
 Verified: reciprocal `A↔B` → `1` (was `4`); a five-concept graph → `A=3, C=2,
 D=2, B=1` (was `6, 5, 5, 4`).

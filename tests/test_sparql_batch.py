@@ -324,6 +324,24 @@ class TestClaimJustificationScore:
         assert float(row["directWeight"]) == pytest.approx(0.4)
         assert float(row["boundedJustificationScore"]) == pytest.approx(0.4)
 
+    def test_jc_counts_an_evidence_node_once_however_many_predicates_link_it(self):
+        """One document linked two ways is one document's worth of support.
+
+        `COUNT(DISTINCT ?evidence)` gets the count right on its own, but a
+        `SUM` over the same join rows adds the node once per path to it.
+        """
+        ttl = _TURTLE_PREFIX + """
+        ex:C1 a ibis:Position ; rdfs:label "One" ;
+            ex:justificationWeight "0.2"^^xsd:float ;
+            schema:isBasedOn ex:E1 ;
+            schema:mentions ex:E1 .
+        ex:E1 a ex:Evidence ; ex:justificationWeight "0.6"^^xsd:float .
+        """
+        row = _rows(JC, ttl)[0]
+        assert int(row["evidenceCount"]) == 1
+        assert float(row["evidenceWeight"]) == pytest.approx(0.6)
+        assert float(row["boundedJustificationScore"]) == pytest.approx(0.6)
+
 
 HUB = "Hub Centrality (W_hub)"
 
@@ -350,6 +368,30 @@ class TestHubCentrality:
         for ttl in (BARE_TTL, PERSON_ONLY_TTL, NON_NUMERIC_TTL):
             assert _rows(HUB, ttl) == []
         assert _rows(HUB, DELIBERATION_TTL)
+
+    def test_hub_does_not_count_a_literal_as_a_neighbour(self):
+        """`skos:prefLabel` is a property of the concept, not a topic it orbits."""
+        ttl = _TURTLE_PREFIX + """
+        ex:C1 a skos:Concept ; rdfs:label "One" ;
+            skos:prefLabel "Uno" ; skos:related ex:C2 .
+        ex:C2 a skos:Concept ; rdfs:label "Two" .
+        """
+        rows = _by_local(_rows(HUB, ttl), "concept")
+        assert set(rows) == {"C1", "C2"}
+        assert float(rows["C1"]["degreeCentrality"]) == 1.0
+        assert float(rows["C2"]["degreeCentrality"]) == 1.0
+
+    def test_hub_emits_one_row_per_concept_however_many_labels_it_carries(self):
+        """Counted on the raw frames: `_by_local` would hide the duplicates."""
+        ttl = _TURTLE_PREFIX + """
+        ex:C1 a skos:Concept ; rdfs:label "One", "Un" ; skos:related ex:C2 .
+        ex:C2 a skos:Concept ; rdfs:label "Two" .
+        """
+        assert len(_rows(HUB, ttl)) == 2
+        rows = _by_local(_rows(HUB, ttl), "concept")
+        assert set(rows) == {"C1", "C2"}
+        assert float(rows["C1"]["degreeCentrality"]) == 1.0
+        assert rows["C1"]["conceptLabel"] in {"One", "Un"}
 
 
 TI = "Procedural Floor Time Distribution (Ti)"

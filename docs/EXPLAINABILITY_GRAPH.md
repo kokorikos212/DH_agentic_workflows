@@ -402,10 +402,12 @@ W_hub(c) = |{ distinct nodes connected to c, in either direction }|
 ```
 
 Counted over both directions via `UNION`, because a concept that is only ever
-an object is still central — but the count is `DISTINCT` and excludes
-`rdf:type` and `rdfs:label`. Without either exclusion a concept scores 2 before
-any topical edge is considered, and the ranking partly measures how many
-classes and labels a node happens to carry rather than what the debate orbits.
+an object is still central — but the count is `DISTINCT`, excludes `rdf:type`
+and `rdfs:label`, and ignores literals. Without those exclusions a concept
+scores 2 before any topical edge is considered, and the ranking partly measures
+how many classes, labels and `skos:prefLabel` strings a node happens to carry
+rather than what the debate orbits. One row per concept: a concept with two
+labels is one topic, not two.
 `ORDER BY DESC(?degreeCentrality)` puts the debate's actual subject matter at
 the top — useful for the question "what was this session really about", which
 is often not what the agenda said.

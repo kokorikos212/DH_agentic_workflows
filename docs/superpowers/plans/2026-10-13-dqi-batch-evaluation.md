@@ -846,7 +846,6 @@ class TestHubCentrality:
 ```
 
 Note the second test indexes by concept rather than by row position: `ORDER BY DESC(?degreeCentrality)` leaves ties unordered, so `rows[0]` is not stable. Both concepts are `1.0` here, and asserting on a position would pass or fail at rdflib's whim.
-```
 
 - [ ] **Step 2: Run the tests to verify they fail**
 

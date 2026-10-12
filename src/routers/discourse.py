@@ -8,6 +8,7 @@ from fastapi import APIRouter, Body
 from ..core.discourse_graph import (
     PRESET_QUERIES,
     build_discourse_graph,
+    evaluate_presets,
     execute_query,
     health_fields,
     ttl_to_graph_json,
@@ -44,6 +45,26 @@ def api_sparql(payload: Dict[str, Any] = Body(...)):
                 "rows": df.fillna("").values.tolist()}
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
+
+
+@router.post("/api/sparql/batch")
+def api_sparql_batch(payload: Dict[str, Any] = Body(...)):
+    """Every preset, plus the health panel, in one round trip.
+
+    The caller gets one response instead of six, which is what lets the UI
+    show the metrics as a set rather than as six independent panels that can
+    silently disagree about which graph they describe.
+
+    ``user_id`` and ``project_id`` are accepted for the payload shape the
+    frontend already sends and recorded for audit; they do not reach the
+    queries, which read the document and nothing else.
+    """
+    ttl = payload.get("ttl", "")
+    if not isinstance(ttl, str) or not ttl.strip():
+        return {"ok": False, "error": "A non-empty 'ttl' string is required."}
+    logger.info("[batch] preset evaluation for user=%s project=%s",
+                payload.get("user_id"), payload.get("project_id"))
+    return evaluate_presets(ttl)
 
 
 @router.get("/api/presets")

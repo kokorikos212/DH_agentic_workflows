@@ -578,3 +578,48 @@ class TestEvaluatePresets:
         assert report["results"]["Hub Centrality (W_hub)"]["phase"] == "query"
         assert report["results"][DQI]["ok"] is True
         assert report["results"][DQI]["rows"]
+
+
+class TestBatchEndpoint:
+    def test_the_route_returns_every_preset_and_the_health_panel(self):
+        from fastapi.testclient import TestClient
+
+        import app as studio
+
+        client = TestClient(studio.app)
+        response = client.post("/api/sparql/batch",
+                               json={"ttl": DELIBERATION_TTL,
+                                     "user_id": "researcher_alpha",
+                                     "project_id": "assembly_deliberation"})
+        assert response.status_code == 200
+        body = response.json()
+        assert body["ok"] is True
+        assert body["is_fallback"] is False
+        assert set(body["results"]) == set(PRESET_QUERIES)
+        assert body["results"][DQI]["rows"]
+        assert body["health"]["procedural_equality"] == pytest.approx(0.778)
+
+    def test_a_missing_ttl_is_rejected_without_a_400(self):
+        """This router reports failures as ok:False at 200, never as an HTTP error."""
+        from fastapi.testclient import TestClient
+
+        import app as studio
+
+        client = TestClient(studio.app)
+        for payload in ({}, {"ttl": ""}, {"ttl": "   "}, {"ttl": 42}):
+            response = client.post("/api/sparql/batch", json=payload)
+            assert response.status_code == 200
+            assert response.json()["ok"] is False
+            assert response.json()["error"]
+
+    def test_the_batch_route_does_not_shadow_the_single_query_route(self):
+        from fastapi.testclient import TestClient
+
+        import app as studio
+
+        client = TestClient(studio.app)
+        response = client.post("/api/sparql",
+                               json={"ttl": DELIBERATION_TTL,
+                                     "query": PRESET_QUERIES[DQI]})
+        assert response.status_code == 200
+        assert response.json()["ok"] is True

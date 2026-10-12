@@ -381,3 +381,95 @@ class TestProceduralFloorTime:
     def test_ti_returns_no_rows_rather_than_raising_without_turns(self):
         assert _rows(TI, BARE_TTL) == []
         assert _rows(TI, PERSON_ONLY_TTL) == []
+
+
+DND = "Node Divergence (D_nd)"
+
+
+class TestNodeDivergence:
+    def test_dnd_returns_each_directed_rebuttal_between_positions_on_an_issue(self):
+        rows = _rows(DND, DELIBERATION_TTL)
+        assert len(rows) == 2
+        pairs = {(r["pos1Label"], r["pos2Label"]) for r in rows}
+        assert pairs == {("Fund the labs", "Housing subsidies"),
+                         ("Housing subsidies", "Fund the labs")}
+        assert all(r["issueLabel"] == "Surplus Budget Allocation" for r in rows)
+
+    def test_dnd_projects_no_column_it_never_binds(self):
+        df = execute_query(DELIBERATION_TTL, PRESET_QUERIES[DND])
+        assert list(df.columns) == ["issueLabel", "pos1Label", "pos2Label"]
+
+    def test_dnd_returns_no_rows_on_a_graph_without_issues(self):
+        assert _rows(DND, BARE_TTL) == []
+        assert _rows(DND, PERSON_ONLY_TTL) == []
+
+
+def _declared_prefixes(query: str) -> set:
+    import re
+
+    return {m.group(1).lower()
+            for m in re.finditer(r"(?im)^\s*PREFIX\s+([A-Za-z][\w-]*)\s*:", query)}
+
+
+def _used_prefixes(query: str) -> set:
+    import re
+
+    body = re.sub(r"(?im)^\s*PREFIX\s+[A-Za-z][\w-]*\s*:", "", query)
+    return {m.group(1).lower()
+            for m in re.finditer(r"(?<![\w:/#])([A-Za-z][\w-]*):(?![/])", body)}
+
+
+class TestEveryPreset:
+    """Properties that have to hold for all six at once, not one at a time."""
+
+    ALL_FIXTURES = (DELIBERATION_TTL, FANOUT_TTL, MULTI_LABEL_TTL,
+                    NON_NUMERIC_TTL, BARE_TTL, PERSON_ONLY_TTL)
+
+    def test_every_preset_declares_every_prefix_it_uses(self):
+        for name, query in PRESET_QUERIES.items():
+            missing = _used_prefixes(query) - _declared_prefixes(query)
+            assert not missing, f"{name} uses undeclared prefix(es): {sorted(missing)}"
+
+    def test_no_preset_errors_on_any_fixture(self):
+        for ttl in self.ALL_FIXTURES:
+            for name in PRESET_QUERIES:
+                df = execute_query(ttl, PRESET_QUERIES[name])
+                assert "Error" not in df.columns, (
+                    f"{name} errored: {df.iloc[0].to_dict()}")
+
+    def test_every_preset_produces_rows_on_a_complete_deliberation(self):
+        for name in PRESET_QUERIES:
+            assert _rows(name, DELIBERATION_TTL), f"{name} returned no rows"
+
+    def test_every_projected_column_is_bound_on_every_row(self):
+        """No preset may project a column its own patterns cannot bind."""
+        for name in PRESET_QUERIES:
+            for row in _rows(name, DELIBERATION_TTL):
+                blank = [column for column, value in row.items() if value == ""]
+                assert not blank, f"{name} left {blank} blank on {row}"
+
+    def test_the_benchmark_graph_scores_as_it_did_before_the_rewrite(self):
+        """Behaviour preservation where the old queries were already correct.
+
+        These are the values the pre-change DQI returned on
+        ``CANONICAL_BUDGET_TTL``, recorded here before the rewrite: each is a
+        per-speaker ``(meanJustification, compositeDQI)``. The new query adds
+        ``rebuttingClaims`` and reports the means without decimal noise, but
+        must not move a number the old query already computed.
+        """
+        from talos_src.core.discourse_graph.builder import CANONICAL_BUDGET_TTL
+
+        rows = _by_local(_rows(DQI, CANONICAL_BUDGET_TTL), "speaker")
+        before = {
+            "Speaker_Maria": (0.9499999999999999555910790150, 0.975),
+            "Speaker_Alex": (0.8199999999999999511501869165, 0.9099999999999999),
+        }
+        assert set(rows) == set(before)
+        for speaker, (mean, composite) in before.items():
+            assert float(rows[speaker]["meanJustification"]) == pytest.approx(mean)
+            assert float(rows[speaker]["compositeDQI"]) == pytest.approx(composite)
+            assert int(rows[speaker]["rebuttalCount"]) == 1
+
+        # Ti is unchanged in behaviour on this graph: the benchmark reifies no
+        # turns, so there is no floor time to report and there never was.
+        assert _rows(TI, CANONICAL_BUDGET_TTL) == []

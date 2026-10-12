@@ -45,10 +45,9 @@ from typing import Dict
 # ── Canonical SPARQL Presets ──────────────────────────────────────────────────
 PRESET_QUERIES: Dict[str, str] = {
     "Node Divergence (D_nd)": """PREFIX ibis: <http://purl.org/ibis#>
-PREFIX aif: <http://www.arg.tech/aif#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 
-SELECT ?issueLabel ?faction1 ?pos1Label ?pos2Label
+SELECT ?issueLabel ?pos1Label ?pos2Label
 WHERE {
   ?issue a ibis:Issue ;
          rdfs:label ?issueLabel .

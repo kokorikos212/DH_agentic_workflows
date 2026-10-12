@@ -350,3 +350,34 @@ class TestHubCentrality:
         for ttl in (BARE_TTL, PERSON_ONLY_TTL, NON_NUMERIC_TTL):
             assert _rows(HUB, ttl) == []
         assert _rows(HUB, DELIBERATION_TTL)
+
+
+TI = "Procedural Floor Time Distribution (Ti)"
+
+
+class TestProceduralFloorTime:
+    def test_ti_sums_each_speakers_turn_seconds(self):
+        rows = _by_local(_rows(TI, DELIBERATION_TTL), "speaker")
+        assert set(rows) == {"Speaker_Alex", "Speaker_Maria", "Speaker_Tom"}
+        assert float(rows["Speaker_Maria"]["totalFloorTimeSeconds"]) == pytest.approx(90.0)
+        assert float(rows["Speaker_Alex"]["totalFloorTimeSeconds"]) == pytest.approx(60.0)
+        assert float(rows["Speaker_Tom"]["totalFloorTimeSeconds"]) == pytest.approx(30.0)
+        assert int(rows["Speaker_Maria"]["turnCount"]) == 1
+        assert rows["Speaker_Maria"]["speakerName"] == "Representative Maria"
+
+    def test_ti_does_not_multiply_turns_by_the_speakers_labels(self):
+        rows = _rows(TI, MULTI_LABEL_TTL)
+        assert len(rows) == 1
+        assert float(rows[0]["totalFloorTimeSeconds"]) == pytest.approx(105.0)
+        assert int(rows[0]["turnCount"]) == 2
+        assert rows[0]["speakerName"] in {"Speaker One", "S. One"}
+
+    def test_ti_counts_a_turn_with_an_unusable_duration_but_adds_no_time(self):
+        rows = _rows(TI, NON_NUMERIC_TTL)
+        assert len(rows) == 1
+        assert float(rows[0]["totalFloorTimeSeconds"]) == pytest.approx(0.0)
+        assert int(rows[0]["turnCount"]) == 1
+
+    def test_ti_returns_no_rows_rather_than_raising_without_turns(self):
+        assert _rows(TI, BARE_TTL) == []
+        assert _rows(TI, PERSON_ONLY_TTL) == []

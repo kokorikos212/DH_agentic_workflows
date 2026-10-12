@@ -181,22 +181,26 @@ PREFIX schema: <https://schema.org/>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
-SELECT
-    ?speaker
-    (SAMPLE(?speakerNameStr) AS ?speakerName)
-    (SUM(COALESCE(xsd:float(?duration), 0.0)) AS ?totalFloorTimeSeconds)
-    (COUNT(?turn) AS ?turnCount)
+SELECT ?speaker
+       (SAMPLE(?turnSpeakerName) AS ?speakerName)
+       (SUM(COALESCE(?turnDuration, 0.0)) AS ?totalFloorTimeSeconds)
+       (COUNT(?turn) AS ?turnCount)
 WHERE {
-    ?turn a ex:SpeechAct ;
-          schema:speaker ?speaker ;
-          ex:durationSeconds ?duration .
-
-    OPTIONAL {
-        ?speaker rdfs:label ?speakerNameLbl .
-        BIND(STR(?speakerNameLbl) AS ?speakerNameStr)
+    {
+        SELECT ?speaker ?turn
+               (MAX(COALESCE(xsd:float(?d), 0.0)) AS ?turnDuration)
+               (SAMPLE(?lbl) AS ?turnSpeakerName)
+        WHERE {
+            ?turn a ex:SpeechAct ;
+                  schema:speaker ?speaker ;
+                  ex:durationSeconds ?d .
+            OPTIONAL { ?speaker rdfs:label ?lbl . }
+        }
+        GROUP BY ?speaker ?turn
     }
 }
 GROUP BY ?speaker
+HAVING (COUNT(?turn) > 0)
 ORDER BY DESC(?totalFloorTimeSeconds)"""
 }
 

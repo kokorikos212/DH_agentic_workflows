@@ -623,3 +623,42 @@ class TestBatchEndpoint:
                                      "query": PRESET_QUERIES[DQI]})
         assert response.status_code == 200
         assert response.json()["ok"] is True
+
+
+class TestDocumentationMatchesTheQueries:
+    """The dictionary is the only place a reader learns what a metric means."""
+
+    def _doc(self) -> str:
+        return (PROJECT_ROOT / "docs" / "EXPLAINABILITY_GRAPH.md").read_text()
+
+    def test_the_batch_endpoint_is_documented_as_the_route_to_the_ui(self):
+        doc = self._doc()
+        assert "/api/sparql/batch" in doc
+
+    def test_jc_documents_its_fallback_rather_than_a_zero(self):
+        doc = self._doc()
+        jc = doc.split("### `Jc` — Claim Justification Score")[1].split("### ")[0]
+        assert "directWeight" in jc
+        assert "evidenceWeight" in jc
+        assert "Jc = 0.0" not in jc
+
+    def test_jc_is_no_longer_described_as_a_term_in_dqi(self):
+        """DQI reads the claim's own weight, not the weight of its evidence.
+
+        Matched against whitespace-collapsed prose: the phrase this pins sits
+        across a line wrap in the document, so a raw substring search finds
+        nothing whether or not the claim is still there.
+        """
+        jc = self._doc().split("### `Jc` — Claim Justification Score")[1].split("### ")[0]
+        assert "usable as a term in" not in " ".join(jc.split())
+
+    def test_the_dqi_formula_matches_the_query(self):
+        doc = self._doc()
+        dqi = doc.split("### `DQI` — Discourse Quality Index")[1].split("### ")[0]
+        assert "rebuttingClaims" in dqi
+        assert "Σ Jc" not in dqi
+
+    def test_hub_centrality_documents_its_distinct_neighbours(self):
+        doc = self._doc()
+        hub = doc.split("### `W_hub` — Hub Centrality")[1].split("### ")[0]
+        assert "rdf:type" in hub and "rdfs:label" in hub

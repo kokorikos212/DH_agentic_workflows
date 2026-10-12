@@ -241,6 +241,11 @@ canned DataFrames of plausible-looking speakers and scores when rdflib was
 unavailable — fabricated deliberation metrics presented as query output. That
 branch is gone; a failure now reports its error.
 
+Every preset is also available in one call: `POST /api/sparql/batch` returns
+all six result sets plus the health panel for a single document. That endpoint
+is the route the UI uses, because metrics fetched separately can describe
+different graphs without saying so.
+
 ### Summary
 
 | Preset | Symbol | Reads | Range |
@@ -263,16 +268,28 @@ OPTIONAL { ?claim (schema:isBasedOn|schema:mentions) ?evidence .
 ```
 
 ```
-Jc(claim) = min(1.0, Σ weight(e) for e in evidence(claim))
+Jc(claim) = min(1.0, Σ weight(e) for e in evidence(claim))   when evidence exists
+Jc(claim) = min(1.0, weight(claim))                          otherwise
 ```
 
 `rawJustification` is the unbounded sum, kept in the result beside the bounded
 score so an over-justified claim is visible rather than clipped silently — a
 claim scoring 2.4 has more evidence than the scale can express, and that is
-worth seeing. Bounding at 1.0 keeps `Jc` comparable across claims and usable
-as a term in `DQI`. A claim with **no** evidence rows still appears, with
-`evidenceCount = 0` and `Jc = 0.0`: `OPTIONAL` is what makes absence count as
-absence rather than dropping the claim from the result.
+worth seeing. Bounding at 1.0 keeps `Jc` comparable across claims.
+
+`Jc` is **not** a term in `DQI`, despite what this section used to say. `DQI`
+reads the claim's own `ex:justificationWeight`; `Jc` reads the weight of the
+evidence behind it. The two measure different things — how strongly a claim
+was put, and how well it is supported — and a claim where they diverge is
+worth a second look rather than an averaged-away score.
+
+The fallback is the part worth reading twice. A claim with **no** evidence rows
+does not score `0.0`; it scores its own `ex:justificationWeight`, which is the
+signal that survives an extractor that never bound evidence. Scoring it zero
+conflates *poorly justified* with *not recorded*, and those want different
+responses. `directWeight` and `evidenceWeight` are both in the result so the
+branch taken is visible rather than inferred: `evidenceCount = 0` with a
+non-zero score is the fallback, not a bug.
 
 ### `R` — Discourse Reciprocity
 
@@ -305,17 +322,29 @@ it on its own — `R` is where that shows up.
 > Per speaker: mean assertion strength blended 50/50 with rebuttal rate.
 
 ```
-DQI(s) = 0.5 · ( Σ Jc(claims of s) / |claims of s| )
-       + 0.5 · ( |rebuttals by s| / |claims of s| )
+DQI(s) = 0.5 · ( Σ weight(c) / |claims of s| )
+       + 0.5 · ( |claims of s with ≥1 rebuttal| / |claims of s| )
 ```
+
+Note the second term: it is the share of a speaker's claims that engage with
+another claim, not the number of rebuttal edges. A claim rebutting three
+others counts once — engaging is the property, and counting edges would let one
+prolific claim carry a speaker's whole score.
 
 Two components, equally weighted, and the 50/50 split is a **choice** rather
 than a derived quantity: it says a speaker who argues well but never engages
 is worth half a score, and so is one who engages constantly without
 substantiating anything. Changing the weights changes what the index rewards.
 
-The `IF(COUNT(...) > 0, …)` guards division by zero — a speaker with no claims
-scores `0.0` rather than producing a SPARQL error.
+Both terms are in `[0, 1]` by construction — the mean over one row per claim,
+the share over the same row set — so `compositeDQI ∈ [0, 1]`. `rebuttingClaims`
+is reported beside `totalClaims` because the ratio is the metric and the two
+counts are what a reader checks it against.
+
+A speaker's claims are collapsed to one row each before any aggregate runs.
+This is load-bearing: a claim carrying two `ex:justificationWeight` values and
+two rebuttals contributes four rows to a flat join, and the mean over those
+rows is not the mean over the claims.
 
 ### `Ti` — Procedural Floor Time Distribution
 
@@ -330,11 +359,19 @@ speaker, and the interesting content is the spread, not any single row. It is
 the input to Procedural Equality below, which is where the spread becomes a
 number.
 
+Each turn is collapsed to one row before the sum, so a speaker carrying two
+`rdfs:label` values does not double their own floor time. A turn whose
+`ex:durationSeconds` is not a number counts as a turn and contributes `0.0`
+seconds: the speaker did speak, and the missing duration is not grounds for
+dropping them from an equality measure.
+
 ### Procedural Equality — `1 − G_time`
 
 Computed by Digital_Humanities' `src.analytics.health_diagnostics.compute_procedural_equality`,
 not by a preset here, because it is a property of a distribution rather than a
-query result. It reaches the UI through `health_fields`.
+query result. It reaches the UI through `health_fields`, which calls that
+function directly: `graph_health_report` does not return the value, so before
+that call was wired the panel showed an em dash for every graph.
 
 ```
 G_time = Σᵢ Σⱼ |xᵢ − xⱼ| / (2 n² x̄)        Gini over per-speaker floor time
@@ -361,13 +398,17 @@ reading the panel.
 > orbits.
 
 ```
-W_hub(c) = |{ nodes connected to c, in either direction }|
+W_hub(c) = |{ distinct nodes connected to c, in either direction }|
 ```
 
 Counted over both directions via `UNION`, because a concept that is only ever
-an object is still central. `ORDER BY DESC(?degreeCentrality)` puts the
-debate's actual subject matter at the top — useful for the question "what was
-this session really about", which is often not what the agenda said.
+an object is still central — but the count is `DISTINCT` and excludes
+`rdf:type` and `rdfs:label`. Without either exclusion a concept scores 2 before
+any topical edge is considered, and the ranking partly measures how many
+classes and labels a node happens to carry rather than what the debate orbits.
+`ORDER BY DESC(?degreeCentrality)` puts the debate's actual subject matter at
+the top — useful for the question "what was this session really about", which
+is often not what the agenda said.
 
 ### `D_nd` — Node Divergence
 
@@ -377,7 +418,9 @@ Returns one row per `(issue, position₁, position₂)` triple where both
 positions `respondsTo` the same issue and one `rebuts` the other. This is the
 structural signature of a live disagreement: two claims about the same
 question, in conflict. An issue with **one** position is a statement, not a
-disagreement, and produces no row — which is itself the finding.
+disagreement, and produces no row — which is itself the finding. The result
+carries the issue and the two position labels; faction detection reads the
+pair, so the query projects no faction column of its own.
 
 ### Companion measures from the health report
 

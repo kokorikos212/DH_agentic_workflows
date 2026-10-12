@@ -318,29 +318,46 @@ def summarize(report: Dict[str, Any]) -> str:
 
 # ── Invariant verification as the UI consumes it ────────────────────────────
 
-def health_fields(ttl: str) -> Dict[str, Any]:
+def health_fields(ttl: str, graph: Graph | None = None) -> Dict[str, Any]:
     """Invariant summary in the shape the Studio's health panel expects.
 
     Distinct from :func:`verify_invariants` on purpose. ``verify_invariants``
     is this repository's *own* structural reading of the five invariants and
     runs with nothing but rdflib. ``health_fields`` is the **presentation
     adapter**: it asks Digital_Humanities' analytics engine
-    (``src.analytics.health_diagnostics.graph_health_report``) for the
-    deliberative-health numbers the frontend renders — connectivity ratio,
-    fragmentation index, procedural equality — and reshapes them to the
-    ``HealthReport`` interface in ``frontend/src/api.ts``.
+    (``src.analytics.health_diagnostics``) for the deliberative-health numbers
+    the frontend renders — connectivity ratio, fragmentation index,
+    procedural equality — and reshapes them to the ``HealthReport`` interface
+    in ``frontend/src/api.ts``.
 
     The two are complementary, not duplicates: the invariants say whether the
     *document* is well-formed; the health report says whether the *debate* it
     describes is healthy. Failures are reported as ``{"error": ...}`` so a
     diagnostics outage degrades the panel instead of failing the request.
-    """
-    from src.analytics.health_diagnostics import graph_health_report  # DH
 
+    ``graph`` is the document already parsed by a caller that needs a graph
+    anyway — :func:`~talos_src.core.discourse_graph.evaluate_presets` — so the
+    batch path does not parse the same Turtle twice. Callers holding only a
+    string may omit it.
+
+    ``procedural_equality`` is the exception to "reshapes them":
+    ``graph_health_report`` does not return it, so it is computed here from
+    the same engine's :func:`compute_procedural_equality`. It was reported as
+    an em dash for as long as the panel has existed. If the engine ever starts
+    returning the key itself, the ``"—"`` check below retires this fallback
+    without a code change. A graph the Gini cannot be taken over still reports
+    the em dash, and the two documented ``1.0`` defaults (no speech acts at
+    all; a single speaker) pass through as the numbers they are.
+    """
     try:
+        from src.analytics.health_diagnostics import (  # Digital_Humanities
+            compute_procedural_equality,
+            graph_health_report,
+        )
+
         rep = graph_health_report(ttl)
         siloing = rep.get("siloing", {})
-        return {
+        fields = {
             "connectivity_ratio": rep.get("connectivity_ratio", "—"),
             "fragmentation_index": rep.get("fragmentation_index", "—"),
             "siloed_components": siloing.get("siloed_components", "—"),
@@ -348,6 +365,38 @@ def health_fields(ttl: str) -> Dict[str, Any]:
             "is_healthy": bool(siloing.get("is_healthy", False)),
             "health_verdict": str(rep.get("health_verdict", "—")),
         }
+        if fields["procedural_equality"] == "—":
+            fields["procedural_equality"] = _procedural_equality(
+                ttl, graph, compute_procedural_equality)
+        return fields
     except Exception as exc:
         logger.warning("[health] diagnostics failed: %s", exc)
         return {"error": f"Diagnostics failed: {exc}"}
+
+
+def _procedural_equality(ttl: str, graph: Graph | None, compute) -> Any:
+    """``1 − Gini`` of floor time, or the em dash when it cannot be taken.
+
+    The engine's function takes a parsed :class:`rdflib.Graph`, not a Turtle
+    string. A caller that already parsed one passes it in; a caller holding
+    only a string gets it parsed here. A document that will not parse leaves
+    the field at its em dash rather than failing the whole panel: the other
+    five numbers are still worth showing, and this one is the newest arrival.
+    """
+    if graph is None:
+        try:
+            graph = Graph()
+            graph.parse(data=ttl, format="turtle")
+        except Exception as exc:
+            logger.warning("[health] procedural equality skipped: %s", exc)
+            return "—"
+
+    try:
+        reported = compute(graph)
+    except Exception as exc:
+        logger.warning("[health] procedural equality failed: %s", exc)
+        return "—"
+
+    if not isinstance(reported, dict) or "procedural_equality" not in reported:
+        return "—"
+    return reported["procedural_equality"]

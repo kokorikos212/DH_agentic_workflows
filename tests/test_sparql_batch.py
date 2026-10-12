@@ -473,3 +473,44 @@ class TestEveryPreset:
         # Ti is unchanged in behaviour on this graph: the benchmark reifies no
         # turns, so there is no floor time to report and there never was.
         assert _rows(TI, CANONICAL_BUDGET_TTL) == []
+
+
+from talos_src.core.discourse_graph import health_fields  # noqa: E402
+
+
+class TestHealthFields:
+    def test_procedural_equality_is_computed_rather_than_a_placeholder(self):
+        health = health_fields(DELIBERATION_TTL)
+        assert health["procedural_equality"] == pytest.approx(0.778)
+
+    def test_procedural_equality_passes_through_the_documented_default(self):
+        """No speech acts is a defined 1.0, not a missing value."""
+        assert health_fields(BARE_TTL)["procedural_equality"] == pytest.approx(1.0)
+
+    def test_health_fields_keeps_its_panel_contract(self):
+        health = health_fields(DELIBERATION_TTL)
+        assert set(health) == {
+            "connectivity_ratio", "fragmentation_index", "siloed_components",
+            "procedural_equality", "is_healthy", "health_verdict",
+        }
+        assert health["health_verdict"] == "siloed"
+        assert health["is_healthy"] is False
+
+    def test_health_fields_reports_a_diagnostics_outage_instead_of_raising(self):
+        assert "error" in health_fields("this is not turtle at all")
+
+    def test_procedural_equality_prefers_a_parsed_graph_over_the_string(self):
+        """The batch path parses once; health must consume that graph, not re-parse.
+
+        The TTL here is deliberately unusable, so a `0.778` proves the number
+        came from the graph argument rather than from re-reading the string.
+        """
+        import rdflib
+
+        from talos_src.core.discourse_graph.invariants import _procedural_equality
+        from src.analytics.health_diagnostics import compute_procedural_equality
+
+        graph = rdflib.Graph()
+        graph.parse(data=DELIBERATION_TTL, format="turtle")
+        assert _procedural_equality("not turtle", graph,
+                                    compute_procedural_equality) == pytest.approx(0.778)

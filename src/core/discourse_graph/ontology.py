@@ -119,6 +119,39 @@ ASSERTION_PREDICATES = (IBIS.asserts,)
 #: Position → evidence.
 EVIDENCE_PREDICATES = (SCHEMA.isBasedOn, SCHEMA.mentions, PROV.wasAttributedTo)
 
+# ── Metric-bearing vocabulary ────────────────────────────────────────────────
+# The classes and properties the preset queries in `sparql.py` join over. They
+# are named once, here, so that the SPARQL and the synthesis prompt are
+# generated from one definition rather than two string literals that drift —
+# the presets and the prompt are the two halves of the same contract, and a
+# prompt that stops naming a predicate makes a metric silently report zero.
+JUSTIFICATION_WEIGHT = EX.justificationWeight
+DURATION_SECONDS = EX.durationSeconds
+SPEECH_ACT_CLASS = EX.SpeechAct
+EVIDENCE_CLASS = EX.Evidence
+SPEAKER_PREDICATE = SCHEMA.speaker
+CONCEPT_CLASS = SKOS.Concept
+
+#: The properties a reified turn carries: who spoke, and for how long.
+SPEECH_ACT_PREDICATES = (SPEAKER_PREDICATE, DURATION_SECONDS)
+
+
+def abbreviate(iri) -> str:
+    """Render an IRI as ``prefix:local`` using :data:`PREFIXES`.
+
+    The prompt is generated from these constants, so it needs the same
+    short spelling a SPARQL query would use — a prompt that says
+    ``<http://example.org/ontology/justificationWeight>`` is one the model
+    will paraphrase. An IRI in no declared namespace is returned unchanged
+    rather than being silently mangled.
+    """
+    text = str(iri)
+    for prefix, namespace in PREFIXES.items():
+        ns = str(namespace)
+        if text.startswith(ns):
+            return f"{prefix}:{text[len(ns):]}"
+    return text
+
 
 def bind_prefixes(graph: Graph) -> Graph:
     """Bind every canonical prefix onto ``graph`` so serialization is stable.

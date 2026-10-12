@@ -43,7 +43,19 @@ import time
 from typing import Tuple
 
 from .invariants import summarize, verify_invariants
-from .ontology import PREFIXES
+from .ontology import (  # noqa: F401 — PREFIXES is used by _NAMESPACE_BLOCK
+    ASSERTION_PREDICATES,
+    CONCEPT_CLASS,
+    DURATION_SECONDS,
+    EVIDENCE_PREDICATES,
+    JUSTIFICATION_WEIGHT,
+    PREFIXES,
+    REBUTTAL_PREDICATES,
+    RESPONSE_PREDICATES,
+    SPEAKER_PREDICATE,
+    SPEECH_ACT_CLASS,
+    abbreviate,
+)
 from .repair import clean_ttl, repair_ttl, ttl_parses
 from .visualizer import build_embedded_graph_html
 
@@ -99,6 +111,27 @@ _NAMESPACE_BLOCK = "\n".join(
     for prefix, namespace in PREFIXES.items()
 )
 
+#: The property block, generated from the metric vocabulary for the same reason
+#: as the namespace block above. Every one of these is read by a preset, and a
+#: prompt that stops naming one does not break loudly — the metric reports zero
+#: rows over a graph that simply never used the predicate.
+_PREDICATE_LINES = (
+    (ASSERTION_PREDICATES[0], "Person -> the Position it puts forward"),
+    (RESPONSE_PREDICATES[0], "Position -> the Issue it answers"),
+    (REBUTTAL_PREDICATES[0], "Position -> the Position it attacks, directed"),
+    (JUSTIFICATION_WEIGHT, "xsd:float in [0,1] on every Position and Evidence"),
+    (SPEECH_ACT_CLASS, "one utterance by one speaker (xsd:float seconds via "
+                       f"{abbreviate(DURATION_SECONDS)})"),
+    (SPEAKER_PREDICATE, "ex:SpeechAct -> the schema:Person who spoke"),
+    (EVIDENCE_PREDICATES[0], "Position -> the Evidence node supporting it"),
+    (CONCEPT_CLASS, "a topic, linked with skos:related so it has neighbours"),
+)
+
+_PREDICATE_BLOCK = "\n".join(
+    f"  {abbreviate(iri):22s} {description}"
+    for iri, description in _PREDICATE_LINES
+)
+
 #: Sent to the pipeline on every synthesis. It carries the ontology, the five
 #: invariants and the output envelope, because the extraction model is the one
 #: component of this system that cannot read the code.
@@ -120,7 +153,30 @@ SYSTEM_PROMPT = (
     "  ibis:Position        a claim or argument (also type it aif:I-node)\n"
     "  skos:Concept         a topic a claim is about\n"
     "  schema:Person        a speaker\n"
-    "  prov:Activity        a reified speech act\n"
+    "  ex:Evidence          a document, audit or datum a claim rests on\n"
+    "  ex:SpeechAct         one utterance by one speaker — also type it\n"
+    "                       prov:Activity, the superclass the analytics read\n"
+    "\n"
+    "Link the graph with these properties. Every one is read by a metric, so a\n"
+    "graph that omits one does not fail loudly — the metric reports zero:\n"
+    f"{_PREDICATE_BLOCK}\n"
+    "\n"
+    "Requirements the metrics above depend on:\n"
+    "  - Reify the speech, do not just attribute the claim. Every utterance\n"
+    "    becomes its own ex:SpeechAct node with a schema:speaker and an\n"
+    "    ex:durationSeconds, because floor time is measured per turn, not\n"
+    "    per speaker.\n"
+    "  - Every schema:Person gets at least one ex:SpeechAct and every\n"
+    "    ibis:Position is asserted by exactly one speaker.\n"
+    "  - Weigh every Position and every Evidence with an\n"
+    "    ex:justificationWeight as an xsd:float between 0 and 1. A claim\n"
+    "    without a weight scores zero rather than being dropped.\n"
+    "  - Bind evidence with schema:isBasedOn from the Position to the\n"
+    "    supporting ex:Evidence node. Evidence carries its own weight.\n"
+    "  - Link every Position to the Issue it answers with ibis:respondsTo;\n"
+    "    an unlinked Position is invisible to node divergence.\n"
+    "  - Link claims to their skos:Concept topics with skos:related so the\n"
+    "    concept has neighbours; an unlinked concept has zero centrality.\n"
     "\n"
     "Invariants, all of which must hold:\n"
     "  I.   Every node is reachable from every other — one connected\n"

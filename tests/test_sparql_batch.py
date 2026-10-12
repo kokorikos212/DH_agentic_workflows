@@ -59,3 +59,48 @@ class TestMetricVocabulary:
 
         stranger = URIRef("http://not-in-prefixes.example/x")
         assert abbreviate(stranger) == "http://not-in-prefixes.example/x"
+
+
+from talos_src.core.discourse_graph.builder import SYSTEM_PROMPT  # noqa: E402
+
+
+class TestSynthesisPrompt:
+    """The prompt is the only description of the graph the metrics need.
+
+    The extraction model cannot read the code, so a requirement the prompt
+    omits is a requirement the graph will not satisfy — and the presets then
+    report zero rows rather than an error.
+    """
+
+    def test_prompt_types_speech_acts_with_the_class_ti_reads(self):
+        assert abbreviate(SPEECH_ACT_CLASS) in SYSTEM_PROMPT
+        assert "prov:Activity" in SYSTEM_PROMPT
+
+    def test_prompt_names_every_property_the_presets_join_over(self):
+        from talos_src.core.discourse_graph.ontology import (
+            ASSERTION_PREDICATES,
+            EVIDENCE_PREDICATES,
+            RESPONSE_PREDICATES,
+        )
+
+        required = (
+            JUSTIFICATION_WEIGHT,
+            SPEAKER_PREDICATE,
+            SPEECH_ACT_CLASS,
+            CONCEPT_CLASS,
+            *SPEECH_ACT_PREDICATES,
+            *ASSERTION_PREDICATES,
+            *RESPONSE_PREDICATES,
+            EVIDENCE_PREDICATES[0],
+        )
+        missing = [abbreviate(iri) for iri in required
+                   if abbreviate(iri) not in SYSTEM_PROMPT]
+        assert not missing, f"prompt never names {missing}"
+
+    def test_prompt_states_the_weight_range_the_range_claim_depends_on(self):
+        assert "0" in SYSTEM_PROMPT and "1" in SYSTEM_PROMPT
+        assert "xsd:float" in SYSTEM_PROMPT
+
+    def test_prompt_types_evidence_so_it_is_not_an_anonymous_node(self):
+        """Jc joins on the weight, but a reader of the graph needs the class."""
+        assert abbreviate(EVIDENCE_CLASS) in SYSTEM_PROMPT

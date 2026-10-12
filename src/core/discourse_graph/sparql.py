@@ -63,14 +63,15 @@ WHERE {
 
     "Hub Centrality (W_hub)": """PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 
-SELECT ?concept ?conceptLabel (COUNT(?connected) AS ?degreeCentrality)
+SELECT ?concept ?conceptLabel (COUNT(DISTINCT ?neighbour) AS ?degreeCentrality)
 WHERE {
   ?concept a skos:Concept ;
            rdfs:label ?conceptLabel .
-  { ?concept ?p ?connected . }
+  { ?concept ?p ?neighbour . FILTER(?p NOT IN (rdf:type, rdfs:label)) }
   UNION
-  { ?connected ?p2 ?concept . }
+  { ?neighbour ?p2 ?concept . FILTER(?p2 NOT IN (rdf:type, rdfs:label)) }
 }
 GROUP BY ?concept ?conceptLabel
 ORDER BY DESC(?degreeCentrality)""",

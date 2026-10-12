@@ -323,3 +323,30 @@ class TestClaimJustificationScore:
         assert int(row["evidenceCount"]) == 0
         assert float(row["directWeight"]) == pytest.approx(0.4)
         assert float(row["boundedJustificationScore"]) == pytest.approx(0.4)
+
+
+HUB = "Hub Centrality (W_hub)"
+
+
+class TestHubCentrality:
+    def test_hub_counts_neighbours_not_the_type_and_label_triples(self):
+        rows = _by_local(_rows(HUB, DELIBERATION_TTL), "concept")
+        assert float(rows["Concept_Housing"]["degreeCentrality"]) == 2.0
+        assert float(rows["Concept_Labs"]["degreeCentrality"]) == 1.0
+
+    def test_hub_counts_a_neighbour_once_however_many_predicates_link_it(self):
+        """`skos:related ex:C2, ex:C2` is one triple; `skos:broader` adds a second."""
+        ttl = _TURTLE_PREFIX + """
+        ex:C1 a skos:Concept ; rdfs:label "One" ;
+            skos:related ex:C2, ex:C2 ; skos:broader ex:C2 .
+        ex:C2 a skos:Concept ; rdfs:label "Two" .
+        """
+        rows = _by_local(_rows(HUB, ttl), "concept")
+        assert set(rows) == {"C1", "C2"}
+        assert float(rows["C1"]["degreeCentrality"]) == 1.0
+        assert float(rows["C2"]["degreeCentrality"]) == 1.0
+
+    def test_hub_returns_no_rows_on_a_graph_without_concepts(self):
+        for ttl in (BARE_TTL, PERSON_ONLY_TTL, NON_NUMERIC_TTL):
+            assert _rows(HUB, ttl) == []
+        assert _rows(HUB, DELIBERATION_TTL)

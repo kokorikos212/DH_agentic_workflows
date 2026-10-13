@@ -91,16 +91,44 @@ def transcribe_local_audio(file_path: str, language: str) -> Dict[str, Any]:
         return {"ok": False, "error": f"ASR failed: {exc}"}
 
 
-def run_ocr(image_path: str, ocr_mode: str, user_id: str) -> str:
-    """Document OCR via Digital_Humanities/src/tools/transcription.py (HF VLM)."""
-    from src.auth_keys import resolve_api_key  # Digital_Humanities
-    from src.tools.transcription import transcribe_document_image
+def run_ocr(image_path: str, ocr_mode: str, user_id: str) -> Dict[str, Any]:
+    """Document OCR via Digital_Humanities/src/tools/transcription.py (HF VLM).
 
+    Returns ``{"ok": True, "text": str}`` or ``{"ok": False, "error": str}``.
+
+    The engine signals a failed OCR by *returning* a human-readable notice
+    string, which a caller cannot tell apart from a real transcript — that is
+    how an error notice once reached the Studio as a 117-character
+    "transcript". It is therefore driven with ``raise_on_failure`` here and the
+    failure is re-shaped into the result contract above.
+    """
     if not image_path:
-        return "Please upload a scan or PDF first."
-    api_key = resolve_api_key(user_id, "hf")
-    return transcribe_document_image(image_path, target_language=ocr_mode,
-                                     user_id=user_id, api_key=api_key or None)
+        return {"ok": False, "error": "Please upload a scan or PDF first."}
+
+    from src.auth_keys import resolve_api_key  # Digital_Humanities
+    from src.tools.transcription import OcrError, transcribe_document_image
+
+    # The key name has to match what the Settings panel persists:
+    # src/routers/auth.py maps the UI's "hf" to "HF_TOKEN" before writing
+    # settings.json, so a lookup for "hf" here would always come back empty.
+    api_key = resolve_api_key(user_id, "HF_TOKEN")
+    try:
+        text = transcribe_document_image(
+            image_path, target_language=ocr_mode, user_id=user_id,
+            api_key=api_key or None, raise_on_failure=True)
+    except OcrError as exc:
+        logger.warning("[ingest:ocr] %s (reason=%s, user=%s)",
+                       exc, getattr(exc, "reason", "unknown"), user_id)
+        return {"ok": False, "error": f"OCR failed: {exc}"}
+    except Exception as exc:  # noqa: BLE001 — surfaced as a failed result
+        logger.warning("[ingest:ocr] unexpected failure: %s", exc)
+        return {"ok": False, "error": f"OCR failed: {exc}"}
+
+    # A blank completion is a failure, not an empty transcript: the alternative
+    # is staging a document in the sandbox that contains nothing.
+    if not text.strip():
+        return {"ok": False, "error": "OCR returned no text for this file."}
+    return {"ok": True, "text": text}
 
 
 def safe_list_dir(user_id: str, project_id: str,

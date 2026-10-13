@@ -46,11 +46,14 @@ def api_ingest(payload: Dict[str, Any] = Body(...)):
         return transcribe_local_audio(payload.get("file_path", ""),
                                       payload.get("language", "Auto-Detect"))
     if mode == "ocr":
+        # run_ocr already answers with the {"ok", "text"/"error"} contract.
+        # Passing it straight through is what stops a failed OCR from being
+        # re-labelled a success here.
         try:
-            return {"ok": True, "text": run_ocr(payload.get("file_path", ""),
-                                                payload.get("ocr_mode", "Original"), user_id)}
+            return run_ocr(payload.get("file_path", ""),
+                           payload.get("ocr_mode", "Original"), user_id)
         except Exception as exc:
-            return {"ok": False, "error": str(exc)}
+            return {"ok": False, "error": f"OCR failed: {exc}"}
     return {"ok": False, "error": f"Unknown ingest mode {mode!r}"}
 
 
@@ -75,9 +78,10 @@ async def api_ingest_upload(
     # Heavy branches run in the threadpool so a long OCR/parse/ASR job never
     # blocks the event loop (this endpoint stays async for the file upload).
     if mode == "scan":
+        # run_ocr returns the result contract itself — see the note on the
+        # "ocr" branch above.
         try:
-            text = await run_in_threadpool(run_ocr, str(target), ocr_mode, user_id)
-            return {"ok": True, "text": text}
+            return await run_in_threadpool(run_ocr, str(target), ocr_mode, user_id)
         except Exception as exc:
             return {"ok": False, "error": f"OCR failed: {exc}"}
     if mode == "text":

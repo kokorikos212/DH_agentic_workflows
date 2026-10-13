@@ -75,22 +75,68 @@ commit, or it will silently revert those edits.
 | Both engines' `run_pipeline.py`, `app.py`, `cli.py`, frontends, `tests/` | Their own application entry points. This platform has its own (`app.py`, `scripts/`). |
 | `Digital_Humanities/assets/` minus `precomputed/` | Posters, screenshots, logs — not read at runtime. `precomputed/` **is** copied: the vendored `src/precomputed.py` is dead without it. |
 
-## The two patches
+## The three patches
 
-Every local edit is marked `# [VENDORED PATCH]` in the file. There are exactly
-two, and they are the only files in `engines/` that differ from upstream:
+Every local edit is marked `# [VENDORED PATCH]` in the file — five markers
+across three files, and those three are the only files in `engines/` that
+differ from upstream:
 
-### 1. `engines/Digital_Humanities/src/config.py` — `TALOS_PROJECT_ROOT`
+### 1. `engines/Digital_Humanities/src/config.py` — project root and VLM selection
 
-`Config.project_root` reads `os.environ.get("TALOS_PROJECT_ROOT")` before
-falling back to `Path(__file__).resolve().parent.parent`. With the variable
-unset, behaviour is byte-for-byte what upstream does.
+**a. `TALOS_PROJECT_ROOT`.** `Config.project_root` reads
+`os.environ.get("TALOS_PROJECT_ROOT")` before falling back to
+`Path(__file__).resolve().parent.parent`. With the variable unset, behaviour is
+byte-for-byte what upstream does.
 
 This is the single lever that moves `data/users/`, `output/`, `.env` and
 everything else derived from `project_root` — including `resolve_project_dir()`
 and `graphs_dir` — under this repository instead of the engine checkout.
 
-### 2. `engines/yt-media-pipeline/config/settings.py` — anchoring relative paths
+**b. `vlm_fallback_models`, and the two model fields read from `.env`.**
+`vlm_fallback_models` is a new list field (comma-separated
+`VLM_FALLBACK_MODELS`, defaulting to Qwen2.5-VL 7B then 3B), and `load_env`
+gained clauses for `BYTEZ_VL_MODEL` and `VLM_FALLBACK_MODELS`.
+
+The `load_env` clauses fix a live bug rather than adding a feature: both fields
+have an `os.environ` `default_factory`, but that factory runs at **import**
+time and this project parses `.env` by hand instead of exporting it — so a
+model written to `.env` was silently ignored and the hardcoded default always
+won. `BYTEZ_API_URL` is deliberately still unparsed: nothing reads it.
+
+### 2. `engines/Digital_Humanities/src/tools/transcription.py` — honest OCR failures
+
+The largest patch, and the one to be careful with on a re-sync: it rewrites the
+failure path rather than adding an isolated block.
+
+Upstream caught every exception, printed it, and returned one blanket string —
+`[OCR Notice] File '…' received. Configure HF_TOKEN to enable VLM transcription.`
+— for every failure mode. An account out of inference credits (HTTP 402) was
+therefore indistinguishable from a missing token, and because that notice is a
+non-empty `str` it was indistinguishable from extracted text to any caller that
+only checked for one. In this platform it was counted as a successful
+transcript and piped into the analysis buffer.
+
+- `OcrError(RuntimeError)` carries a stable machine-readable `reason`
+  (`credits_exhausted`, `auth`, `not_configured`, `no_provider`, `rate_limited`,
+  `not_found`, `unknown`); `_REASON_MESSAGES` holds the human sentence.
+- `_classify_hf_error()` reads `exc.response.status_code` first (authoritative
+  when the client attached a response) and falls back to substring matching.
+  **Both** the raised error and the returned notice are generated from that one
+  classifier, so they cannot disagree.
+- The fallback chain walks `config.vl_model` then
+  `config.vlm_fallback_models`, deduplicated. It **short-circuits on
+  account-level errors** (402/401/403, `_ACCOUNT_LEVEL`): those are not
+  model-specific, so trying the rest only multiplies the latency of a failure
+  that is already decided. `StopIteration`/404 (no provider hosts the model) and
+  429 do continue the chain.
+- `raise_on_failure: bool = False` is appended to `transcribe_document_image`.
+  **The default preserves upstream behaviour exactly** — that is what keeps the
+  engine's own callers (`app.py`, `src/cli/batch_transcribe.py`, which pass
+  kwargs only) working on a re-sync. This platform passes `True`.
+- The `pdftotext` branch still runs after a VLM failure: for a text-layer PDF it
+  is a legitimate success, not a consolation prize.
+
+### 3. `engines/yt-media-pipeline/config/settings.py` — anchoring relative paths
 
 A `model_validator(mode="after")` re-anchors every relative `Path` field to
 `TALOS_PROJECT_ROOT` when it is set, and does nothing when it is not.
@@ -106,8 +152,20 @@ configured" whenever the process cwd is not the engine root.
 Values supplied through the environment or `.env` still win; an absolute value
 is never rewritten.
 
-**Neither patch is needed (or has any effect) when the engines run standalone**
-— `TALOS_PROJECT_ROOT` is set only by this repository.
+**Patches 1 and 3 are inert when the engines run standalone** —
+`TALOS_PROJECT_ROOT` is set only by this repository, so both no-op without it.
+
+**Patch 2 is not inert, but it is backwards-compatible.** Standalone,
+`transcribe_document_image` still returns a string and never raises, because
+`raise_on_failure` defaults to false. What changes is the *text* of that string:
+a failed OCR names the real cause instead of always blaming `HF_TOKEN`.
+
+The `[OCR Notice]` prefix is therefore load-bearing and is deliberately kept —
+upstream's `src/cli/batch_transcribe.py:138` branches on
+`text.startswith("[OCR Notice]")`, and the engine's own
+`tests/test_transcription.py` asserts the phrase is present. Only the sentence
+*after* the prefix changed, and nothing in the engine inspects that. Any caller
+that does is the one to update.
 
 ## Who sets `TALOS_PROJECT_ROOT`
 
@@ -181,7 +239,7 @@ engines, so it is left to their owner rather than done from here.
 
 ## Re-syncing
 
-There is no automated sync, deliberately: the closure is small and the two
+There is no automated sync, deliberately: the closure is small and the three
 patches are the whole divergence. To refresh from upstream:
 
 ```bash
@@ -196,19 +254,31 @@ rsync -a --exclude=__pycache__ --exclude=*.pyc \
   ../agentic_workflows/yt-media-pipeline/analytics/ \
   ../agentic_workflows/yt-media-pipeline/exporters/ \
   engines/yt-media-pipeline/
-# then: re-apply the two [VENDORED PATCH] blocks, which rsync just overwrote,
+# then: re-apply the three [VENDORED PATCH] files, which rsync just overwrote,
 # and re-check the excluded-files table above still holds.
 ```
+
+**rsync overwrites all three patched files, and the re-apply is not uniform.**
+The `config.py` and `settings.py` patches are self-contained blocks that can be
+pasted back onto the new upstream file. The `transcription.py` patch is a
+rewrite of the failure path spread across the module, so it has to be
+reconstructed against whatever upstream looks like afterwards — the description
+in patch 2 above is the specification.
+
+The safe order is to run the rsync and *then* `git diff engines/`: this
+repository tracks `engines/`, so that one diff shows both what upstream changed
+and what the re-sync took away. Re-apply from there, and commit before starting
+so the pre-re-sync revision stays recoverable.
 
 The engines live in the *sibling* directory `../agentic_workflows/`, not in this
 repository's parent — see "Where this repository sits" below.
 
-Then run `./venv/bin/python -m pytest tests/ -q` (expect 408 passed, 13 skipped)
+Then run `./venv/bin/python -m pytest tests/ -q` (expect 485 passed, 13 skipped)
 and `./venv/bin/python scripts/verify_backend_imports.py`.
 
 ## Verification
 
-- `./venv/bin/python -m pytest tests/ -q` — **408 passed, 13 skipped**
+- `./venv/bin/python -m pytest tests/ -q` — **485 passed, 13 skipped**
 - `./venv/bin/python scripts/verify_backend_imports.py` — all checks pass
 - `./venv/bin/python scripts/harness_cli.py --manifest` — the tool catalogue
   loads from the vendored `agent/`

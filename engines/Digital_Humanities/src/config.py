@@ -95,6 +95,18 @@ class Config:
         default_factory=lambda: os.getenv("BYTEZ_VL_MODEL",
                                           "Qwen/Qwen2.5-VL-72B-Instruct")
     )
+    # [VENDORED PATCH] Ordered fallbacks tried when the primary VLM has no
+    # serving provider (the inference router raises StopIteration for a model
+    # no provider hosts). Account-level errors — 402/401/403 — short-circuit
+    # the whole chain instead, since those are not model-specific.
+    vlm_fallback_models: list[str] = field(
+        default_factory=lambda: [
+            m.strip() for m in os.getenv(
+                "VLM_FALLBACK_MODELS",
+                "Qwen/Qwen2.5-VL-7B-Instruct,Qwen/Qwen2.5-VL-3B-Instruct",
+            ).split(",") if m.strip()
+        ]
+    )
     whisper_model: str = field(
         default_factory=lambda: os.getenv("WHISPER_MODEL",
                                           "openai/whisper-large-v3-turbo")
@@ -153,6 +165,17 @@ class Config:
                     self.hf_token = line.split("=", 1)[1].strip()
                 elif line.startswith("BYTEZ_API_KEY="):
                     self.bytez_key = line.split("=", 1)[1].strip()
+                # [VENDORED PATCH] These two are read here rather than only in
+                # the dataclass default_factory: that factory runs at import
+                # time against os.environ, and this .env file is parsed by hand
+                # rather than exported, so an env-only lookup never saw them.
+                elif line.startswith("BYTEZ_VL_MODEL="):
+                    self.vl_model = line.split("=", 1)[1].strip()
+                elif line.startswith("VLM_FALLBACK_MODELS="):
+                    self.vlm_fallback_models = [
+                        m.strip()
+                        for m in line.split("=", 1)[1].split(",") if m.strip()
+                    ]
                 elif line.startswith("LLM_BASE_URL="):
                     self.llm_base_url = line.split("=", 1)[1].strip()
                 elif line.startswith("LLM_MODEL="):

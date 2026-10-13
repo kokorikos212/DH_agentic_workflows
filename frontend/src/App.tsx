@@ -744,6 +744,46 @@ ex:Claim_DeliberationLoss a ibis:Position, aif:I-node ;
   }
 ];
 
+// ── Telemetry ────────────────────────────────────────────────────────────────
+// Entries carry a level so a run that failed is visually distinct from one that
+// succeeded. The dock previously rendered every line identically, which is how
+// "Ingestion completed" could sit directly under an OCR error notice without
+// anything looking wrong.
+type LogLevel = 'info' | 'warn' | 'error';
+
+interface TelemetryEntry {
+  at: string;
+  msg: string;
+  level: LogLevel;
+}
+
+const telemetryLine = (msg: string, level: LogLevel = 'info'): TelemetryEntry =>
+  ({ at: new Date().toLocaleTimeString(), msg, level });
+
+const LOG_LEVEL_CLASS: Record<LogLevel, string> = {
+  info: '',
+  warn: 'text-amber-300',
+  error: 'text-red-400',
+};
+
+// ── Upload classification ────────────────────────────────────────────────────
+// One uploader serves every panel, so it decides which panel a file belongs to
+// from the file itself rather than assuming audio.
+const SCAN_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif',
+  '.tif', '.tiff', '.pdf'];
+const TEXT_EXTENSIONS = ['.txt', '.md', '.json', '.vtt', '.srt', '.ttl'];
+
+const isTextFile = (file: File): boolean => {
+  const name = file.name.toLowerCase();
+  return TEXT_EXTENSIONS.some(ext => name.endsWith(ext));
+};
+
+const isScanFile = (file: File): boolean => {
+  if (file.type.startsWith('image/') || file.type === 'application/pdf') return true;
+  const name = file.name.toLowerCase();
+  return SCAN_EXTENSIONS.some(ext => name.endsWith(ext));
+};
+
 export default function App() {
   // Screen Router (1: Gateway/Vault, 2: Ingestion, 3: Graph Studio)
   const [activeScreen, setActiveScreen] = useState<1 | 2 | 3>(3);
@@ -809,8 +849,9 @@ export default function App() {
       ? `${(file.size / (1024 * 1024)).toFixed(1)} MB` 
       : `${(file.size / 1024).toFixed(1)} KB`;
     
-    const isText = file.name.endsWith('.txt') || file.name.endsWith('.md') || file.name.endsWith('.json') || file.name.endsWith('.vtt') || file.name.endsWith('.srt') || file.name.endsWith('.ttl');
-    
+    const isText = isTextFile(file);
+    const isScan = isScanFile(file);
+
     if (isText) {
       const reader = new FileReader();
       reader.onload = (e) => {
@@ -836,10 +877,12 @@ export default function App() {
         file,
         name: file.name,
         size: sizeStr,
-        type: file.type || 'audio/mpeg',
+        type: file.type || (isScan ? 'image/png' : 'audio/mpeg'),
         url: objectUrl
       });
-      addLog(`Uploaded audio file: "${file.name}" (${sizeStr}) staged for Whisper transcription.`);
+      addLog(isScan
+        ? `Uploaded scan "${file.name}" (${sizeStr}) staged for VLM document OCR.`
+        : `Uploaded audio file: "${file.name}" (${sizeStr}) staged for Whisper transcription.`);
     }
 
     // Register into active project files
@@ -847,14 +890,27 @@ export default function App() {
       if (prev.some(p => p.name === file.name)) return prev;
       return [{
         name: file.name,
-        type: file.type.startsWith('audio/') ? 'Audio' : isText ? 'Markdown' : 'Document',
+        type: file.type.startsWith('audio/') ? 'Audio' : isText ? 'Markdown' : isScan ? 'Scan' : 'Document',
         size: sizeStr,
         relPath: `input/${file.name}`
       }, ...prev];
     });
 
-    setIngestMode('audio');
+    // Follow the file, not the panel that happened to be open: staging an image
+    // used to drop the user into the Audio tab, where the Run button would then
+    // send it to Whisper. Text goes to 'audio' because that branch is the one
+    // that consumes already-read `uploadedFile.content`.
+    setIngestMode(isScan ? 'scan' : 'audio');
   };
+
+  // What the staged upload actually is. The Audio and Scan panels share one
+  // dropzone and one staged file, so every label and preview below has to
+  // follow the file rather than the panel it happens to be rendered in.
+  const stagedIsScan = !!uploadedFile?.file && isScanFile(uploadedFile.file);
+  const stagedIsText = !!uploadedFile?.content;
+  const stagedEngineLabel = stagedIsScan
+    ? 'Staged for VLM OCR'
+    : stagedIsText ? 'Staged for Corpus Buffer' : 'Staged for Whisper';
 
   // Workspace Terminal State (Unix Navigation)
   const [terminalCwd, setTerminalCwd] = useState<string>('assembly_deliberation');
@@ -1540,15 +1596,15 @@ export default function App() {
   ]);
 
   // Telemetry Logs
-  const [telemetryLogs, setTelemetryLogs] = useState<string[]>([
-    `[${new Date().toLocaleTimeString()}] Authentic Talos RDF Visualizer initialized (Vis.js engine online).`,
-    `[${new Date().toLocaleTimeString()}] In-memory rdflib SPARQL execution layer active.`,
-    `[${new Date().toLocaleTimeString()}] Namespace Color Tokens: ibis:Issue(#F59E0B), ibis:Position(#10B981), ibis:rebuts(#EF4444), skos:Concept(#8B5CF6), schema:Person(#0EA5E9).`
+  const [telemetryLogs, setTelemetryLogs] = useState<TelemetryEntry[]>([
+    telemetryLine('Authentic Talos RDF Visualizer initialized (Vis.js engine online).'),
+    telemetryLine('In-memory rdflib SPARQL execution layer active.'),
+    telemetryLine('Namespace Color Tokens: ibis:Issue(#F59E0B), ibis:Position(#10B981), ibis:rebuts(#EF4444), skos:Concept(#8B5CF6), schema:Person(#0EA5E9).')
   ]);
   const [isTelemetryOpen, setIsTelemetryOpen] = useState<boolean>(true);
 
-  const addLog = (msg: string) => {
-    setTelemetryLogs(prev => [...prev.slice(-30), `[${new Date().toLocaleTimeString()}] ${msg}`]);
+  const addLog = (msg: string, level: LogLevel = 'info') => {
+    setTelemetryLogs(prev => [...prev.slice(-30), telemetryLine(msg, level)]);
   };
 
   // Listen for Vis.js messages from iframe
@@ -1676,7 +1732,9 @@ export default function App() {
     } catch (err) {
       setIsHarvesting(false);
       setHarvestProgress(0);
-      addLog(`Ingestion failed: ${err instanceof Error ? err.message : String(err)}`);
+      // Logged at 'error' so the dock does not present a failed run with the
+      // same weight as the "Ingestion completed" line it used to sit beside.
+      addLog(`Ingestion failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
     }
   };
 
@@ -1869,9 +1927,9 @@ export default function App() {
     // Reload the telemetry dock for the new session: logs from any previous
     // user or pre-login activity are wiped before this session's first line.
     setTelemetryLogs([
-      `[${new Date().toLocaleTimeString()}] Authentic Talos RDF Visualizer initialized (Vis.js engine online).`,
-      `[${new Date().toLocaleTimeString()}] In-memory rdflib SPARQL execution layer active.`,
-      `[${new Date().toLocaleTimeString()}] Namespace Color Tokens: ibis:Issue(#F59E0B), ibis:Position(#10B981), ibis:rebuts(#EF4444), skos:Concept(#8B5CF6), schema:Person(#0EA5E9).`
+      telemetryLine('Authentic Talos RDF Visualizer initialized (Vis.js engine online).'),
+      telemetryLine('In-memory rdflib SPARQL execution layer active.'),
+      telemetryLine('Namespace Color Tokens: ibis:Issue(#F59E0B), ibis:Position(#10B981), ibis:rebuts(#EF4444), skos:Concept(#8B5CF6), schema:Person(#0EA5E9).')
     ]);
     addLog(`Session authenticated for user ${username}`);
     try {
@@ -2938,8 +2996,8 @@ export default function App() {
                 <div className="flex items-center gap-2.5 text-xs text-slate-300">
                   <FileAudio className="w-4 h-4 text-indigo-400 shrink-0" />
                   <div>
-                    <span className="font-semibold text-white">Speech & Transcript Ingestion: </span>
-                    <span className="text-slate-400">Upload audio recordings (.mp3, .wav, .m4a) or text transcripts (.txt, .md, .vtt) for Whisper ASR processing into the corpus buffer.</span>
+                    <span className="font-semibold text-white">Speech, Scan & Transcript Ingestion: </span>
+                    <span className="text-slate-400">Upload audio (.mp3, .wav, .m4a) or text transcripts (.txt, .md, .vtt) for Whisper ASR, or document scans and PDFs (.png, .jpg, .pdf) for VLM OCR. The matching panel opens automatically.</span>
                   </div>
                 </div>
 
@@ -2965,11 +3023,12 @@ export default function App() {
                   <button
                     id="btn-upload-file-transcription-below-mode"
                     onClick={() => {
-                      setIngestMode('audio');
+                      // The panel is chosen by handleFileUpload once the file is
+                      // known — switching here would force audio on every pick.
                       setTimeout(() => audioFileInputRef.current?.click(), 50);
                     }}
                     className="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-semibold px-4 py-2 rounded-xl flex items-center gap-2 shadow-sm transition-all hover:shadow-indigo-600/25 cursor-pointer"
-                    title="Upload audio recording or speech file for transcription"
+                    title="Upload audio, text transcript, scan or PDF for transcription"
                   >
                     <Upload className="w-4 h-4" />
                     <span>Upload File for Transcription</span>
@@ -2998,7 +3057,7 @@ export default function App() {
                     ref={audioFileInputRef}
                     id="audio-file-transcription-input"
                     type="file"
-                    accept="audio/*,video/*,.mp3,.wav,.m4a,.ogg,.flac,.aac,.webm,.txt,.md,.json,.vtt,.srt"
+                    accept="audio/*,video/*,image/*,.mp3,.wav,.m4a,.ogg,.flac,.aac,.webm,.txt,.md,.json,.vtt,.srt,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,.pdf"
                     onChange={e => {
                       if (e.target.files && e.target.files.length > 0) {
                         handleFileUpload(e.target.files[0]);
@@ -3085,11 +3144,12 @@ export default function App() {
                   </div>
                 )}
 
-                {ingestMode === 'audio' && (
-                  <div className="space-y-4">
-                    {/* Drag and Drop Zone / File Staging */}
+                {/* Staging dropzone — shared by the Audio and Scan panels, which
+                    differ only in the engine that consumes the same staged file,
+                    so it lives outside both and follows the file type instead. */}
+                {(ingestMode === 'audio' || ingestMode === 'scan') && (
                     <div
-                      id="audio-upload-dropzone"
+                      id="file-upload-dropzone"
                       onDragOver={handleDragOver}
                       onDragLeave={handleDragLeave}
                       onDrop={handleDrop}
@@ -3103,7 +3163,7 @@ export default function App() {
                         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 bg-slate-900/90 border border-slate-800 rounded-lg p-3">
                           <div className="flex items-center gap-3 min-w-0">
                             <div className="p-2 bg-indigo-950/80 border border-indigo-800/60 rounded-lg text-indigo-400">
-                              <FileAudio className="w-5 h-5" />
+                              {stagedIsScan ? <Camera className="w-5 h-5" /> : <FileAudio className="w-5 h-5" />}
                             </div>
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
@@ -3112,21 +3172,29 @@ export default function App() {
                                   {uploadedFile.size}
                                 </span>
                                 <span className="text-[10px] bg-emerald-950 text-emerald-400 border border-emerald-800/60 px-2 py-0.5 rounded-full font-medium">
-                                  Staged for Whisper
+                                  {stagedEngineLabel}
                                 </span>
                               </div>
                               <p className="text-[11px] text-slate-400 mt-0.5">
-                                Ready to transcribe with speech diarization & timestamping
+                                {stagedIsScan
+                                  ? 'Ready for VLM document OCR — extracted text feeds the corpus buffer'
+                                  : 'Ready to transcribe with speech diarization & timestamping'}
                               </p>
                             </div>
                           </div>
 
                           <div className="flex items-center gap-2 w-full md:w-auto justify-end">
-                            {uploadedFile.url && (
+                            {uploadedFile.url && (stagedIsScan ? (
+                              <img
+                                src={uploadedFile.url}
+                                alt={uploadedFile.name}
+                                className="h-12 max-w-[120px] rounded border border-slate-700 object-cover"
+                              />
+                            ) : (
                               <audio controls className="h-7 max-w-[200px]" src={uploadedFile.url}>
                                 Your browser does not support the audio element.
                               </audio>
-                            )}
+                            ))}
                             <button
                               id="btn-replace-upload-file"
                               onClick={() => audioFileInputRef.current?.click()}
@@ -3149,10 +3217,10 @@ export default function App() {
                         <div className="flex flex-col items-center justify-center py-4 text-center">
                           <UploadCloud className="w-8 h-8 text-indigo-400 mb-2" />
                           <p className="text-xs font-medium text-slate-300">
-                            Drag & drop speech audio recording, MP3/WAV, or transcript file here
+                            Drag & drop a document scan, PDF, audio recording or transcript file here
                           </p>
                           <p className="text-[11px] text-slate-500 mt-0.5 mb-3">
-                            Supports MP3, WAV, M4A, OGG, FLAC, WebM, and TXT/MD files
+                            MP3, WAV, M4A, OGG, FLAC, WebM, TXT/MD — or PNG, JPG, WebP, TIFF, PDF for document OCR
                           </p>
                           <button
                             id="btn-upload-file-transcription"
@@ -3165,7 +3233,10 @@ export default function App() {
                         </div>
                       )}
                     </div>
+                )}
 
+                {ingestMode === 'audio' && (
+                  <div className="space-y-4">
                     {/* Pre-loaded Sandboxed Audio Samples */}
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       <span className="text-[11px] text-slate-400">Sample recordings:</span>
@@ -3338,7 +3409,9 @@ export default function App() {
                   className="p-3 bg-slate-950 border-t border-slate-800 font-mono text-[11px] text-slate-400 space-y-1 min-h-24 max-h-[26rem] overflow-y-auto resize-y"
                 >
                   {telemetryLogs.map((log, i) => (
-                    <div key={i}><span className="text-blue-400">&gt;</span> {log}</div>
+                    <div key={i} className={LOG_LEVEL_CLASS[log.level]}>
+                      <span className="text-blue-400">&gt;</span> [{log.at}] {log.msg}
+                    </div>
                   ))}
                 </div>
               )}

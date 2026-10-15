@@ -75,10 +75,10 @@ commit, or it will silently revert those edits.
 | Both engines' `run_pipeline.py`, `app.py`, `cli.py`, frontends, `tests/` | Their own application entry points. This platform has its own (`app.py`, `scripts/`). |
 | `Digital_Humanities/assets/` minus `precomputed/` | Posters, screenshots, logs — not read at runtime. `precomputed/` **is** copied: the vendored `src/precomputed.py` is dead without it. |
 
-## The three patches
+## The five patches
 
-Every local edit is marked `# [VENDORED PATCH]` in the file — five markers
-across three files, and those three are the only files in `engines/` that
+Every local edit is marked `# [VENDORED PATCH]` in the file — eight markers
+across five files, and those five are the only files in `engines/` that
 differ from upstream:
 
 ### 1. `engines/Digital_Humanities/src/config.py` — project root and VLM selection
@@ -151,6 +151,70 @@ configured" whenever the process cwd is not the engine root.
 
 Values supplied through the environment or `.env` still win; an absolute value
 is never rewritten.
+
+### 4. `engines/yt-media-pipeline/core/audio/downloader.py` — a playlist URL handed to `download_video`
+
+Two markers: the guard inside `download_video`, and the two helpers it calls
+(`_is_playlist_result`, `_playlist_entry_count`).
+
+`download_video` is the single-file entry point and sets `noplaylist: True`,
+but that flag only applies when the URL *also* names a video — yt-dlp's
+`extractor/common.py::_yes_playlist` returns early when there is no video id.
+A playlist-ONLY URL is therefore expanded and downloaded in full, and
+`extract_info` answers with a *playlist* dict. Every template field that dict
+lacks renders as the literal `NA` (a playlist has no `%(ext)s`), so
+`prepare_filename()` returned `<target dir>/<playlist title>.NA`, the
+existence check below it failed for both candidates, and the resulting
+`FileNotFoundError` was swallowed by the method's broad handler into a bare
+`None`.
+
+The caller could not tell that apart from a private video: `ingest_stream`
+reported "downloader returned no path (video unavailable?)" and aborted the run
+*after* every entry had been saved. Observed live on a 7-track album harvest
+whose files were all on disk.
+
+The guard names the real cause, the entry count and the folder the files went
+to, and points at `download_playlist()` — which is what the caller wanted. The
+return contract is unchanged (still `str | None`), so no caller needs updating:
+a playlist is a caller error, not a failed download.
+
+The ingestion entry point no longer relies on this: `ingest_stream`
+(`src/core/ingestion/service.py`) routes playlists to `download_playlist`,
+which saves them under a folder named after the playlist. It decides that from
+the URL first (`_is_playlist_only_url`: a `list` parameter and no `v`) — the
+same rule yt-dlp applies — because `identify_link_type` probes by extracting
+the playlist for real, with no `ignoreerrors`, so a single unavailable entry
+raised and its "unknown" answer sent the album back down the single-video
+path. This patch is the defence for every *other* caller (the agent's
+`download_video` tool, `scripts/cli.py`) so that none of them can be misled
+the same way again.
+
+**Patch 4 is inert when the engines run standalone**: it only changes what
+happens on a playlist result, which upstream also failed to handle.
+
+### 5. `engines/yt-media-pipeline/core/audio/playlist.py` — playlist entries are numbered
+
+One marker: the `save_name` passed to `download_video` in the entry loop.
+
+yt-dlp names each file after the *entry title*, so a playlist folder came out
+in title order — not the order the playlist defines, which for an album is the
+track order. Each entry is now saved as `"<position>. <title>"`, the position
+padded to the width of the largest one (`max(2, len(str(total)))`): a directory
+listing sorts as text, so unpadded `10` lands between `1` and `2` and the
+album order is lost from the tenth track on. Ten digits of headroom are not
+theoretical — box sets and "full album" uploads are routinely 20–40 entries.
+
+The number is the entry's position in the playlist, not a running count of
+successes, so an entry that fails is skipped rather than renumbering the rest:
+a gap in the folder names the track that is missing. The name travels through
+the `save_name` parameter `download_video` already exposed, and
+`sanitize_filename` leaves the `"NN. "` prefix alone — it strips only
+`\/:*?"<>|` and *leading* dots.
+
+**Patch 5 is visible when the engines run standalone**: the GUI download queue
+and the CLIs get numbered playlist files too, since the numbering lives in
+`download_playlist` rather than in this repository's harvest path. No
+signature, return value or caller changes.
 
 **Patches 1 and 3 are inert when the engines run standalone** —
 `TALOS_PROJECT_ROOT` is set only by this repository, so both no-op without it.

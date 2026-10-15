@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import {
   Shield,
   Key,
@@ -1272,6 +1272,59 @@ export default function App() {
   const [selectedCaseId, setSelectedCaseId] = useState<string>('case_1');
   const currentCase = BENCHMARK_CASES.find(c => c.id === selectedCaseId) || BENCHMARK_CASES[0];
   const [corpusBuffer, setCorpusBuffer] = useState<string>(BENCHMARK_CASES[0].corpusText);
+
+  // ── Ingested Corpus Buffer window ────────────────────────────────────────
+  // Two modes, and the distinction is the whole point:
+  //   corpusHeight === null  → AUTO-FIT. The window tracks its text, so a
+  //                            pasted or sandbox-loaded transcript is readable
+  //                            in place instead of hiding behind a scrollbar.
+  //   corpusHeight === number → MANUAL. The operator dragged the handle, and
+  //                            their height wins from then on — including
+  //                            across edits and programmatic loads. Before
+  //                            this, auto-fit re-imposed the content height on
+  //                            every keystroke, so a drag simply sprang back
+  //                            and the window could not really be resized.
+  // Double-clicking the handle returns it to auto-fit.
+  const [corpusHeight, setCorpusHeight] = useState<number | null>(null);
+  const [isResizingCorpus, setIsResizingCorpus] = useState<boolean>(false);
+  const corpusDragStartRef = useRef<{ startY: number; startHeight: number }>({
+    startY: 0,
+    startHeight: 0,
+  });
+
+  const corpusTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const corpusHeightRef = useRef<number | null>(null);
+
+  // The single owner of "how tall should the box be". It reads only refs, so it
+  // cannot go stale no matter which of the two paths below calls it.
+  const fitCorpusBuffer = useCallback(() => {
+    if (corpusHeightRef.current !== null) return; // manual height owns the box
+    const el = corpusTextareaRef.current;
+    if (!el) return;
+    // `height: auto` first, or the box could only ever grow. Borders are added
+    // back because the global `border-box` sizing (Tailwind preflight) would
+    // otherwise leave the content 2px short and summon a scrollbar.
+    const cs = getComputedStyle(el);
+    const borders = parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight + borders}px`;
+  }, []);
+
+  // Two moments need the fit, and the second one is why the effect alone was
+  // never enough: screen 3 renders in a later commit than this component, so on
+  // the commit that actually mounts the box the ref was still null — and with
+  // nothing changing the deps afterwards, the effect never came back to it. The
+  // first buffer therefore sat clipped behind a scrollbar until someone typed.
+  const attachCorpusTextarea = useCallback((el: HTMLTextAreaElement | null) => {
+    corpusTextareaRef.current = el;
+    if (el) fitCorpusBuffer();
+  }, [fitCorpusBuffer]);
+
+  useLayoutEffect(() => {
+    corpusHeightRef.current = corpusHeight;
+    fitCorpusBuffer();
+  }, [corpusBuffer, corpusHeight, fitCorpusBuffer]);
+
   const [selectedNode, setSelectedNode] = useState<GraphNodeData | null>(currentCase.nodes[1]);
   // Live graph state — populated by the backend pipeline (/api/synthesize_graph).
   // Falls back to the offline benchmark case until a synthesis runs.
@@ -1412,16 +1465,51 @@ export default function App() {
   const [isResizingHud, setIsResizingHud] = useState<boolean>(false);
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState<boolean>(false);
 
-  // Escape key handler to exit canvas fullscreen mode
+  // ── SPARQL Lab: fullscreen + pane sizing ─────────────────────────────────
+  // The Lab is the query surface, so it gets the same treatment as the canvas:
+  // a fullscreen mode of its own, and drag-resizable panes. The query editor
+  // and the results table are sized independently — a long query and a wide
+  // result set want different amounts of room, and neither is knowable upfront.
+  const [isSparqlFullscreen, setIsSparqlFullscreen] = useState<boolean>(false);
+  const [sparqlEditorHeight, setSparqlEditorHeight] = useState<number>(110);
+  const [sparqlResultsHeight, setSparqlResultsHeight] = useState<number>(180);
+  const [isResizingSparqlEditor, setIsResizingSparqlEditor] = useState<boolean>(false);
+  const [isResizingSparqlResults, setIsResizingSparqlResults] = useState<boolean>(false);
+  const sparqlDragStartRef = useRef<{ startY: number; startHeight: number }>({ startY: 0, startHeight: 0 });
+  // Restored on exit, so leaving fullscreen puts the panes back as they were.
+  const preFullscreenResultsHeightRef = useRef<number>(180);
+
+  // One entry point for both the button and Escape, so the pane heights are
+  // restored on every exit path rather than only the one that clicked out.
+  // Entering reads the live results height, which is safe because only the
+  // button enters — Escape is the sole caller of the exit path.
+  const applySparqlFullscreen = (next: boolean) => {
+    if (next === isSparqlFullscreen) return;
+    if (next) {
+      // Entering: hand the results pane the space that just became available.
+      preFullscreenResultsHeightRef.current = sparqlResultsHeight;
+      setSparqlResultsHeight(Math.max(sparqlResultsHeight, Math.round(window.innerHeight) - 460));
+    } else {
+      setSparqlResultsHeight(preFullscreenResultsHeightRef.current);
+    }
+    setIsSparqlFullscreen(next);
+    addLog(next ? 'SPARQL Lab extended to Fullscreen mode' : 'SPARQL Lab exited Fullscreen mode');
+  };
+
+  // Escape exits whichever fullscreen mode is open — the Lab first, so that a
+  // single Escape backs out of the surface the operator is actually looking at.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isCanvasFullscreen) {
+      if (e.key !== 'Escape') return;
+      if (isSparqlFullscreen) {
+        applySparqlFullscreen(false);
+      } else if (isCanvasFullscreen) {
         setIsCanvasFullscreen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isCanvasFullscreen]);
+  }, [isCanvasFullscreen, isSparqlFullscreen]);
 
   // When canvas fullscreen mode changes, trigger window resize and notify iframe to re-fit
   useEffect(() => {
@@ -1471,8 +1559,13 @@ export default function App() {
 
   // Handle Dragging for Studio Windows, HUD, and Project Workspaces & Sandboxes Window
   useEffect(() => {
+    // Every flag the body below reads has to be listed here. A missing one is
+    // invisible in the worst way: the mousedown still flips the flag, so the
+    // grip lights up and looks like it is dragging, but the effect returns
+    // before attaching anything and not one mousemove ever arrives.
     if (
       !isResizingSplit && !isResizingHeight && !isResizingCorner && !isResizingHud &&
+      !isResizingCorpus && !isResizingSparqlEditor && !isResizingSparqlResults &&
       !isResizingWorkspaceSplit && !isResizingWorkspaceHeight && !isResizingWorkspaceCorner
     ) return;
 
@@ -1526,6 +1619,25 @@ export default function App() {
         setHudWidth(Math.round(newWidth));
       }
 
+      // Ingested Corpus Buffer window height
+      if (isResizingCorpus) {
+        const deltaY = e.clientY - corpusDragStartRef.current.startY;
+        const newHeight = Math.min(Math.max(corpusDragStartRef.current.startHeight + deltaY, 180), 1200);
+        setCorpusHeight(Math.round(newHeight));
+      }
+
+      // SPARQL Lab panes. Both are plain controlled heights, so the drag start
+      // height is the state itself — no measuring, and no drift on re-drag.
+      if (isResizingSparqlEditor || isResizingSparqlResults) {
+        const deltaY = e.clientY - sparqlDragStartRef.current.startY;
+        const target = sparqlDragStartRef.current.startHeight + deltaY;
+        if (isResizingSparqlEditor) {
+          setSparqlEditorHeight(Math.round(Math.min(Math.max(target, 80), 900)));
+        } else {
+          setSparqlResultsHeight(Math.round(Math.min(Math.max(target, 100), 1600)));
+        }
+      }
+
       // Workspace & Sandboxes Window Resizing
       if (isResizingWorkspaceSplit && workspaceContainerRef.current) {
         const rect = workspaceContainerRef.current.getBoundingClientRect();
@@ -1576,6 +1688,9 @@ export default function App() {
       setIsResizingHeight(false);
       setIsResizingCorner(false);
       setIsResizingHud(false);
+      setIsResizingCorpus(false);
+      setIsResizingSparqlEditor(false);
+      setIsResizingSparqlResults(false);
       setIsResizingWorkspaceSplit(false);
       setIsResizingWorkspaceHeight(false);
       setIsResizingWorkspaceCorner(false);
@@ -1591,7 +1706,8 @@ export default function App() {
       window.removeEventListener('mouseup', handleMouseUp);
     };
   }, [
-    isResizingSplit, isResizingHeight, isResizingCorner, isResizingHud,
+    isResizingSplit, isResizingHeight, isResizingCorner, isResizingHud, isResizingCorpus,
+    isResizingSparqlEditor, isResizingSparqlResults,
     isResizingWorkspaceSplit, isResizingWorkspaceHeight, isResizingWorkspaceCorner
   ]);
 
@@ -1687,6 +1803,20 @@ export default function App() {
         return;
       } else if (ingestMode === 'video') {
         const res = await api.ingestStream(streamUrl, streamFormat, audioLanguage, currentUser, activeProject);
+        // A playlist initiator is a download-only harvest: the tracks land in
+        // input/audio/<playlist title>/ and there is no transcript to pipe into
+        // the corpus buffer, so the run finishes here with the file list.
+        if (res.ok && res.kind === 'playlist') {
+          const files = res.files || [];
+          addLog(`Playlist "${res.playlist_title}" harvested: ${files.length} file(s) → ${res.directory}`);
+          files.forEach(f => addLog(`  ✓ ${f.split('/').pop()}`));
+          (res.stages || []).forEach(s =>
+            addLog(`  · ${s.stage}: ${s.ok ? 'ok' : 'FAILED'} in ${s.seconds}s${s.detail ? ` — ${s.detail}` : ''}`));
+          await refreshSandbox();
+          setHarvestProgress(100);
+          setIsHarvesting(false);
+          return;
+        }
         if (!res.ok || !res.text) throw new Error(res.error || 'stream harvest returned no transcript');
         text = res.text;
         // The stream pipeline ends with graph synthesis — adopt the live graph
@@ -1888,6 +2018,30 @@ export default function App() {
     }
   };
 
+  // Download the Turtle document currently backing the canvas — the live graph
+  // after a synthesis or a .ttl upload, or the selected benchmark case before
+  // either. `activeTtl` is the one source that is correct on all four paths
+  // that change the canvas (case selection, synthesis, video ingest, upload);
+  // the benchmark `currentCase.ttl` goes stale the moment a live graph lands.
+  const downloadActiveTtl = () => {
+    if (!activeTtl.trim()) {
+      addLog('No Turtle document is loaded — synthesize a graph or upload a .ttl first.', 'warn');
+      return;
+    }
+    const filename = `${activeProject || selectedCaseId || 'talos'}_graph.ttl`;
+    const blob = new Blob([activeTtl], { type: 'text/turtle;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    // Release on the next tick, so the download has begun before the URL dies.
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+    addLog(`Exported ${activeTtl.length} bytes of Turtle RDF to ${filename}.`);
+  };
+
   // Generate Current Embedded Vis.js HTML document (live graph or benchmark case)
   const currentGraphHtml = generatePyvisHtml(displayGraph.nodes, displayGraph.edges);
 
@@ -1950,7 +2104,7 @@ export default function App() {
   return (
     <div id="talos-app" className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-blue-600 selection:text-white">
       {/* Top Universal Navbar */}
-      <header id="talos-header" className="h-16 border-b border-slate-800 bg-slate-900/90 backdrop-blur px-5 flex items-center justify-between sticky top-0 z-40">
+      <header id="talos-header" className="h-16 border-b border-slate-800 bg-slate-900/90 backdrop-blur px-3 flex items-center justify-between sticky top-0 z-40">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/20 text-white font-bold text-lg">
             🏛️
@@ -2046,8 +2200,11 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Container */}
-      <main className="flex-1 flex flex-col p-4 md:p-6 max-w-7xl mx-auto w-full gap-6">
+      {/* Main Container — full-bleed: no max-width cap, so the panels, tables
+          and graph canvas use the whole viewport instead of being boxed into
+          1280px. The gutter is kept at 8–12px rather than removed entirely, so
+          cards never touch the window edge. */}
+      <main className="flex-1 flex flex-col px-2 py-2 md:px-3 md:py-3 w-full gap-5">
 
         {/* ========================================================================= */}
         {/* SCREEN 1: Workspace Gateway & API Vault (64209d055ec247849a89b203b74418af) */}
@@ -3555,16 +3712,12 @@ export default function App() {
                   <span>{isSynthesizing ? 'Synthesizing...' : 'Run Graph Synthesis'}</span>
                 </button>
 
+                {/* Exports the canvas's own Turtle document. This used to hand
+                    over `currentCase.ttl` — the benchmark sample — so after a
+                    synthesis or a .ttl upload it downloaded a graph that was
+                    not the one on screen. */}
                 <button
-                  onClick={() => {
-                    const blob = new Blob([currentCase.ttl], { type: 'text/turtle' });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = `${selectedCaseId}_graph.ttl`;
-                    a.click();
-                    addLog(`Exported ${currentCase.ttl.length} bytes of Turtle RDF.`);
-                  }}
+                  onClick={downloadActiveTtl}
                   className="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium px-3 py-2 rounded-lg flex items-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -3624,12 +3777,48 @@ export default function App() {
                 </select>
               </div>
 
-              <textarea
-                value={corpusBuffer}
-                onChange={e => setCorpusBuffer(e.target.value)}
-                rows={6}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-200 font-mono focus:outline-none focus:border-blue-500"
-              />
+              {/* The buffer and its resize handle are wrapped together so the grip
+                  hugs the bottom edge of the box it actually sizes. */}
+              <div>
+                <textarea
+                  ref={attachCorpusTextarea}
+                  value={corpusBuffer}
+                  onChange={e => setCorpusBuffer(e.target.value)}
+                  style={corpusHeight !== null ? { height: `${corpusHeight}px` } : undefined}
+                  className={`w-full min-h-[7.5rem] overflow-y-auto bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-200 font-mono focus:outline-none focus:border-blue-500 ${
+                    corpusHeight !== null
+                      // Manual height is set inline, so the native `resize-y` and
+                      // the `max-h` cap would only fight the drag.
+                      ? 'resize-none'
+                      : 'max-h-[70vh] resize-y'
+                  }`}
+                />
+
+                {/* Resize handle. Dragging pins an explicit height and that height
+                    then wins over auto-fit; double-clicking releases it back to
+                    auto-fit, so the window tracks its text again. */}
+                <div
+                  role="separator"
+                  aria-orientation="horizontal"
+                  aria-label="Resize the Ingested Corpus Buffer"
+                  title="Drag to resize the buffer — double-click to fit it to the text again"
+                  onMouseDown={e => {
+                    e.preventDefault();
+                    const el = corpusTextareaRef.current;
+                    corpusDragStartRef.current = {
+                      startY: e.clientY,
+                      startHeight: el ? el.getBoundingClientRect().height : 0,
+                    };
+                    setIsResizingCorpus(true);
+                  }}
+                  onDoubleClick={() => setCorpusHeight(null)}
+                  className="h-5 flex items-center justify-center cursor-row-resize select-none group"
+                >
+                  <div className={`h-1.5 w-16 rounded-full transition-colors ${
+                    isResizingCorpus ? 'bg-blue-500' : 'bg-slate-700 group-hover:bg-slate-500'
+                  }`} />
+                </div>
+              </div>
 
               <div className="flex justify-end gap-3">
                 <button
@@ -3701,6 +3890,16 @@ export default function App() {
                     >
                       <Upload className="w-3.5 h-3.5" />
                       <span>Upload .ttl</span>
+                    </button>
+                    {/* Download the Turtle document this canvas is rendering */}
+                    <button
+                      type="button"
+                      onClick={downloadActiveTtl}
+                      title="Download the Turtle (.ttl) document currently displayed on this canvas"
+                      className="flex items-center gap-1.5 bg-slate-800 hover:bg-emerald-600 active:scale-95 text-slate-300 hover:text-white px-2.5 py-1.5 rounded-lg border border-slate-700/60 transition-all cursor-pointer text-[11px] font-medium shrink-0"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Download .ttl</span>
                     </button>
                     {/* Toggle Inspector HUD in fullscreen */}
                     {isCanvasFullscreen && selectedNode && (
@@ -4015,7 +4214,13 @@ export default function App() {
 
                 {/* Tab 1: Authentic In-Memory SPARQL Engine with Graph Metadata */}
                 {activeInspectorTab === 'sparql' && (
-                  <div className="flex-1 flex flex-col space-y-3 overflow-y-auto pr-1">
+                  <div
+                    className={
+                      isSparqlFullscreen
+                        ? 'fixed inset-0 z-50 bg-slate-950/98 backdrop-blur-md p-4 sm:p-6 flex flex-col space-y-3 overflow-y-auto'
+                        : 'flex-1 flex flex-col space-y-3 overflow-y-auto pr-1'
+                    }
+                  >
                     {/* Graph Metadata & Topology Panel */}
                     <div id="talos-graph-metadata-panel" className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs space-y-2.5 shadow-sm">
                       {/* Header with Title, URI badge, and Expand/Collapse toggle */}
@@ -4213,36 +4418,88 @@ export default function App() {
                       </select>
                     </div>
 
-                    <div className="flex flex-col min-h-0 space-y-1">
-                      <div className="flex justify-between items-center">
+                    {/* `shrink-0`, not `min-h-0`: this column's last child is the
+                        editor's resize grip, and letting the column be squeezed
+                        shorter than its own content pushed that grip out past its
+                        bottom edge, where the results block that follows painted
+                        straight over it. The grip was there and lit up on hover —
+                        it just could not be clicked. */}
+                    <div className="flex flex-col shrink-0 space-y-1">
+                      <div className="flex justify-between items-center gap-2 flex-wrap">
                         <label className="text-[11px] text-slate-400 font-semibold">In-Memory rdflib.Graph() Query</label>
-                        <button
-                          id="talos-run-sparql-btn"
-                          onClick={handleExecuteSparql}
-                          className="bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold px-2.5 py-0.5 rounded flex items-center gap-1 cursor-pointer transition-colors"
-                        >
-                          <Play className="w-3 h-3" />
-                          <span>Run Query</span>
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          {isSparqlFullscreen && (
+                            <span className="text-[10px] font-mono font-bold bg-cyan-950/90 text-cyan-300 border border-cyan-700/60 px-2 py-0.5 rounded flex items-center gap-1.5 shrink-0">
+                              <span className="w-2 h-2 rounded-full bg-cyan-400"></span>
+                              FULLSCREEN (Press ESC to Exit)
+                            </span>
+                          )}
+                          <button
+                            id="btn-sparql-fullscreen"
+                            type="button"
+                            onClick={() => applySparqlFullscreen(!isSparqlFullscreen)}
+                            title={isSparqlFullscreen ? 'Exit Fullscreen (or press Esc)' : 'Extend the SPARQL Lab to Full Screen'}
+                            className={`text-[11px] font-semibold px-2 py-0.5 rounded flex items-center gap-1 cursor-pointer transition-colors border ${
+                              isSparqlFullscreen
+                                ? 'bg-cyan-600/20 border-cyan-600/60 text-cyan-300 hover:bg-cyan-600/30'
+                                : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700 hover:text-white'
+                            }`}
+                          >
+                            {isSparqlFullscreen ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
+                            <span>{isSparqlFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}</span>
+                          </button>
+                          <button
+                            id="talos-run-sparql-btn"
+                            onClick={handleExecuteSparql}
+                            className="bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold px-2.5 py-0.5 rounded flex items-center gap-1 cursor-pointer transition-colors"
+                          >
+                            <Play className="w-3 h-3" />
+                            <span>Run Query</span>
+                          </button>
+                        </div>
                       </div>
+                      {/* `shrink-0` on the sized panes is load-bearing: they are
+                          flex children, and the default `flex-shrink: 1` silently
+                          squashes whatever height the grip just set — a textarea's
+                          automatic minimum size is only its default `rows`. */}
                       <textarea
                         id="talos-sparql-editor"
                         value={sparqlQueryText}
                         onChange={e => setSparqlQueryText(e.target.value)}
-                        rows={5}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 font-mono text-[11px] text-blue-300 resize-y focus:outline-none focus:border-blue-500"
+                        style={{ height: `${sparqlEditorHeight}px` }}
+                        className="w-full shrink-0 bg-slate-950 border border-slate-800 rounded-lg p-2 font-mono text-[11px] text-blue-300 resize-none focus:outline-none focus:border-blue-500"
                       />
+                      {/* Editor height — a long query should not scroll inside a
+                          five-row box. Double-click restores the default. */}
+                      <div
+                        role="separator"
+                        aria-orientation="horizontal"
+                        aria-label="Resize the SPARQL query editor"
+                        title="Drag to resize the query editor — double-click to reset"
+                        onMouseDown={e => {
+                          e.preventDefault();
+                          sparqlDragStartRef.current = { startY: e.clientY, startHeight: sparqlEditorHeight };
+                          setIsResizingSparqlEditor(true);
+                        }}
+                        onDoubleClick={() => setSparqlEditorHeight(110)}
+                        className="h-4 shrink-0 flex items-center justify-center cursor-row-resize select-none group"
+                      >
+                        <div className={`h-1 w-12 rounded-full transition-colors ${
+                          isResizingSparqlEditor ? 'bg-blue-500' : 'bg-slate-700 group-hover:bg-slate-500'
+                        }`} />
+                      </div>
                     </div>
 
-                    {/* Results Table with explicit max-h-[200px] overflow-y-auto CSS rule */}
+                    {/* Results Table — the viewport is the resizable pane, so the
+                        table itself never needs its own scroll container. */}
                     <div>
                       <div className="text-[11px] text-slate-400 font-semibold mb-1">
                         SPARQL Query Results ({sparqlResults.length} bindings)
                       </div>
                       <div
                         id="talos-sparql-table"
-                        className="max-h-[180px] overflow-y-auto border border-slate-800 rounded-lg text-[11px] font-mono bg-slate-950"
-                        style={{ maxHeight: '180px', overflowY: 'auto' }}
+                        className="shrink-0 overflow-y-auto border border-slate-800 rounded-lg text-[11px] font-mono bg-slate-950"
+                        style={{ height: `${sparqlResultsHeight}px`, overflowY: 'auto' }}
                       >
                         {sparqlResults.length > 0 ? (
                           <table className="w-full text-left">
@@ -4268,6 +4525,26 @@ export default function App() {
                         ) : (
                           <div className="p-4 text-center text-slate-500">No query results</div>
                         )}
+                      </div>
+                      {/* Results height. This is the pane that runs out of room
+                          first — a 40-row result set in a fixed 180px window is
+                          what made the Lab awkward to read. */}
+                      <div
+                        role="separator"
+                        aria-orientation="horizontal"
+                        aria-label="Resize the SPARQL results table"
+                        title="Drag to resize the results table — double-click to reset"
+                        onMouseDown={e => {
+                          e.preventDefault();
+                          sparqlDragStartRef.current = { startY: e.clientY, startHeight: sparqlResultsHeight };
+                          setIsResizingSparqlResults(true);
+                        }}
+                        onDoubleClick={() => setSparqlResultsHeight(180)}
+                        className="h-4 shrink-0 flex items-center justify-center cursor-row-resize select-none group"
+                      >
+                        <div className={`h-1 w-12 rounded-full transition-colors ${
+                          isResizingSparqlResults ? 'bg-emerald-500' : 'bg-slate-700 group-hover:bg-slate-500'
+                        }`} />
                       </div>
                     </div>
                   </div>

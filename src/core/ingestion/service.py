@@ -12,6 +12,7 @@ import re
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from urllib.parse import parse_qs, urlparse
 
 import pandas as pd
 
@@ -38,8 +39,54 @@ def normalize_yt_input(link: str) -> str:
     return link
 
 
+def _is_playlist_only_url(url: str) -> bool:
+    """True for a YouTube URL that names a playlist and no video.
+
+    This is yt-dlp's own rule, read off the URL instead of asked of the
+    network: ``extractor/common.py::_yes_playlist`` ignores ``noplaylist``
+    exactly when the URL carries a ``list`` parameter *and no video id*, so
+    such a URL always expands to the whole playlist and cannot yield a single
+    file. Deciding it here costs no extraction — and, unlike the yt-dlp probe,
+    it cannot fail: ``identify_link_type`` extracts the playlist for real with
+    no ``ignoreerrors``, so one unavailable entry raises, the probe answers
+    "unknown", and the album silently went back down the single-video path
+    while the download itself (which does set ``ignoreerrors``) saved the rest.
+    """
+    parts = urlparse(url)
+    host = parts.netloc.rsplit("@", 1)[-1].split(":")[0].lower()
+    if host != "youtube.com" and not host.endswith(".youtube.com"):
+        return False
+    query = parse_qs(parts.query)
+    return bool(query.get("list")) and not query.get("v")
+
+
+def _classify_link(downloader: Any, url: str) -> str:
+    """'Playlist', 'Video' or 'unknown' for a harvest initiator.
+
+    A URL that answers the question on its own is not probed. Otherwise: one
+    yt-dlp extraction, and a failure to classify is not a failure to download,
+    so it answers 'unknown' and the caller attempts the single-video path
+    exactly as it did before classification existed.
+    """
+    if _is_playlist_only_url(url):
+        return "Playlist"
+    try:
+        return downloader.identify_link_type(url)
+    except Exception as exc:  # noqa: BLE001 — classification is best-effort
+        logger.warning("[ingest:stream] link classification failed for %s: %s",
+                       url, exc)
+        return "unknown"
+
+
 def ingest_stream(url: str, fmt: str, user_id: str, project_id: str) -> Dict[str, Any]:
-    """Harvest a video/audio stream via yt-media-pipeline AudioDownloader."""
+    """Harvest a video/audio stream via yt-media-pipeline AudioDownloader.
+
+    A playlist initiator is routed to ``download_playlist``, which saves every
+    entry under a folder named after the playlist and returns one path per
+    file; a video (or an initiator that could not be classified) goes through
+    ``download_video`` as before. The result carries ``kind: "playlist"`` with
+    ``files``/``directory``/``playlist_title`` for the former.
+    """
     from core.audio import AudioDownloader  # yt-media-pipeline
     from src.config import resolve_project_dir  # Digital_Humanities
 
@@ -54,6 +101,27 @@ def ingest_stream(url: str, fmt: str, user_id: str, project_id: str) -> Dict[str
         dl = AudioDownloader(output_directory=str(out_dir),
                              on_event=lambda msg: logger.info("[yt] %s", msg))
         _t0 = time.monotonic()
+        # The initiator decides the entry point. Handing a playlist URL to
+        # download_video() downloads every entry anyway — yt-dlp ignores
+        # `noplaylist` when the URL names no video — and then answers with a
+        # *playlist* dict, for which the single-file path check fails: the run
+        # reported "downloader returned no path" after saving all of it.
+        kind = _classify_link(dl, url)
+        if kind == "Playlist":
+            files = dl.download_playlist(url, fmt=fmt)
+            directory = str(Path(files[0]).parent) if files else ""
+            logger.info("[ingest:stream] playlist download finished in %.1fs → "
+                        "%d file(s) in %s", time.monotonic() - _t0, len(files),
+                        directory or "(nothing)")
+            if not files:
+                return {"ok": False,
+                        "error": "Playlist download produced no files "
+                                 "(unavailable, private or empty?)."}
+            return {"ok": True, "kind": "playlist", "files": files,
+                    "file_path": files[0], "directory": directory,
+                    "playlist_title": Path(directory).name,
+                    "detail": f"{len(files)} files → {directory}",
+                    "message": f"Downloaded playlist '{Path(directory).name}'"}
         path = dl.download_video(url, fmt=fmt)
         logger.info("[ingest:stream] download+conversion finished in %.1fs → %s",
                     time.monotonic() - _t0, path)
@@ -268,9 +336,25 @@ def run_stream_pipeline(url: str, fmt: str, language: str, user_id: str,
     _tick(2, "downloading", f"downloading {link}")
     res = ingest_stream(link, fmt, user_id, project_id)
     _stage("download", res.get("ok", False),
-           res.get("error") or res.get("file_path", ""))
+           res.get("error") or res.get("detail") or res.get("file_path", ""))
     if not res.get("ok"):
         return {**res, "stages": stages}
+    if res.get("kind") == "playlist":
+        # A playlist initiator is a download-only harvest: every entry is saved
+        # under a folder named after the playlist, and there is no single
+        # stream to transcribe. SQL registration and the ASR → graph stages
+        # would each have to pick one arbitrary track, so they are skipped and
+        # the file list is returned instead.
+        files = res.get("files") or []
+        logger.info("[ingest] playlist harvest complete in %.1fs — %d file(s) "
+                    "in %s", time.monotonic() - _req_t0, len(files),
+                    res.get("directory"))
+        _tick(100, "completed",
+              f"playlist download complete ({len(files)} files)")
+        return {"ok": True, "kind": "playlist", "files": files,
+                "directory": res.get("directory"),
+                "playlist_title": res.get("playlist_title"),
+                "message": res.get("message"), "stages": stages}
     file_path = res["file_path"]
     _tick(40, "sql_registration", "SQL registration")
 

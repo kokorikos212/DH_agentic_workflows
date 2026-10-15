@@ -5,9 +5,8 @@ ingestion → RDF knowledge graphs → SPARQL diagnostics → vocabulary diverge
 analytics.
 
 The presentation layer is a React SPA (`frontend/src/App.tsx`) served by a
-FastAPI backend (`app.py`) that wires two engines, vendored into `engines/`
-(see [VENDORED.md](VENDORED.md) for what was copied and the two local
-patches):
+FastAPI backend (`app.py`) that wires two engines vendored into `engines/`
+(see [VENDORED.md](VENDORED.md) for details on vendoring and local patches):
 
 - **Digital_Humanities** — ontology & deliberative analytics core: auth
   enclave, key vault, sandboxed ingestion, agentic pipeline (Invariants I–V),
@@ -16,159 +15,88 @@ patches):
 - **yt-media-pipeline** — multimodal ingestion: AudioDownloader stream
   harvester, Whisper ASR, SQL persistence (per-project `databases/`).
 
-## Layout
+---
 
-Four top-level concerns, one directory each: the SPA, the backend, the
-out-of-band scripts, and the tests. Nothing else belongs at the root.
+## Architecture & Layout
 
-```
-app.py                  FastAPI bootstrap only: logging, backend package load,
+Four top-level concerns, one directory each: the SPA, the backend, out-of-band
+scripts, and offline tests.
+
+```text
+app.py                  FastAPI bootstrap: logging, backend package load,
                         engine path binding, router mounting, /lib + dist/
-frontend/               the React SPA and its whole toolchain
-  src/App.tsx             the SPA entry (AI Studio export)
-  src/components/         SPA components (login gate, logging page)
-  src/api.ts              the typed client for every /api endpoint
+frontend/               React SPA toolchain (Vite, TypeScript, Tailwind)
+  src/App.tsx             SPA entry & state machine (3-Screen Deliberative Studio)
+  src/components/         Modular components (canvas, inspector, telemetry dock)
+  src/api.ts              Typed client for all /api endpoints
   package.json, tsconfig.json, vite.config.ts
-src/                    the Python backend package (loaded as `talos_src`)
-  app-facing:
+src/                    Python backend package (loaded as `talos_src`)
   routers/                REST routers: auth, ingest, discourse, terminal, agent
-  paths.py                where the vendored engines are + engine path binding
-  audio.py                re-export shim → `core.audio` (engines/yt-media-pipeline)
-  core/                   the domain, engine-independent
-    discourse_graph/        corpus → RDF → invariants → render → metrics
-    ingestion/              acquisition, staging, jobs, persistence
-    agent/                  tool registry + one module per capability
-scripts/                out-of-band entry points (never imported by app.py)
-  e2e_pipeline.py         Phase-3 end-to-end (audio → ASR → TTL → canvas)
-  verify_backend_imports.py  Phase-1 import & render checks
-  cli.py, harness_cli.py  vendored copies of yt-media-pipeline's CLIs
-engines/                vendored runtime closure of both engines (see VENDORED.md)
+  paths.py                Vendored engine path resolution & dynamic binding
+  audio.py                Re-export shim → `core.audio` (engines/yt-media-pipeline)
+  core/                   Domain modules (engine-independent)
+    discourse_graph/        RDF synthesis, invariants, visualizer, batch SPARQL
+      ontology.py             Canonical namespaces (IBIS, AIF, SKOS, PROV, SCHEMA, NIF)
+      builder.py              Corpus → triples LLM synthesis (Rules 18–19 prompt)
+      invariants.py           Invariants I–V verification & health adapters
+      repair.py               TTL syntax validation & one-shot LLM repair
+      visualizer.py           PyVis / Vis.js network graph JSON serializers
+      sparql.py               PRESET_QUERIES registry & evaluate_presets runner
+    ingestion/              Acquisition, staging, jobs, persistence
+    agent/                  Tool registry & agentic capabilities
+scripts/                Out-of-band entry points (never imported by app.py)
+  e2e_pipeline.py         End-to-end pipeline verification (audio → ASR → TTL → SPARQL)
+  verify_backend_imports.py  Import & PyVis render checks
+  cli.py, harness_cli.py  CLI runners for media harvesting
+engines/                Vendored runtime closure of upstream engines (see VENDORED.md)
   Digital_Humanities/     src/ + assets/precomputed
   yt-media-pipeline/      core/ agent/ config/ analytics/ exporters/ skills.md data/
-  legacy/                 retired entry points — see scripts/legacy/README.md
-tests/                  offline pytest suite (408 passing, 13 skipped)
-dist/                   the built SPA that app.py serves at "/" (git-ignored)
-docs/                   documentation: this file, EXPLAINABILITY_GRAPH.md
-graphify-out/           project knowledge graph (graph.html, GRAPH_REPORT.md)
-```
-
-`src/core/discourse_graph/` is documented separately and in depth — see
-[docs/EXPLAINABILITY_GRAPH.md](EXPLAINABILITY_GRAPH.md) for the transcript →
-triples lifecycle, the Invariant Specification Table, and the SPARQL metrics
-dictionary.
-
-### Why the backend package is called `talos_src`
-
-The backend lives in `src/`, but on `sys.path` the name `src` belongs to
-Digital_Humanities, whose modules use absolute `from src.*` imports. `app.py`
-therefore loads this repository's package under the alias `talos_src`, by file
-path, before it binds the engine roots. Inside the package, modules import each
-other *relatively* and reach the engines through their bound names
-(`from src.config import …`, `from core.audio import …`).
-
-Two consequences worth knowing before editing:
-
-- `from src.core.discourse_graph import …` **cannot work** — that resolves into
-  Digital_Humanities. Use `from talos_src.core.discourse_graph import …`, or a
-  relative import from inside the package.
-- Anything that imports the backend outside `app.py` — `tests/conftest.py`, the
-  scripts — must repeat the bootstrap. `tests/conftest.py` does; the scripts
-  that need it explain why in their header.
-
-The engines are vendored at `engines/Digital_Humanities` and
-`engines/yt-media-pipeline`, resolved by [src/paths.py](../src/paths.py) and
-bound by `bind_engine_paths()`, which `app.py` calls and is the single
-definition of that binding. That function also exports `TALOS_PROJECT_ROOT`,
-which is what makes the engines read and write their `data/`, `output/`, `db/`,
-`downloads/` and `.env` **here** rather than inside the vendored tree — so this
-repository is the data owner even though the engines are the ones with the
-sandbox and database code. See [VENDORED.md](VENDORED.md).
-
-## Local setup
-
-```bash
-# 1. Create the venv (system python — NOT conda's python3)
+  legacy/                 Retired entry points (see scripts/legacy/README.md)
+tests/                  Offline pytest suite (465 passing, 13 skipped)
+dist/                   Built SPA distribution served by app.py at "/" (git-ignored)
+docs/                   Documentation & specifications
+  EXPLAINABILITY_GRAPH.md   Ontology lifecycle, Invariants I–V, & SPARQL metrics
+  superpowers/specs/        Architecture design specs (e.g. DQI batch evaluation)
+  superpowers/plans/        Systematic implementation plans
+Why the backend package is called talos_srcThe backend lives in src/, but on sys.path the identifier src belongs toDigital_Humanities, whose modules use absolute from src.* imports. app.pyloads this repository's package under the alias talos_src by file path beforebinding the engine roots. Inside the package, modules import relatively andreach vendored engines through bound names (from src.config import …,from core.audio import …).Do not use from src.core.discourse_graph import … — that resolves toDigital_Humanities. Use from talos_src.core.discourse_graph import …, or arelative import within the package.Out-of-band scripts and test fixtures must mirror the bootstrapping sequencedefined in tests/conftest.py.Semantic Backbone: Ontologies & Pipeline InvariantsTalos formalizes unstructured political transcripts into W3C-compliant Linked Data using a federated micro-ontology model:PrefixCanonical IRIDeliberative Functionibis:http://purl.org/ibis#Issue-Based Information System (Issue, Position, respondsTo, rebuts)   aif:http://www.arg.tech/aif#Argument Interchange Format (I-node, claimText, conflicts)   schema:https://schema.org/Social entities and speakers (Person, speaker)   skos:http://www.w3.org/2004/02/skos/core#Topical categorization & thematic bridge concepts (Concept, broader)   prov:http://www.w3.org/ns/prov#Temporal events & attribution (Activity, wasAttributedTo)   nif:http://persistence.uni-leipzig.org/nlp2rdf/ontologies/nif-core#Verbatim text offset anchors (RFC5147String, referenceContext)   ex:http://example.org/ontology/Empirical metrics (SpeechAct, durationSeconds, justificationWeight)   Enforced Invariants (I–V)Invariant I (Single-Component Connectivity): 100% weakly connected component (WCC) topology; no orphaned or degree-0 nodes.   Invariant II (Phatic Chatter Purge): Rejection of conversational noise and procedural boilerplate.   Invariant III (Typed Directed Conflicts): Directed contradiction and conflict arcs (aif:conflicts, ibis:rebuts).   Invariant IV (Label Brevity Bounds): rdfs:label on ibis:Issue and ibis:Position nodes must adhere to a strict 3–7 word limit (speaker entities permit 2 words).   Invariant V (Canonical IRI Normalization): Automatic detection and remediation of drifted URIs (e.g., legacy Dundee AIF paths or non-SSL Schema.org namespaces).Local SetupBash# 1. Create the venv (System Python 3.10+ — do NOT use conda)
 /usr/bin/python3 -m venv --without-pip venv
-venv/bin/python /tmp/get-pip.py            # or: python -m venv venv if ensurepip works
+venv/bin/python /tmp/get-pip.py            # or: python -m venv venv if ensurepip is available
 
-# 2. CPU-only torch first, then the pinned stack
-venv/bin/python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+# 2. Install PyTorch (CPU-only) and pinned backend requirements
+venv/bin/python -m pip install torch --index-url [https://download.pytorch.org/whl/cpu](https://download.pytorch.org/whl/cpu)
 venv/bin/python -m pip install -r requirements.txt
 
-# 3. Build the SPA (Node 20+; system Node 18 is too old for Vite 8)
-nvm use                          # .nvmrc pins 20
-npm install                      # installs frontend/ via the postinstall hook
-npm run build                    # → dist/, served by app.py at "/"
+# 3. Build the SPA (Node 20+ pinned by .nvmrc; Node 18 is incompatible with Vite build tooling)
+nvm use 20
+npm install                      # Triggers frontend postinstall hooks
+npm run build                    # Compiles SPA to dist/, served by app.py at "/"
 
-# 4. Launch
-venv/bin/python app.py          # http://localhost:7860
-```
+# 4. Launch backend server
+venv/bin/python app.py          # Available at http://localhost:7860
+Note on yt-dlp & Whisper: Extraction relies on yt-dlp==2026.8.19 (requires Node ≥ 22 on $PATH for YouTube signature deciphering). Whisper ASR models are cached dynamically in memory to eliminate redundant inference overhead across sequential video batches.   REST API ReferenceMethod & RouteDescriptionPOST /api/authAuthentication against the user enclave (data/users/)POST /api/projects, GET /api/filesSandboxed project explorer (?rel_path= for non-recursive directory queries)GET /api/files/readSandboxed file access with traversal guards (.., absolute paths, symlinks blocked)POST /api/ingestURL/ID stream extraction → SQL registration → Whisper ASR → Markdown persistence. A playlist URL is download-only: its tracks land in input/audio/<playlist title>/ and no transcript is producedPOST /api/ingest/uploadMultipart file upload (audio transcripts persisted to documents/)POST /api/ingest/channelAsynchronous channel harvesting (daemon worker with deterministic polling)   GET /api/jobs/{id}, GET /api/jobsBackground task progress polling   POST /api/synthesize_graphText/transcript → LLM Invariant pipeline → Turtle TTL + JSON canvas elements   POST /api/sparqlDynamic in-memory SPARQL 1.1 query execution over the active TTL   POST /api/sparql/batchBatch execution of all 6 preset metrics + graph health & fallback telemetry   POST /api/health_reportValidates Invariants I–V and returns connectivity/fragmentation metrics   POST /api/divergenceMonroe et al. weighted log-odds with informative Dirichlet priors   POST /api/agent, GET /api/agent/toolsAutonomous agent runtime with tool-calling capabilitiesPOST /api/terminalVirtual sandbox terminal (ingest, harvest, transcribe, jobs)   GET /api/keys, POST /api/keysSecure credential vault (DEEPSEEK_KEY, HF_TOKEN)[cite: 1]Batch SPARQL & Deliberative Metrics (POST /api/sparql/batch)The batch endpoint executes preset SPARQL queries evaluating Habermas's Theory of Communicative Action:   Discourse Quality Index (DQI): Evaluates speaker assertion density, argument strength, and reciprocity without Cartesian aggregation blowups.   Justification Centrality ($J_c$): Aggregates explicit ex:justificationWeight scores across claims and supporting premises.   Procedural Equality ($1 - G_{\text{time}}$): Gini coefficient computation across reified ex:SpeechAct floor time durations (ex:durationSeconds).   Hub Centrality ($W_{\text{hub}}$): Structural degree centrality over skos:Concept hubs, filtering out literals and rdf/rdfs metadata.   Node Divergence ($D_{\text{nd}}$) & Reciprocity ($\mathcal{R}$): Quantifies dialectical friction across opposing ideological factions.   Payload response schema:JSON{
+  "ok": true,
+  "is_fallback": false,
+  "health": {
+    "connectivity_ratio": 1.0,
+    "fragmentation_index": 0.0,
+    "siloed_components": 0,
+    "procedural_equality": 0.88,
+    "health_verdict": "healthy"
+  },
+  "results": {
+    "Discourse Quality Index (DQI)": { "columns": ["speaker", "compositeDQI", ...], "rows": [...] },
+    "Justification Centrality (J_c)": { "columns": [...], "rows": [...] },
+    "Procedural Equality (T_i)": { "columns": [...], "rows": [...] },
+    "Hub Centrality (W_hub)": { "columns": [...], "rows": [...] }
+  }
+}
+Validation & TestingBash# Run complete offline regression suite (465 passed, 13 skipped)
+venv/bin/python -m pytest tests/ -q
 
-Notes on the pins: `yt-dlp==2026.8.19` (2025.x clients are SABR/PO-token
-blocked by YouTube; needs a JS runtime — **Node ≥ 22**, auto-located on PATH
-or under `~/.nvm`, install with `nvm install 22` if missing; without it
-extraction falls back to slow JS-less clients and some formats 403),
-`huggingface-hub<1.0` (Gradio-era `HfFolder` coupling), `mutagen` for the
-downloader's ID3 tagging step.
+# Run SPARQL query batch evaluation & invariant tests only
+venv/bin/python -m pytest tests/test_sparql_batch.py -v
 
-## REST API
-
-| Endpoint | Purpose |
-|---|---|
-| `POST /api/auth` | login / register against the engine's user enclave (`data/users/`) |
-| `POST /api/projects`, `GET /api/files` | sandboxed project listing / file table (`rel_path=` for a subdir — the listing is not recursive) |
-| `GET /api/files/read` | read a sandbox text file, traversal-guarded (`..`, absolute paths and escaping symlinks are refused) |
-| `POST /api/ingest` | stream harvest (URL or YT ID) → SQL registration → ASR → synthesis |
-| `POST /api/ingest/upload` | multipart audio / scan / text / ttl upload (audio transcripts are persisted to `documents/`) |
-| `POST /api/ingest/channel` | whole-channel SQL registration + pipeline (background job, arbitrary `limit` — no clamp) |
-| `GET /api/jobs/{id}`, `GET /api/jobs` | background job progress polling (100% deterministic termination) |
-| `POST /api/synthesize_graph` | corpus → LLM pipeline → TTL + nodes/edges + health |
-| `POST /api/sparql` | in-memory rdflib query over the active TTL |
-| `POST /api/health_report` | ontology invariant verification (I–V) |
-| `POST /api/divergence` | JSD / χ² / weighted log-odds across two corpora |
-| `POST /api/agent`, `GET /api/agent/tools` | DeepSeek agent with DH + YT pipeline tools |
-| `POST /api/terminal` | sandboxed bash + site-operation virtual commands (`ingest`, `harvest`, `transcribe`, `jobs`) |
-| `GET /api/keys`, `POST /api/keys` | masked key vault (DEEPSEEK_KEY / HF_TOKEN) |
-
-### Ingest → synthesis staging
-
-Every ASR path returns a **document handle**: the sandbox-relative path of the
-transcript Markdown it wrote (`documents/<stem>_transcript.md`). It arrives as
-`rel_path` on `POST /api/ingest/upload` and `POST /api/ingest`, and on each
-entry of `processed[]` in a channel job's completion payload. The handle is
-omitted when nothing was written (Whisper returns empty text for silence), so a
-`rel_path` is always a real file.
-
-The Studio uses the pair `GET /api/files?rel_path=documents` (populate the
-picker) + `GET /api/files/read` (load the body into the corpus buffer) to move a
-finished transcription from the Ingest Wing into synthesis without a
-copy-paste. `core/ingestion/service.py::persist_transcript` is the single place
-the naming convention lives.
-
-User data lives in this repository at `data/users/{uid}/…` — the engines'
-`users` enclave, re-anchored here by `TALOS_PROJECT_ROOT` — with a canonical
-per-user skeleton (`documents`, `graphs`, `input`, `notes`) plus per-project
-`databases/` SQL stores. It is git-ignored, like the other data roots
-(`output/`, `db/`, `downloads/`, `.env`).
-
-## Validation
-
-```bash
-venv/bin/python -m pytest tests/ -q                    # the suite: 408 pass, 13 skip
-venv/bin/python scripts/verify_backend_imports.py      # imports + PyVis render checks
-venv/bin/python scripts/e2e_pipeline.py                # audio → ASR → TTL → canvas → SPARQL
-```
-
-`pytest` is the primary check and the only one that must pass. The two scripts
-are diagnostics for a live environment — they touch the network, the ASR model
-and a real API key, so they are not part of the suite.
-
-`scripts/legacy/` holds six retired files, including the old
-`validate_pipeline.py`. It is **broken**, not merely superseded: it calls four
-private helpers that were removed when the backend moved from Flask to FastAPI.
-See [scripts/legacy/README.md](../scripts/legacy/README.md) for the mapping of
-old call to new home.
-
-Synthesis needs a valid DeepSeek key — save it in the UI vault (Screen 1) or
-set `DEEPSEEK_KEY` in this repository's `.env`, which `app.py` loads at startup
-via the engine's `config.load_env()`.
+# Out-of-band live pipeline diagnostics (requires live network, Whisper, & DeepSeek key)
+venv/bin/python scripts/verify_backend_imports.py
+venv/bin/python scripts/e2e_pipeline.py
+Staging & Verification Notestests/test_sparql_batch.py exercises queries against fan-out graphs to prevent aggregation cross-products and literal edge contamination.   Retired entry points are archived in scripts/legacy/. See scripts/legacy/README.md for endpoint mappings.DeepSeek credentials can be saved via the UI vault (Screen 1) or declared as DEEPSEEK_KEY in the project root 

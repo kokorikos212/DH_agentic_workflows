@@ -197,3 +197,34 @@ def test_progress_hook_only_with_callback(tmp_path):
     hooked = AudioDownloader(output_directory=tmp_path / "downloads",
                              on_event=lambda msg: None)
     assert "progress_hooks" in hooked._ydl_options("/tmp", fmt="mp3")
+
+
+# ---------------------------------------------------------------------- #
+# A playlist URL handed to download_video (single-file entry point)
+# ---------------------------------------------------------------------- #
+
+
+def test_download_video_reports_playlist_url_without_a_bogus_na_path(
+        tmp_path, fake_ytdl):
+    """A playlist-only URL makes yt-dlp return a *playlist* dict, whose
+    ``%(ext)s`` is absent and renders as the literal ``NA``. The old path
+    check compared that phantom name against the disk and raised
+    "Neither <folder>.mp3 nor <folder>.NA exists after download" — which the
+    broad handler then swallowed into a bare ``None``, so a harvest aborted
+    after every entry had already been saved.
+    """
+    events: list[str] = []
+    downloader = AudioDownloader(output_directory=tmp_path / "downloads",
+                                 on_event=events.append)
+
+    result = downloader.download_video(FakeYDL.PLAYLIST_URL, fmt="mp3")
+
+    # No single file to return — but the caller must be told why, and where
+    # the entries it did download went.
+    assert result is None
+    joined = "\n".join(events)
+    assert "NA exists after download" not in joined
+    assert "Test Playlist" in joined
+    assert "download_playlist" in joined
+    assert str(tmp_path / "downloads") in joined
+

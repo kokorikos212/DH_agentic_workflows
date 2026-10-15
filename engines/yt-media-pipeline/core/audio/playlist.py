@@ -89,6 +89,15 @@ class PlaylistMixin:
 
         downloaded: list[str] = []
         total = len(entries)
+        # [VENDORED PATCH] Number the entries by their position in the
+        # playlist. Files are named after their titles, so a folder listing
+        # would otherwise be in title order — not the order the playlist
+        # defines. Padded to the width of the largest position, because a
+        # listing sorts as text and unpadded "10" lands between "1" and "2".
+        # The number is the entry's position, so an entry that fails is
+        # skipped rather than renumbering the ones after it: a gap in the
+        # folder names the track of the playlist that is missing.
+        width = max(2, len(str(total)))
         for idx, entry in enumerate(entries, 1):
             # Queue position + name for the live log: [idx/N] <title>.
             entry_title = entry.get("title") if entry else None
@@ -110,6 +119,7 @@ class PlaylistMixin:
                 result = self.download_video(
                     entry_url, custom_folder=playlist_folder, fmt=fmt,
                     proxy=proxy,
+                    save_name=f"{idx:0{width}d}. {entry_title}",
                 )
                 if result:  # None = skipped (unavailable/private/failed)
                     downloaded.append(result)

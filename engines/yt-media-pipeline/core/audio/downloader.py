@@ -155,6 +155,22 @@ class AudioDownloader(PlaylistMixin):
             return proxy.get("http") or proxy.get("https")
         return str(proxy)
 
+    # [VENDORED PATCH] See the playlist guard in download_video. yt-dlp marks
+    # a playlist result with `_type`; the `entries` check also catches the
+    # multi-entry dicts produced without it, while a single video — which
+    # carries `ext` — is never mistaken for one.
+    @staticmethod
+    def _is_playlist_result(info: dict) -> bool:
+        """True when yt-dlp answered a download with a whole playlist."""
+        if info.get("_type") == "playlist":
+            return True
+        return isinstance(info.get("entries"), list) and not info.get("ext")
+
+    @staticmethod
+    def _playlist_entry_count(info: dict) -> int:
+        """Number of entries yt-dlp reported (playlist results only)."""
+        return len([e for e in (info.get("entries") or []) if e])
+
     def _ydl_options(self, target_dir: str, fmt: str = "mp3",
                      proxy: str | dict | None = None,
                      save_name: Optional[str] = None) -> dict:
@@ -303,6 +319,29 @@ class AudioDownloader(PlaylistMixin):
                         "Skipped unavailable or private video: %s", url)
                     self._emit(f"⚠️ Skipped unavailable or private video: "
                                f"{url}", level=logging.WARNING)
+                    return None
+                # [VENDORED PATCH] A playlist-only URL is expanded by yt-dlp
+                # even with `noplaylist` above (the flag only applies when the
+                # URL *also* names a video — extractor/common.py::_yes_playlist
+                # returns early when there is no video id), so this single-file
+                # entry point can be handed a whole playlist. The result is then
+                # a *playlist* dict, whose %(ext)s is absent and renders as the
+                # literal "NA": the path check below would look for
+                # "<playlist title>.NA", fail, and be swallowed into a bare
+                # None — reporting "no path" for a run that had in fact saved
+                # every entry. Name the real cause and the folder instead.
+                if self._is_playlist_result(info):
+                    title = info.get("title") or url
+                    entries = self._playlist_entry_count(info)
+                    message = (
+                        f"'{title}' is a playlist with {entries} entries, not a "
+                        f"single video: download_video() saves one file and "
+                        f"cannot report it. The entries were saved to "
+                        f"{target_dir} — use download_playlist() to download a "
+                        f"playlist under its own folder."
+                    )
+                    self.logger.error("%s (url=%s)", message, url)
+                    self._emit(f"⚠️ {message}", level=logging.ERROR)
                     return None
                 filename = ydl.prepare_filename(info)
 

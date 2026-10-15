@@ -58,6 +58,17 @@ export interface IngestResponse {
   error?: string;
   message?: string;
   file_path?: string;
+  /**
+   * `"playlist"` marks a download-only harvest: the tracks were saved under a
+   * folder named after the playlist and no transcript was produced, so
+   * `files`/`directory` carry the result instead of `text`.
+   */
+  kind?: 'playlist';
+  /** Absolute paths of every file a playlist harvest downloaded. */
+  files?: string[];
+  /** Folder a playlist harvest wrote into (`input/audio/<playlist title>/`). */
+  directory?: string;
+  playlist_title?: string;
   /** Sandbox-relative path of the transcript Markdown written by this run. */
   rel_path?: string;
   ttl?: string;

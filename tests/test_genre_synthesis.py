@@ -233,3 +233,249 @@ class TestPromptProfiles:
         assert "nif:anchorOf" in prompt
         assert "Return a JSON object" in prompt
         assert "ibis:Issue" in prompt
+
+
+from talos_src.core.discourse_graph.constraints import (  # noqa: E402
+    bind_isolated_nodes,
+    enforce_genre_constraints,
+)
+from talos_src.core.discourse_graph.invariants import verify_invariants  # noqa: E402
+
+
+RESOLUTION_TTL = """\
+@prefix ex: <http://example.org/ontology/> .
+@prefix ibis: <http://purl.org/ibis#> .
+@prefix aif: <http://www.arg.tech/aif#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix schema: <https://schema.org/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix nif: <http://persistence.uni-leipzig.org/nlp2rdf/ontologies/nif-core#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+ex:Org_Senate a schema:Organization ;
+    rdfs:label "University Senate" ;
+    schema:about ex:Concept_Budget .
+ex:Concept_Budget a skos:Concept ;
+    rdfs:label "University budget allocation" ;
+    skos:related ex:Concept_Housing .
+ex:Concept_Housing a skos:Concept ;
+    rdfs:label "Student housing insecurity" ;
+    skos:related ex:Concept_Budget .
+ex:Issue_Budget a ibis:Issue ;
+    rdfs:label "Adopt the joint budget resolution" ;
+    schema:about ex:Concept_Budget .
+ex:Prop_Labs a ibis:Position, aif:I-node ;
+    rdfs:label "Modernize computing labs" ;
+    ibis:respondsTo ex:Issue_Budget ;
+    aif:supports ex:Prop_Motion ;
+    ex:justificationWeight "0.80"^^xsd:float .
+ex:Prop_Housing a ibis:Position, aif:I-node ;
+    rdfs:label "Fund student housing subsidies" ;
+    ibis:respondsTo ex:Issue_Budget ;
+    ibis:rebuts ex:Prop_Labs ;
+    schema:isBasedOn ex:Evidence_Audit ;
+    ex:justificationWeight "0.92"^^xsd:float .
+ex:Prop_Motion a ibis:Position, aif:I-node ;
+    rdfs:label "Adopt the joint resolution" ;
+    ibis:respondsTo ex:Issue_Budget ;
+    ex:justificationWeight "0.95"^^xsd:float .
+ex:Evidence_Audit a ex:Evidence ;
+    rdfs:label "Housing insecurity audit" ;
+    nif:anchorOf "40% of our student body faces acute housing insecurity." ;
+    ex:justificationWeight "0.90"^^xsd:float .
+ex:Person_President a schema:Person ;
+    rdfs:label "University President" ;
+    ibis:asserts ex:Prop_Motion .
+ex:Turn_1 a ex:SpeechAct, prov:Activity ;
+    schema:speaker ex:Person_President ;
+    ex:durationSeconds "42"^^xsd:float .
+"""
+
+STATEMENT_TTL = """\
+@prefix ex: <http://example.org/ontology/> .
+@prefix ibis: <http://purl.org/ibis#> .
+@prefix aif: <http://www.arg.tech/aif#> .
+@prefix schema: <https://schema.org/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+ex:Issue_Transit a ibis:Issue ;
+    rdfs:label "Mayor transit funding position" .
+ex:Pos_Mayor a ibis:Position, aif:I-node ;
+    rdfs:label "Fund the transit expansion" ;
+    ibis:respondsTo ex:Issue_Transit ;
+    ex:justificationWeight "0.88"^^xsd:float .
+ex:Pos_SubClaim a ibis:Position, aif:I-node ;
+    rdfs:label "Transit cuts congestion" ;
+    ibis:respondsTo ex:Issue_Transit ;
+    aif:supports ex:Pos_Mayor ;
+    ex:justificationWeight "0.70"^^xsd:float .
+ex:Pos_Ghost a ibis:Position, aif:I-node ;
+    rdfs:label "Oppose the transit expansion" ;
+    ibis:rebuts ex:Pos_Mayor ;
+    ex:justificationWeight "0.40"^^xsd:float .
+ex:Person_Mayor a schema:Person ;
+    rdfs:label "Mayor" ;
+    ibis:asserts ex:Pos_Mayor .
+ex:Person_Critic a schema:Person ;
+    rdfs:label "Anonymous critic" ;
+    ibis:asserts ex:Pos_Ghost .
+"""
+
+DELIBERATION_TTL = """\
+@prefix ex: <http://example.org/ontology/> .
+@prefix ibis: <http://purl.org/ibis#> .
+@prefix aif: <http://www.arg.tech/aif#> .
+@prefix schema: <https://schema.org/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+ex:Issue_Debate a ibis:Issue ; rdfs:label "Budget debate question" .
+ex:Pos_A a ibis:Position, aif:I-node ; rdfs:label "Fund the labs" ;
+    ibis:respondsTo ex:Issue_Debate ; ibis:rebuts ex:Pos_B .
+ex:Pos_B a ibis:Position, aif:I-node ; rdfs:label "Fund the housing" ;
+    ibis:respondsTo ex:Issue_Debate ; aif:supports ex:Pos_C .
+ex:Pos_C a ibis:Position, aif:I-node ; rdfs:label "Protect student welfare" ;
+    ibis:respondsTo ex:Issue_Debate .
+ex:Person_A a schema:Person ; rdfs:label "Rep Alex" ; ibis:asserts ex:Pos_A .
+ex:Person_B a schema:Person ; rdfs:label "Rep Maria" ; ibis:asserts ex:Pos_B .
+ex:Person_C a schema:Person ; rdfs:label "Rep Chen" ; ibis:asserts ex:Pos_C ;
+    ibis:endorses ex:Pos_A .
+"""
+
+
+def _graph(ttl: str) -> Graph:
+    graph = Graph()
+    graph.parse(data=ttl, format="turtle")
+    return graph
+
+
+def _types(graph: Graph, cls) -> set:
+    return set(graph.subjects(RDF.type, cls))
+
+
+class TestResolutionPostProcessing:
+    def test_false_rebuttal_is_rewritten_to_support(self):
+        ttl, notes = enforce_genre_constraints(
+            RESOLUTION_TTL, DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION)
+        graph = _graph(ttl)
+        assert list(graph.triples((None, IBIS.rebuts, None))) == []
+        assert list(graph.triples((None, AIF.conflicts, None))) == []
+        assert (EX.Prop_Housing, AIF.supports, EX.Prop_Labs) in graph
+        assert any("rewrote" in note for note in notes)
+
+    def test_individual_officers_and_speech_acts_are_removed(self):
+        ttl, notes = enforce_genre_constraints(
+            RESOLUTION_TTL, DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION)
+        graph = _graph(ttl)
+        assert _types(graph, SCHEMA.Person) == set()
+        assert _types(graph, EX.SpeechAct) == set()
+        assert (EX.Org_Senate, RDF.type, SCHEMA.Organization) in graph
+        assert any("schema:Person" in note for note in notes)
+
+    def test_collective_evidence_and_grounding_survive(self):
+        ttl, _ = enforce_genre_constraints(
+            RESOLUTION_TTL, DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION)
+        graph = _graph(ttl)
+        assert (EX.Prop_Housing, SCHEMA.isBasedOn, EX.Evidence_Audit) in graph
+        assert (EX.Evidence_Audit, NIF.anchorOf, None) in graph
+
+    def test_self_loop_is_dropped_not_converted(self):
+        ttl_with_loop = RESOLUTION_TTL + (
+            '\nex:Prop_Motion ibis:rebuts ex:Prop_Motion .\n')
+        ttl, notes = enforce_genre_constraints(
+            ttl_with_loop, DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION)
+        graph = _graph(ttl)
+        assert (EX.Prop_Motion, AIF.supports, EX.Prop_Motion) not in graph
+        assert any("self" in note.lower() for note in notes)
+
+    def test_invariant_i_holds_after_rewriting(self):
+        ttl, _ = enforce_genre_constraints(
+            RESOLUTION_TTL, DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION)
+        report = verify_invariants(ttl)
+        invariant_i = next(i for i in report["invariants"] if i["id"] == "I")
+        assert invariant_i["passed"] is True, invariant_i
+
+
+class TestStatementPostProcessing:
+    def test_ghost_position_and_extra_speaker_disappear(self):
+        ttl, notes = enforce_genre_constraints(
+            STATEMENT_TTL, DiscourseGenre.SINGLE_POSITION_STATEMENT)
+        graph = _graph(ttl)
+        assert list(graph.triples((None, IBIS.rebuts, None))) == []
+        assert EX.Pos_Ghost not in set(graph.subjects())
+        assert EX.Person_Mayor in _types(graph, SCHEMA.Person)
+        assert EX.Person_Critic not in _types(graph, SCHEMA.Person)
+        assert any("grounded" in note.lower() for note in notes)
+
+    def test_grounded_supporting_subclaim_survives(self):
+        ttl, _ = enforce_genre_constraints(
+            STATEMENT_TTL, DiscourseGenre.SINGLE_POSITION_STATEMENT)
+        graph = _graph(ttl)
+        assert (EX.Pos_SubClaim, RDF.type, IBIS.Position) in graph
+        assert (EX.Pos_SubClaim, AIF.supports, EX.Pos_Mayor) in graph
+
+    def test_invariant_i_holds_after_pruning(self):
+        ttl, _ = enforce_genre_constraints(
+            STATEMENT_TTL, DiscourseGenre.SINGLE_POSITION_STATEMENT)
+        report = verify_invariants(ttl)
+        invariant_i = next(i for i in report["invariants"] if i["id"] == "I")
+        assert invariant_i["passed"] is True, invariant_i
+
+
+class TestDeliberationPostProcessing:
+    def test_rebuttals_and_speakers_are_preserved(self):
+        ttl, notes = enforce_genre_constraints(
+            DELIBERATION_TTL, DiscourseGenre.MULTI_SPEAKER_DELIBERATION)
+        graph = _graph(ttl)
+        assert (EX.Pos_A, IBIS.rebuts, EX.Pos_B) in graph
+        assert EX.Person_A in _types(graph, SCHEMA.Person)
+        assert notes == []
+
+    def test_endorsement_is_preserved(self):
+        ttl, _ = enforce_genre_constraints(
+            DELIBERATION_TTL, DiscourseGenre.MULTI_SPEAKER_DELIBERATION)
+        graph = _graph(ttl)
+        assert (EX.Person_C, IBIS.endorses, EX.Pos_A) in graph
+
+
+class TestIsolatedBinding:
+    def test_isolated_position_binds_to_root_issue(self):
+        graph = Graph()
+        graph.parse(data="""\
+@prefix ex: <http://example.org/ontology/> .
+@prefix ibis: <http://purl.org/ibis#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+ex:Issue a ibis:Issue ; rdfs:label "Root question" .
+ex:Pos a ibis:Position ; rdfs:label "Lonely claim" .
+""", format="turtle")
+        notes = bind_isolated_nodes(graph)
+        assert (EX.Pos, IBIS.respondsTo, EX.Issue) in graph
+        assert any("bound" in note.lower() for note in notes)
+
+    def test_no_root_issue_is_a_no_op(self):
+        graph = Graph()
+        graph.parse(data="""\
+@prefix ex: <http://example.org/ontology/> .
+@prefix ibis: <http://purl.org/ibis#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+ex:A a ibis:Position ; rdfs:label "First claim" .
+ex:B a ibis:Position ; rdfs:label "Second claim" .
+""", format="turtle")
+        before = set(graph)
+        notes = bind_isolated_nodes(graph)
+        assert set(graph) == before
+        assert any("no root" in note.lower() for note in notes)
+
+    def test_isolated_organization_binds_with_schema_about(self):
+        graph = Graph()
+        graph.parse(data="""\
+@prefix ex: <http://example.org/ontology/> .
+@prefix ibis: <http://purl.org/ibis#> .
+@prefix schema: <https://schema.org/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+ex:Issue a ibis:Issue ; rdfs:label "Root question" .
+ex:Org a schema:Organization ; rdfs:label "The Senate" .
+""", format="turtle")
+        bind_isolated_nodes(graph)
+        assert (EX.Issue, SCHEMA.about, EX.Org) in graph

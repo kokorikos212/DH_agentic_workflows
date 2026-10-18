@@ -119,6 +119,7 @@ class TestTriage:
 
 
 from rdflib import Graph, RDF  # noqa: E402
+from rdflib.namespace import RDFS  # noqa: E402
 
 from talos_src.core.discourse_graph.ontology import (  # noqa: E402
     AIF,
@@ -307,6 +308,22 @@ class TestPromptProfiles:
         assert ("Every reified ex:SpeechAct carries schema:speaker, "
                 "ibis:asserts and") in prompt
 
+    @pytest.mark.parametrize("genre", list(DiscourseGenre))
+    def test_every_profile_states_the_evidence_direction(self, genre):
+        prompt = SYSTEM_PROMPTS[genre]
+        assert "evidence supports the claim, never the reverse" in prompt
+        assert "ex:Evidence aif:supports ex:Position" in prompt
+
+    def test_resolution_profile_bans_anonymous_personas(self):
+        prompt = SYSTEM_PROMPTS[DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION]
+        assert "press release" in prompt.lower()
+        assert "spokesperson" in prompt.lower()
+
+    def test_statement_profile_allows_a_collective_author(self):
+        prompt = SYSTEM_PROMPTS[DiscourseGenre.SINGLE_POSITION_STATEMENT]
+        assert "schema:Organization" in prompt
+        assert "unnamed spokesperson" in prompt.lower()
+
 
 from talos_src.core.discourse_graph.constraints import (  # noqa: E402
     bind_isolated_nodes,
@@ -454,6 +471,50 @@ ex:Ev_Shell a ex:Evidence ; rdfs:label "Exam stress survey" .
 EVIDENCE_SOURCE = (
     "A recent survey found that 40% of students report housing insecurity."
 )
+
+INVERTED_EVIDENCE_TTL = """\
+@prefix ex: <http://example.org/ontology/> .
+@prefix ibis: <http://purl.org/ibis#> .
+@prefix aif: <http://www.arg.tech/aif#> .
+@prefix schema: <https://schema.org/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+ex:Issue_Labs a ibis:Issue ; rdfs:label "Lab funding question" .
+ex:Pos_Labs a ibis:Position, aif:I-node ; rdfs:label "Fund the labs" ;
+    ibis:respondsTo ex:Issue_Labs ;
+    aif:supports ex:Ev_Usage .
+ex:Ev_Usage a ex:Evidence ; rdfs:label "Lab usage figures" .
+"""
+
+CORRECT_EVIDENCE_TTL = """\
+@prefix ex: <http://example.org/ontology/> .
+@prefix ibis: <http://purl.org/ibis#> .
+@prefix aif: <http://www.arg.tech/aif#> .
+@prefix schema: <https://schema.org/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+ex:Issue_Labs a ibis:Issue ; rdfs:label "Lab funding question" .
+ex:Pos_Labs a ibis:Position, aif:I-node ; rdfs:label "Fund the labs" ;
+    ibis:respondsTo ex:Issue_Labs .
+ex:Ev_Usage a ex:Evidence ; rdfs:label "Lab usage figures" ;
+    aif:supports ex:Pos_Labs .
+"""
+
+COLLECTIVE_AUTHOR_TTL = """\
+@prefix ex: <http://example.org/ontology/> .
+@prefix ibis: <http://purl.org/ibis#> .
+@prefix aif: <http://www.arg.tech/aif#> .
+@prefix schema: <https://schema.org/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+ex:Issue_PADA a ibis:Issue ; rdfs:label "PADA attack response" .
+ex:Pos_PADA a ibis:Position, aif:I-node ;
+    rdfs:label "Condemn the campus attack" ;
+    ibis:respondsTo ex:Issue_PADA .
+ex:Person_EAAK_Spokesperson a schema:Person ;
+    rdfs:label "ΕΑΑΚ spokesperson" ;
+    ibis:asserts ex:Pos_PADA .
+"""
 
 
 def _graph(ttl: str) -> Graph:
@@ -785,6 +846,86 @@ class TestEvidenceGrounding:
             EVIDENCE_TTL, DiscourseGenre.MULTI_SPEAKER_DELIBERATION)
         graph = _graph(ttl)
         assert (EX.Ev_Invented, RDF.type, EX.Evidence) in graph
+
+
+class TestEvidenceDirection:
+    def test_position_supporting_evidence_is_inverted(self):
+        ttl, notes = enforce_genre_constraints(
+            INVERTED_EVIDENCE_TTL,
+            DiscourseGenre.MULTI_SPEAKER_DELIBERATION)
+        graph = _graph(ttl)
+        assert (EX.Ev_Usage, AIF.supports, EX.Pos_Labs) in graph
+        assert (EX.Pos_Labs, AIF.supports, EX.Ev_Usage) not in graph
+        assert (EX.Pos_Labs, SCHEMA.isBasedOn, EX.Ev_Usage) in graph
+        assert any("evidence" in note.lower() for note in notes)
+
+    def test_correct_evidence_support_gains_is_based_on(self):
+        ttl, notes = enforce_genre_constraints(
+            CORRECT_EVIDENCE_TTL,
+            DiscourseGenre.MULTI_SPEAKER_DELIBERATION)
+        graph = _graph(ttl)
+        assert (EX.Ev_Usage, AIF.supports, EX.Pos_Labs) in graph
+        assert (EX.Pos_Labs, SCHEMA.isBasedOn, EX.Ev_Usage) in graph
+        assert any("isBasedOn" in note for note in notes)
+
+    def test_second_pass_changes_nothing(self):
+        once, _ = enforce_genre_constraints(
+            INVERTED_EVIDENCE_TTL,
+            DiscourseGenre.MULTI_SPEAKER_DELIBERATION)
+        twice, notes = enforce_genre_constraints(
+            once, DiscourseGenre.MULTI_SPEAKER_DELIBERATION)
+        assert set(_graph(once)) == set(_graph(twice))
+        assert not any("isBasedOn" in note for note in notes)
+
+
+class TestCollectiveAuthor:
+    def test_unnamed_spokesperson_becomes_the_organization(self):
+        ttl, notes = enforce_genre_constraints(
+            COLLECTIVE_AUTHOR_TTL,
+            DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION)
+        graph = _graph(ttl)
+        assert _types(graph, SCHEMA.Person) == set()
+        organizations = _types(graph, SCHEMA.Organization)
+        assert organizations == {EX.Person_EAAK_Spokesperson}
+        org = next(iter(organizations))
+        assert (org, IBIS.asserts, EX.Pos_PADA) in graph
+        labels = [str(label) for label in graph.objects(org, RDFS.label)]
+        assert labels == ["ΕΑΑΚ"]
+        assert any("organization" in note.lower() for note in notes)
+
+    def test_named_officer_is_removed_not_promoted(self):
+        named = COLLECTIVE_AUTHOR_TTL.replace(
+            "ex:Person_EAAK_Spokesperson",
+            "ex:Person_Giannis").replace(
+            'rdfs:label "ΕΑΑΚ spokesperson"',
+            'rdfs:label "Γιάννης Παπαδόπουλος"')
+        ttl, _ = enforce_genre_constraints(
+            named, DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION)
+        graph = _graph(ttl)
+        assert _types(graph, SCHEMA.Person) == set()
+        assert _types(graph, SCHEMA.Organization) == set()
+
+    def test_named_press_secretary_is_not_promoted(self):
+        named = COLLECTIVE_AUTHOR_TTL.replace(
+            "ex:Person_EAAK_Spokesperson",
+            "ex:Person_Maria").replace(
+            'rdfs:label "ΕΑΑΚ spokesperson"',
+            'rdfs:label "Press Secretary Maria Papadopoulou"')
+        ttl, _ = enforce_genre_constraints(
+            named, DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION)
+        graph = _graph(ttl)
+        assert _types(graph, SCHEMA.Organization) == set()
+
+    def test_press_release_spokesperson_is_an_organization(self):
+        ttl, _ = enforce_genre_constraints(
+            COLLECTIVE_AUTHOR_TTL,
+            DiscourseGenre.SINGLE_POSITION_STATEMENT)
+        graph = _graph(ttl)
+        assert _types(graph, SCHEMA.Person) == set()
+        assert _types(graph, SCHEMA.Organization) == {
+            EX.Person_EAAK_Spokesperson}
+        assert (EX.Person_EAAK_Spokesperson, IBIS.asserts,
+                EX.Pos_PADA) in graph
 
 
 class TestIsolatedBinding:

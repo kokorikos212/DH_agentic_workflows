@@ -9,14 +9,16 @@ an unparseable document — the caller has already validated the Turtle.
 Rules (see ``docs/superpowers/specs/2026-10-18-genre-adaptive-extraction-design.md``):
 
 * resolution — rebuttals become ``aif:supports``; self-loops are dropped;
-  ``schema:Person`` and ``ex:SpeechAct`` nodes are removed; the remaining
-  collective ``schema:Organization`` is made to ``ibis:asserts`` every
-  Position so no claim is left unattributed.
-* statement — ungrounded Positions (no ``ibis:respondsTo`` and no positive
-  relational edge) are removed as synthetic counter-claims, except that a
-  document whose only Position is ungrounded keeps it (that is the real
-  claim, not an invented critic); all remaining rebuttals are dropped; only
-  the speaker asserting the most surviving Positions is kept.
+  an unnamed collective speaker is retyped as the ``schema:Organization``
+  that issued the document; remaining ``schema:Person`` and ``ex:SpeechAct``
+  nodes are removed; the collective ``schema:Organization`` is made to
+  ``ibis:asserts`` every Position so no claim is left unattributed.
+* statement — an unnamed collective speaker is retyped as its
+  ``schema:Organization``; ungrounded Positions (no ``ibis:respondsTo`` and
+  no positive relational edge) are removed as synthetic counter-claims,
+  except that a document whose only Position is ungrounded keeps it (that is
+  the real claim, not an invented critic); all remaining rebuttals are
+  dropped; only the speaker asserting the most surviving Positions is kept.
 * deliberation — no structural rewriting, but a rebuttal contradicted by
   the same subject's ``ibis:endorses``/``aif:supports`` edge is dropped, and
   every extracted speaker is reified as an ``ex:SpeechAct`` turn carrying
@@ -27,7 +29,8 @@ Rules (see ``docs/superpowers/specs/2026-10-18-genre-adaptive-extraction-design.
   ``schema:about``; a Position without ``ibis:respondsTo`` is anchored to the
   root ``ibis:Issue``; isolated URI nodes bind the same way; and when the
   caller supplies the corpus, ``ex:Evidence`` nodes whose ``nif:anchorOf``
-  is not a verbatim substring of it are pruned.
+  is not a verbatim substring of it are pruned; support always flows from
+  evidence to the Position it grounds, so an inverted edge is rewritten.
 """
 
 from __future__ import annotations
@@ -119,6 +122,47 @@ def _prune_ungrounded_evidence(graph: Graph,
     return ["Post-processing: removed "
             f"{removed} ex:Evidence node(s) with no verbatim anchor in the "
             "corpus."]
+
+
+def _fix_evidence_direction(graph: Graph) -> List[str]:
+    """Make evidence ground the claim, never the other way round.
+
+    A model occasionally emits ``ex:Position aif:supports ex:Evidence``.
+    Support flows from a premise to the claim it grounds, so the edge is
+    reversed and the grounding relation the metrics read
+    (``schema:isBasedOn``) is added. Evidence that already supports a
+    Position only gains the missing grounding edge. The rewrite is
+    idempotent: a second pass finds nothing to change.
+    """
+    positions = _position_nodes(graph)
+    evidence = set(graph.subjects(RDF.type, EVIDENCE_CLASS))
+    inverted = linked = 0
+    for position in sorted(positions, key=str):
+        for obj in list(graph.objects(position, AIF.supports)):
+            if obj not in evidence:
+                continue
+            graph.remove((position, AIF.supports, obj))
+            graph.add((obj, AIF.supports, position))
+            inverted += 1
+            if (position, SCHEMA.isBasedOn, obj) not in graph:
+                graph.add((position, SCHEMA.isBasedOn, obj))
+                linked += 1
+    for node in sorted(evidence, key=str):
+        for supported in list(graph.objects(node, AIF.supports)):
+            if supported in positions and (
+                    supported, SCHEMA.isBasedOn, node) not in graph:
+                graph.add((supported, SCHEMA.isBasedOn, node))
+                linked += 1
+    notes = []
+    if inverted:
+        notes.append("Post-processing: inverted "
+                     f"{inverted} support edge(s) so evidence grounds the "
+                     "Position it is cited for.")
+    if linked:
+        notes.append("Post-processing: linked "
+                     f"{linked} Position(s) to supporting evidence with "
+                     "schema:isBasedOn.")
+    return notes
 
 
 def _drop_contradicted_rebuttals(graph: Graph) -> List[str]:
@@ -346,9 +390,125 @@ def restore_speech_acts(graph: Graph, source_text: str) -> List[str]:
     return notes
 
 
+# ── Collective authorship ──────────────────────────────────────────────────
+
+#: Words that mark a speaker as the voice of a body rather than a named
+#: individual. A model that invents "ΕΑΑΚ spokesperson" has named the body,
+#: not a person, so the node is an Organization wearing the wrong type.
+_COLLECTIVE_ROLE_TOKENS = frozenset({
+    "spokesperson", "spokesman", "spokeswoman", "spokespeople", "spokes",
+    "press", "secretary", "office", "media", "communications",
+    "εκπροσωπος", "εκπροσωπου", "εκπροσωποι", "εκπροσωπων",
+    "γραφειο", "γραφειου", "γραφεια", "τυπου",
+})
+
+
+#: Nouns that name a body rather than a person. After a role word such as
+#: "spokesperson" is removed, one of these (or an all-caps acronym such as
+#: ΕΑΑΚ) distinguishes "the organization's voice" from "Press Secretary
+#: Maria", a named individual the corpus is allowed to quote.
+_ORGANIZATION_NOUN_TOKENS = frozenset({
+    "association", "union", "party", "committee", "council", "organization",
+    "organisation", "group", "coalition", "movement", "front", "club",
+    "society", "federation", "network", "collective", "institute",
+    "συλλογος", "ενωση", "κομμα", "επιτροπη", "συμβουλιο", "οργανωση",
+    "κινημα", "μετωπο", "παραταξη", "σωματειο", "ομοσπονδια", "δικτυο",
+    "συλλογικοτητα", "ιδρυμα",
+})
+
+
+def _folded_words(value: str) -> List[str]:
+    """Word tokens, accent- and case-insensitive, separators excluded."""
+    decomposed = unicodedata.normalize("NFD", value.casefold())
+    stripped = "".join(ch for ch in decomposed
+                       if not unicodedata.combining(ch))
+    return re.findall(r"[^\W_]+", stripped, flags=re.UNICODE)
+
+
+def _author_label_values(graph: Graph, node: URIRef) -> List[str]:
+    local = str(node).rsplit("#", 1)[-1].rsplit("/", 1)[-1]
+    values = [_CAMEL_BOUNDARY_RE.sub(" ", local)]
+    values.extend(str(label) for label in graph.objects(node, RDFS.label))
+    return values
+
+
+def _looks_like_organization(words: List[str]) -> bool:
+    """True for an acronym or a body noun; false for a personal name."""
+    if any(len(word) > 1 and word.isupper() for word in words):
+        return True
+    return any(
+        token in _ORGANIZATION_NOUN_TOKENS
+        for word in words
+        for token in _folded_words(word)
+    )
+
+
+def _is_collective_author(graph: Graph, node: URIRef) -> bool:
+    """True when a node names a body, not a named individual."""
+    for value in _author_label_values(graph, node):
+        words = re.findall(r"[^\W_]+", value, flags=re.UNICODE)
+        folded = _folded_words(value)
+        if not any(token in _COLLECTIVE_ROLE_TOKENS for token in folded):
+            continue
+        body = [word for word, token in zip(words, folded)
+                if token not in _COLLECTIVE_ROLE_TOKENS
+                and token not in _GENERIC_NAME_TOKENS]
+        if not body or _looks_like_organization(body):
+            return True
+    return False
+
+
+def _collective_body_label(graph: Graph, node: URIRef) -> str:
+    """The label with role words removed (``ΕΑΑΚ spokesperson`` → ``ΕΑΑΚ``)."""
+    for label in graph.objects(node, RDFS.label):
+        words = re.findall(r"[^\W_]+", str(label), flags=re.UNICODE)
+        folded = _folded_words(str(label))
+        kept = [word for word, token in zip(words, folded)
+                if token not in _COLLECTIVE_ROLE_TOKENS]
+        if kept:
+            return " ".join(kept)
+    return ""
+
+
+def promote_collective_authors(graph: Graph) -> List[str]:
+    """Retype an unnamed spokesperson as the ``schema:Organization`` it is.
+
+    Resolutions and press releases are issued by a body. When the model has
+    typed that body as a ``schema:Person`` (``ex:Person_EAAK_Spokesperson``)
+    and no Organization exists yet, the node is retyped in place — the same
+    IRI keeps its ``ibis:asserts`` edges — and its label is cleaned of the
+    role word. A named individual, a graph that already has an Organization,
+    and a label without a collective marker are left untouched; no
+    organization is ever invented.
+    """
+    if list(graph.subjects(RDF.type, ORGANIZATION_CLASS)):
+        return []
+    persons = sorted(set(graph.subjects(RDF.type, SCHEMA.Person)), key=str)
+    candidates = [person for person in persons
+                  if _is_collective_author(graph, person)]
+    if not candidates:
+        return []
+
+    def asserted(person: URIRef) -> int:
+        return sum(1 for _ in graph.objects(person, IBIS.asserts))
+
+    issuer = sorted(candidates,
+                    key=lambda person: (-asserted(person), str(person)))[0]
+    graph.remove((issuer, RDF.type, SCHEMA.Person))
+    graph.add((issuer, RDF.type, ORGANIZATION_CLASS))
+    body = _collective_body_label(graph, issuer)
+    if body:
+        for label in list(graph.objects(issuer, RDFS.label)):
+            graph.remove((issuer, RDFS.label, label))
+        graph.add((issuer, RDFS.label, Literal(body)))
+    return ["Post-processing: retyped an unnamed collective speaker as "
+            "schema:Organization instead of a schema:Person."]
+
+
 def _resolution_rules(graph: Graph) -> List[str]:
     """Turn intra-document opposition into support; drop turn-taking."""
     notes: List[str] = []
+    notes.extend(promote_collective_authors(graph))
     rewritten = dropped = 0
     for predicate in REBUTTAL_PREDICATES:
         for subject, _predicate, obj in list(graph.triples((None, predicate, None))):
@@ -411,6 +571,7 @@ def _is_grounded(graph: Graph, position: URIRef) -> bool:
 def _statement_rules(graph: Graph) -> List[str]:
     """Prune synthetic opposition and collapse to one speaker."""
     notes: List[str] = []
+    notes.extend(promote_collective_authors(graph))
 
     ungrounded = sorted(
         (position for position in _position_nodes(graph)
@@ -575,6 +736,7 @@ def enforce_genre_constraints(
     # later rule should spend effort preserving.
     if source_text:
         notes.extend(_prune_ungrounded_evidence(graph, source_text))
+    notes.extend(_fix_evidence_direction(graph))
     notes.extend(_drop_contradicted_rebuttals(graph))
     # Attribution runs before the statement ranking: a speaker who asserts
     # claims on paper must outrank one who merely appears in the graph.

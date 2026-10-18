@@ -243,10 +243,18 @@ class TestPromptProfiles:
                       "ibis:respondsTo", "skos:related", "nif:anchorOf"):
             assert token in prompt, token
 
-    def test_resolution_profile_bans_conflict_and_individuals(self):
+    def test_resolution_profile_bans_conflict_and_turn_taking(self):
         prompt = SYSTEM_PROMPTS[DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION]
         assert "FORBIDDEN PREDICATES: ibis:rebuts, aif:conflicts" in prompt
-        assert "FORBIDDEN CLASSES: schema:Person, ex:SpeechAct" in prompt
+        assert "FORBIDDEN CLASSES: ex:SpeechAct" in prompt
+        assert "FORBIDDEN CLASSES: schema:Person" not in prompt
+
+    def test_resolution_profile_forbids_person_assertions(self):
+        prompt = SYSTEM_PROMPTS[DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION]
+        assert "AUTHORING AGENCY" in prompt
+        assert "mentioned third" in prompt
+        assert "never with ibis:asserts" in prompt
+        assert "grammatical subject" in prompt
 
     def test_statement_profile_bans_synthetic_opposition(self):
         prompt = SYSTEM_PROMPTS[DiscourseGenre.SINGLE_POSITION_STATEMENT]
@@ -537,14 +545,20 @@ class TestResolutionPostProcessing:
         assert (EX.Prop_Housing, AIF.supports, EX.Prop_Labs) in graph
         assert any("rewrote" in note for note in notes)
 
-    def test_individual_officers_and_speech_acts_are_removed(self):
+    def test_individual_officers_are_demoted_and_speech_acts_removed(self):
         ttl, notes = enforce_genre_constraints(
             RESOLUTION_TTL, DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION)
         graph = _graph(ttl)
-        assert _types(graph, SCHEMA.Person) == set()
+        # Demotion keeps the officer as a mentioned entity; deletion would
+        # erase a participant the resolution is about.
+        assert _types(graph, SCHEMA.Person) == {EX.Person_President}
+        assert list(graph.triples(
+            (EX.Person_President, IBIS.asserts, None))) == []
+        assert (EX.Issue_Budget, SCHEMA.about, EX.Person_President) in graph
         assert _types(graph, EX.SpeechAct) == set()
         assert (EX.Org_Senate, RDF.type, SCHEMA.Organization) in graph
-        assert any("schema:Person" in note for note in notes)
+        assert (EX.Org_Senate, IBIS.asserts, EX.Prop_Motion) in graph
+        assert any("demoted" in note.lower() for note in notes)
 
     def test_collective_evidence_and_grounding_survive(self):
         ttl, _ = enforce_genre_constraints(
@@ -893,7 +907,7 @@ class TestCollectiveAuthor:
         assert labels == ["ΕΑΑΚ"]
         assert any("organization" in note.lower() for note in notes)
 
-    def test_named_officer_is_removed_not_promoted(self):
+    def test_named_officer_is_demoted_not_promoted(self):
         named = COLLECTIVE_AUTHOR_TTL.replace(
             "ex:Person_EAAK_Spokesperson",
             "ex:Person_Giannis").replace(
@@ -902,7 +916,11 @@ class TestCollectiveAuthor:
         ttl, _ = enforce_genre_constraints(
             named, DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION)
         graph = _graph(ttl)
-        assert _types(graph, SCHEMA.Person) == set()
+        # A named individual is not a collective author, but stays visible as
+        # a mentioned third party with no assertion edge.
+        assert _types(graph, SCHEMA.Person) == {EX.Person_Giannis}
+        assert list(graph.triples(
+            (EX.Person_Giannis, IBIS.asserts, None))) == []
         assert _types(graph, SCHEMA.Organization) == set()
 
     def test_named_press_secretary_is_not_promoted(self):

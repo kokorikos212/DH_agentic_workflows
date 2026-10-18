@@ -12,8 +12,12 @@ validated the Turtle.
 Rules (see ``docs/superpowers/specs/2026-10-18-genre-adaptive-extraction-design.md``):
 
 * resolution — an unnamed collective speaker is retyped as the
-  ``schema:Organization`` that issued the document; remaining
-  ``schema:Person`` and ``ex:SpeechAct`` nodes are removed; the collective
+  ``schema:Organization`` that issued the document; only that Organization
+  may ``ibis:asserts`` a Position, so an assertion extracted from a
+  mentioned person (patient, beneficiary, target, officer) is re-routed to
+  the issuing body and the person is demoted to a contextual entity linked
+  from the Issue with ``schema:about``; ``ex:SpeechAct`` nodes are removed
+  because this genre has no turn-taking, and the collective
   ``schema:Organization`` is made to ``ibis:asserts`` every Position so no
   claim is left unattributed.
 * statement — an unnamed collective speaker is retyped as its
@@ -383,27 +387,71 @@ def promote_collective_authors(graph: Graph) -> List[str]:
 
 
 def _resolution_rules(graph: Graph) -> List[str]:
-    """Turn intra-document opposition into support; drop turn-taking."""
+    """Only the issuing organization may author a Position.
+
+    A resolution speaks with one institutional voice. Extraction often
+    mistakes the grammatical subject of the *incident* for the author of
+    the *document*: the student who was attacked, the officer named, or a
+    historical figure becomes the origin of an ``ibis:asserts`` edge. Such
+    edges are re-routed to the issuing organization, and the person is kept
+    as a mentioned third party linked from the Issue with ``schema:about``
+    rather than deleted — losing the patient would erase the incident the
+    resolution is about.
+    """
     notes: List[str] = []
     notes.extend(promote_collective_authors(graph))
 
-    persons = sorted(set(graph.subjects(RDF.type, SCHEMA.Person)), key=str)
-    speech_acts = sorted(set(graph.subjects(RDF.type, EX.SpeechAct)), key=str)
-    for node in persons + speech_acts:
-        remove_node(graph, node)
-    if persons or speech_acts:
-        notes.append(
-            "Post-processing (resolution): removed "
-            f"{len(persons)} schema:Person and {len(speech_acts)} "
-            "ex:SpeechAct node(s).")
-
-    # With the officers gone the claims would float unattributed. The
-    # issuing body is the only legitimate speaker this genre has.
     organizations = sorted(
         set(graph.subjects(RDF.type, ORGANIZATION_CLASS)), key=str)
+    issuer = organizations[0] if organizations else None
+
+    # Whatever the extraction attributed, only an Organization may assert.
+    rerouted = 0
+    for subject, _predicate, position in list(
+            graph.triples((None, IBIS.asserts, None))):
+        if subject in organizations:
+            continue
+        graph.remove((subject, IBIS.asserts, position))
+        rerouted += 1
+        if issuer is not None and (
+                issuer, IBIS.asserts, position) not in graph:
+            graph.add((issuer, IBIS.asserts, position))
+
+    persons = sorted(set(graph.subjects(RDF.type, SCHEMA.Person)), key=str)
+    roots = sorted(
+        (node for node in graph.subjects(RDF.type, IBIS.Issue)
+         if isinstance(node, URIRef)),
+        key=str,
+    )
+    for person in persons:
+        # Demotion: a contextual entity, never an authoring agent.
+        for triple in list(graph.triples((person, IBIS.asserts, None))):
+            graph.remove(triple)
+        if roots:
+            graph.add((roots[0], SCHEMA.about, person))
+    if rerouted:
+        notes.append(
+            "Post-processing (resolution): re-routed "
+            f"{rerouted} ibis:asserts edge(s) from non-organizational "
+            "subjects to the issuing organization.")
+    if persons:
+        notes.append(
+            "Post-processing (resolution): demoted "
+            f"{len(persons)} schema:Person node(s) to mentioned entities; "
+            "only the organization asserts.")
+
+    speech_acts = sorted(set(graph.subjects(RDF.type, EX.SpeechAct)), key=str)
+    for node in speech_acts:
+        remove_node(graph, node)
+    if speech_acts:
+        notes.append(
+            "Post-processing (resolution): removed "
+            f"{len(speech_acts)} ex:SpeechAct node(s).")
+
+    # With every authoring turn gone the claims could float unattributed.
+    # The issuing body is the only legitimate speaker this genre has.
     positions = sorted(position_nodes(graph), key=str)
-    if organizations and positions:
-        issuer = organizations[0]
+    if issuer is not None:
         unattributed = [
             position for position in positions
             if not list(graph.triples((None, IBIS.asserts, position)))

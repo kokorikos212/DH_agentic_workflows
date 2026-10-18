@@ -82,6 +82,36 @@ ex:Person_President a schema:Person ; rdfs:label "University President" ;
     ibis:asserts ex:Pos_Guard .
 """
 
+#: A resolution about an incident: the student is the patient, the officer a
+#: third party, and only the Senate is the authoring body.
+THIRD_PARTY_TEXT = """\
+Απόφαση ΔΣ 88/2026
+Το Διοικητικό Συμβούλιο καταδικάζει την επίθεση σε βάρος φοιτητή.
+"""
+
+#: What stage 2 returned: both third parties were mistaken for authors because
+#: they are grammatical subjects of the incident, not of the resolution.
+THIRD_PARTY_EXTRACTION = """\
+@prefix ex: <http://example.org/ontology/> .
+@prefix ibis: <http://purl.org/ibis#> .
+@prefix aif: <http://www.arg.tech/aif#> .
+@prefix schema: <https://schema.org/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+ex:Issue_Attack a ibis:Issue ; rdfs:label "Attack outside the faculty" .
+ex:Pos_Condemn a ibis:Position, aif:I-node ;
+    rdfs:label "Condemn the attack" ;
+    ibis:respondsTo ex:Issue_Attack .
+ex:Pos_Protect a ibis:Position, aif:I-node ;
+    rdfs:label "Protect the student" ;
+    ibis:respondsTo ex:Issue_Attack .
+ex:Org_Senate a schema:Organization ; rdfs:label "The Senate" .
+ex:Person_Student a schema:Person ; rdfs:label "Γιάννης" ;
+    ibis:asserts ex:Pos_Condemn .
+ex:Person_Officer a schema:Person ; rdfs:label "Security officer" ;
+    ibis:asserts ex:Pos_Protect .
+"""
+
 DELIBERATION_TEXT = """\
 Maria: I support extending the library hours.
 Nikos: I disagree because the cost is too high.
@@ -154,7 +184,11 @@ def test_resolution_emits_one_organization_without_rebuttals():
 
     organizations = _types(graph, SCHEMA.Organization)
     assert organizations == {EX.Org_Senate}
-    assert _types(graph, SCHEMA.Person) == set()
+    # The officer is demoted to a mentioned entity, not deleted, but never
+    # authors a Position.
+    assert _types(graph, SCHEMA.Person) == {EX.Person_President}
+    assert list(graph.triples((EX.Person_President, IBIS.asserts, None))) == []
+    assert (EX.Issue_Security, SCHEMA.about, EX.Person_President) in graph
     assert (EX.Org_Senate, IBIS.asserts, EX.Pos_Guard) in graph
     assert (EX.Org_Senate, IBIS.asserts, EX.Pos_Budget) in graph
 
@@ -167,6 +201,39 @@ def test_resolution_emits_one_organization_without_rebuttals():
     assert (EX.Pos_Guard, SCHEMA.isBasedOn, EX.Ev_Audit) in graph
     # The phantom audit lost its only reason to exist.
     assert EX.Ev_Phantom not in set(graph.subjects())
+
+
+def test_resolution_reroutes_person_assertions_to_the_organization():
+    """Third parties mentioned in the incident never become the author.
+
+    The extraction bound both the student (patient) and the officer (third
+    party) to Positions with ``ibis:asserts``. In resolution mode only the
+    issuing Organization may assert a claim; the persons survive as
+    contextual entities linked from the Issue with ``schema:about``.
+    """
+    genre = detect_discourse_genre(THIRD_PARTY_TEXT)
+    assert genre is DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION
+    ttl, notes = enforce_genre_constraints(
+        THIRD_PARTY_EXTRACTION, genre, source_text=THIRD_PARTY_TEXT)
+    graph = _graph(ttl)
+
+    positions = {EX.Pos_Condemn, EX.Pos_Protect}
+    assert positions == set(graph.subjects(RDF.type, IBIS.Position))
+    # Target (i): every Position is asserted by the Organization.
+    for position in positions:
+        assert set(graph.subjects(IBIS.asserts, position)) == {
+            EX.Org_Senate}, position
+    # Target (ii): no assertion edge has a Person at its origin.
+    assert set(graph.subjects(IBIS.asserts)) == {EX.Org_Senate}
+    assert list(graph.triples((EX.Person_Student, IBIS.asserts, None))) == []
+    assert list(graph.triples((EX.Person_Officer, IBIS.asserts, None))) == []
+
+    # Demotion, not deletion: the patient and the officer stay in the graph.
+    assert _types(graph, SCHEMA.Person) == {
+        EX.Person_Student, EX.Person_Officer}
+    assert (EX.Issue_Attack, SCHEMA.about, EX.Person_Student) in graph
+    assert (EX.Issue_Attack, SCHEMA.about, EX.Person_Officer) in graph
+    assert any("demoted" in note.lower() for note in notes)
 
 
 def test_dialogue_keeps_speakers_speech_acts_and_conflicts():

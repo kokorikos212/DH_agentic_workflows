@@ -4,7 +4,8 @@
 export interface GraphNodeData {
   id: string;
   label: string;
-  type: 'ibis:Issue' | 'ibis:Position' | 'schema:Person' | 'prov:Activity' | 'skos:Concept';
+  type: 'ibis:Issue' | 'ibis:Position' | 'schema:Person' | 'schema:Organization'
+    | 'prov:Activity' | 'skos:Concept';
   speaker?: string;
   claimText?: string;
   timestamp?: string;
@@ -15,7 +16,17 @@ export interface GraphEdgeData {
   source: string;
   target: string;
   label: string;
-  type: 'ibis:rebuts' | 'ibis:respondsTo' | 'ibis:asserts' | 'schema:about' | 'aif:conflicts' | 'schema:isBasedOn';
+  type: 'ibis:rebuts' | 'ibis:respondsTo' | 'ibis:asserts' | 'schema:about'
+    | 'aif:conflicts' | 'schema:isBasedOn' | 'ibis:endorses' | 'aif:supports';
+}
+
+/** The three discourse shapes the backend can detect before synthesis. */
+export type DiscourseGenre = 'resolution' | 'deliberation' | 'statement';
+
+export interface TriageResponse {
+  ok: boolean;
+  genre: DiscourseGenre;
+  error?: string;
 }
 
 export interface HealthReport {
@@ -33,6 +44,8 @@ export interface SynthesizeResponse {
   ttl: string;
   html?: string;
   note: string;
+  /** The genre the backend actually synthesized with. */
+  genre?: DiscourseGenre;
   nodes: GraphNodeData[];
   edges: GraphEdgeData[];
   health: HealthReport;
@@ -180,12 +193,19 @@ export interface JobStatusResponse {
 }
 
 export const api = {
-  synthesize: (text: string, userId: string, projectId: string) =>
+  synthesize: (text: string, userId: string, projectId: string,
+               genre?: DiscourseGenre) =>
     post<SynthesizeResponse>('/api/synthesize_graph', {
       text,
       user_id: userId,
       project_id: projectId,
+      // Omit the key entirely in auto mode: the backend detects the genre
+      // from the corpus it actually receives.
+      ...(genre ? { genre } : {}),
     }),
+
+  triage: (text: string) =>
+    post<TriageResponse>('/api/triage', { text }),
 
   sparql: (ttl: string, query: string) =>
     post<SparqlResponse>('/api/sparql', { ttl, query }),

@@ -52,14 +52,14 @@ import {
   ChevronRight
 } from 'lucide-react';
 
-import { api, HealthReport, ProcessedVideo } from './api';
+import { api, DiscourseGenre, HealthReport, ProcessedVideo } from './api';
 import LoggingPage from './components/LoggingPage';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 interface GraphNodeData {
   id: string;
   label: string;
-  type: 'ibis:Issue' | 'ibis:Position' | 'schema:Person' | 'prov:Activity' | 'skos:Concept';
+  type: 'ibis:Issue' | 'ibis:Position' | 'schema:Person' | 'schema:Organization' | 'prov:Activity' | 'skos:Concept';
   speaker?: string;
   claimText?: string;
   timestamp?: string;
@@ -70,7 +70,7 @@ interface GraphEdgeData {
   source: string;
   target: string;
   label: string;
-  type: 'ibis:rebuts' | 'ibis:respondsTo' | 'ibis:asserts' | 'schema:about' | 'aif:conflicts' | 'schema:isBasedOn';
+  type: 'ibis:rebuts' | 'ibis:respondsTo' | 'ibis:asserts' | 'schema:about' | 'aif:conflicts' | 'schema:isBasedOn' | 'ibis:endorses' | 'aif:supports';
 }
 
 interface BenchmarkCase {
@@ -126,10 +126,13 @@ interface AgentMessage {
 // ibis:rebuts / aif:conflicts ➔ Crimson Red (#EF4444)
 // skos:Concept ➔ Purple (#8B5CF6)
 // schema:Person / prov:Activity ➔ Sky Blue (#0EA5E9)
+// schema:Organization ➔ Teal (#14B8A6)
+// aif:supports / ibis:endorses ➔ Emerald Green (#10B981)
 const TYPE_COLOR_MAP: Record<string, string> = {
   'ibis:Issue': '#F59E0B',
   'ibis:Position': '#10B981',
   'schema:Person': '#0EA5E9',
+  'schema:Organization': '#14B8A6',
   'prov:Activity': '#0EA5E9',
   'skos:Concept': '#8B5CF6'
 };
@@ -140,7 +143,9 @@ const EDGE_COLOR_MAP: Record<string, string> = {
   'ibis:respondsTo': '#3B82F6',
   'ibis:asserts': '#0EA5E9',
   'schema:about': '#8B5CF6',
-  'schema:isBasedOn': '#6366F1'
+  'schema:isBasedOn': '#6366F1',
+  'ibis:endorses': '#10B981',
+  'aif:supports': '#10B981'
 };
 
 // ── Invariant IV: 3-7 word concise label abstraction ──────────────────────────
@@ -256,8 +261,10 @@ function generatePyvisHtml(nodes: GraphNodeData[], edges: GraphEdgeData[]): stri
     <div class="legend-item"><span class="dot" style="background:#F59E0B"></span> ibis:Issue</div>
     <div class="legend-item"><span class="dot" style="background:#10B981"></span> ibis:Position / AIF</div>
     <div class="legend-item"><span class="dot" style="background:#0EA5E9"></span> schema:Person</div>
+    <div class="legend-item"><span class="dot" style="background:#14B8A6"></span> schema:Organization</div>
     <div class="legend-item"><span class="dot" style="background:#8B5CF6"></span> skos:Concept</div>
     <div class="legend-item"><span style="color:#EF4444;font-weight:bold;">&#8594;</span> ibis:rebuts</div>
+    <div class="legend-item"><span style="color:#10B981;font-weight:bold;">&#8594;</span> aif:supports / ibis:endorses</div>
   </div>
 
   <div id="network-viewport"></div>
@@ -1715,7 +1722,7 @@ export default function App() {
   const [telemetryLogs, setTelemetryLogs] = useState<TelemetryEntry[]>([
     telemetryLine('Authentic Talos RDF Visualizer initialized (Vis.js engine online).'),
     telemetryLine('In-memory rdflib SPARQL execution layer active.'),
-    telemetryLine('Namespace Color Tokens: ibis:Issue(#F59E0B), ibis:Position(#10B981), ibis:rebuts(#EF4444), skos:Concept(#8B5CF6), schema:Person(#0EA5E9).')
+    telemetryLine('Namespace Color Tokens: ibis:Issue(#F59E0B), ibis:Position(#10B981), ibis:rebuts(#EF4444), skos:Concept(#8B5CF6), schema:Person(#0EA5E9), schema:Organization(#14B8A6), aif:supports/ibis:endorses(#10B981).')
   ]);
   const [isTelemetryOpen, setIsTelemetryOpen] = useState<boolean>(true);
 
@@ -2083,7 +2090,7 @@ export default function App() {
     setTelemetryLogs([
       telemetryLine('Authentic Talos RDF Visualizer initialized (Vis.js engine online).'),
       telemetryLine('In-memory rdflib SPARQL execution layer active.'),
-      telemetryLine('Namespace Color Tokens: ibis:Issue(#F59E0B), ibis:Position(#10B981), ibis:rebuts(#EF4444), skos:Concept(#8B5CF6), schema:Person(#0EA5E9).')
+      telemetryLine('Namespace Color Tokens: ibis:Issue(#F59E0B), ibis:Position(#10B981), ibis:rebuts(#EF4444), skos:Concept(#8B5CF6), schema:Person(#0EA5E9), schema:Organization(#14B8A6), aif:supports/ibis:endorses(#10B981).')
     ]);
     addLog(`Session authenticated for user ${username}`);
     try {
@@ -3059,6 +3066,14 @@ export default function App() {
                     <div className="flex items-center gap-2 bg-slate-950 p-2 rounded border border-slate-800 col-span-2">
                       <span className="w-3 h-3 rounded-full bg-[#0EA5E9]"></span>
                       <span className="text-slate-300">schema:Person / prov:Activity (#0EA5E9)</span>
+                    </div>
+                    <div className="flex items-center gap-2 bg-slate-950 p-2 rounded border border-slate-800">
+                      <span className="w-3 h-3 rounded-full bg-[#14B8A6]"></span>
+                      <span className="text-slate-300">schema:Organization (#14B8A6)</span>
+                    </div>
+                    <div className="flex items-center gap-2 bg-slate-950 p-2 rounded border border-slate-800">
+                      <span className="w-3 h-3 rounded-full bg-[#10B981]"></span>
+                      <span className="text-slate-300">aif:supports / ibis:endorses (#10B981)</span>
                     </div>
                   </div>
                 </div>

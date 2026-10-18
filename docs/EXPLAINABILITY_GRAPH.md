@@ -21,24 +21,56 @@ is right and this file is a bug.
 ## 1. Lifecycle — transcript to triples
 
 One function owns the whole path:
-[`build_discourse_graph(text, user_id, project_id)`](../src/core/discourse_graph/builder.py#L142).
+[`build_discourse_graph(text, user_id, project_id, genre=None)`](../src/core/discourse_graph/builder.py#L142).
 It returns `(turtle, embedded_html, note)` and is called by
-`POST /api/synthesize_graph`. Seven stages, in order:
+`POST /api/synthesize_graph`. Seven stages, in order, with two deterministic
+checkpoints between them:
 
 ### Stage 1 — Guard
 
 An empty corpus is refused before any API call is paid for. Returns
 `("", "", "Error: empty corpus.")`.
 
+### Stage 1.5 — Triage
+
+[`detect_discourse_genre`](../src/core/discourse_graph/triage.py) classifies
+the corpus **before** any model call, from regex cues only — no LLM, no
+network. It returns one of three
+[`DiscourseGenre`](../src/core/discourse_graph/triage.py) values:
+
+| Genre | Shape | Typical cues |
+| --- | --- | --- |
+| `resolution` | One institution speaking with one voice | `Resolution`, `Decision No.`, `Board of Directors`, `General Assembly`, and their Greek equivalents |
+| `deliberation` | Several speakers taking turns | two or more `Name:` speaker labels, or `Turn N:` markers |
+| `statement` | One person, one position | neither of the above (the fallback) |
+
+Dialogue markers are checked **before** institutional headers: a transcript
+of a board meeting contains the word "resolution" and would otherwise be
+classified from the wrong cue. Accent stripping makes the Greek headers match
+whether or not the source capitalised them (uppercase Greek drops accents).
+`coerce_genre` validates an explicit caller-supplied value; the same call
+backs the genre selector's manual override and the `POST /api/triage`
+pre-flight the UI uses to label the selector.
+
 ### Stage 2 — Extract
 
-`src.pipeline.run_pipeline` (Digital_Humanities) is driven with
-[`SYSTEM_PROMPT`](../src/core/discourse_graph/builder.py#L105) and up to 12
-iterations. The prompt states the ontology, the invariants and the output
+`src.pipeline.run_pipeline` (Digital_Humanities) is driven with the prompt
+profile for the resolved genre
+([`system_prompt_for`](../src/core/discourse_graph/builder.py#L287)) and up to
+12 iterations. The prompt states the ontology, the invariants and the output
 envelope, because the extraction model is the one component of this system
-that cannot read the code.
+that cannot read the code. [`SYSTEM_PROMPT`](../src/core/discourse_graph/builder.py#L282)
+remains the **deliberation** profile, so callers that predate the genre work
+get the same prompt they always did.
 
-It states the ontology *literally* — the nine namespace declarations are
+Each profile pins what its genre must not produce: a resolution may use
+`schema:Organization`, `ibis:Issue`/`Position`, `aif:supports`,
+`schema:isBasedOn` and `skos:Concept` but not `ibis:rebuts`,
+`aif:conflicts` or `schema:Person`; a deliberation keeps persons, speech
+acts and rebuttals; a statement permits one person and one position and bans
+synthetic opposition.
+
+It states the ontology *literally* — the ten namespace declarations are
 generated from `ontology.PREFIXES`, and the node classes are listed by name.
 A hand-written copy would be a second source of truth that drifts, and this
 one did: the prompt named no namespaces and no classes, so a live run reached
@@ -79,6 +111,28 @@ network error, malformed JSON, a model that answers with prose — collapses to
 The ordering is deliberate: cleaning is free, validation is cheap and local,
 repair costs money.
 
+### Stage 5.5 — Genre enforcement
+
+[`enforce_genre_constraints`](../src/core/discourse_graph/constraints.py) runs
+after repair and before verification, and only on a response that did **not**
+fall back to the benchmark graph. It is deterministic triple rewriting,
+because the prompt asks for a constraint and the graph must be guaranteed to
+hold it: a model that ignores `FORBIDDEN PREDICATES` cannot ship a false
+rebuttal.
+
+| Genre | Rewrite |
+| --- | --- |
+| `resolution` | every `ibis:rebuts`/`aif:conflicts` becomes `aif:supports` (self-loops are dropped); every `schema:Person` and `ex:SpeechAct` node is removed |
+| `statement` | Positions not grounded by `ibis:respondsTo` or a positive relational edge are removed as synthetic counter-claims; all surviving rebuttal edges are dropped; only the person asserting the most surviving Positions is kept |
+| `deliberation` | vocabulary is left alone; only isolation binding applies |
+
+Every genre then binds isolated subject nodes to the root `ibis:Issue` —
+Positions by `ibis:respondsTo`, other nodes by `schema:about` — so Invariant
+I is enforced structurally rather than hoped for. Every rewrite appends a
+sentence to the `note`, so the UI reports exactly what was changed.
+Isolation binding is skipped when there is no root Issue, and the note says
+so when there were candidates to bind.
+
 ### Stage 6 — Verify
 
 [`verify_invariants`](../src/core/discourse_graph/invariants.py#L281) parses
@@ -111,12 +165,13 @@ Canonical namespaces, defined once in
 
 | Prefix | Namespace | Used for |
 | --- | --- | --- |
-| `ibis` | `http://purl.org/ibis#` | Issue / Position / `respondsTo` / `rebuts` / `asserts` |
-| `aif` | `http://www.arg.tech/aif#` | `I-node`, `conflicts`, and `aif:claimText` for verbatim wording |
+| `ibis` | `http://purl.org/ibis#` | Issue / Position / `respondsTo` / `rebuts` / `asserts` / `endorses` |
+| `aif` | `http://www.arg.tech/aif#` | `I-node`, `conflicts`, `supports`, and `aif:claimText` for verbatim wording |
 | `skos` | `http://www.w3.org/2004/02/skos/core#` | `Concept` — the topics a debate orbits |
 | `prov` | `http://www.w3.org/ns/prov#` | Provenance (`wasAttributedTo`) |
-| `schema` | `https://schema.org/` | `Person`, `isBasedOn`, `mentions`, `speaker` |
+| `schema` | `https://schema.org/` | `Person`, `Organization`, `isBasedOn`, `mentions`, `speaker` |
 | `ex` | `http://example.org/ontology/` | Local terms: `justificationWeight`, `SpeechAct`, `durationSeconds` |
+| `nif` | `http://persistence.uni-leipzig.org/nlp2rdf/ontologies/nif-core#` | `anchorOf` — the verbatim span an evidence node is grounded in |
 
 Two URIs are load-bearing and easy to get wrong:
 
@@ -223,6 +278,13 @@ interface in `frontend/src/api.ts`, and reports failures as `{"error": …}` so
 a diagnostics outage degrades the panel rather than failing the request. The
 two are complementary, not duplicates — a graph can be impeccably well-formed
 while describing a debate in which nobody engages anybody.
+
+`health_fields(ttl, graph=None, genre=None)` accepts the same genre the
+synthesis ran with. A resolution or a statement has no speaker turn-taking,
+so floor time cannot be unequal by construction: those genres report the
+numeric `procedural_equality` of `1.0` directly instead of asking the engine
+to compute a Gini over speech acts that do not exist. An unknown or absent
+genre falls back to the normal computation.
 
 ---
 

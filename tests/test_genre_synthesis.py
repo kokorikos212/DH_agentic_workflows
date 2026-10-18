@@ -277,6 +277,29 @@ class TestPromptProfiles:
         assert "Return a JSON object" in prompt
         assert "ibis:Issue" in prompt
 
+    @pytest.mark.parametrize("genre", list(DiscourseGenre))
+    def test_every_profile_bans_invented_evidence(self, genre):
+        prompt = SYSTEM_PROMPTS[genre]
+        assert "Never invent audits, surveys" in prompt
+        assert "placeholder" in prompt.lower()
+
+    def test_resolution_profile_binds_claims_to_the_collective_actor(self):
+        prompt = SYSTEM_PROMPTS[
+            DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION]
+        assert "COLLECTIVE AGENT" in prompt
+        assert "ibis:asserts" in prompt
+        assert "Do not invent individual officers" in prompt
+
+    def test_deliberation_agreement_requires_a_reified_speech_act(self):
+        prompt = SYSTEM_PROMPTS[DiscourseGenre.MULTI_SPEAKER_DELIBERATION]
+        assert "MUST NOT generate a new competing" in prompt
+        assert "schema:speaker" in prompt
+        assert "ex:durationSeconds" in prompt
+
+    def test_deliberation_anchors_positions_to_reified_turns(self):
+        prompt = SYSTEM_PROMPTS[DiscourseGenre.MULTI_SPEAKER_DELIBERATION]
+        assert "anchored to at least one reified ex:SpeechAct" in prompt
+
 
 from talos_src.core.discourse_graph.constraints import (  # noqa: E402
     bind_isolated_nodes,
@@ -386,6 +409,45 @@ ex:Person_C a schema:Person ; rdfs:label "Rep Chen" ; ibis:asserts ex:Pos_C ;
     ibis:endorses ex:Pos_A .
 """
 
+STATEMENT_UNANCHORED_TTL = """\
+@prefix ex: <http://example.org/ontology/> .
+@prefix ibis: <http://purl.org/ibis#> .
+@prefix aif: <http://www.arg.tech/aif#> .
+@prefix schema: <https://schema.org/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+ex:Issue_Transit a ibis:Issue ;
+    rdfs:label "Mayor transit funding position" .
+ex:Pos_Mayor a ibis:Position, aif:I-node ;
+    rdfs:label "Fund the transit expansion" ;
+    ex:justificationWeight "0.88"^^<http://www.w3.org/2001/XMLSchema#float> .
+ex:Person_Mayor a schema:Person ;
+    rdfs:label "Mayor" ;
+    ibis:asserts ex:Pos_Mayor .
+"""
+
+EVIDENCE_TTL = """\
+@prefix ex: <http://example.org/ontology/> .
+@prefix ibis: <http://purl.org/ibis#> .
+@prefix schema: <https://schema.org/> .
+@prefix nif: <http://persistence.uni-leipzig.org/nlp2rdf/ontologies/nif-core#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+ex:Issue_Housing a ibis:Issue ; rdfs:label "Student housing question" .
+ex:Pos_Housing a ibis:Position ; rdfs:label "Fund housing subsidies" ;
+    ibis:respondsTo ex:Issue_Housing ;
+    schema:isBasedOn ex:Ev_Cited, ex:Ev_Invented, ex:Ev_Shell .
+ex:Ev_Cited a ex:Evidence ; rdfs:label "Housing insecurity survey" ;
+    nif:anchorOf "40% of students report housing insecurity" .
+ex:Ev_Invented a ex:Evidence ; rdfs:label "Room capacity audit" ;
+    nif:anchorOf "RoomCapacityAudit 2025 found the library overcrowded" .
+ex:Ev_Shell a ex:Evidence ; rdfs:label "Exam stress survey" .
+"""
+
+EVIDENCE_SOURCE = (
+    "A recent survey found that 40% of students report housing insecurity."
+)
+
 
 def _graph(ttl: str) -> Graph:
     graph = Graph()
@@ -439,6 +501,15 @@ class TestResolutionPostProcessing:
         invariant_i = next(i for i in report["invariants"] if i["id"] == "I")
         assert invariant_i["passed"] is True, invariant_i
 
+    def test_issuing_organization_asserts_every_position(self):
+        """Removing officers must not leave the claims unattributed."""
+        ttl, notes = enforce_genre_constraints(
+            RESOLUTION_TTL, DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION)
+        graph = _graph(ttl)
+        for position in (EX.Prop_Labs, EX.Prop_Housing, EX.Prop_Motion):
+            assert (EX.Org_Senate, IBIS.asserts, position) in graph
+        assert any("organization asserts" in note.lower() for note in notes)
+
 
 class TestStatementPostProcessing:
     def test_ghost_position_and_extra_speaker_disappear(self):
@@ -489,6 +560,19 @@ ex:Person_Speaker a schema:Person ;
         assert (EX.Issue_Root, RDF.type, IBIS.Issue) in graph
         assert (EX.Pos_Claim, IBIS.respondsTo, EX.Issue_Root) in graph
 
+    def test_lone_unanchored_position_survives_and_binds_to_root(self):
+        """The only real position must not be pruned as a ghost for a
+        missing edge; it is anchored to the Issue instead."""
+        ttl, notes = enforce_genre_constraints(
+            STATEMENT_UNANCHORED_TTL,
+            DiscourseGenre.SINGLE_POSITION_STATEMENT)
+        graph = _graph(ttl)
+        assert (EX.Pos_Mayor, RDF.type, IBIS.Position) in graph
+        assert (EX.Pos_Mayor, IBIS.respondsTo, EX.Issue_Transit) in graph
+        report = verify_invariants(ttl)
+        invariant_i = next(i for i in report["invariants"] if i["id"] == "I")
+        assert invariant_i["passed"] is True, invariant_i
+
 
 class TestDeliberationPostProcessing:
     def test_rebuttals_and_speakers_are_preserved(self):
@@ -504,6 +588,53 @@ class TestDeliberationPostProcessing:
             DELIBERATION_TTL, DiscourseGenre.MULTI_SPEAKER_DELIBERATION)
         graph = _graph(ttl)
         assert (EX.Person_C, IBIS.endorses, EX.Pos_A) in graph
+
+    def test_explicit_endorsement_beats_a_contradictory_rebuttal(self):
+        """A speaker who endorses a claim cannot also rebut it."""
+        ttl, notes = enforce_genre_constraints(
+            DELIBERATION_TTL + "\nex:Person_C ibis:rebuts ex:Pos_A .\n",
+            DiscourseGenre.MULTI_SPEAKER_DELIBERATION)
+        graph = _graph(ttl)
+        assert (EX.Person_C, IBIS.endorses, EX.Pos_A) in graph
+        assert (EX.Person_C, IBIS.rebuts, EX.Pos_A) not in graph
+        assert any("contradicted" in note.lower() for note in notes)
+
+    def test_unresponsive_position_binds_to_the_root_issue(self):
+        """A sub-claim with no respondsTo is invisible to divergence; anchor it."""
+        ttl, notes = enforce_genre_constraints(
+            DELIBERATION_TTL + (
+                "\nex:Pos_D a ibis:Position, aif:I-node ; "
+                'rdfs:label "Extend library hours" ; '
+                "aif:supports ex:Pos_C .\n"),
+            DiscourseGenre.MULTI_SPEAKER_DELIBERATION)
+        graph = _graph(ttl)
+        assert (EX.Pos_D, IBIS.respondsTo, EX.Issue_Debate) in graph
+        assert any("unresponsive" in note.lower() for note in notes)
+
+
+class TestEvidenceGrounding:
+    def test_cited_evidence_survives(self):
+        ttl, _ = enforce_genre_constraints(
+            EVIDENCE_TTL, DiscourseGenre.MULTI_SPEAKER_DELIBERATION,
+            source_text=EVIDENCE_SOURCE)
+        graph = _graph(ttl)
+        assert (EX.Ev_Cited, RDF.type, EX.Evidence) in graph
+        assert (EX.Pos_Housing, SCHEMA.isBasedOn, EX.Ev_Cited) in graph
+
+    def test_invented_and_unanchored_evidence_is_pruned(self):
+        ttl, notes = enforce_genre_constraints(
+            EVIDENCE_TTL, DiscourseGenre.MULTI_SPEAKER_DELIBERATION,
+            source_text=EVIDENCE_SOURCE)
+        graph = _graph(ttl)
+        assert EX.Ev_Invented not in set(graph.subjects())
+        assert EX.Ev_Shell not in set(graph.subjects())
+        assert any("evidence" in note.lower() for note in notes)
+
+    def test_without_source_text_evidence_is_left_alone(self):
+        ttl, _ = enforce_genre_constraints(
+            EVIDENCE_TTL, DiscourseGenre.MULTI_SPEAKER_DELIBERATION)
+        graph = _graph(ttl)
+        assert (EX.Ev_Invented, RDF.type, EX.Evidence) in graph
 
 
 class TestIsolatedBinding:
@@ -597,6 +728,15 @@ class TestBuilderWiring:
         assert captured["system_prompt"] == SYSTEM_PROMPT
         assert (EX.Pos_A, IBIS.rebuts, EX.Pos_B) in _graph(ttl)
         assert "Post-processing" not in note
+
+    def test_builder_grounds_evidence_against_the_corpus(self, monkeypatch):
+        """The corpus is what evidence must quote; invented audits go."""
+        _install_pipeline(monkeypatch, EVIDENCE_TTL)
+        ttl, _html, _note = builder_module.build_discourse_graph(
+            EVIDENCE_SOURCE, "genre-test-user", "genre-test-project")
+        graph = _graph(ttl)
+        assert (EX.Ev_Cited, RDF.type, EX.Evidence) in graph
+        assert EX.Ev_Invented not in set(graph.subjects())
 
     def test_canonical_fallback_is_not_genre_rewritten(self, monkeypatch):
         _install_pipeline(monkeypatch, "not turtle")

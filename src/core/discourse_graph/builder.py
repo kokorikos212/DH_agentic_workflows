@@ -155,6 +155,12 @@ _COMMON_FOOTER = (
     "    study, audit, metric or document. Attach the verbatim reference with\n"
     "    nif:anchorOf. If nothing is cited, emit no ex:Evidence node; a\n"
     "    standalone Position is completely valid.\n"
+    "  - Never invent audits, surveys, dossiers or figures to satisfy a schema\n"
+    "    path. A placeholder ex:Evidence shell with no verbatim anchor is a\n"
+    "    hallucination: omit it and leave the Position supported by its text\n"
+    "    premise alone.\n"
+    "  - Never invent a speaker, officer or organization the corpus does not\n"
+    "    name.\n"
     "\n"
     "Invariants, all of which must hold:\n"
     "  I.   Every node is reachable from every other — one connected\n"
@@ -202,6 +208,9 @@ _DELIBERATION_BODY = (
     "    without a weight scores zero rather than being dropped.\n"
     "  - Bind evidence with schema:isBasedOn from the Position to the\n"
     "    supporting ex:Evidence node. Evidence carries its own weight.\n"
+    "  - Every ibis:Position is anchored to at least one reified ex:SpeechAct\n"
+    "    whose schema:speaker uttered it; a Position no turn asserts is a\n"
+    "    hallucination.\n"
     "  - Link every Position to the Issue it answers with ibis:respondsTo;\n"
     "    an unlinked Position is invisible to node divergence.\n"
     "  - Link claims to their skos:Concept topics with skos:related so the\n"
@@ -215,9 +224,12 @@ _DELIBERATION_BODY = (
     "becomes ibis:endorses or aif:supports.\n"
     "\n"
     "EXPLICIT AGREEMENT: when a speaker says they agree, support, or endorse a\n"
-    "position (for example \"συμφωνώ απόλυτα\" or \"I fully agree\"), link that\n"
-    "speaker or speech act to the existing proposition with ibis:endorses or\n"
-    "aif:supports. Never turn agreement into a competing rebuttal.\n"
+    "position (for example \"συμφωνώ απόλυτα\" or \"I fully agree\"), reify that\n"
+    "utterance as an ex:SpeechAct a prov:Activity with schema:speaker and\n"
+    "ex:durationSeconds, then link it to the existing proposition with\n"
+    "ibis:endorses or aif:supports. You MUST NOT generate a new competing\n"
+    "ibis:Position that rebuts the agreed motion; agreement endorses the\n"
+    "existing proposition, it never attacks it.\n"
     "\n"
     "PHATIC NOISE: administrative and departure chatter (\"let's vote so we\n"
     "can leave\", greetings, thanks) must not become a node.\n"
@@ -231,10 +243,16 @@ _RESOLUTION_BODY = (
     "\n"
     "Allowed classes: schema:Organization, ibis:Issue, ibis:Position (also\n"
     "type it aif:I-node), skos:Concept, ex:Evidence.\n"
-    "Allowed predicates: aif:supports, schema:isBasedOn, ibis:respondsTo,\n"
-    "skos:related, schema:about, nif:anchorOf.\n"
+    "Allowed predicates: ibis:asserts, aif:supports, schema:isBasedOn,\n"
+    "ibis:respondsTo, skos:related, schema:about, nif:anchorOf.\n"
     "FORBIDDEN PREDICATES: ibis:rebuts, aif:conflicts\n"
     "FORBIDDEN CLASSES: schema:Person, ex:SpeechAct\n"
+    "\n"
+    "COLLECTIVE AGENT: the issuing body acts as one schema:Organization. Bind\n"
+    "every ibis:Position to it with ibis:asserts (ex:Org ibis:asserts\n"
+    "ex:Position). Do not invent individual officers such as a President,\n"
+    "Secretary or Member unless the corpus names that person; a fabricated\n"
+    "office-holder is a hallucination.\n"
     "\n"
     "All internal propositions issued by the same organization MUST connect\n"
     "with aif:supports or schema:isBasedOn. There is no speaker turn-taking\n"
@@ -409,7 +427,8 @@ def build_discourse_graph(text: str, user_id: str,
     # The canonical benchmark is a fixed debate document. Rewriting it under a
     # resolution profile would misrepresent both the fallback and the genre.
     if not used_fallback:
-        ttl, post_notes = enforce_genre_constraints(ttl, resolved_genre)
+        ttl, post_notes = enforce_genre_constraints(
+            ttl, resolved_genre, source_text=text)
         for post_note in post_notes:
             note = _note(note, post_note)
 

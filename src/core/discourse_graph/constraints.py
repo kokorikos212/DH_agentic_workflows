@@ -9,25 +9,36 @@ an unparseable document — the caller has already validated the Turtle.
 Rules (see ``docs/superpowers/specs/2026-10-18-genre-adaptive-extraction-design.md``):
 
 * resolution — rebuttals become ``aif:supports``; self-loops are dropped;
-  ``schema:Person`` and ``ex:SpeechAct`` nodes are removed.
+  ``schema:Person`` and ``ex:SpeechAct`` nodes are removed; the remaining
+  collective ``schema:Organization`` is made to ``ibis:asserts`` every
+  Position so no claim is left unattributed.
 * statement — ungrounded Positions (no ``ibis:respondsTo`` and no positive
-  relational edge) are removed as synthetic counter-claims; all remaining
-  rebuttals are dropped; only the speaker asserting the most surviving
-  Positions is kept.
-* deliberation — no structural rewriting.
-* every genre — isolated URI nodes bind to the first root ``ibis:Issue``.
+  relational edge) are removed as synthetic counter-claims, except that a
+  document whose only Position is ungrounded keeps it (that is the real
+  claim, not an invented critic); all remaining rebuttals are dropped; only
+  the speaker asserting the most surviving Positions is kept.
+* deliberation — no structural rewriting, but a rebuttal contradicted by
+  the same subject's ``ibis:endorses``/``aif:supports`` edge is dropped.
+* every genre — a Position without ``ibis:respondsTo`` is anchored to the
+  root ``ibis:Issue``; isolated URI nodes bind the same way; and when the
+  caller supplies the corpus, ``ex:Evidence`` nodes whose ``nif:anchorOf``
+  is not a verbatim substring of it are pruned.
 """
 
 from __future__ import annotations
 
+import unicodedata
 from typing import List, Tuple
 
 from rdflib import Graph, RDF, URIRef
 
 from .ontology import (
     AIF,
+    EVIDENCE_CLASS,
+    EVIDENCE_GROUNDING_PREDICATE,
     EX,
     IBIS,
+    ORGANIZATION_CLASS,
     POSITIVE_RELATIONAL_PREDICATES,
     REBUTTAL_PREDICATES,
     SCHEMA,
@@ -56,6 +67,67 @@ def _remove_node(graph: Graph, node: URIRef) -> None:
     incident += list(graph.triples((None, None, node)))
     for triple in incident:
         graph.remove(triple)
+
+
+def _normalize_for_grounding(text: str) -> str:
+    """Case-, accent- and whitespace-insensitive form for substring checks."""
+    decomposed = unicodedata.normalize("NFD", text.casefold())
+    stripped = "".join(ch for ch in decomposed
+                       if not unicodedata.combining(ch))
+    return " ".join(stripped.split())
+
+
+def _prune_ungrounded_evidence(graph: Graph,
+                               source_text: str) -> List[str]:
+    """Drop ``ex:Evidence`` whose anchor is not quoted by the corpus.
+
+    An evidence node is grounded only by a ``nif:anchorOf`` string that
+    appears verbatim (modulo case, accents and whitespace) in the source.
+    Empty shells and invented audits fail that test by construction. Without
+    a corpus there is nothing to check against, so nothing is removed.
+    """
+    normalized_source = _normalize_for_grounding(source_text)
+    if not normalized_source:
+        return []
+    removed = 0
+    evidence_nodes = sorted(
+        set(graph.subjects(RDF.type, EVIDENCE_CLASS)), key=str)
+    for node in evidence_nodes:
+        anchors = [str(value) for value in
+                   graph.objects(node, EVIDENCE_GROUNDING_PREDICATE)]
+        grounded = any(
+            anchor.strip()
+            and _normalize_for_grounding(anchor) in normalized_source
+            for anchor in anchors
+        )
+        if not grounded:
+            _remove_node(graph, node)
+            removed += 1
+    if not removed:
+        return []
+    return ["Post-processing: removed "
+            f"{removed} ex:Evidence node(s) with no verbatim anchor in the "
+            "corpus."]
+
+
+def _drop_contradicted_rebuttals(graph: Graph) -> List[str]:
+    """A subject that endorses/supports a target cannot also rebut it."""
+    dropped = 0
+    for predicate in REBUTTAL_PREDICATES:
+        for subject, _predicate, obj in list(
+                graph.triples((None, predicate, None))):
+            supported = any(
+                (subject, support, obj) in graph
+                for support in (IBIS.endorses, AIF.supports)
+            )
+            if supported:
+                graph.remove((subject, predicate, obj))
+                dropped += 1
+    if not dropped:
+        return []
+    return ["Post-processing: dropped "
+            f"{dropped} rebuttal edge(s) contradicted by an endorsement of "
+            "the same target."]
 
 
 def _resolution_rules(graph: Graph) -> List[str]:
@@ -88,6 +160,24 @@ def _resolution_rules(graph: Graph) -> List[str]:
             "Post-processing (resolution): removed "
             f"{len(persons)} schema:Person and {len(speech_acts)} "
             "ex:SpeechAct node(s).")
+
+    # With the officers gone the claims would float unattributed. The
+    # issuing body is the only legitimate speaker this genre has.
+    organizations = sorted(
+        set(graph.subjects(RDF.type, ORGANIZATION_CLASS)), key=str)
+    positions = sorted(_position_nodes(graph), key=str)
+    if organizations and positions:
+        issuer = organizations[0]
+        unattributed = [
+            position for position in positions
+            if not list(graph.triples((None, IBIS.asserts, position)))
+        ]
+        for position in unattributed:
+            graph.add((issuer, IBIS.asserts, position))
+        if unattributed:
+            notes.append(
+                "Post-processing (resolution): the organization asserts "
+                f"{len(unattributed)} Position(s) left without a speaker.")
     return notes
 
 
@@ -111,12 +201,29 @@ def _statement_rules(graph: Graph) -> List[str]:
          if not _is_grounded(graph, position)),
         key=str,
     )
-    for position in ungrounded:
+    positions = _position_nodes(graph)
+    kept: set = set()
+    if ungrounded and len(ungrounded) == len(positions):
+        # Nothing is grounded, so this is not the invented-critic shape:
+        # the document's only Position is the speaker's real claim. Keep
+        # the best attested one and let the binding pass anchor it.
+        def rank(position: URIRef):
+            asserted = sum(1 for _ in graph.subjects(IBIS.asserts, position))
+            weight = next(graph.objects(position, EX.justificationWeight), None)
+            try:
+                numeric = float(weight)
+            except (TypeError, ValueError):
+                numeric = 0.0
+            return (asserted, numeric, str(position))
+
+        kept = {max(ungrounded, key=rank)}
+    removed = [position for position in ungrounded if position not in kept]
+    for position in removed:
         _remove_node(graph, position)
-    if ungrounded:
+    if removed:
         notes.append(
             "Post-processing (statement): removed "
-            f"{len(ungrounded)} ungrounded Position(s) as synthetic "
+            f"{len(removed)} ungrounded Position(s) as synthetic "
             "counter-claims.")
 
     rebuttals = 0
@@ -196,8 +303,37 @@ def bind_isolated_nodes(graph: Graph) -> List[str]:
             "issue."]
 
 
-def enforce_genre_constraints(ttl: str,
-                              genre: DiscourseGenre) -> Tuple[str, List[str]]:
+def bind_unresponsive_positions(graph: Graph) -> List[str]:
+    """Give every Position an ``ibis:respondsTo`` edge to the root Issue.
+
+    A Position may be well connected to other claims and still never answer
+    the document's question — Invariant I does not catch that, but node
+    divergence cannot see the claim. The binding is deterministic: the
+    first root Issue in IRI order. No root means no edge is invented.
+    """
+    roots = sorted(
+        (node for node in graph.subjects(RDF.type, IBIS.Issue)
+         if isinstance(node, URIRef)),
+        key=str,
+    )
+    if not roots:
+        return []
+    root = roots[0]
+    bound = 0
+    for position in sorted(_position_nodes(graph), key=str):
+        if not list(graph.triples((position, IBIS.respondsTo, None))):
+            graph.add((position, IBIS.respondsTo, root))
+            bound += 1
+    if not bound:
+        return []
+    return [f"Post-processing: attached {bound} unresponsive Position(s) "
+            "to the root issue."]
+
+
+def enforce_genre_constraints(
+        ttl: str,
+        genre: DiscourseGenre,
+        source_text: str = "") -> Tuple[str, List[str]]:
     """Return ``(rewritten_ttl, notes)``. Notes are empty when nothing changed."""
     graph = Graph()
     try:
@@ -206,11 +342,17 @@ def enforce_genre_constraints(ttl: str,
         return ttl, []
 
     notes: List[str] = []
+    # Evidence grounding runs first: a fabricated audit is not evidence a
+    # later rule should spend effort preserving.
+    if source_text:
+        notes.extend(_prune_ungrounded_evidence(graph, source_text))
+    notes.extend(_drop_contradicted_rebuttals(graph))
     if genre is DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION:
         notes.extend(_resolution_rules(graph))
     elif genre is DiscourseGenre.SINGLE_POSITION_STATEMENT:
         notes.extend(_statement_rules(graph))
 
+    notes.extend(bind_unresponsive_positions(graph))
     notes.extend(bind_isolated_nodes(graph))
     if not notes or not list(graph):
         return ttl, notes

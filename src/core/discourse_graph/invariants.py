@@ -47,6 +47,7 @@ from .ontology import (
     normalize_namespace,
     short_name,
 )
+from .triage import DiscourseGenre, coerce_genre
 
 logger = logging.getLogger("talos.core.discourse_graph.invariants")
 
@@ -318,7 +319,8 @@ def summarize(report: Dict[str, Any]) -> str:
 
 # ── Invariant verification as the UI consumes it ────────────────────────────
 
-def health_fields(ttl: str, graph: Graph | None = None) -> Dict[str, Any]:
+def health_fields(ttl: str, graph: Graph | None = None,
+                  genre: DiscourseGenre | str | None = None) -> Dict[str, Any]:
     """Invariant summary in the shape the Studio's health panel expects.
 
     Distinct from :func:`verify_invariants` on purpose. ``verify_invariants``
@@ -348,6 +350,14 @@ def health_fields(ttl: str, graph: Graph | None = None) -> Dict[str, Any]:
     without a code change. A graph the Gini cannot be taken over still reports
     the em dash, and the two documented ``1.0`` defaults (no speech acts at
     all; a single speaker) pass through as the numbers they are.
+
+    ``genre`` relaxes the one metric that does not apply to a single-voice
+    document. A resolution or a statement has no speaker turn-taking, so floor
+    time cannot be unequal by construction: those genres report the numeric
+    ``1.0`` directly instead of invoking the engine and logging that it found
+    no speech acts. The keyword is optional and validated by
+    :func:`~.triage.coerce_genre`; an unknown value falls back to the normal
+    computation.
     """
     try:
         from src.analytics.health_diagnostics import (  # Digital_Humanities
@@ -365,7 +375,14 @@ def health_fields(ttl: str, graph: Graph | None = None) -> Dict[str, Any]:
             "is_healthy": bool(siloing.get("is_healthy", False)),
             "health_verdict": str(rep.get("health_verdict", "—")),
         }
-        if fields["procedural_equality"] == "—":
+        resolved_genre = coerce_genre(genre)
+        single_source = resolved_genre in (
+            DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION,
+            DiscourseGenre.SINGLE_POSITION_STATEMENT,
+        )
+        if single_source:
+            fields["procedural_equality"] = 1.0
+        elif fields["procedural_equality"] == "—":
             fields["procedural_equality"] = _procedural_equality(
                 ttl, graph, compute_procedural_equality)
         return fields

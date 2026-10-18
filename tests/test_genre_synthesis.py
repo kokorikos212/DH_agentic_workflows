@@ -539,3 +539,55 @@ class TestBuilderWiring:
         assert ttl == builder_module.CANONICAL_BUDGET_TTL
         assert "rebuts" in ttl
         assert "canonical benchmark" in note.lower()
+
+
+from talos_src.core.discourse_graph.invariants import health_fields  # noqa: E402
+from talos_src.core.discourse_graph.sparql import evaluate_presets  # noqa: E402
+
+
+UNEQUAL_FLOOR_TTL = """\
+@prefix ex: <http://example.org/ontology/> .
+@prefix ibis: <http://purl.org/ibis#> .
+@prefix schema: <https://schema.org/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+ex:Issue a ibis:Issue ; rdfs:label "Floor time question" .
+ex:Turn_A a ex:SpeechAct, prov:Activity ;
+    schema:speaker ex:Speaker_A ; ex:durationSeconds "10"^^xsd:float .
+ex:Turn_B a ex:SpeechAct, prov:Activity ;
+    schema:speaker ex:Speaker_B ; ex:durationSeconds "90"^^xsd:float .
+ex:Speaker_A a schema:Person ; rdfs:label "Speaker A" .
+ex:Speaker_B a schema:Person ; rdfs:label "Speaker B" .
+"""
+
+
+class TestHealthRelaxation:
+    def test_single_source_reports_numeric_one(self):
+        for genre in (DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION,
+                      DiscourseGenre.SINGLE_POSITION_STATEMENT):
+            health = health_fields(UNEQUAL_FLOOR_TTL, genre=genre)
+            assert health["procedural_equality"] == 1.0
+            assert isinstance(health["procedural_equality"], float)
+
+    def test_deliberation_still_computes_floor_time(self):
+        health = health_fields(
+            UNEQUAL_FLOOR_TTL, genre=DiscourseGenre.MULTI_SPEAKER_DELIBERATION)
+        assert health["procedural_equality"] == pytest.approx(0.6)
+
+    def test_single_source_does_not_log_the_missing_speech_act_warning(self, caplog):
+        with caplog.at_level(logging.WARNING):
+            health_fields(UNEQUAL_FLOOR_TTL,
+                          genre=DiscourseGenre.SINGLE_POSITION_STATEMENT)
+        assert "No ex:SpeechAct floor times found" not in caplog.text
+
+    def test_batch_presets_thread_the_genre(self):
+        report = evaluate_presets(
+            UNEQUAL_FLOOR_TTL,
+            genre=DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION)
+        assert report["health"]["procedural_equality"] == 1.0
+
+    def test_unknown_genre_does_not_raise(self):
+        health = health_fields(UNEQUAL_FLOOR_TTL, genre="monologue")
+        assert "error" not in health

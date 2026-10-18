@@ -241,7 +241,7 @@ def execute_query(ttl_content: str, sparql_query: str):
     return execute_sparql(ttl_content, sparql_query)
 
 
-def evaluate_presets(ttl_content: str) -> Dict[str, Any]:
+def evaluate_presets(ttl_content: str, genre=None) -> Dict[str, Any]:
     """Run every preset against one Turtle document and report each outcome.
 
     The batch is *per-preset*, not all-or-nothing: a document that defeats one
@@ -273,7 +273,7 @@ def evaluate_presets(ttl_content: str) -> Dict[str, Any]:
             "error": f"Turtle parse failed: {exc}",
             "phase": "parse",
             "is_fallback": is_fallback,
-            "health": health_fields(ttl_content),
+            "health": health_fields(ttl_content, genre=genre),
         }
 
     results: Dict[str, Any] = {}
@@ -301,7 +301,7 @@ def evaluate_presets(ttl_content: str) -> Dict[str, Any]:
     return {
         "ok": any_rows,
         "is_fallback": is_fallback,
-        "health": health_fields(ttl_content, graph),
+        "health": health_fields(ttl_content, graph, genre=genre),
         "results": results,
     }
 

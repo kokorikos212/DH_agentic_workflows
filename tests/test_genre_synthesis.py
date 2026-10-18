@@ -591,3 +591,82 @@ class TestHealthRelaxation:
     def test_unknown_genre_does_not_raise(self):
         health = health_fields(UNEQUAL_FLOOR_TTL, genre="monologue")
         assert "error" not in health
+
+
+class TestTriageEndpoint:
+    def test_resolution_text_is_classified(self):
+        from fastapi.testclient import TestClient
+
+        import app as studio
+        client = TestClient(studio.app)
+        response = client.post("/api/triage", json={
+            "text": "ΑΠΟΦΑΣΗ ΔΣ 142/2026\nΤο Διοικητικό Συμβούλιο εγκρίνει."})
+        assert response.status_code == 200
+        assert response.json() == {"ok": True, "genre": "resolution"}
+
+    def test_debate_text_is_classified(self):
+        from fastapi.testclient import TestClient
+
+        import app as studio
+        client = TestClient(studio.app)
+        response = client.post("/api/triage", json={
+            "text": "Moderator: Question?\nRep Alex: Yes.\nRep Maria: No."})
+        assert response.json()["genre"] == "deliberation"
+
+    def test_empty_text_is_rejected_without_a_400(self):
+        from fastapi.testclient import TestClient
+
+        import app as studio
+        client = TestClient(studio.app)
+        response = client.post("/api/triage", json={"text": "   "})
+        assert response.status_code == 200
+        assert response.json()["ok"] is False
+        assert response.json()["error"]
+
+
+class TestSynthesizeEndpointGenre:
+    def test_detected_genre_is_reported_and_scrubbed(self, monkeypatch):
+        from fastapi.testclient import TestClient
+
+        import app as studio
+        _install_pipeline(monkeypatch, RESOLUTION_TTL)
+        client = TestClient(studio.app)
+        response = client.post("/api/synthesize_graph", json={
+            "text": "RESOLUTION 2026-17\nThe Board adopts the resolution.",
+            "user_id": "genre-test-user", "project_id": "genre-test-project"})
+        body = response.json()
+        assert body["ok"] is True
+        assert body["genre"] == "resolution"
+        assert not any(edge["type"] in ("ibis:rebuts", "aif:conflicts")
+                       for edge in body["edges"])
+        assert "Post-processing" in body["note"]
+
+    def test_explicit_genre_overrides_detection(self, monkeypatch):
+        from fastapi.testclient import TestClient
+
+        import app as studio
+        _install_pipeline(monkeypatch, DELIBERATION_TTL)
+        client = TestClient(studio.app)
+        response = client.post("/api/synthesize_graph", json={
+            "text": "RESOLUTION 2026-17\n...",
+            "user_id": "genre-test-user", "project_id": "genre-test-project",
+            "genre": "deliberation"})
+        body = response.json()
+        assert body["genre"] == "deliberation"
+        assert any(edge["type"] == "ibis:rebuts" for edge in body["edges"])
+
+    def test_invalid_genre_fails_before_the_pipeline_runs(self, monkeypatch):
+        from fastapi.testclient import TestClient
+
+        import app as studio
+
+        def must_not_run(**kwargs):
+            raise AssertionError("pipeline must not run for an invalid genre")
+
+        monkeypatch.setattr(src.pipeline, "run_pipeline", must_not_run)
+        client = TestClient(studio.app)
+        response = client.post("/api/synthesize_graph", json={
+            "text": "some text", "genre": "monologue"})
+        assert response.status_code == 200
+        assert response.json()["ok"] is False
+        assert "genre" in response.json()["error"].lower()

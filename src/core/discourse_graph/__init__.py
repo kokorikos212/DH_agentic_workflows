@@ -55,6 +55,7 @@ from .ontology import (
 )
 from .repair import clean_ttl, repair_ttl, ttl_parses
 from .sparql import PRESET_QUERIES, evaluate_presets, execute_query
+from .triage import DiscourseGenre, coerce_genre, detect_discourse_genre
 from .visualizer import (
     build_embedded_graph_html,
     localize_pyvis_assets,
@@ -63,8 +64,11 @@ from .visualizer import (
 )
 
 __all__ = [
+    "DiscourseGenre",
     "build_discourse_graph",
     "clean_ttl",
+    "coerce_genre",
+    "detect_discourse_genre",
     "repair_ttl",
     "ttl_parses",
     "ttl_to_graph_json",

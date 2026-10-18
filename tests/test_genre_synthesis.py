@@ -130,6 +130,7 @@ from talos_src.core.discourse_graph.ontology import (  # noqa: E402
     ORGANIZATION_CLASS,
     POSITIVE_RELATIONAL_PREDICATES,
     POSITIVE_SUPPORT_PREDICATES,
+    PROV,
     SCHEMA,
     abbreviate,
     node_type,
@@ -299,6 +300,12 @@ class TestPromptProfiles:
     def test_deliberation_anchors_positions_to_reified_turns(self):
         prompt = SYSTEM_PROMPTS[DiscourseGenre.MULTI_SPEAKER_DELIBERATION]
         assert "anchored to at least one reified ex:SpeechAct" in prompt
+
+    def test_deliberation_binds_speaker_turn_and_claim(self):
+        prompt = SYSTEM_PROMPTS[DiscourseGenre.MULTI_SPEAKER_DELIBERATION]
+        assert "Every schema:Person MUST carry ibis:asserts" in prompt
+        assert ("Every reified ex:SpeechAct carries schema:speaker, "
+                "ibis:asserts and") in prompt
 
 
 from talos_src.core.discourse_graph.constraints import (  # noqa: E402
@@ -610,6 +617,149 @@ class TestDeliberationPostProcessing:
         graph = _graph(ttl)
         assert (EX.Pos_D, IBIS.respondsTo, EX.Issue_Debate) in graph
         assert any("unresponsive" in note.lower() for note in notes)
+
+
+ASSEMBLY_TTL = """\
+@prefix ex: <http://example.org/ontology/> .
+@prefix ibis: <http://purl.org/ibis#> .
+@prefix aif: <http://www.arg.tech/aif#> .
+@prefix schema: <https://schema.org/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+ex:Issue_Meals a ibis:Issue ;
+    rdfs:label "Fund free student meals" .
+ex:PersonKostas a schema:Person ;
+    rdfs:label "Kostas" .
+ex:PosKostasMeals a ibis:Position, aif:I-node ;
+    rdfs:label "Kostas free meals motion" ;
+    ibis:respondsTo ex:Issue_Meals ;
+    aif:claimText "We should fund free meals for every student." .
+ex:PersonMaria a schema:Person ;
+    rdfs:label "Maria" .
+ex:PosMariaHousing a ibis:Position, aif:I-node ;
+    rdfs:label "Maria housing subsidy motion" ;
+    ibis:respondsTo ex:Issue_Meals ;
+    aif:claimText "Housing subsidies matter more than meals." .
+ex:PersonDimitris a schema:Person ;
+    rdfs:label "Dimitris" .
+ex:PosDimitrisBudget a ibis:Position, aif:I-node ;
+    rdfs:label "Dimitris balanced budget motion" ;
+    ibis:respondsTo ex:Issue_Meals ;
+    aif:claimText "The budget can cover a smaller housing pilot." .
+ex:PersonEleni a schema:Person ;
+    rdfs:label "Eleni" .
+ex:PosEleniTimeline a ibis:Position, aif:I-node ;
+    rdfs:label "Eleni autumn timeline motion" ;
+    ibis:respondsTo ex:Issue_Meals ;
+    aif:claimText "The meals program should start in the autumn semester." .
+"""
+
+ASSEMBLY_CORPUS = """\
+[Turn 1] Kostas: We should fund free meals for every student in the assembly
+hall, because many students come to class hungry and cannot concentrate on
+their studies.
+[Turn 2] Maria: Housing subsidies matter more than meals, since rents near the
+campus have risen sharply this year and several students sleep in their cars.
+[Turn 3] Dimitris: I agree with Kostas that meals are urgent, but the budget
+can also cover a smaller housing pilot this term after we review the cost data
+carefully with the finance office.
+[Turn 4] Eleni: The meals program should start in the autumn semester, and the
+housing pilot can follow next year once the finance office publishes its report.
+[Turn 5] Clerk: Let us vote so we can all leave, and thanks for staying late.
+"""
+
+
+class TestSpeakerBindingAndSpeechActs:
+    def test_every_person_asserts_their_named_position(self):
+        ttl, notes = enforce_genre_constraints(
+            ASSEMBLY_TTL, DiscourseGenre.MULTI_SPEAKER_DELIBERATION,
+            source_text=ASSEMBLY_CORPUS)
+        graph = _graph(ttl)
+        expected = {
+            EX.PersonKostas: EX.PosKostasMeals,
+            EX.PersonMaria: EX.PosMariaHousing,
+            EX.PersonDimitris: EX.PosDimitrisBudget,
+            EX.PersonEleni: EX.PosEleniTimeline,
+        }
+        for person, position in expected.items():
+            assert (person, IBIS.asserts, position) in graph
+        assert any("speaker" in note.lower() for note in notes)
+
+    def test_isolated_person_is_not_attached_with_schema_about(self):
+        graph = Graph()
+        graph.parse(data="""\
+@prefix ex: <http://example.org/ontology/> .
+@prefix ibis: <http://purl.org/ibis#> .
+@prefix schema: <https://schema.org/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+ex:Issue a ibis:Issue ; rdfs:label "Root question" .
+ex:Person_Nobody a schema:Person ; rdfs:label "Unmatched Speaker" .
+""", format="turtle")
+        notes = bind_isolated_nodes(graph)
+        assert (EX.Issue, SCHEMA.about, EX.Person_Nobody) not in graph
+        assert any("person" in note.lower() for note in notes)
+
+    def test_speech_acts_restore_floor_time_for_active_turns(self):
+        ttl, notes = enforce_genre_constraints(
+            ASSEMBLY_TTL, DiscourseGenre.MULTI_SPEAKER_DELIBERATION,
+            source_text=ASSEMBLY_CORPUS)
+        graph = _graph(ttl)
+        acts = sorted(_types(graph, EX.SpeechAct), key=str)
+        assert acts == [EX.Turn_1, EX.Turn_2, EX.Turn_3, EX.Turn_4]
+        for act in acts:
+            assert (act, RDF.type, PROV.Activity) in graph
+            assert list(graph.objects(act, SCHEMA.speaker))
+            assert list(graph.objects(act, IBIS.asserts))
+            duration = next(graph.objects(act, EX.durationSeconds))
+            assert float(duration) > 0
+        assert (EX.Turn_5, RDF.type, EX.SpeechAct) not in graph
+        assert any("speech act" in note.lower() for note in notes)
+
+    def test_procedural_equality_no_longer_falls_back(self):
+        ttl, _ = enforce_genre_constraints(
+            ASSEMBLY_TTL, DiscourseGenre.MULTI_SPEAKER_DELIBERATION,
+            source_text=ASSEMBLY_CORPUS)
+        from src.analytics.health_diagnostics import compute_procedural_equality
+        result = compute_procedural_equality(_graph(ttl))
+        assert result["total_turns"] == 4
+        assert len(result["speaker_floor_times"]) == 4
+        assert result["procedural_equality"] < 1.0
+
+    def test_existing_turn_is_enriched_not_duplicated(self):
+        ttl_with_turn = ASSEMBLY_TTL + (
+            "\nex:Turn_1 a ex:SpeechAct, prov:Activity ;\n"
+            "    schema:speaker ex:PersonKostas .\n")
+        ttl, _ = enforce_genre_constraints(
+            ttl_with_turn, DiscourseGenre.MULTI_SPEAKER_DELIBERATION,
+            source_text=ASSEMBLY_CORPUS)
+        graph = _graph(ttl)
+        assert len(set(graph.subjects(RDF.type, EX.SpeechAct))) == 4
+        assert list(graph.objects(EX.Turn_1, EX.durationSeconds))
+        assert (EX.Turn_1, IBIS.asserts, EX.PosKostasMeals) in graph
+
+    def test_speech_act_speaker_implies_the_person_assertion(self):
+        ttl = """\
+@prefix ex: <http://example.org/ontology/> .
+@prefix ibis: <http://purl.org/ibis#> .
+@prefix aif: <http://www.arg.tech/aif#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix schema: <https://schema.org/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+ex:Issue a ibis:Issue ; rdfs:label "Budget question" .
+ex:Pos a ibis:Position, aif:I-node ; rdfs:label "Fund the labs" ;
+    ibis:respondsTo ex:Issue .
+ex:Person_A a schema:Person ; rdfs:label "Rep Alex" .
+ex:Turn_1 a ex:SpeechAct, prov:Activity ;
+    schema:speaker ex:Person_A ;
+    ibis:asserts ex:Pos .
+"""
+        out, notes = enforce_genre_constraints(
+            ttl, DiscourseGenre.MULTI_SPEAKER_DELIBERATION)
+        graph = _graph(out)
+        assert (EX.Person_A, IBIS.asserts, EX.Pos) in graph
+        assert any("speaker" in note.lower() for note in notes)
 
 
 class TestEvidenceGrounding:

@@ -11,13 +11,46 @@ from __future__ import annotations
 import re
 import unicodedata
 from enum import Enum
-from typing import Optional
+from typing import NamedTuple, Optional
 
 
 class DiscourseGenre(str, Enum):
     SINGLE_INSTITUTIONAL_RESOLUTION = "resolution"
     MULTI_SPEAKER_DELIBERATION = "deliberation"
     SINGLE_POSITION_STATEMENT = "statement"
+
+
+#: Turn markers in the shapes transcripts actually use: `Turn 012:`,
+#: `Turn 012 (Maria):`, `[Turn 012] Maria:`, `Turn 12 Maria:`. Matched against
+#: accent-stripped text so Greek markers survive uppercase, which drops
+#: accents. The trailing alternative accepts a letter directly after the
+#: number, which is how a speaker name follows an unbracketed marker.
+_TURN_BLOCK_RE = re.compile(
+    r"(?im)^\s*\[?\s*(?:turn|round|speaker|ομιλητ[ηή]ς|στροφ[ηή]|"
+    r"αγορευ[σς][ηή])\s*"
+    r"\[?(\d+)\s*(?:[\])\(:.\-–]\s*|(?=[^\W\d_]))"
+)
+
+#: The speaker label at the start of a turn's first line: `Kostas: ...`,
+#: `[Maria]: ...`, `Rep Alex: ...`. Digit-led labels are rejected so a
+#: timestamp cannot become a speaker.
+_TURN_SPEAKER_RE = re.compile(
+    r"^\s*\[?\s*(?P<label>[^\W\d_][^:\n\[\]]{0,48}?)\s*\]?\s*:"
+    r"[ \t]*(?P<body>.*)$",
+    re.UNICODE,
+)
+
+#: A speaker label is a name, not a sentence. Longer labels are document
+#: headers or prose that happens to contain a colon.
+_MAX_SPEAKER_WORDS = 8
+
+
+class SpeakingTurn(NamedTuple):
+    """One turn parsed out of a transcript, with its speaker and body."""
+
+    number: int
+    speaker: str
+    text: str
 
 
 #: Turn markers in the shapes transcripts actually use: `Turn 012:`,
@@ -85,6 +118,47 @@ def _speaker_labels(text: str) -> tuple[list[str], set[str]]:
         if not _NON_SPEAKER_LABEL_RE.match(_strip_accents(label.strip()))
     }
     return matches, labels
+
+
+def _split_speaker(segment: str) -> tuple[str, str]:
+    """Return ``(speaker, body)`` for one turn block.
+
+    Looks at the first two lines so `Turn 3:` followed by `Maria: …` still
+    attributes the turn. A label that is a section header or a whole
+    sentence is not a speaker.
+    """
+    lines = segment.splitlines()
+    for index, line in enumerate(lines[:2]):
+        match = _TURN_SPEAKER_RE.match(line)
+        if not match:
+            continue
+        label = " ".join(match.group("label").strip(" []()").split())
+        if (not label
+                or len(label.split()) > _MAX_SPEAKER_WORDS
+                or _NON_SPEAKER_LABEL_RE.match(_strip_accents(label))):
+            continue
+        body = " ".join([match.group("body"), *lines[index + 1:]]).strip()
+        return label, body
+    return "", " ".join(lines).strip()
+
+
+def parse_speaking_turns(text: str) -> list[SpeakingTurn]:
+    """Split a transcript on its turn markers. Deterministic and model-free.
+
+    Returns one :class:`SpeakingTurn` per marker, in document order. The
+    speaker is empty when the marker line carries no name; callers decide
+    whether an unnamed turn can be attributed to an extracted Person.
+    """
+    if not text:
+        return []
+    matches = list(_TURN_BLOCK_RE.finditer(text))
+    turns = []
+    for index, match in enumerate(matches):
+        end = (matches[index + 1].start()
+               if index + 1 < len(matches) else len(text))
+        speaker, body = _split_speaker(text[match.end():end].strip("\n"))
+        turns.append(SpeakingTurn(int(match.group(1)), speaker, body))
+    return turns
 
 
 def detect_discourse_genre(text: str) -> DiscourseGenre:

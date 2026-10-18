@@ -18,8 +18,13 @@ Rules (see ``docs/superpowers/specs/2026-10-18-genre-adaptive-extraction-design.
   claim, not an invented critic); all remaining rebuttals are dropped; only
   the speaker asserting the most surviving Positions is kept.
 * deliberation — no structural rewriting, but a rebuttal contradicted by
-  the same subject's ``ibis:endorses``/``aif:supports`` edge is dropped.
-* every genre — a Position without ``ibis:respondsTo`` is anchored to the
+  the same subject's ``ibis:endorses``/``aif:supports`` edge is dropped, and
+  every extracted speaker is reified as an ``ex:SpeechAct`` turn carrying
+  ``schema:speaker``, ``ibis:asserts`` and an estimated
+  ``ex:durationSeconds`` so floor-time analytics do not fall back.
+* every genre — speakers are bound to their Positions with ``ibis:asserts``
+  (from a SpeechAct or a name match) and never to the Issue with
+  ``schema:about``; a Position without ``ibis:respondsTo`` is anchored to the
   root ``ibis:Issue``; isolated URI nodes bind the same way; and when the
   caller supplies the corpus, ``ex:Evidence`` nodes whose ``nif:anchorOf``
   is not a verbatim substring of it are pruned.
@@ -27,24 +32,30 @@ Rules (see ``docs/superpowers/specs/2026-10-18-genre-adaptive-extraction-design.
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from typing import List, Tuple
 
-from rdflib import Graph, RDF, URIRef
+from rdflib import Graph, Literal, RDF, URIRef
+from rdflib.namespace import RDFS, XSD
 
 from .ontology import (
     AIF,
+    DURATION_SECONDS,
     EVIDENCE_CLASS,
     EVIDENCE_GROUNDING_PREDICATE,
     EX,
     IBIS,
     ORGANIZATION_CLASS,
     POSITIVE_RELATIONAL_PREDICATES,
+    PROV,
     REBUTTAL_PREDICATES,
     SCHEMA,
+    SPEAKER_PREDICATE,
+    SPEECH_ACT_CLASS,
     bind_prefixes,
 )
-from .triage import DiscourseGenre
+from .triage import DiscourseGenre, parse_speaking_turns
 
 
 def _position_nodes(graph: Graph) -> set:
@@ -128,6 +139,211 @@ def _drop_contradicted_rebuttals(graph: Graph) -> List[str]:
     return ["Post-processing: dropped "
             f"{dropped} rebuttal edge(s) contradicted by an endorsement of "
             "the same target."]
+
+
+# ── Speaker attribution and floor time ─────────────────────────────────────
+
+#: Tokens that name a node's role rather than a person, removed before two
+#: nodes are compared by name.
+_GENERIC_NAME_TOKENS = frozenset({
+    "person", "speaker", "rep", "representative", "mr", "mrs", "ms", "dr",
+    "pos", "position", "claim", "argument", "turn", "utterance",
+})
+
+#: ``PersonKostas`` and ``PosKostasMeals`` are written without separators;
+#: split them into words before tokenizing.
+_CAMEL_BOUNDARY_RE = re.compile(r"(?<=[a-z])(?=[A-Z])")
+
+#: Ordinary speaking rate used when the corpus supplies no timing. Gini is
+#: scale-free, so only relative turn lengths matter to the metric.
+_WORDS_PER_SECOND = 2.5
+_MIN_TURN_SECONDS = 1.0
+
+
+def _name_tokens(value: str) -> set:
+    """Accent-insensitive name tokens, with role words removed."""
+    decomposed = unicodedata.normalize("NFD", value.casefold())
+    stripped = "".join(ch for ch in decomposed
+                       if not unicodedata.combining(ch))
+    return {
+        token for token in re.findall(r"\w+", stripped)
+        if len(token) > 1 and token not in _GENERIC_NAME_TOKENS
+    }
+
+
+def _node_name_tokens(graph: Graph, node: URIRef) -> set:
+    """Tokens from a node's IRI local name and every ``rdfs:label``."""
+    local = str(node).rsplit("#", 1)[-1].rsplit("/", 1)[-1]
+    values = [_CAMEL_BOUNDARY_RE.sub(" ", local)]
+    values.extend(str(label) for label in graph.objects(node, RDFS.label))
+    tokens: set = set()
+    for value in values:
+        tokens |= _name_tokens(value)
+    return tokens
+
+
+def _match_person(graph: Graph, label: str,
+                  persons: set | None = None):
+    """Return the unique Person whose name matches ``label``, else None.
+
+    Ambiguity is not resolved by guessing: two matching speakers means the
+    turn cannot be attributed deterministically.
+    """
+    wanted = _name_tokens(label)
+    if not wanted:
+        return None
+    candidates = sorted(
+        persons if persons is not None
+        else set(graph.subjects(RDF.type, SCHEMA.Person)),
+        key=str,
+    )
+    matches = [
+        person for person in candidates
+        if (tokens := _node_name_tokens(graph, person))
+        and (wanted <= tokens or tokens <= wanted)
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
+def bind_speakers_to_positions(graph: Graph) -> List[str]:
+    """Give every speaker an ``ibis:asserts`` edge to their own Position.
+
+    Two deterministic sources of truth, in order:
+
+    1. A reified SpeechAct naming its speaker and carrying ``ibis:asserts``
+       states the attribution outright.
+    2. The person's name appears in the Position's label or IRI
+       (``ex:PersonKostas`` / ``ex:PosKostasMeals``). An ambiguous match
+       binds nothing rather than the wrong claim.
+
+    A graph with a single speaker attributes every unattributed Position to
+    that speaker; a multi-speaker graph never guesses. Isolated speakers are
+    left unbound — ``root schema:about person`` is not an attribution and
+    was the bug this replaces.
+    """
+    added = 0
+    for act in sorted(set(graph.subjects(RDF.type, SPEECH_ACT_CLASS)),
+                      key=str):
+        speakers = [node for node in graph.objects(act, SPEAKER_PREDICATE)
+                    if isinstance(node, URIRef)]
+        positions = [node for node in graph.objects(act, IBIS.asserts)
+                     if isinstance(node, URIRef)]
+        for person in speakers:
+            for position in positions:
+                if (person, IBIS.asserts, position) not in graph:
+                    graph.add((person, IBIS.asserts, position))
+                    added += 1
+
+    persons = sorted(set(graph.subjects(RDF.type, SCHEMA.Person)), key=str)
+    positions = _position_nodes(graph)
+    attributed = {
+        obj for person in persons
+        for obj in graph.objects(person, IBIS.asserts)
+    }
+    unbound = [person for person in persons
+               if not list(graph.triples((person, IBIS.asserts, None)))]
+    unattributed = [position for position in sorted(positions, key=str)
+                    if position not in attributed]
+
+    for position in list(unattributed):
+        matches = [
+            person for person in unbound
+            if _node_name_tokens(graph, person)
+            & _node_name_tokens(graph, position)
+        ]
+        if len(matches) != 1:
+            continue
+        person = matches[0]
+        graph.add((person, IBIS.asserts, position))
+        added += 1
+        unbound.remove(person)
+        unattributed.remove(position)
+
+    if len(persons) == 1 and unattributed:
+        person = persons[0]
+        for position in unattributed:
+            graph.add((person, IBIS.asserts, position))
+            added += 1
+
+    if not added:
+        return []
+    return ["Post-processing: speaker binding added "
+            f"{added} ibis:asserts edge(s)."]
+
+
+def _estimate_duration(text: str) -> Literal:
+    """Estimated floor time for one turn, as ``xsd:float`` seconds."""
+    words = re.findall(r"\w+", text, flags=re.UNICODE)
+    seconds = max(_MIN_TURN_SECONDS, len(words) / _WORDS_PER_SECOND)
+    return Literal(round(seconds, 1), datatype=XSD.float)
+
+
+def restore_speech_acts(graph: Graph, source_text: str) -> List[str]:
+    """Reify a turn for every extracted speaker the model left un-reified.
+
+    The DQI floor-time query reads ``ex:SpeechAct`` nodes carrying
+    ``schema:speaker`` and ``ex:durationSeconds``; without them procedural
+    equality silently falls back to 1.0. The corpus supplies the turns, the
+    graph supplies the speakers, and duration is estimated from the turn's
+    word count. A turn whose speaker has no extracted Position is phatic (or
+    was never extracted) and is skipped — no speaker is invented.
+    """
+    turns = parse_speaking_turns(source_text)
+    if not turns:
+        return []
+    positions_in_graph = _position_nodes(graph)
+    created = enriched = 0
+    for turn in turns:
+        person = _match_person(graph, turn.speaker)
+        if person is None:
+            continue
+        positions = sorted(
+            (position for position in graph.objects(person, IBIS.asserts)
+             if position in positions_in_graph),
+            key=str,
+        )
+        if not positions:
+            continue
+        act = EX[f"Turn_{turn.number}"]
+        if (act, RDF.type, SPEECH_ACT_CLASS) in graph:
+            changed = False
+            if (act, RDF.type, PROV.Activity) not in graph:
+                graph.add((act, RDF.type, PROV.Activity))
+                changed = True
+            if not list(graph.triples((act, SPEAKER_PREDICATE, None))):
+                graph.add((act, SPEAKER_PREDICATE, person))
+                changed = True
+            if not list(graph.triples((act, DURATION_SECONDS, None))):
+                graph.add((act, DURATION_SECONDS,
+                           _estimate_duration(turn.text)))
+                changed = True
+            if not list(graph.triples((act, IBIS.asserts, None))):
+                for position in positions:
+                    graph.add((act, IBIS.asserts, position))
+                changed = True
+            enriched += int(changed)
+            continue
+        if list(graph.triples((None, SPEAKER_PREDICATE, person))):
+            # The speaker's speech is already reified under another IRI;
+            # a second act would double-count floor time.
+            continue
+        graph.add((act, RDF.type, SPEECH_ACT_CLASS))
+        graph.add((act, RDF.type, PROV.Activity))
+        graph.add((act, SPEAKER_PREDICATE, person))
+        graph.add((act, DURATION_SECONDS, _estimate_duration(turn.text)))
+        for position in positions:
+            graph.add((act, IBIS.asserts, position))
+        created += 1
+
+    notes = []
+    if created:
+        notes.append("Post-processing: restored "
+                     f"{created} speech act turn(s) with estimated floor "
+                     "time.")
+    if enriched:
+        notes.append("Post-processing: completed "
+                     f"{enriched} existing ex:SpeechAct node(s).")
+    return notes
 
 
 def _resolution_rules(graph: Graph) -> List[str]:
@@ -288,19 +504,32 @@ def bind_isolated_nodes(graph: Graph) -> List[str]:
 
     root = roots[0]
     positions = _position_nodes(graph)
-    bound = 0
+    persons = set(graph.subjects(RDF.type, SCHEMA.Person))
+    bound = skipped_persons = 0
     for node in candidates:
         if node in roots or IBIS.Issue in set(graph.objects(node, RDF.type)):
+            continue
+        if node in persons:
+            # A Person belongs to a Position through ibis:asserts. Saying the
+            # Issue is "about" the speaker is not an attribution, and it hid
+            # the missing assertion from every consumer.
+            skipped_persons += 1
             continue
         if node in positions:
             graph.add((node, IBIS.respondsTo, root))
         else:
             graph.add((root, SCHEMA.about, node))
         bound += 1
-    if not bound:
-        return []
-    return [f"Post-processing: bound {bound} isolated node(s) to the root "
-            "issue."]
+    notes = []
+    if bound:
+        notes.append(f"Post-processing: bound {bound} isolated node(s) to "
+                     "the root issue.")
+    if skipped_persons:
+        notes.append("Post-processing: left "
+                     f"{skipped_persons} schema:Person node(s) unbound; a "
+                     "speaker is never attached to the issue with "
+                     "schema:about.")
+    return notes
 
 
 def bind_unresponsive_positions(graph: Graph) -> List[str]:
@@ -347,10 +576,15 @@ def enforce_genre_constraints(
     if source_text:
         notes.extend(_prune_ungrounded_evidence(graph, source_text))
     notes.extend(_drop_contradicted_rebuttals(graph))
+    # Attribution runs before the statement ranking: a speaker who asserts
+    # claims on paper must outrank one who merely appears in the graph.
+    notes.extend(bind_speakers_to_positions(graph))
     if genre is DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION:
         notes.extend(_resolution_rules(graph))
     elif genre is DiscourseGenre.SINGLE_POSITION_STATEMENT:
         notes.extend(_statement_rules(graph))
+    elif genre is DiscourseGenre.MULTI_SPEAKER_DELIBERATION and source_text:
+        notes.extend(restore_speech_acts(graph, source_text))
 
     notes.extend(bind_unresponsive_positions(graph))
     notes.extend(bind_isolated_nodes(graph))

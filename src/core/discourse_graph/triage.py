@@ -20,9 +20,12 @@ class DiscourseGenre(str, Enum):
     SINGLE_POSITION_STATEMENT = "statement"
 
 
+#: Turn markers in the shapes transcripts actually use: `Turn 012:`,
+#: `Turn 012 (Maria):`, `[Turn 012] Maria:`. Matched against accent-stripped
+#: text so Greek markers survive uppercase, which drops accents.
 _TURN_LINE_RE = re.compile(
-    r"(?im)^\s*(?:turn|round|speaker|ομιλητής|στροφή|αγόρευση)\s*"
-    r"\[?\d+\]?\s*[:.\-–]"
+    r"(?im)^\s*\[?\s*(?:turn|round|speaker|ομιλητης|στροφη|αγορευση)\s*"
+    r"\[?\d+\s*[\])\(:.\-–]"
 )
 
 #: A line beginning with a letter-led label and a colon followed by content.
@@ -92,7 +95,7 @@ def detect_discourse_genre(text: str) -> DiscourseGenre:
     speaker_matches, labels = _speaker_labels(text)
     if len(speaker_matches) >= 2 and len(labels) >= 2:
         return DiscourseGenre.MULTI_SPEAKER_DELIBERATION
-    if len(_TURN_LINE_RE.findall(text)) >= 2:
+    if len(_TURN_LINE_RE.findall(_strip_accents(text))) >= 2:
         return DiscourseGenre.MULTI_SPEAKER_DELIBERATION
     if _RESOLUTION_HEADER_RE.search(_strip_accents(text)):
         return DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION

@@ -514,7 +514,12 @@ def ttl_to_graph_json(ttl: str) -> Dict[str, List[Dict[str, Any]]]:
     graph.parse(data=ttl, format="turtle")
 
     uris = set()
-    for subject, _predicate, obj in graph:
+    for subject, predicate, obj in graph:
+        # rdf:type objects are class IRIs (ibis:Position, aif:I-node, …), not
+        # propositions. Rendering them as nodes and `type` edges turns the
+        # vocabulary into canvas clutter; the type lives on each node instead.
+        if predicate == RDF.type:
+            continue
         if isinstance(subject, rdflib.URIRef):
             uris.add(subject)
         if isinstance(obj, rdflib.URIRef):
@@ -548,6 +553,8 @@ def ttl_to_graph_json(ttl: str) -> Dict[str, List[Dict[str, Any]]]:
 
     edges: List[Dict[str, Any]] = []
     for subject, predicate, obj in graph:
+        if predicate == RDF.type:
+            continue
         if not (isinstance(subject, rdflib.URIRef)
                 and isinstance(obj, rdflib.URIRef)):
             continue

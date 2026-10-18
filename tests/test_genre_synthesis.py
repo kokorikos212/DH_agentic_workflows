@@ -85,6 +85,15 @@ class TestTriage:
         assert detect_discourse_genre(text) is \
             DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION
 
+    def test_bracketed_turn_markers_are_deliberation(self):
+        """`[Turn 012] Speaker: …` is the common transcript shape."""
+        text = (
+            "[Turn 012] Maria: Fund emergency rent subsidies.\n"
+            "[Turn 013] Nikos: Fund 24-hour study labs instead.\n"
+        )
+        assert detect_discourse_genre(text) is \
+            DiscourseGenre.MULTI_SPEAKER_DELIBERATION
+
     def test_turn_markers_outrank_a_resolution_header(self):
         """Minutes headed like a resolution but containing real turns are a debate."""
         text = (
@@ -194,6 +203,24 @@ ex:B a ibis:Position ; rdfs:label "Support the plan" ; ibis:endorses ex:A .
     def test_organization_has_a_canvas_colour(self):
         assert TALOS_TYPE_COLORS["schema:Organization"] == "#14B8A6"
 
+    def test_type_triples_do_not_become_canvas_nodes_or_edges(self):
+        ttl = """\
+@prefix ex: <http://example.org/ontology/> .
+@prefix ibis: <http://purl.org/ibis#> .
+@prefix aif: <http://www.arg.tech/aif#> .
+@prefix schema: <https://schema.org/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+ex:P1 a ibis:Position, aif:I-node ; rdfs:label "Fund the plan" .
+ex:P2 a ibis:Position, aif:I-node ; rdfs:label "Adopt the motion" ;
+    ibis:respondsTo ex:P1 .
+"""
+        payload = ttl_to_graph_json(ttl)
+        ids = {node["id"] for node in payload["nodes"]}
+        assert str(IBIS.Position) not in ids
+        assert str(AIF["I-node"]) not in ids
+        assert all(edge["label"] != "type" for edge in payload["edges"])
+
 
 from talos_src.core.discourse_graph.builder import (  # noqa: E402
     SYSTEM_PROMPT,
@@ -235,6 +262,13 @@ class TestPromptProfiles:
     def test_deliberation_profile_rejects_phatic_chatter(self):
         prompt = SYSTEM_PROMPTS[DiscourseGenre.MULTI_SPEAKER_DELIBERATION]
         assert "PHATIC NOISE" in prompt
+
+    def test_deliberation_profile_demands_every_turn(self):
+        """A model that stops after the first speaker cannot be repaired."""
+        prompt = SYSTEM_PROMPTS[DiscourseGenre.MULTI_SPEAKER_DELIBERATION]
+        assert "TURN COMPLETENESS" in prompt
+        assert "every speaker" in prompt
+        assert "Do not stop after the first" in prompt
 
     @pytest.mark.parametrize("genre", list(DiscourseGenre))
     def test_every_profile_requires_evidence_grounding(self, genre):

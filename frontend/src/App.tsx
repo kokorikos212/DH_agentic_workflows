@@ -1282,8 +1282,8 @@ export default function App() {
   };
 
   // Screen 3 Studio
-  const [selectedCaseId, setSelectedCaseId] = useState<string>('case_1');
-  const currentCase = BENCHMARK_CASES.find(c => c.id === selectedCaseId) || BENCHMARK_CASES[0];
+  const selectedCaseId = 'case_1';
+  const currentCase = BENCHMARK_CASES[0];
   const [corpusBuffer, setCorpusBuffer] = useState<string>(BENCHMARK_CASES[0].corpusText);
 
   // ── Discourse genre ──────────────────────────────────────────────────────
@@ -1789,21 +1789,6 @@ export default function App() {
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
   }, []);
-
-  // Switch Benchmark Case
-  const handleSelectCase = (caseId: string) => {
-    setSelectedCaseId(caseId);
-    const c = BENCHMARK_CASES.find(item => item.id === caseId);
-    if (c) {
-      setCorpusBuffer(c.corpusText);
-      setSelectedNode(c.nodes[1] || c.nodes[0]);
-      setSparqlResults(c.sparqlResults[selectedSparqlPreset] || Object.values(c.sparqlResults)[0] || []);
-      setLiveGraph(null);
-      setActiveTtl(c.ttl);
-      setHealth(c.health as unknown as HealthReport);
-      addLog(`Loaded authentic case model: "${c.title}" with ${c.nodes.length} nodes and ${c.edges.length} edges.`);
-    }
-  };
 
   // Execute Ingestion → yt-media-pipeline harvester + Whisper ASR / HF VLM OCR
   const handleRunIngestion = async () => {
@@ -3644,16 +3629,30 @@ export default function App() {
             <div className="bg-slate-900 p-4 rounded-xl border border-slate-800 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div>
-                  <span className="text-[11px] text-slate-400 block uppercase font-mono tracking-wider">Benchmark Case</span>
+                  <span className="text-[11px] text-slate-400 block uppercase font-mono tracking-wider">Discourse Genre</span>
                   <select
-                    value={selectedCaseId}
-                    onChange={e => handleSelectCase(e.target.value)}
-                    className="bg-slate-950 border border-slate-800 text-xs font-semibold text-white rounded-lg px-2.5 py-1.5"
+                    value={genreSelection}
+                    onChange={e => setGenreSelection(e.target.value as DiscourseGenre | 'auto')}
+                    disabled={isSynthesizing}
+                    className="bg-slate-950 border border-slate-800 text-xs font-semibold text-white rounded-lg px-2.5 py-1.5 disabled:opacity-50"
+                    title="Auto-detected before synthesis; override it here if the classifier is wrong"
                   >
-                    {BENCHMARK_CASES.map(c => (
-                      <option key={c.id} value={c.id}>{c.title}</option>
-                    ))}
+                    <option value="auto">
+                      {detectedGenre
+                        ? `Auto-detect — ${GENRE_LABELS[detectedGenre]}`
+                        : 'Auto-detect Genre (Pre-flight Triage)'}
+                    </option>
+                    <option value="deliberation">Multi-Speaker Deliberation / Debate</option>
+                    <option value="resolution">Single-Source Institutional Resolution</option>
+                    <option value="statement">Single-Speaker Position / Statement</option>
                   </select>
+                  <span className="text-[10px] text-slate-500 block mt-1">
+                    {isTriaging
+                      ? 'Detecting…'
+                      : resolvedGenre
+                        ? `Synthesis will use: ${GENRE_LABELS[resolvedGenre]}`
+                        : 'Synthesis will detect the genre.'}
+                  </span>
                 </div>
                 <div className="border-l border-slate-800 pl-3">
                   <span className="text-[11px] text-slate-400 block uppercase font-mono tracking-wider">Ontology Invariants</span>
@@ -3834,38 +3833,6 @@ export default function App() {
                     <option key={d.relPath} value={d.relPath}>{d.name}</option>
                   ))}
                 </select>
-              </div>
-
-              {/* Genre selector — auto-detected before synthesis, with a manual
-                  override for when the deterministic classifier is wrong. */}
-              <div className="flex flex-wrap items-center gap-2">
-                <label className="text-[11px] uppercase tracking-wider font-mono text-slate-400">
-                  Discourse Genre
-                </label>
-                <select
-                  value={genreSelection}
-                  onChange={e => setGenreSelection(e.target.value as DiscourseGenre | 'auto')}
-                  disabled={isSynthesizing}
-                  className="bg-slate-950 border border-slate-800 text-xs text-slate-200 rounded-lg px-2.5 py-1.5 disabled:opacity-50"
-                  title="Auto-detected before synthesis; override it here if the classifier is wrong"
-                >
-                  <option value="auto">
-                    {detectedGenre
-                      ? `Auto-detect — ${GENRE_LABELS[detectedGenre]}`
-                      : 'Auto-detect'}
-                  </option>
-                  <option value="resolution">{GENRE_LABELS.resolution}</option>
-                  <option value="deliberation">{GENRE_LABELS.deliberation}</option>
-                  <option value="statement">{GENRE_LABELS.statement}</option>
-                </select>
-                {isTriaging && (
-                  <span className="text-[11px] text-slate-500">Detecting…</span>
-                )}
-                <span className="text-[11px] text-slate-500">
-                  {resolvedGenre
-                    ? `Synthesis will use: ${GENRE_LABELS[resolvedGenre]}`
-                    : 'Synthesis will detect the genre from the corpus.'}
-                </span>
               </div>
 
               {/* The buffer and its resize handle are wrapped together so the grip

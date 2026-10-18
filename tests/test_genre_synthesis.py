@@ -76,6 +76,15 @@ class TestTriage:
         text = "14:30 Registration\n15:00 Opening remarks\n16:00 Vote"
         assert detect_discourse_genre(text) is DiscourseGenre.SINGLE_POSITION_STATEMENT
 
+    def test_uppercase_greek_headers_are_not_speaker_labels(self):
+        """Uppercase Greek drops accents; ΘΕΜΑ/ΑΠΟΦΑΣΗ are sections, not people."""
+        text = (
+            "ΘΕΜΑ: Έγκριση προϋπολογισμού 2027\n"
+            "ΑΠΟΦΑΣΗ: Εγκρίνεται ομόφωνα το σχέδιο.\n"
+        )
+        assert detect_discourse_genre(text) is \
+            DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION
+
     def test_turn_markers_outrank_a_resolution_header(self):
         """Minutes headed like a resolution but containing real turns are a debate."""
         text = (
@@ -421,6 +430,30 @@ class TestStatementPostProcessing:
         report = verify_invariants(ttl)
         invariant_i = next(i for i in report["invariants"] if i["id"] == "I")
         assert invariant_i["passed"] is True, invariant_i
+
+    def test_dual_typed_root_issue_survives_statement_pruning(self):
+        """A root Issue that also carries aif:I-node is not a synthetic Position."""
+        ttl = """\
+@prefix ex: <http://example.org/ontology/> .
+@prefix ibis: <http://purl.org/ibis#> .
+@prefix aif: <http://www.arg.tech/aif#> .
+@prefix schema: <https://schema.org/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+ex:Issue_Root a ibis:Issue, aif:I-node ;
+    rdfs:label "Transit funding question" .
+ex:Pos_Claim a ibis:Position, aif:I-node ;
+    rdfs:label "Fund the transit expansion" ;
+    ibis:respondsTo ex:Issue_Root .
+ex:Person_Speaker a schema:Person ;
+    rdfs:label "Mayor" ;
+    ibis:asserts ex:Pos_Claim .
+"""
+        out, _ = enforce_genre_constraints(
+            ttl, DiscourseGenre.SINGLE_POSITION_STATEMENT)
+        graph = _graph(out)
+        assert (EX.Issue_Root, RDF.type, IBIS.Issue) in graph
+        assert (EX.Pos_Claim, IBIS.respondsTo, EX.Issue_Root) in graph
 
 
 class TestDeliberationPostProcessing:

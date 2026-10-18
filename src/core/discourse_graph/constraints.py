@@ -37,9 +37,17 @@ from .triage import DiscourseGenre
 
 
 def _position_nodes(graph: Graph) -> set:
-    """Every node typed ``ibis:Position`` or ``aif:I-node``."""
-    return (set(graph.subjects(RDF.type, IBIS.Position))
-            | set(graph.subjects(RDF.type, AIF["I-node"])))
+    """Every node typed ``ibis:Position`` or ``aif:I-node``, never an Issue.
+
+    Some generators dual-type the root Issue as an ``aif:I-node``. Treating
+    it as a Position would let statement pruning delete the document's
+    central question as an "ungrounded counter-claim", so the Issue typing
+    wins, mirroring :func:`~.ontology.node_type`'s Issue-before-Position
+    order.
+    """
+    candidates = (set(graph.subjects(RDF.type, IBIS.Position))
+                  | set(graph.subjects(RDF.type, AIF["I-node"])))
+    return candidates - set(graph.subjects(RDF.type, IBIS.Issue))
 
 
 def _remove_node(graph: Graph, node: URIRef) -> None:

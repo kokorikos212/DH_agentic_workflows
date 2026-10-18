@@ -33,10 +33,12 @@ _SPEAKER_LINE_RE = re.compile(
     re.UNICODE,
 )
 
-#: Labels that announce a document section rather than a speaker.
+#: Labels that announce a document section rather than a speaker. Matched
+#: against accent-stripped text for the same reason as the header pattern:
+#: uppercase Greek drops accents, so ΘΕΜΑ/ΑΠΟΦΑΣΗ must match θεμα/αποφαση.
 _NON_SPEAKER_LABEL_RE = re.compile(
-    r"(?i)^(?:https?|www|re|subject|θέμα|απόφαση|resolution|decision|"
-    r"joint\s+statement|κοινή\s+δήλωση)\b"
+    r"(?i)^(?:https?|www|re|subject|θεμα|αποφαση|resolution|decision|"
+    r"joint\s+statement|κοινη\s+δηλωση)\b"
 )
 
 #: Institutional document headers, matched against accent-stripped lower-case
@@ -77,7 +79,7 @@ def _speaker_labels(text: str) -> tuple[list[str], set[str]]:
     labels = {
         " ".join(label.lower().split())
         for label in matches
-        if not _NON_SPEAKER_LABEL_RE.match(label.strip())
+        if not _NON_SPEAKER_LABEL_RE.match(_strip_accents(label.strip()))
     }
     return matches, labels
 

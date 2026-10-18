@@ -22,6 +22,7 @@ import {
   Plus,
   Trash2,
   Download,
+  Save,
   Eye,
   EyeOff,
   ChevronDown,
@@ -1375,6 +1376,8 @@ export default function App() {
   // Falls back to the offline benchmark case until a synthesis runs.
   const [liveGraph, setLiveGraph] = useState<{ nodes: GraphNodeData[]; edges: GraphEdgeData[] } | null>(null);
   const [activeTtl, setActiveTtl] = useState<string>(BENCHMARK_CASES[0].ttl);
+  const [isSavingGraph, setIsSavingGraph] = useState(false);
+  const [graphSaved, setGraphSaved] = useState(false);
   const [health, setHealth] = useState<HealthReport | null>(null);
   const displayGraph = liveGraph || { nodes: currentCase.nodes, edges: currentCase.edges };
 
@@ -2076,6 +2079,30 @@ export default function App() {
     // Release on the next tick, so the download has begun before the URL dies.
     setTimeout(() => URL.revokeObjectURL(url), 0);
     addLog(`Exported ${activeTtl.length} bytes of Turtle RDF to ${filename}.`);
+  };
+
+  // Keep the reviewed canvas graph inside Talos, not only in the browser or
+  // the downloads folder: the backend writes it to
+  // data/users/<user>/graphs/ with the project name and a timestamp.
+  const saveActiveTtl = async () => {
+    if (!activeTtl.trim()) {
+      addLog('No Turtle document is loaded — synthesize a graph or upload a .ttl first.', 'warn');
+      return;
+    }
+    setIsSavingGraph(true);
+    try {
+      const res = await api.saveGraph(currentUser, activeProject, activeTtl);
+      if (!res.ok) {
+        throw new Error(res.error || 'The backend refused the save.');
+      }
+      addLog(`Saved ${activeTtl.length} bytes of Turtle RDF to ${res.rel_path}.`);
+      setGraphSaved(true);
+      window.setTimeout(() => setGraphSaved(false), 2000);
+    } catch (err) {
+      addLog(`Graph save failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setIsSavingGraph(false);
+    }
   };
 
   // Generate Current Embedded Vis.js HTML document (live graph or benchmark case)
@@ -3958,6 +3985,21 @@ export default function App() {
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>Download .ttl</span>
+                    </button>
+                    {/* Save the reviewed graph inside Talos: the user's own
+                        data/users/<user>/graphs/ folder, not the downloads
+                        folder and not the browser's memory. */}
+                    <button
+                      type="button"
+                      onClick={saveActiveTtl}
+                      disabled={isSavingGraph}
+                      title={`Save this Turtle graph into ${currentUser}'s graphs folder`}
+                      className="flex items-center gap-1.5 bg-slate-800 hover:bg-indigo-600 disabled:opacity-60 active:scale-95 text-slate-300 hover:text-white px-2.5 py-1.5 rounded-lg border border-slate-700/60 transition-all cursor-pointer text-[11px] font-medium shrink-0"
+                    >
+                      {graphSaved
+                        ? <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        : <Save className={`w-3.5 h-3.5 ${isSavingGraph ? 'animate-pulse' : ''}`} />}
+                      <span>{isSavingGraph ? 'Saving…' : graphSaved ? 'Saved' : 'Save .ttl'}</span>
                     </button>
                     {/* Toggle Inspector HUD in fullscreen */}
                     {isCanvasFullscreen && selectedNode && (

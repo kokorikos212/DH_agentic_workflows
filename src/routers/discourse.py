@@ -13,6 +13,7 @@ from ..core.discourse_graph import (
     evaluate_presets,
     execute_query,
     health_fields,
+    save_user_graph,
     ttl_to_graph_json,
 )
 
@@ -55,6 +56,22 @@ def api_synthesize(payload: Dict[str, Any] = Body(...)):
             "genre": genre.value,
             "nodes": graph_json["nodes"], "edges": graph_json["edges"],
             "health": health_fields(ttl, genre=genre)}
+
+
+@router.post("/api/graphs/save")
+def api_save_graph(payload: Dict[str, Any] = Body(...)):
+    """Persist the canvas's Turtle document into the user's ``graphs/`` folder.
+
+    The Studio's export button downloads a copy; this one keeps the reviewed
+    graph inside Talos under ``data/users/<user_id>/graphs/``. Filenames carry
+    the project and a timestamp, so repeated reviews never overwrite one
+    another.
+    """
+    return save_user_graph(
+        payload.get("user_id", ""),
+        payload.get("project_id", ""),
+        payload.get("ttl", ""),
+    )
 
 
 @router.post("/api/sparql")

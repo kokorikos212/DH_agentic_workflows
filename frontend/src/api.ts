@@ -101,6 +101,15 @@ export interface ReadFileResponse {
   error?: string;
 }
 
+/** Result of persisting the canvas Turtle into the user's graphs folder.
+ *  `rel_path` is sandbox-relative (`graphs/<file>.ttl`), never a host path. */
+export interface SaveGraphResponse {
+  ok: boolean;
+  rel_path?: string;
+  bytes?: number;
+  error?: string;
+}
+
 export interface AuthResponse {
   ok: boolean;
   message: string;
@@ -206,6 +215,14 @@ export const api = {
 
   triage: (text: string) =>
     post<TriageResponse>('/api/triage', { text }),
+
+  /** Persist the reviewed Turtle graph in the user's sandbox `graphs/`. */
+  saveGraph: (userId: string, projectId: string, ttl: string) =>
+    post<SaveGraphResponse>('/api/graphs/save', {
+      user_id: userId,
+      project_id: projectId,
+      ttl,
+    }),
 
   sparql: (ttl: string, query: string) =>
     post<SparqlResponse>('/api/sparql', { ttl, query }),

@@ -479,3 +479,63 @@ ex:Org a schema:Organization ; rdfs:label "The Senate" .
 """, format="turtle")
         bind_isolated_nodes(graph)
         assert (EX.Issue, SCHEMA.about, EX.Org) in graph
+
+
+from talos_src.core.discourse_graph import builder as builder_module  # noqa: E402
+import src.pipeline  # noqa: E402
+
+
+def _install_pipeline(monkeypatch, ttl: str, captured: dict | None = None):
+    captured = captured if captured is not None else {}
+
+    def fake_run_pipeline(user_prompt, system_prompt, max_iterations, user_id):
+        captured["system_prompt"] = system_prompt
+        captured["user_prompt"] = user_prompt
+        return ttl
+
+    monkeypatch.setattr(src.pipeline, "run_pipeline", fake_run_pipeline)
+    monkeypatch.setattr(builder_module, "build_embedded_graph_html",
+                        lambda ttl: "<html/>")
+    return captured
+
+
+class TestBuilderWiring:
+    def test_explicit_resolution_genre_uses_its_prompt_and_scrubs(self, monkeypatch):
+        captured = _install_pipeline(monkeypatch, RESOLUTION_TTL)
+        ttl, _html, note = builder_module.build_discourse_graph(
+            "ΑΠΟΦΑΣΗ ΔΣ 142/2026\nΤο Διοικητικό Συμβούλιο εγκρίνει.",
+            "genre-test-user", "genre-test-project",
+            DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION)
+        assert captured["system_prompt"] == SYSTEM_PROMPTS[
+            DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION]
+        graph = _graph(ttl)
+        assert list(graph.triples((None, IBIS.rebuts, None))) == []
+        assert "Post-processing" in note
+
+    def test_missing_genre_is_detected_from_the_corpus(self, monkeypatch):
+        captured = _install_pipeline(monkeypatch, RESOLUTION_TTL)
+        ttl, _html, _note = builder_module.build_discourse_graph(
+            "RESOLUTION 2026-17\nThe Board of Directors adopts the resolution.",
+            "genre-test-user", "genre-test-project")
+        assert captured["system_prompt"] == SYSTEM_PROMPTS[
+            DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION]
+        assert list(_graph(ttl).triples((None, IBIS.rebuts, None))) == []
+
+    def test_deliberation_keeps_its_rebuttals(self, monkeypatch):
+        captured = _install_pipeline(monkeypatch, DELIBERATION_TTL)
+        ttl, _html, note = builder_module.build_discourse_graph(
+            "Moderator: Should we fund the labs?\nRep Alex: Yes.\n"
+            "Rep Maria: I disagree.",
+            "genre-test-user", "genre-test-project")
+        assert captured["system_prompt"] == SYSTEM_PROMPT
+        assert (EX.Pos_A, IBIS.rebuts, EX.Pos_B) in _graph(ttl)
+        assert "Post-processing" not in note
+
+    def test_canonical_fallback_is_not_genre_rewritten(self, monkeypatch):
+        _install_pipeline(monkeypatch, "not turtle")
+        ttl, _html, note = builder_module.build_discourse_graph(
+            "RESOLUTION 2026-17\nThe Board adopts the resolution.",
+            "genre-test-user", "genre-test-project")
+        assert ttl == builder_module.CANONICAL_BUDGET_TTL
+        assert "rebuts" in ttl
+        assert "canonical benchmark" in note.lower()

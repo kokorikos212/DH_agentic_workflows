@@ -42,6 +42,7 @@ import logging
 import time
 from typing import Dict, Tuple
 
+from .constraints import enforce_genre_constraints
 from .invariants import summarize, verify_invariants
 from .ontology import (  # noqa: F401 — PREFIXES is used by _NAMESPACE_BLOCK
     ASSERTION_PREDICATES,
@@ -57,7 +58,7 @@ from .ontology import (  # noqa: F401 — PREFIXES is used by _NAMESPACE_BLOCK
     abbreviate,
 )
 from .repair import clean_ttl, repair_ttl, ttl_parses
-from .triage import DiscourseGenre
+from .triage import DiscourseGenre, coerce_genre, detect_discourse_genre
 from .visualizer import build_embedded_graph_html
 
 logger = logging.getLogger("talos.core.discourse_graph.builder")
@@ -321,20 +322,28 @@ def _ttl_from_sandbox(user_id: str, project_id: str) -> Tuple[str, str]:
 
 
 def build_discourse_graph(text: str, user_id: str,
-                          project_id: str) -> Tuple[str, str, str]:
+                          project_id: str,
+                          genre: DiscourseGenre | str | None = None
+                          ) -> Tuple[str, str, str]:
     """Turn a corpus into ``(turtle, embedded_html, note)``.
 
     The return shape is what ``routers/discourse.py`` unpacks directly into
     the ``/api/synthesize_graph`` response, so ``turtle`` is always a valid,
     parseable document — the fallback guarantees it — and ``note`` always says
-    how it was obtained.
+    how it was obtained. ``genre`` selects the extraction profile and the
+    deterministic post-processing rules; when omitted it is detected from the
+    corpus by :func:`~.triage.detect_discourse_genre`.
     """
     from src.pipeline import run_pipeline  # Digital_Humanities
 
     if not text.strip():
         return "", "", "Error: empty corpus."
 
+    resolved_genre = coerce_genre(genre) or detect_discourse_genre(text)
+    logger.info("[synthesize] genre=%s", resolved_genre.value)
+
     ttl, note = "", ""
+    used_fallback = False
     logger.info("[synthesize] corpus=%d chars user=%s project=%s — running agentic "
                 "pipeline (max 12 iterations)", len(text), user_id, project_id)
 
@@ -342,7 +351,7 @@ def build_discourse_graph(text: str, user_id: str,
         started = time.monotonic()
         result = run_pipeline(
             user_prompt=text,
-            system_prompt=SYSTEM_PROMPT,
+            system_prompt=system_prompt_for(resolved_genre),
             max_iterations=12,
             user_id=user_id,
         )
@@ -368,6 +377,7 @@ def build_discourse_graph(text: str, user_id: str,
 
     if not ttl:
         ttl = CANONICAL_BUDGET_TTL
+        used_fallback = True
         note = _note(note, "Falling back to canonical benchmark TTL.")
         logger.warning("[synthesize] no TTL produced → canonical benchmark fallback")
     else:
@@ -385,8 +395,16 @@ def build_discourse_graph(text: str, user_id: str,
                 logger.info("[synthesize] repair succeeded")
             else:
                 ttl = CANONICAL_BUDGET_TTL
+                used_fallback = True
                 note = _note(note, "LLM TTL unparseable — falling back to canonical benchmark TTL.")
                 logger.warning("[synthesize] repair failed → canonical benchmark fallback")
+
+    # The canonical benchmark is a fixed debate document. Rewriting it under a
+    # resolution profile would misrepresent both the fallback and the genre.
+    if not used_fallback:
+        ttl, post_notes = enforce_genre_constraints(ttl, resolved_genre)
+        for post_note in post_notes:
+            note = _note(note, post_note)
 
     # Invariant enforcement: I–V are checked on whatever document survived the
     # steps above, and the verdicts are recorded rather than acted on. A graph

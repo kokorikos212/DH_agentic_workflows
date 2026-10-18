@@ -141,3 +141,46 @@ class TestOntologyVocabulary:
     def test_conflict_predicates_are_unchanged(self):
         from talos_src.core.discourse_graph.ontology import REBUTTAL_PREDICATES
         assert REBUTTAL_PREDICATES == (IBIS.rebuts, AIF.conflicts)
+
+
+from talos_src.core.discourse_graph.visualizer import (  # noqa: E402
+    TALOS_TYPE_COLORS,
+    ttl_to_graph_json,
+)
+
+
+class TestCanvasVocabulary:
+    def test_resolution_graph_serializes_organization_and_support(self):
+        ttl = """\
+@prefix ex: <http://example.org/ontology/> .
+@prefix ibis: <http://purl.org/ibis#> .
+@prefix aif: <http://www.arg.tech/aif#> .
+@prefix schema: <https://schema.org/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+ex:Org a schema:Organization ; rdfs:label "University Senate" .
+ex:Issue a ibis:Issue ; rdfs:label "Adopt the resolution" .
+ex:P1 a ibis:Position, aif:I-node ; rdfs:label "Fund the plan" ;
+    ibis:respondsTo ex:Issue ; aif:supports ex:P2 .
+ex:P2 a ibis:Position, aif:I-node ; rdfs:label "Adopt the motion" ;
+    ibis:respondsTo ex:Issue .
+"""
+        payload = ttl_to_graph_json(ttl)
+        nodes = {node["id"]: node for node in payload["nodes"]}
+        assert nodes[str(EX.Org)]["type"] == "schema:Organization"
+        assert any(edge["type"] == "aif:supports" for edge in payload["edges"])
+
+    def test_endorsement_edges_serialize(self):
+        ttl = """\
+@prefix ex: <http://example.org/ontology/> .
+@prefix ibis: <http://purl.org/ibis#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+ex:A a ibis:Position ; rdfs:label "Fund transit" .
+ex:B a ibis:Position ; rdfs:label "Support the plan" ; ibis:endorses ex:A .
+"""
+        payload = ttl_to_graph_json(ttl)
+        assert any(edge["type"] == "ibis:endorses" for edge in payload["edges"])
+
+    def test_organization_has_a_canvas_colour(self):
+        assert TALOS_TYPE_COLORS["schema:Organization"] == "#14B8A6"

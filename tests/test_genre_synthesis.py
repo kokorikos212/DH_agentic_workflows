@@ -184,3 +184,52 @@ ex:B a ibis:Position ; rdfs:label "Support the plan" ; ibis:endorses ex:A .
 
     def test_organization_has_a_canvas_colour(self):
         assert TALOS_TYPE_COLORS["schema:Organization"] == "#14B8A6"
+
+
+from talos_src.core.discourse_graph.builder import (  # noqa: E402
+    SYSTEM_PROMPT,
+    SYSTEM_PROMPTS,
+    system_prompt_for,
+)
+
+
+class TestPromptProfiles:
+    def test_default_prompt_is_the_deliberation_profile(self):
+        assert SYSTEM_PROMPT == SYSTEM_PROMPTS[DiscourseGenre.MULTI_SPEAKER_DELIBERATION]
+        assert system_prompt_for(DiscourseGenre.MULTI_SPEAKER_DELIBERATION) == \
+            SYSTEM_PROMPT
+
+    def test_resolution_profile_has_the_positive_vocabulary(self):
+        prompt = SYSTEM_PROMPTS[DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION]
+        for token in ("schema:Organization", "aif:supports", "schema:isBasedOn",
+                      "ibis:respondsTo", "skos:related", "nif:anchorOf"):
+            assert token in prompt, token
+
+    def test_resolution_profile_bans_conflict_and_individuals(self):
+        prompt = SYSTEM_PROMPTS[DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION]
+        assert "FORBIDDEN PREDICATES: ibis:rebuts, aif:conflicts" in prompt
+        assert "FORBIDDEN CLASSES: schema:Person, ex:SpeechAct" in prompt
+
+    def test_statement_profile_bans_synthetic_opposition(self):
+        prompt = SYSTEM_PROMPTS[DiscourseGenre.SINGLE_POSITION_STATEMENT]
+        assert "SYNTHETIC OPPOSITION" in prompt
+        assert "FORBIDDEN PREDICATES: ibis:rebuts, aif:conflicts" in prompt
+        assert "single schema:Person" in prompt
+        assert "single ibis:Position" in prompt
+
+    def test_deliberation_profile_has_the_explicit_agreement_rule(self):
+        prompt = SYSTEM_PROMPTS[DiscourseGenre.MULTI_SPEAKER_DELIBERATION]
+        assert "EXPLICIT AGREEMENT" in prompt
+        assert "ibis:endorses" in prompt
+        assert "aif:supports" in prompt
+
+    def test_deliberation_profile_rejects_phatic_chatter(self):
+        prompt = SYSTEM_PROMPTS[DiscourseGenre.MULTI_SPEAKER_DELIBERATION]
+        assert "PHATIC NOISE" in prompt
+
+    @pytest.mark.parametrize("genre", list(DiscourseGenre))
+    def test_every_profile_requires_evidence_grounding(self, genre):
+        prompt = SYSTEM_PROMPTS[genre]
+        assert "nif:anchorOf" in prompt
+        assert "Return a JSON object" in prompt
+        assert "ibis:Issue" in prompt

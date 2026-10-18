@@ -40,7 +40,7 @@ from __future__ import annotations
 import json
 import logging
 import time
-from typing import Tuple
+from typing import Dict, Tuple
 
 from .invariants import summarize, verify_invariants
 from .ontology import (  # noqa: F401 — PREFIXES is used by _NAMESPACE_BLOCK
@@ -57,6 +57,7 @@ from .ontology import (  # noqa: F401 — PREFIXES is used by _NAMESPACE_BLOCK
     abbreviate,
 )
 from .repair import clean_ttl, repair_ttl, ttl_parses
+from .triage import DiscourseGenre
 from .visualizer import build_embedded_graph_html
 
 logger = logging.getLogger("talos.core.discourse_graph.builder")
@@ -132,12 +133,10 @@ _PREDICATE_BLOCK = "\n".join(
     for iri, description in _PREDICATE_LINES
 )
 
-#: Sent to the pipeline on every synthesis. It carries the ontology, the five
-#: invariants and the output envelope, because the extraction model is the one
-#: component of this system that cannot read the code.
-SYSTEM_PROMPT = (
-    "Extract the deliberation into an IBIS/AIF/SKOS knowledge graph.\n"
-    "\n"
+#: Namespace rules shared by every genre profile. They are load-bearing: the
+#: SPARQL presets, the canvas and the analytics match on these IRIs, so a
+#: drifted spelling is a different node.
+_NAMESPACE_RULES = (
     "Use exactly these namespace declarations. They are load-bearing: the\n"
     "SPARQL presets, the canvas and the analytics all match on them, so any\n"
     "other spelling of the same vocabulary is a different node.\n"
@@ -145,6 +144,35 @@ SYSTEM_PROMPT = (
     "\n"
     "In particular aif: is <http://www.arg.tech/aif#>, never the\n"
     "arg.dundee.ac.uk host, and schema: is https, never http.\n"
+)
+
+#: Invariants and the output envelope, shared by every profile.
+_COMMON_FOOTER = (
+    "\n"
+    "Evidence grounding, for every profile:\n"
+    "  - An ex:Evidence node is valid only when the corpus explicitly cites a\n"
+    "    study, audit, metric or document. Attach the verbatim reference with\n"
+    "    nif:anchorOf. If nothing is cited, emit no ex:Evidence node; a\n"
+    "    standalone Position is completely valid.\n"
+    "\n"
+    "Invariants, all of which must hold:\n"
+    "  I.   Every node is reachable from every other — one connected\n"
+    "       component, no orphans.\n"
+    "  II.  No phatic noise (greetings, thanks, filler) as nodes.\n"
+    "  III. Rebuttals are directed: ibis:rebuts/aif:conflicts point from the\n"
+    "       disagreeing position to the one it attacks, never both ways.\n"
+    "  IV.  rdfs:label is 3-7 words on every node; a 3-word floor applies to\n"
+    "       ibis:Issue and ibis:Position only. aif:claimText holds the\n"
+    "       verbatim wording, unsummarized.\n"
+    "  V.   Every IRI lives in a namespace above, with a non-empty local name\n"
+    "       and no whitespace in it.\n"
+    "\n"
+    "Return a JSON object whose 'ttl' field holds the Turtle RDF document."
+)
+
+#: The multi-speaker deliberation profile — the historical default, extended
+#: with the explicit-agreement rule the inversion benchmark exposed.
+_DELIBERATION_BODY = (
     "\n"
     "Type every node with the classes below. Do not invent local classes\n"
     "such as ex:Argument — an argument IS an ibis:Position, and a node typed\n"
@@ -178,20 +206,84 @@ SYSTEM_PROMPT = (
     "  - Link claims to their skos:Concept topics with skos:related so the\n"
     "    concept has neighbours; an unlinked concept has zero centrality.\n"
     "\n"
-    "Invariants, all of which must hold:\n"
-    "  I.   Every node is reachable from every other — one connected\n"
-    "       component, no orphans.\n"
-    "  II.  No phatic noise (greetings, thanks, filler) as nodes.\n"
-    "  III. Rebuttals are directed: ibis:rebuts/aif:conflicts point from the\n"
-    "       disagreeing position to the one it attacks, never both ways.\n"
-    "  IV.  rdfs:label is 3-7 words on every node; a 3-word floor applies to\n"
-    "       ibis:Issue and ibis:Position only. aif:claimText holds the\n"
-    "       verbatim wording, unsummarized.\n"
-    "  V.   Every IRI lives in a namespace above, with a non-empty local name\n"
-    "       and no whitespace in it.\n"
+    "EXPLICIT AGREEMENT: when a speaker says they agree, support, or endorse a\n"
+    "position (for example \"συμφωνώ απόλυτα\" or \"I fully agree\"), link that\n"
+    "speaker or speech act to the existing proposition with ibis:endorses or\n"
+    "aif:supports. Never turn agreement into a competing rebuttal.\n"
     "\n"
-    "Return a JSON object whose 'ttl' field holds the Turtle RDF document."
+    "PHATIC NOISE: administrative and departure chatter (\"let's vote so we\n"
+    "can leave\", greetings, thanks) must not become a node.\n"
 )
+
+#: One collective actor, consensus, no turn-taking and no intra-document
+#: opposition: the shape of a board resolution or joint statement.
+_RESOLUTION_BODY = (
+    "\n"
+    "The document is issued by one collective actor and states a consensus.\n"
+    "\n"
+    "Allowed classes: schema:Organization, ibis:Issue, ibis:Position (also\n"
+    "type it aif:I-node), skos:Concept, ex:Evidence.\n"
+    "Allowed predicates: aif:supports, schema:isBasedOn, ibis:respondsTo,\n"
+    "skos:related, schema:about, nif:anchorOf.\n"
+    "FORBIDDEN PREDICATES: ibis:rebuts, aif:conflicts\n"
+    "FORBIDDEN CLASSES: schema:Person, ex:SpeechAct\n"
+    "\n"
+    "All internal propositions issued by the same organization MUST connect\n"
+    "with aif:supports or schema:isBasedOn. There is no speaker turn-taking\n"
+    "and no intra-document opposition in this genre.\n"
+    "Type the issuing body as schema:Organization and attach it to the Issue\n"
+    "with schema:about or ibis:respondsTo. Every Position links to its Issue\n"
+    "with ibis:respondsTo. Weigh every Position and Evidence with an\n"
+    "ex:justificationWeight as an xsd:float between 0 and 1.\n"
+)
+
+#: One spokesperson, one position, no invented critic.
+_STATEMENT_BODY = (
+    "\n"
+    "The document has one spokesperson and one position.\n"
+    "\n"
+    "Allowed classes: schema:Person, ibis:Issue, ibis:Position (also type it\n"
+    "aif:I-node), skos:Concept, ex:Evidence.\n"
+    "Allowed predicates: ibis:asserts, ibis:respondsTo, aif:supports,\n"
+    "schema:isBasedOn, skos:related, schema:about, nif:anchorOf.\n"
+    "FORBIDDEN PREDICATES: ibis:rebuts, aif:conflicts\n"
+    "\n"
+    "SYNTHETIC OPPOSITION: do not invent a counter-claim, critic or opposing\n"
+    "position to force a debate graph. Emit exactly single schema:Person and\n"
+    "single ibis:Position unless the text itself contains a supporting\n"
+    "sub-claim, in which case connect it with aif:supports.\n"
+    "Every Position links to the Issue with ibis:respondsTo, and the speaker\n"
+    "is linked to the Position with ibis:asserts. Weigh every Position and\n"
+    "Evidence with an ex:justificationWeight as an xsd:float between 0 and 1.\n"
+)
+
+#: Genre → prompt. The namespace rules and the invariant/envelope footer are
+#: shared; only the middle of each profile differs.
+SYSTEM_PROMPTS: Dict[DiscourseGenre, str] = {
+    DiscourseGenre.MULTI_SPEAKER_DELIBERATION: (
+        "Extract the deliberation into an IBIS/AIF/SKOS knowledge graph.\n"
+        + _NAMESPACE_RULES + _DELIBERATION_BODY + _COMMON_FOOTER
+    ),
+    DiscourseGenre.SINGLE_INSTITUTIONAL_RESOLUTION: (
+        "Extract the institutional resolution into an IBIS/AIF/SKOS "
+        "knowledge graph.\n"
+        + _NAMESPACE_RULES + _RESOLUTION_BODY + _COMMON_FOOTER
+    ),
+    DiscourseGenre.SINGLE_POSITION_STATEMENT: (
+        "Extract the single-source position statement into an IBIS/AIF/SKOS "
+        "graph.\n"
+        + _NAMESPACE_RULES + _STATEMENT_BODY + _COMMON_FOOTER
+    ),
+}
+
+#: The default profile. Existing prompt-contract tests and the unparameterized
+#: synthesis path keep using this exact document.
+SYSTEM_PROMPT = SYSTEM_PROMPTS[DiscourseGenre.MULTI_SPEAKER_DELIBERATION]
+
+
+def system_prompt_for(genre: DiscourseGenre) -> str:
+    """Return the prompt profile for ``genre`` (deliberation if unknown)."""
+    return SYSTEM_PROMPTS.get(genre, SYSTEM_PROMPT)
 
 
 def _note(existing: str, addition: str) -> str:

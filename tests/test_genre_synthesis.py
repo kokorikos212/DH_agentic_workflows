@@ -98,3 +98,46 @@ class TestTriage:
 
     def test_coerce_genre_rejects_unknown_values(self):
         assert coerce_genre("monologue") is None
+
+
+from rdflib import Graph, RDF  # noqa: E402
+
+from talos_src.core.discourse_graph.ontology import (  # noqa: E402
+    AIF,
+    ENDORSEMENT_PREDICATES,
+    EVIDENCE_GROUNDING_PREDICATE,
+    EX,
+    IBIS,
+    NIF,
+    ORGANIZATION_CLASS,
+    POSITIVE_RELATIONAL_PREDICATES,
+    POSITIVE_SUPPORT_PREDICATES,
+    SCHEMA,
+    abbreviate,
+    node_type,
+)
+
+
+class TestOntologyVocabulary:
+    def test_positive_relational_terms_are_first_class(self):
+        assert POSITIVE_SUPPORT_PREDICATES == (AIF.supports,)
+        assert ENDORSEMENT_PREDICATES == (IBIS.endorses,)
+        assert POSITIVE_RELATIONAL_PREDICATES == (
+            AIF.supports, IBIS.endorses, SCHEMA.isBasedOn)
+        assert ORGANIZATION_CLASS == SCHEMA.Organization
+        assert EVIDENCE_GROUNDING_PREDICATE == NIF.anchorOf
+
+    def test_abbreviate_renders_the_new_vocabulary(self):
+        assert abbreviate(IBIS.endorses) == "ibis:endorses"
+        assert abbreviate(AIF.supports) == "aif:supports"
+        assert abbreviate(SCHEMA.isBasedOn) == "schema:isBasedOn"
+        assert abbreviate(NIF.anchorOf) == "nif:anchorOf"
+
+    def test_organization_is_a_canvas_node_type(self):
+        graph = Graph()
+        graph.add((EX.Org_Senate, RDF.type, SCHEMA.Organization))
+        assert node_type(graph, EX.Org_Senate) == "schema:Organization"
+
+    def test_conflict_predicates_are_unchanged(self):
+        from talos_src.core.discourse_graph.ontology import REBUTTAL_PREDICATES
+        assert REBUTTAL_PREDICATES == (IBIS.rebuts, AIF.conflicts)

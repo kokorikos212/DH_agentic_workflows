@@ -43,6 +43,7 @@ SKOS = Namespace("http://www.w3.org/2004/02/skos/core#")
 PROV = Namespace("http://www.w3.org/ns/prov#")
 SCHEMA = Namespace("https://schema.org/")
 EX = Namespace("http://example.org/ontology/")
+NIF = Namespace("http://persistence.uni-leipzig.org/nlp2rdf/ontologies/nif-core#")
 
 #: Prefix → namespace, in the order they should be written into a document.
 PREFIXES = {
@@ -52,6 +53,7 @@ PREFIXES = {
     "prov": PROV,
     "schema": SCHEMA,
     "ex": EX,
+    "nif": NIF,
     "rdf": RDF,
     "rdfs": RDFS,
     "xsd": XSD,
@@ -68,7 +70,7 @@ LEGACY_NAMESPACE_ALIASES = {
 
 
 #: The namespaces this module owns. A URI outside these is somebody else's.
-CANONICAL_NAMESPACES = (IBIS, AIF, SKOS, PROV, SCHEMA, EX)
+CANONICAL_NAMESPACES = (IBIS, AIF, SKOS, PROV, SCHEMA, EX, NIF)
 _CANONICAL_TEXTS = frozenset(str(ns) for ns in CANONICAL_NAMESPACES)
 
 
@@ -118,6 +120,21 @@ ASSERTION_PREDICATES = (IBIS.asserts,)
 
 #: Position → evidence.
 EVIDENCE_PREDICATES = (SCHEMA.isBasedOn, SCHEMA.mentions, PROV.wasAttributedTo)
+
+#: Position → Position endorsement: the explicit-agreement edge.
+ENDORSEMENT_PREDICATES = (IBIS.endorses,)
+
+#: Position → Position or Position → Issue support.
+POSITIVE_SUPPORT_PREDICATES = (AIF.supports,)
+
+#: The positive relational vocabulary a genre profile may use.
+POSITIVE_RELATIONAL_PREDICATES = (AIF.supports, IBIS.endorses, SCHEMA.isBasedOn)
+
+#: The collective actor in an institutional resolution.
+ORGANIZATION_CLASS = SCHEMA.Organization
+
+#: Verbatim grounding for evidence nodes (NIF 2.0).
+EVIDENCE_GROUNDING_PREDICATE = NIF.anchorOf
 
 # ── Metric-bearing vocabulary ────────────────────────────────────────────────
 # The classes and properties the preset queries in `sparql.py` join over. They
@@ -190,7 +207,7 @@ def normalize_namespace(uri: URIRef) -> Optional[URIRef]:
 
 
 def node_type(graph: Graph, uri: URIRef) -> str:
-    """Classify a node into the studio's five canvas vocabulary terms.
+    """Classify a node into the studio's six canvas vocabulary terms.
 
     Order matters: ``ibis:Issue`` is checked before the Position test because
     an Issue also carries ``aif:I-node`` in some graphs, and misclassifying it
@@ -201,6 +218,8 @@ def node_type(graph: Graph, uri: URIRef) -> str:
         return "ibis:Issue"
     if IBIS.Position in types or AIF["I-node"] in types:
         return "ibis:Position"
+    if SCHEMA.Organization in types:
+        return "schema:Organization"
     if SCHEMA.Person in types:
         return "schema:Person"
     if PROV.Activity in types:

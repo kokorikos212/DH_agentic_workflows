@@ -1018,7 +1018,9 @@ class TestBuilderWiring:
             "genre-test-user", "genre-test-project")
         assert captured["system_prompt"] == SYSTEM_PROMPT
         assert (EX.Pos_A, IBIS.rebuts, EX.Pos_B) in _graph(ttl)
-        assert "Post-processing" not in note
+        # Deliberation now reifies its turns, but no repair rule may touch
+        # the conflict itself.
+        assert "rebuttal" not in note.lower()
 
     def test_builder_grounds_evidence_against_the_corpus(self, monkeypatch):
         """The corpus is what evidence must quote; invented audits go."""

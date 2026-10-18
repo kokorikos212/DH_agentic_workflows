@@ -73,18 +73,20 @@ _SPEAKER_LINE_RE = re.compile(
 #: against accent-stripped text for the same reason as the header pattern:
 #: uppercase Greek drops accents, so ΘΕΜΑ/ΑΠΟΦΑΣΗ must match θεμα/αποφαση.
 _NON_SPEAKER_LABEL_RE = re.compile(
-    r"(?i)^(?:https?|www|re|subject|θεμα|αποφαση|resolution|decision|"
-    r"joint\s+statement|κοινη\s+δηλωση)\b"
+    r"(?i)^(?:https?|www|re|subject|θεμα|αποφαση|ανακοινωση|καταγγελια|"
+    r"resolution|decision|joint\s+statement|κοινη\s+δηλωση)\b"
 )
 
 #: Institutional document headers, matched against accent-stripped lower-case
 #: text so that Greek uppercase (which drops accents) still matches.
+#: ``Απόφαση ΔΣ``, ``Καταγγελία`` and ``Ανακοίνωση`` are the collective
+#: shapes: a single body speaking, never turn-taking.
 _RESOLUTION_HEADER_RE = re.compile(
     r"(?m)^\s*(?:[#>*\-\s]*)"
     r"(?:resolution|decision(?:\s+(?:no\.?|number))?|joint\s+statement|"
     r"board\s+of\s+directors|general\s+assembly|council\s+resolution|"
     r"αποφαση|ψηφισμα|κοινη\s+δηλωση|διοικητικο\s+συμβουλιο|"
-    r"γενικη\s+συνελευση|δ\.?\s?σ\.?)"
+    r"γενικη\s+συνελευση|δ\.?\s?σ\.?|καταγγελια|ανακοινωση)"
 )
 
 
@@ -142,16 +144,43 @@ def _split_speaker(segment: str) -> tuple[str, str]:
     return "", " ".join(lines).strip()
 
 
-def parse_speaking_turns(text: str) -> list[SpeakingTurn]:
-    """Split a transcript on its turn markers. Deterministic and model-free.
+def _parse_speaker_lines(text: str) -> list[SpeakingTurn]:
+    """Split a transcript that labels turns only as ``Name: utterance``.
 
-    Returns one :class:`SpeakingTurn` per marker, in document order. The
-    speaker is empty when the marker line carries no name; callers decide
-    whether an unnamed turn can be attributed to an extracted Person.
+    Used when no explicit turn marker exists. Each speaker line opens a turn
+    that runs until the next speaker line; headers and sentence-like labels
+    are skipped, mirroring :func:`_split_speaker`. Numbering is document
+    order, so the same transcript always yields the same turn IRIs.
+    """
+    matches = list(_SPEAKER_LINE_RE.finditer(text))
+    turns: list[SpeakingTurn] = []
+    for index, match in enumerate(matches):
+        label = " ".join(match.group("label").strip(" []()").split())
+        if (not label
+                or len(label.split()) > _MAX_SPEAKER_WORDS
+                or _NON_SPEAKER_LABEL_RE.match(_strip_accents(label))):
+            continue
+        end = (matches[index + 1].start()
+               if index + 1 < len(matches) else len(text))
+        turns.append(SpeakingTurn(len(turns) + 1, label,
+                                  text[match.start():end].strip()))
+    return turns
+
+
+def parse_speaking_turns(text: str) -> list[SpeakingTurn]:
+    """Split a transcript into turns. Deterministic and model-free.
+
+    Returns one :class:`SpeakingTurn` per turn, in document order. Explicit
+    markers (``Turn 12 Maria:``) win; a dialogue written as plain
+    ``Maria: …`` lines falls back to speaker-line splitting. The speaker is
+    empty when the marker line carries no name; callers decide whether an
+    unnamed turn can be attributed to an extracted Person.
     """
     if not text:
         return []
     matches = list(_TURN_BLOCK_RE.finditer(text))
+    if not matches:
+        return _parse_speaker_lines(text)
     turns = []
     for index, match in enumerate(matches):
         end = (matches[index + 1].start()

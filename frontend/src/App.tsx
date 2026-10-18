@@ -148,6 +148,12 @@ const EDGE_COLOR_MAP: Record<string, string> = {
   'aif:supports': '#10B981'
 };
 
+const GENRE_LABELS: Record<DiscourseGenre, string> = {
+  resolution: 'Institutional Resolution',
+  deliberation: 'Multi-Speaker Deliberation',
+  statement: 'Single-Position Statement',
+};
+
 // ── Invariant IV: 3-7 word concise label abstraction ──────────────────────────
 function abstractLabel(text: string, maxWords: number = 7): string {
   if (!text) return '';
@@ -1280,6 +1286,15 @@ export default function App() {
   const currentCase = BENCHMARK_CASES.find(c => c.id === selectedCaseId) || BENCHMARK_CASES[0];
   const [corpusBuffer, setCorpusBuffer] = useState<string>(BENCHMARK_CASES[0].corpusText);
 
+  // ── Discourse genre ──────────────────────────────────────────────────────
+  // 'auto' means the backend detects the genre from the corpus it actually
+  // receives (which matters for the sandbox hand-off, where the override is
+  // passed separately from state). A manual selection wins over detection.
+  const [genreSelection, setGenreSelection] = useState<DiscourseGenre | 'auto'>('auto');
+  const [detectedGenre, setDetectedGenre] = useState<DiscourseGenre | null>(null);
+  const [isTriaging, setIsTriaging] = useState(false);
+  const resolvedGenre = genreSelection === 'auto' ? detectedGenre : genreSelection;
+
   // ── Ingested Corpus Buffer window ────────────────────────────────────────
   // Two modes, and the distinction is the whole point:
   //   corpusHeight === null  → AUTO-FIT. The window tracks its text, so a
@@ -1331,6 +1346,29 @@ export default function App() {
     corpusHeightRef.current = corpusHeight;
     fitCorpusBuffer();
   }, [corpusBuffer, corpusHeight, fitCorpusBuffer]);
+
+  // Pre-flight triage: classify the buffer so the selector can show what a
+  // synthesis would use. Debounced because every keystroke would otherwise
+  // be a request; advisory only, so a failure leaves the label blank rather
+  // than blocking synthesis.
+  useEffect(() => {
+    if (!corpusBuffer.trim()) {
+      setDetectedGenre(null);
+      return;
+    }
+    const timer = window.setTimeout(async () => {
+      setIsTriaging(true);
+      try {
+        const result = await api.triage(corpusBuffer);
+        if (result.ok) setDetectedGenre(result.genre);
+      } catch {
+        // Detection is advisory; a failed pre-flight must not block synthesis.
+      } finally {
+        setIsTriaging(false);
+      }
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [corpusBuffer]);
 
   const [selectedNode, setSelectedNode] = useState<GraphNodeData | null>(currentCase.nodes[1]);
   // Live graph state — populated by the backend pipeline (/api/synthesize_graph).
@@ -1966,7 +2004,13 @@ export default function App() {
     setIsSynthesizing(true);
     addLog(`Running Knowledge Graph Synthesis via Digital_Humanities pipeline (Invariants I–V enforced)...`);
     try {
-      const res = await api.synthesize(corpus, currentUser, activeProject);
+      const res = await api.synthesize(
+        corpus,
+        currentUser,
+        activeProject,
+        genreSelection === 'auto' ? undefined : genreSelection,
+      );
+      if (res.genre) setDetectedGenre(res.genre);
       if (!res.ok || res.nodes.length === 0) {
         throw new Error(res.note || 'synthesis returned no graph');
       }
@@ -3790,6 +3834,38 @@ export default function App() {
                     <option key={d.relPath} value={d.relPath}>{d.name}</option>
                   ))}
                 </select>
+              </div>
+
+              {/* Genre selector — auto-detected before synthesis, with a manual
+                  override for when the deterministic classifier is wrong. */}
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="text-[11px] uppercase tracking-wider font-mono text-slate-400">
+                  Discourse Genre
+                </label>
+                <select
+                  value={genreSelection}
+                  onChange={e => setGenreSelection(e.target.value as DiscourseGenre | 'auto')}
+                  disabled={isSynthesizing}
+                  className="bg-slate-950 border border-slate-800 text-xs text-slate-200 rounded-lg px-2.5 py-1.5 disabled:opacity-50"
+                  title="Auto-detected before synthesis; override it here if the classifier is wrong"
+                >
+                  <option value="auto">
+                    {detectedGenre
+                      ? `Auto-detect — ${GENRE_LABELS[detectedGenre]}`
+                      : 'Auto-detect'}
+                  </option>
+                  <option value="resolution">{GENRE_LABELS.resolution}</option>
+                  <option value="deliberation">{GENRE_LABELS.deliberation}</option>
+                  <option value="statement">{GENRE_LABELS.statement}</option>
+                </select>
+                {isTriaging && (
+                  <span className="text-[11px] text-slate-500">Detecting…</span>
+                )}
+                <span className="text-[11px] text-slate-500">
+                  {resolvedGenre
+                    ? `Synthesis will use: ${GENRE_LABELS[resolvedGenre]}`
+                    : 'Synthesis will detect the genre from the corpus.'}
+                </span>
               </div>
 
               {/* The buffer and its resize handle are wrapped together so the grip

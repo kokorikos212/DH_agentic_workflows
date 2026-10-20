@@ -9,6 +9,7 @@ broadcast deterministic progress into it.
 
 import logging
 import re
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -16,6 +17,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pandas as pd
 
+from ..audio.preprocessing import preprocess_audio
 from ..discourse_graph import build_discourse_graph, ttl_to_graph_json
 from .jobs import JOB_MANAGER, JobState
 from .persistence import register_yt_download
@@ -157,7 +159,15 @@ def ingest_stream(url: str, fmt: str, user_id: str, project_id: str) -> Dict[str
 
 
 def transcribe_local_audio(file_path: str, language: str) -> Dict[str, Any]:
-    """Whisper ASR via yt-media-pipeline/core/audio/transcriber.py."""
+    """Whisper ASR via yt-media-pipeline/core/audio/transcriber.py.
+
+    Audio is pre-processed first (``talos_src.core.audio.preprocessing``):
+    decoded to 16 kHz mono, high-pass filtered, level-normalized and stripped
+    of pauses longer than 0.5 s. If any of that fails — ffmpeg missing,
+    undecodable file, no speech found — the original file is transcribed
+    instead, so pre-processing never turns a working transcription into a
+    failed one.
+    """
     from core.audio import transcribe_audio  # yt-media-pipeline
 
     if not file_path:
@@ -167,7 +177,23 @@ def transcribe_local_audio(file_path: str, language: str) -> Dict[str, Any]:
         logger.info("[ingest:asr] transcribing %s (language=%s → %s, model=base)",
                     file_path, language, lang)
         _t0 = time.monotonic()
-        text = transcribe_audio(file_path, model_name="base", language=lang)
+        with tempfile.TemporaryDirectory(prefix="talos-asr-") as work_dir:
+            prepared = preprocess_audio(file_path, work_dir)
+            if prepared.get("ok"):
+                asr_path = prepared["path"]
+                stats = prepared["stats"]
+                logger.info("[ingest:asr] pre-processed audio: %.2fs → %.2fs "
+                            "(removed %.2fs, gain %+.1f dB)",
+                            stats.get("input_seconds", 0.0),
+                            stats.get("output_seconds", 0.0),
+                            stats.get("removed_seconds", 0.0),
+                            stats.get("gain_db", 0.0))
+            else:
+                asr_path = file_path
+                logger.warning("[ingest:asr] pre-processing skipped (%s) — "
+                               "transcribing the original file",
+                               prepared.get("error", "unknown error"))
+            text = transcribe_audio(asr_path, model_name="base", language=lang)
         logger.info("[ingest:asr] finished in %.1fs → %d chars",
                     time.monotonic() - _t0, len(text))
         return {"ok": True, "text": text,

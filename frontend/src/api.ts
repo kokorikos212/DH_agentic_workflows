@@ -4,7 +4,8 @@
 export interface GraphNodeData {
   id: string;
   label: string;
-  type: 'ibis:Issue' | 'ibis:Position' | 'schema:Person' | 'prov:Activity' | 'skos:Concept';
+  type: 'ibis:Issue' | 'ibis:Position' | 'schema:Person' | 'schema:Organization'
+    | 'prov:Activity' | 'skos:Concept';
   speaker?: string;
   claimText?: string;
   timestamp?: string;
@@ -15,7 +16,17 @@ export interface GraphEdgeData {
   source: string;
   target: string;
   label: string;
-  type: 'ibis:rebuts' | 'ibis:respondsTo' | 'ibis:asserts' | 'schema:about' | 'aif:conflicts' | 'schema:isBasedOn';
+  type: 'ibis:rebuts' | 'ibis:respondsTo' | 'ibis:asserts' | 'schema:about'
+    | 'aif:conflicts' | 'schema:isBasedOn' | 'ibis:endorses' | 'aif:supports';
+}
+
+/** The three discourse shapes the backend can detect before synthesis. */
+export type DiscourseGenre = 'resolution' | 'deliberation' | 'statement';
+
+export interface TriageResponse {
+  ok: boolean;
+  genre: DiscourseGenre;
+  error?: string;
 }
 
 export interface HealthReport {
@@ -33,6 +44,8 @@ export interface SynthesizeResponse {
   ttl: string;
   html?: string;
   note: string;
+  /** The genre the backend actually synthesized with. */
+  genre?: DiscourseGenre;
   nodes: GraphNodeData[];
   edges: GraphEdgeData[];
   health: HealthReport;
@@ -58,8 +71,28 @@ export interface IngestResponse {
   error?: string;
   message?: string;
   file_path?: string;
+  /**
+   * `"playlist"` marks a download-only harvest: the tracks were saved under a
+   * folder named after the playlist and no transcript was produced, so
+   * `files`/`directory` carry the result instead of `text`.
+   *
+   * `"download"` is the single-video download-only result: the audio is on
+   * disk and `audio_rel_path` addresses it, but no ASR ran — the Audio
+   * Speech panel transcribes it on the user's click.
+   */
+  kind?: 'playlist' | 'download';
+  /** Absolute paths of every file a playlist harvest downloaded. */
+  files?: string[];
+  /** Folder a playlist harvest wrote into (`input/audio/<playlist title>/`). */
+  directory?: string;
+  playlist_title?: string;
   /** Sandbox-relative path of the transcript Markdown written by this run. */
   rel_path?: string;
+  /** Sandbox-relative path of the audio a stream harvest downloaded.
+   *  Distinct from `rel_path`, which is the transcript document. */
+  audio_rel_path?: string;
+  audio_name?: string;
+  audio_size?: number;
   ttl?: string;
   nodes?: GraphNodeData[];
   edges?: GraphEdgeData[];
@@ -74,6 +107,15 @@ export interface ReadFileResponse {
   ok: boolean;
   content?: string;
   rel_path?: string;
+  error?: string;
+}
+
+/** Result of persisting the canvas Turtle into the user's graphs folder.
+ *  `rel_path` is sandbox-relative (`graphs/<file>.ttl`), never a host path. */
+export interface SaveGraphResponse {
+  ok: boolean;
+  rel_path?: string;
+  bytes?: number;
   error?: string;
 }
 
@@ -169,11 +211,26 @@ export interface JobStatusResponse {
 }
 
 export const api = {
-  synthesize: (text: string, userId: string, projectId: string) =>
+  synthesize: (text: string, userId: string, projectId: string,
+               genre?: DiscourseGenre) =>
     post<SynthesizeResponse>('/api/synthesize_graph', {
       text,
       user_id: userId,
       project_id: projectId,
+      // Omit the key entirely in auto mode: the backend detects the genre
+      // from the corpus it actually receives.
+      ...(genre ? { genre } : {}),
+    }),
+
+  triage: (text: string) =>
+    post<TriageResponse>('/api/triage', { text }),
+
+  /** Persist the reviewed Turtle graph in the user's sandbox `graphs/`. */
+  saveGraph: (userId: string, projectId: string, ttl: string) =>
+    post<SaveGraphResponse>('/api/graphs/save', {
+      user_id: userId,
+      project_id: projectId,
+      ttl,
     }),
 
   sparql: (ttl: string, query: string) =>
@@ -184,12 +241,31 @@ export const api = {
     format: string,
     language: string,
     userId: string,
-    projectId: string
+    projectId: string,
+    transcribe = true
   ) =>
     post<IngestResponse>('/api/ingest', {
       mode: 'stream',
       url,
       format,
+      language,
+      user_id: userId,
+      project_id: projectId,
+      // false stops after the download: the Audio Speech panel owns the
+      // transcription click.
+      transcribe,
+    }),
+
+  /** Transcribe a file the harvest already put in the project sandbox. */
+  transcribeSandbox: (
+    relPath: string,
+    language: string,
+    userId: string,
+    projectId: string
+  ) =>
+    post<IngestResponse>('/api/ingest', {
+      mode: 'transcribe',
+      rel_path: relPath,
       language,
       user_id: userId,
       project_id: projectId,
@@ -264,6 +340,12 @@ export const api = {
     }
     return res.json() as Promise<{ ok: boolean; columns: string[]; rows: (string | number)[][] }>;
   },
+
+  /** Source URL for the Audio Speech preview player (traversal-guarded). */
+  mediaUrl: (userId: string, projectId: string, relPath: string) =>
+    `/api/files/media?user_id=${encodeURIComponent(userId)}` +
+    `&project_id=${encodeURIComponent(projectId)}` +
+    `&rel_path=${encodeURIComponent(relPath)}`,
 
   /** Read a text file from inside the project sandbox (traversal-guarded). */
   readFile: async (userId: string, projectId: string, relPath: string) => {

@@ -1,6 +1,6 @@
 """Explainable domain engines for the Talos studio.
 
-Three subsystems, each one folder, each with a single public entry point:
+Four subsystems, each one folder, each with a single public entry point:
 
 ``discourse_graph``
     RDF knowledge-graph construction and invariant enforcement — ontology,
@@ -10,6 +10,11 @@ Three subsystems, each one folder, each with a single public entry point:
 ``ingestion``
     Multimodal ingestion: harvest/ASR/OCR services, background job
     orchestration, and the per-project SQL persistence helpers.
+
+``audio``
+    ASR pre-processing in front of the vendored Whisper engine: format
+    normalization, signal cleanup and long-pause removal, with automatic
+    fallback to the original file.
 
 ``agent``
     The tool-calling subsystem: a Pydantic-schema'd tool base class, the

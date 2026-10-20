@@ -21,24 +21,56 @@ is right and this file is a bug.
 ## 1. Lifecycle — transcript to triples
 
 One function owns the whole path:
-[`build_discourse_graph(text, user_id, project_id)`](../src/core/discourse_graph/builder.py#L142).
+[`build_discourse_graph(text, user_id, project_id, genre=None)`](../src/core/discourse_graph/builder.py#L142).
 It returns `(turtle, embedded_html, note)` and is called by
-`POST /api/synthesize_graph`. Seven stages, in order:
+`POST /api/synthesize_graph`. Seven stages, in order, with two deterministic
+checkpoints between them:
 
 ### Stage 1 — Guard
 
 An empty corpus is refused before any API call is paid for. Returns
 `("", "", "Error: empty corpus.")`.
 
+### Stage 1.5 — Triage
+
+[`detect_discourse_genre`](../src/core/discourse_graph/triage.py) classifies
+the corpus **before** any model call, from regex cues only — no LLM, no
+network. It returns one of three
+[`DiscourseGenre`](../src/core/discourse_graph/triage.py) values:
+
+| Genre | Shape | Typical cues |
+| --- | --- | --- |
+| `resolution` | One institution speaking with one voice | `Resolution`, `Decision No.`, `Board of Directors`, `General Assembly`, and their Greek equivalents |
+| `deliberation` | Several speakers taking turns | two or more `Name:` speaker labels, or `Turn N:` markers |
+| `statement` | One person, one position | neither of the above (the fallback) |
+
+Dialogue markers are checked **before** institutional headers: a transcript
+of a board meeting contains the word "resolution" and would otherwise be
+classified from the wrong cue. Accent stripping makes the Greek headers match
+whether or not the source capitalised them (uppercase Greek drops accents).
+`coerce_genre` validates an explicit caller-supplied value; the same call
+backs the genre selector's manual override and the `POST /api/triage`
+pre-flight the UI uses to label the selector.
+
 ### Stage 2 — Extract
 
-`src.pipeline.run_pipeline` (Digital_Humanities) is driven with
-[`SYSTEM_PROMPT`](../src/core/discourse_graph/builder.py#L105) and up to 12
-iterations. The prompt states the ontology, the invariants and the output
+`src.pipeline.run_pipeline` (Digital_Humanities) is driven with the prompt
+profile for the resolved genre
+([`system_prompt_for`](../src/core/discourse_graph/builder.py#L287)) and up to
+12 iterations. The prompt states the ontology, the invariants and the output
 envelope, because the extraction model is the one component of this system
-that cannot read the code.
+that cannot read the code. [`SYSTEM_PROMPT`](../src/core/discourse_graph/builder.py#L282)
+remains the **deliberation** profile, so callers that predate the genre work
+get the same prompt they always did.
 
-It states the ontology *literally* — the nine namespace declarations are
+Each profile pins what its genre must not produce: a resolution may use
+`schema:Organization`, `ibis:Issue`/`Position`, `aif:supports`,
+`schema:isBasedOn` and `skos:Concept` but not `ibis:rebuts`,
+`aif:conflicts` or `schema:Person`; a deliberation keeps persons, speech
+acts and rebuttals; a statement permits one person and one position and bans
+synthetic opposition.
+
+It states the ontology *literally* — the ten namespace declarations are
 generated from `ontology.PREFIXES`, and the node classes are listed by name.
 A hand-written copy would be a second source of truth that drifts, and this
 one did: the prompt named no namespaces and no classes, so a live run reached
@@ -79,6 +111,28 @@ network error, malformed JSON, a model that answers with prose — collapses to
 The ordering is deliberate: cleaning is free, validation is cheap and local,
 repair costs money.
 
+### Stage 5.5 — Genre enforcement
+
+[`enforce_genre_constraints`](../src/core/discourse_graph/constraints.py) runs
+after repair and before verification, and only on a response that did **not**
+fall back to the benchmark graph. It is deterministic triple rewriting,
+because the prompt asks for a constraint and the graph must be guaranteed to
+hold it: a model that ignores `FORBIDDEN PREDICATES` cannot ship a false
+rebuttal.
+
+| Genre | Rewrite |
+| --- | --- |
+| `resolution` | every `ibis:rebuts`/`aif:conflicts` becomes `aif:supports` (self-loops are dropped); every `schema:Person` and `ex:SpeechAct` node is removed |
+| `statement` | Positions not grounded by `ibis:respondsTo` or a positive relational edge are removed as synthetic counter-claims; all surviving rebuttal edges are dropped; only the person asserting the most surviving Positions is kept |
+| `deliberation` | vocabulary is left alone; only isolation binding applies |
+
+Every genre then binds isolated subject nodes to the root `ibis:Issue` —
+Positions by `ibis:respondsTo`, other nodes by `schema:about` — so Invariant
+I is enforced structurally rather than hoped for. Every rewrite appends a
+sentence to the `note`, so the UI reports exactly what was changed.
+Isolation binding is skipped when there is no root Issue, and the note says
+so when there were candidates to bind.
+
 ### Stage 6 — Verify
 
 [`verify_invariants`](../src/core/discourse_graph/invariants.py#L281) parses
@@ -111,12 +165,13 @@ Canonical namespaces, defined once in
 
 | Prefix | Namespace | Used for |
 | --- | --- | --- |
-| `ibis` | `http://purl.org/ibis#` | Issue / Position / `respondsTo` / `rebuts` / `asserts` |
-| `aif` | `http://www.arg.tech/aif#` | `I-node`, `conflicts`, and `aif:claimText` for verbatim wording |
+| `ibis` | `http://purl.org/ibis#` | Issue / Position / `respondsTo` / `rebuts` / `asserts` / `endorses` |
+| `aif` | `http://www.arg.tech/aif#` | `I-node`, `conflicts`, `supports`, and `aif:claimText` for verbatim wording |
 | `skos` | `http://www.w3.org/2004/02/skos/core#` | `Concept` — the topics a debate orbits |
 | `prov` | `http://www.w3.org/ns/prov#` | Provenance (`wasAttributedTo`) |
-| `schema` | `https://schema.org/` | `Person`, `isBasedOn`, `mentions`, `speaker` |
+| `schema` | `https://schema.org/` | `Person`, `Organization`, `isBasedOn`, `mentions`, `speaker` |
 | `ex` | `http://example.org/ontology/` | Local terms: `justificationWeight`, `SpeechAct`, `durationSeconds` |
+| `nif` | `http://persistence.uni-leipzig.org/nlp2rdf/ontologies/nif-core#` | `anchorOf` — the verbatim span an evidence node is grounded in |
 
 Two URIs are load-bearing and easy to get wrong:
 
@@ -224,6 +279,13 @@ a diagnostics outage degrades the panel rather than failing the request. The
 two are complementary, not duplicates — a graph can be impeccably well-formed
 while describing a debate in which nobody engages anybody.
 
+`health_fields(ttl, graph=None, genre=None)` accepts the same genre the
+synthesis ran with. A resolution or a statement has no speaker turn-taking,
+so floor time cannot be unequal by construction: those genres report the
+numeric `procedural_equality` of `1.0` directly instead of asking the engine
+to compute a Gini over speech acts that do not exist. An unknown or absent
+genre falls back to the normal computation.
+
 ---
 
 ## 4. SPARQL metrics dictionary
@@ -240,6 +302,11 @@ frame for a query with no matches. An earlier revision of this module returned
 canned DataFrames of plausible-looking speakers and scores when rdflib was
 unavailable — fabricated deliberation metrics presented as query output. That
 branch is gone; a failure now reports its error.
+
+Every preset is also available in one call: `POST /api/sparql/batch` returns
+all six result sets plus the health panel for a single document. That endpoint
+is the route the UI uses, because metrics fetched separately can describe
+different graphs without saying so.
 
 ### Summary
 
@@ -263,16 +330,28 @@ OPTIONAL { ?claim (schema:isBasedOn|schema:mentions) ?evidence .
 ```
 
 ```
-Jc(claim) = min(1.0, Σ weight(e) for e in evidence(claim))
+Jc(claim) = min(1.0, Σ weight(e) for e in evidence(claim))   when evidence exists
+Jc(claim) = min(1.0, weight(claim))                          otherwise
 ```
 
 `rawJustification` is the unbounded sum, kept in the result beside the bounded
 score so an over-justified claim is visible rather than clipped silently — a
 claim scoring 2.4 has more evidence than the scale can express, and that is
-worth seeing. Bounding at 1.0 keeps `Jc` comparable across claims and usable
-as a term in `DQI`. A claim with **no** evidence rows still appears, with
-`evidenceCount = 0` and `Jc = 0.0`: `OPTIONAL` is what makes absence count as
-absence rather than dropping the claim from the result.
+worth seeing. Bounding at 1.0 keeps `Jc` comparable across claims.
+
+`Jc` is **not** a term in `DQI`, despite what this section used to say. `DQI`
+reads the claim's own `ex:justificationWeight`; `Jc` reads the weight of the
+evidence behind it. The two measure different things — how strongly a claim
+was put, and how well it is supported — and a claim where they diverge is
+worth a second look rather than an averaged-away score.
+
+The fallback is the part worth reading twice. A claim with **no** evidence rows
+does not score `0.0`; it scores its own `ex:justificationWeight`, which is the
+signal that survives an extractor that never bound evidence. Scoring it zero
+conflates *poorly justified* with *not recorded*, and those want different
+responses. `directWeight` and `evidenceWeight` are both in the result so the
+branch taken is visible rather than inferred: `evidenceCount = 0` with a
+non-zero score is the fallback, not a bug.
 
 ### `R` — Discourse Reciprocity
 
@@ -305,17 +384,29 @@ it on its own — `R` is where that shows up.
 > Per speaker: mean assertion strength blended 50/50 with rebuttal rate.
 
 ```
-DQI(s) = 0.5 · ( Σ Jc(claims of s) / |claims of s| )
-       + 0.5 · ( |rebuttals by s| / |claims of s| )
+DQI(s) = 0.5 · ( Σ weight(c) / |claims of s| )
+       + 0.5 · ( |claims of s with ≥1 rebuttal| / |claims of s| )
 ```
+
+Note the second term: it is the share of a speaker's claims that engage with
+another claim, not the number of rebuttal edges. A claim rebutting three
+others counts once — engaging is the property, and counting edges would let one
+prolific claim carry a speaker's whole score.
 
 Two components, equally weighted, and the 50/50 split is a **choice** rather
 than a derived quantity: it says a speaker who argues well but never engages
 is worth half a score, and so is one who engages constantly without
 substantiating anything. Changing the weights changes what the index rewards.
 
-The `IF(COUNT(...) > 0, …)` guards division by zero — a speaker with no claims
-scores `0.0` rather than producing a SPARQL error.
+Both terms are in `[0, 1]` by construction — the mean over one row per claim,
+the share over the same row set — so `compositeDQI ∈ [0, 1]`. `rebuttingClaims`
+is reported beside `totalClaims` because the ratio is the metric and the two
+counts are what a reader checks it against.
+
+A speaker's claims are collapsed to one row each before any aggregate runs.
+This is load-bearing: a claim carrying two `ex:justificationWeight` values and
+two rebuttals contributes four rows to a flat join, and the mean over those
+rows is not the mean over the claims.
 
 ### `Ti` — Procedural Floor Time Distribution
 
@@ -330,11 +421,19 @@ speaker, and the interesting content is the spread, not any single row. It is
 the input to Procedural Equality below, which is where the spread becomes a
 number.
 
+Each turn is collapsed to one row before the sum, so a speaker carrying two
+`rdfs:label` values does not double their own floor time. A turn whose
+`ex:durationSeconds` is not a number counts as a turn and contributes `0.0`
+seconds: the speaker did speak, and the missing duration is not grounds for
+dropping them from an equality measure.
+
 ### Procedural Equality — `1 − G_time`
 
 Computed by Digital_Humanities' `src.analytics.health_diagnostics.compute_procedural_equality`,
 not by a preset here, because it is a property of a distribution rather than a
-query result. It reaches the UI through `health_fields`.
+query result. It reaches the UI through `health_fields`, which calls that
+function directly: `graph_health_report` does not return the value, so before
+that call was wired the panel showed an em dash for every graph.
 
 ```
 G_time = Σᵢ Σⱼ |xᵢ − xⱼ| / (2 n² x̄)        Gini over per-speaker floor time
@@ -361,13 +460,19 @@ reading the panel.
 > orbits.
 
 ```
-W_hub(c) = |{ nodes connected to c, in either direction }|
+W_hub(c) = |{ distinct nodes connected to c, in either direction }|
 ```
 
 Counted over both directions via `UNION`, because a concept that is only ever
-an object is still central. `ORDER BY DESC(?degreeCentrality)` puts the
-debate's actual subject matter at the top — useful for the question "what was
-this session really about", which is often not what the agenda said.
+an object is still central — but the count is `DISTINCT`, excludes `rdf:type`
+and `rdfs:label`, and ignores literals. Without those exclusions a concept
+scores 2 before any topical edge is considered, and the ranking partly measures
+how many classes, labels and `skos:prefLabel` strings a node happens to carry
+rather than what the debate orbits. One row per concept: a concept with two
+labels is one topic, not two.
+`ORDER BY DESC(?degreeCentrality)` puts the debate's actual subject matter at
+the top — useful for the question "what was this session really about", which
+is often not what the agenda said.
 
 ### `D_nd` — Node Divergence
 
@@ -377,7 +482,9 @@ Returns one row per `(issue, position₁, position₂)` triple where both
 positions `respondsTo` the same issue and one `rebuts` the other. This is the
 structural signature of a live disagreement: two claims about the same
 question, in conflict. An issue with **one** position is a statement, not a
-disagreement, and produces no row — which is itself the finding.
+disagreement, and produces no row — which is itself the finding. The result
+carries the issue and the two position labels; faction detection reads the
+pair, so the query projects no faction column of its own.
 
 ### Companion measures from the health report
 

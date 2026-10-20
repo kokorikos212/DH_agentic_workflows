@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import {
   Shield,
   Key,
@@ -22,6 +22,7 @@ import {
   Plus,
   Trash2,
   Download,
+  Save,
   Eye,
   EyeOff,
   ChevronDown,
@@ -52,14 +53,14 @@ import {
   ChevronRight
 } from 'lucide-react';
 
-import { api, HealthReport, ProcessedVideo } from './api';
+import { api, DiscourseGenre, HealthReport, ProcessedVideo } from './api';
 import LoggingPage from './components/LoggingPage';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 interface GraphNodeData {
   id: string;
   label: string;
-  type: 'ibis:Issue' | 'ibis:Position' | 'schema:Person' | 'prov:Activity' | 'skos:Concept';
+  type: 'ibis:Issue' | 'ibis:Position' | 'schema:Person' | 'schema:Organization' | 'prov:Activity' | 'skos:Concept';
   speaker?: string;
   claimText?: string;
   timestamp?: string;
@@ -70,7 +71,7 @@ interface GraphEdgeData {
   source: string;
   target: string;
   label: string;
-  type: 'ibis:rebuts' | 'ibis:respondsTo' | 'ibis:asserts' | 'schema:about' | 'aif:conflicts' | 'schema:isBasedOn';
+  type: 'ibis:rebuts' | 'ibis:respondsTo' | 'ibis:asserts' | 'schema:about' | 'aif:conflicts' | 'schema:isBasedOn' | 'ibis:endorses' | 'aif:supports';
 }
 
 interface BenchmarkCase {
@@ -126,10 +127,13 @@ interface AgentMessage {
 // ibis:rebuts / aif:conflicts ➔ Crimson Red (#EF4444)
 // skos:Concept ➔ Purple (#8B5CF6)
 // schema:Person / prov:Activity ➔ Sky Blue (#0EA5E9)
+// schema:Organization ➔ Teal (#14B8A6)
+// aif:supports / ibis:endorses ➔ Emerald Green (#10B981)
 const TYPE_COLOR_MAP: Record<string, string> = {
   'ibis:Issue': '#F59E0B',
   'ibis:Position': '#10B981',
   'schema:Person': '#0EA5E9',
+  'schema:Organization': '#14B8A6',
   'prov:Activity': '#0EA5E9',
   'skos:Concept': '#8B5CF6'
 };
@@ -140,7 +144,15 @@ const EDGE_COLOR_MAP: Record<string, string> = {
   'ibis:respondsTo': '#3B82F6',
   'ibis:asserts': '#0EA5E9',
   'schema:about': '#8B5CF6',
-  'schema:isBasedOn': '#6366F1'
+  'schema:isBasedOn': '#6366F1',
+  'ibis:endorses': '#10B981',
+  'aif:supports': '#10B981'
+};
+
+const GENRE_LABELS: Record<DiscourseGenre, string> = {
+  resolution: 'Institutional Resolution',
+  deliberation: 'Multi-Speaker Deliberation',
+  statement: 'Single-Position Statement',
 };
 
 // ── Invariant IV: 3-7 word concise label abstraction ──────────────────────────
@@ -256,8 +268,10 @@ function generatePyvisHtml(nodes: GraphNodeData[], edges: GraphEdgeData[]): stri
     <div class="legend-item"><span class="dot" style="background:#F59E0B"></span> ibis:Issue</div>
     <div class="legend-item"><span class="dot" style="background:#10B981"></span> ibis:Position / AIF</div>
     <div class="legend-item"><span class="dot" style="background:#0EA5E9"></span> schema:Person</div>
+    <div class="legend-item"><span class="dot" style="background:#14B8A6"></span> schema:Organization</div>
     <div class="legend-item"><span class="dot" style="background:#8B5CF6"></span> skos:Concept</div>
     <div class="legend-item"><span style="color:#EF4444;font-weight:bold;">&#8594;</span> ibis:rebuts</div>
+    <div class="legend-item"><span style="color:#10B981;font-weight:bold;">&#8594;</span> aif:supports / ibis:endorses</div>
   </div>
 
   <div id="network-viewport"></div>
@@ -744,6 +758,55 @@ ex:Claim_DeliberationLoss a ibis:Position, aif:I-node ;
   }
 ];
 
+// ── Telemetry ────────────────────────────────────────────────────────────────
+// Entries carry a level so a run that failed is visually distinct from one that
+// succeeded. The dock previously rendered every line identically, which is how
+// "Ingestion completed" could sit directly under an OCR error notice without
+// anything looking wrong.
+type LogLevel = 'info' | 'warn' | 'error';
+
+interface TelemetryEntry {
+  at: string;
+  msg: string;
+  level: LogLevel;
+}
+
+const telemetryLine = (msg: string, level: LogLevel = 'info'): TelemetryEntry =>
+  ({ at: new Date().toLocaleTimeString(), msg, level });
+
+const LOG_LEVEL_CLASS: Record<LogLevel, string> = {
+  info: '',
+  warn: 'text-amber-300',
+  error: 'text-red-400',
+};
+
+// ── Upload classification ────────────────────────────────────────────────────
+// One uploader serves every panel, so it decides which panel a file belongs to
+// from the file itself rather than assuming audio.
+const SCAN_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif',
+  '.tif', '.tiff', '.pdf'];
+const TEXT_EXTENSIONS = ['.txt', '.md', '.json', '.vtt', '.srt', '.ttl'];
+
+const isTextFile = (file: File): boolean => {
+  const name = file.name.toLowerCase();
+  return TEXT_EXTENSIONS.some(ext => name.endsWith(ext));
+};
+
+const isScanFile = (file: File): boolean => {
+  if (file.type.startsWith('image/') || file.type === 'application/pdf') return true;
+  const name = file.name.toLowerCase();
+  return SCAN_EXTENSIONS.some(ext => name.endsWith(ext));
+};
+
+// Staged-file label for both uploads and harvests: the stream pipeline knows
+// the byte count, the file picker knows File.size, and both read the same.
+const formatBytes = (bytes?: number): string => {
+  if (!bytes || bytes <= 0) return 'audio';
+  return bytes > 1024 * 1024
+    ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+    : `${(bytes / 1024).toFixed(1)} KB`;
+};
+
 export default function App() {
   // Screen Router (1: Gateway/Vault, 2: Ingestion, 3: Graph Studio)
   const [activeScreen, setActiveScreen] = useState<1 | 2 | 3>(3);
@@ -796,6 +859,10 @@ export default function App() {
     type: string;
     url?: string;
     content?: string;
+    /** Sandbox-relative path of a file the harvest downloaded. */
+    serverRelPath?: string;
+    /** True once the Audio Speech panel has transcribed this file. */
+    transcribed?: boolean;
   } | null>({
     name: 'assembly_audio_ex.mp3',
     size: '3.4 MB',
@@ -805,12 +872,11 @@ export default function App() {
   const ttlFileInputRef = useRef<HTMLInputElement>(null);
 
   const handleFileUpload = (file: File) => {
-    const sizeStr = file.size > 1024 * 1024 
-      ? `${(file.size / (1024 * 1024)).toFixed(1)} MB` 
-      : `${(file.size / 1024).toFixed(1)} KB`;
-    
-    const isText = file.name.endsWith('.txt') || file.name.endsWith('.md') || file.name.endsWith('.json') || file.name.endsWith('.vtt') || file.name.endsWith('.srt') || file.name.endsWith('.ttl');
-    
+    const sizeStr = formatBytes(file.size);
+
+    const isText = isTextFile(file);
+    const isScan = isScanFile(file);
+
     if (isText) {
       const reader = new FileReader();
       reader.onload = (e) => {
@@ -836,10 +902,12 @@ export default function App() {
         file,
         name: file.name,
         size: sizeStr,
-        type: file.type || 'audio/mpeg',
+        type: file.type || (isScan ? 'image/png' : 'audio/mpeg'),
         url: objectUrl
       });
-      addLog(`Uploaded audio file: "${file.name}" (${sizeStr}) staged for Whisper transcription.`);
+      addLog(isScan
+        ? `Uploaded scan "${file.name}" (${sizeStr}) staged for VLM document OCR.`
+        : `Uploaded audio file: "${file.name}" (${sizeStr}) staged for Whisper transcription.`);
     }
 
     // Register into active project files
@@ -847,14 +915,29 @@ export default function App() {
       if (prev.some(p => p.name === file.name)) return prev;
       return [{
         name: file.name,
-        type: file.type.startsWith('audio/') ? 'Audio' : isText ? 'Markdown' : 'Document',
+        type: file.type.startsWith('audio/') ? 'Audio' : isText ? 'Markdown' : isScan ? 'Scan' : 'Document',
         size: sizeStr,
         relPath: `input/${file.name}`
       }, ...prev];
     });
 
-    setIngestMode('audio');
+    // Follow the file, not the panel that happened to be open: staging an image
+    // used to drop the user into the Audio tab, where the Run button would then
+    // send it to Whisper. Text goes to 'audio' because that branch is the one
+    // that consumes already-read `uploadedFile.content`.
+    setIngestMode(isScan ? 'scan' : 'audio');
   };
+
+  // What the staged upload actually is. The Audio and Scan panels share one
+  // dropzone and one staged file, so every label and preview below has to
+  // follow the file rather than the panel it happens to be rendered in.
+  const stagedIsScan = !!uploadedFile?.file && isScanFile(uploadedFile.file);
+  const stagedIsText = !!uploadedFile?.content;
+  const stagedEngineLabel = uploadedFile?.transcribed
+    ? 'Transcribed ✓'
+    : stagedIsScan
+      ? 'Staged for VLM OCR'
+      : stagedIsText ? 'Staged for Corpus Buffer' : 'Staged for Whisper';
 
   // Workspace Terminal State (Unix Navigation)
   const [terminalCwd, setTerminalCwd] = useState<string>('assembly_deliberation');
@@ -1213,14 +1296,101 @@ export default function App() {
   };
 
   // Screen 3 Studio
-  const [selectedCaseId, setSelectedCaseId] = useState<string>('case_1');
-  const currentCase = BENCHMARK_CASES.find(c => c.id === selectedCaseId) || BENCHMARK_CASES[0];
+  const selectedCaseId = 'case_1';
+  const currentCase = BENCHMARK_CASES[0];
   const [corpusBuffer, setCorpusBuffer] = useState<string>(BENCHMARK_CASES[0].corpusText);
+
+  // ── Discourse genre ──────────────────────────────────────────────────────
+  // 'auto' means the backend detects the genre from the corpus it actually
+  // receives (which matters for the sandbox hand-off, where the override is
+  // passed separately from state). A manual selection wins over detection.
+  const [genreSelection, setGenreSelection] = useState<DiscourseGenre | 'auto'>('auto');
+  const [detectedGenre, setDetectedGenre] = useState<DiscourseGenre | null>(null);
+  const [isTriaging, setIsTriaging] = useState(false);
+  const resolvedGenre = genreSelection === 'auto' ? detectedGenre : genreSelection;
+
+  // ── Ingested Corpus Buffer window ────────────────────────────────────────
+  // Two modes, and the distinction is the whole point:
+  //   corpusHeight === null  → AUTO-FIT. The window tracks its text, so a
+  //                            pasted or sandbox-loaded transcript is readable
+  //                            in place instead of hiding behind a scrollbar.
+  //   corpusHeight === number → MANUAL. The operator dragged the handle, and
+  //                            their height wins from then on — including
+  //                            across edits and programmatic loads. Before
+  //                            this, auto-fit re-imposed the content height on
+  //                            every keystroke, so a drag simply sprang back
+  //                            and the window could not really be resized.
+  // Double-clicking the handle returns it to auto-fit.
+  const [corpusHeight, setCorpusHeight] = useState<number | null>(null);
+  const [isResizingCorpus, setIsResizingCorpus] = useState<boolean>(false);
+  const corpusDragStartRef = useRef<{ startY: number; startHeight: number }>({
+    startY: 0,
+    startHeight: 0,
+  });
+
+  const corpusTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const corpusHeightRef = useRef<number | null>(null);
+
+  // The single owner of "how tall should the box be". It reads only refs, so it
+  // cannot go stale no matter which of the two paths below calls it.
+  const fitCorpusBuffer = useCallback(() => {
+    if (corpusHeightRef.current !== null) return; // manual height owns the box
+    const el = corpusTextareaRef.current;
+    if (!el) return;
+    // `height: auto` first, or the box could only ever grow. Borders are added
+    // back because the global `border-box` sizing (Tailwind preflight) would
+    // otherwise leave the content 2px short and summon a scrollbar.
+    const cs = getComputedStyle(el);
+    const borders = parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight + borders}px`;
+  }, []);
+
+  // Two moments need the fit, and the second one is why the effect alone was
+  // never enough: screen 3 renders in a later commit than this component, so on
+  // the commit that actually mounts the box the ref was still null — and with
+  // nothing changing the deps afterwards, the effect never came back to it. The
+  // first buffer therefore sat clipped behind a scrollbar until someone typed.
+  const attachCorpusTextarea = useCallback((el: HTMLTextAreaElement | null) => {
+    corpusTextareaRef.current = el;
+    if (el) fitCorpusBuffer();
+  }, [fitCorpusBuffer]);
+
+  useLayoutEffect(() => {
+    corpusHeightRef.current = corpusHeight;
+    fitCorpusBuffer();
+  }, [corpusBuffer, corpusHeight, fitCorpusBuffer]);
+
+  // Pre-flight triage: classify the buffer so the selector can show what a
+  // synthesis would use. Debounced because every keystroke would otherwise
+  // be a request; advisory only, so a failure leaves the label blank rather
+  // than blocking synthesis.
+  useEffect(() => {
+    if (!corpusBuffer.trim()) {
+      setDetectedGenre(null);
+      return;
+    }
+    const timer = window.setTimeout(async () => {
+      setIsTriaging(true);
+      try {
+        const result = await api.triage(corpusBuffer);
+        if (result.ok) setDetectedGenre(result.genre);
+      } catch {
+        // Detection is advisory; a failed pre-flight must not block synthesis.
+      } finally {
+        setIsTriaging(false);
+      }
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [corpusBuffer]);
+
   const [selectedNode, setSelectedNode] = useState<GraphNodeData | null>(currentCase.nodes[1]);
   // Live graph state — populated by the backend pipeline (/api/synthesize_graph).
   // Falls back to the offline benchmark case until a synthesis runs.
   const [liveGraph, setLiveGraph] = useState<{ nodes: GraphNodeData[]; edges: GraphEdgeData[] } | null>(null);
   const [activeTtl, setActiveTtl] = useState<string>(BENCHMARK_CASES[0].ttl);
+  const [isSavingGraph, setIsSavingGraph] = useState(false);
+  const [graphSaved, setGraphSaved] = useState(false);
   const [health, setHealth] = useState<HealthReport | null>(null);
   const displayGraph = liveGraph || { nodes: currentCase.nodes, edges: currentCase.edges };
 
@@ -1356,16 +1526,51 @@ export default function App() {
   const [isResizingHud, setIsResizingHud] = useState<boolean>(false);
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState<boolean>(false);
 
-  // Escape key handler to exit canvas fullscreen mode
+  // ── SPARQL Lab: fullscreen + pane sizing ─────────────────────────────────
+  // The Lab is the query surface, so it gets the same treatment as the canvas:
+  // a fullscreen mode of its own, and drag-resizable panes. The query editor
+  // and the results table are sized independently — a long query and a wide
+  // result set want different amounts of room, and neither is knowable upfront.
+  const [isSparqlFullscreen, setIsSparqlFullscreen] = useState<boolean>(false);
+  const [sparqlEditorHeight, setSparqlEditorHeight] = useState<number>(110);
+  const [sparqlResultsHeight, setSparqlResultsHeight] = useState<number>(180);
+  const [isResizingSparqlEditor, setIsResizingSparqlEditor] = useState<boolean>(false);
+  const [isResizingSparqlResults, setIsResizingSparqlResults] = useState<boolean>(false);
+  const sparqlDragStartRef = useRef<{ startY: number; startHeight: number }>({ startY: 0, startHeight: 0 });
+  // Restored on exit, so leaving fullscreen puts the panes back as they were.
+  const preFullscreenResultsHeightRef = useRef<number>(180);
+
+  // One entry point for both the button and Escape, so the pane heights are
+  // restored on every exit path rather than only the one that clicked out.
+  // Entering reads the live results height, which is safe because only the
+  // button enters — Escape is the sole caller of the exit path.
+  const applySparqlFullscreen = (next: boolean) => {
+    if (next === isSparqlFullscreen) return;
+    if (next) {
+      // Entering: hand the results pane the space that just became available.
+      preFullscreenResultsHeightRef.current = sparqlResultsHeight;
+      setSparqlResultsHeight(Math.max(sparqlResultsHeight, Math.round(window.innerHeight) - 460));
+    } else {
+      setSparqlResultsHeight(preFullscreenResultsHeightRef.current);
+    }
+    setIsSparqlFullscreen(next);
+    addLog(next ? 'SPARQL Lab extended to Fullscreen mode' : 'SPARQL Lab exited Fullscreen mode');
+  };
+
+  // Escape exits whichever fullscreen mode is open — the Lab first, so that a
+  // single Escape backs out of the surface the operator is actually looking at.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isCanvasFullscreen) {
+      if (e.key !== 'Escape') return;
+      if (isSparqlFullscreen) {
+        applySparqlFullscreen(false);
+      } else if (isCanvasFullscreen) {
         setIsCanvasFullscreen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isCanvasFullscreen]);
+  }, [isCanvasFullscreen, isSparqlFullscreen]);
 
   // When canvas fullscreen mode changes, trigger window resize and notify iframe to re-fit
   useEffect(() => {
@@ -1415,8 +1620,13 @@ export default function App() {
 
   // Handle Dragging for Studio Windows, HUD, and Project Workspaces & Sandboxes Window
   useEffect(() => {
+    // Every flag the body below reads has to be listed here. A missing one is
+    // invisible in the worst way: the mousedown still flips the flag, so the
+    // grip lights up and looks like it is dragging, but the effect returns
+    // before attaching anything and not one mousemove ever arrives.
     if (
       !isResizingSplit && !isResizingHeight && !isResizingCorner && !isResizingHud &&
+      !isResizingCorpus && !isResizingSparqlEditor && !isResizingSparqlResults &&
       !isResizingWorkspaceSplit && !isResizingWorkspaceHeight && !isResizingWorkspaceCorner
     ) return;
 
@@ -1470,6 +1680,25 @@ export default function App() {
         setHudWidth(Math.round(newWidth));
       }
 
+      // Ingested Corpus Buffer window height
+      if (isResizingCorpus) {
+        const deltaY = e.clientY - corpusDragStartRef.current.startY;
+        const newHeight = Math.min(Math.max(corpusDragStartRef.current.startHeight + deltaY, 180), 1200);
+        setCorpusHeight(Math.round(newHeight));
+      }
+
+      // SPARQL Lab panes. Both are plain controlled heights, so the drag start
+      // height is the state itself — no measuring, and no drift on re-drag.
+      if (isResizingSparqlEditor || isResizingSparqlResults) {
+        const deltaY = e.clientY - sparqlDragStartRef.current.startY;
+        const target = sparqlDragStartRef.current.startHeight + deltaY;
+        if (isResizingSparqlEditor) {
+          setSparqlEditorHeight(Math.round(Math.min(Math.max(target, 80), 900)));
+        } else {
+          setSparqlResultsHeight(Math.round(Math.min(Math.max(target, 100), 1600)));
+        }
+      }
+
       // Workspace & Sandboxes Window Resizing
       if (isResizingWorkspaceSplit && workspaceContainerRef.current) {
         const rect = workspaceContainerRef.current.getBoundingClientRect();
@@ -1520,6 +1749,9 @@ export default function App() {
       setIsResizingHeight(false);
       setIsResizingCorner(false);
       setIsResizingHud(false);
+      setIsResizingCorpus(false);
+      setIsResizingSparqlEditor(false);
+      setIsResizingSparqlResults(false);
       setIsResizingWorkspaceSplit(false);
       setIsResizingWorkspaceHeight(false);
       setIsResizingWorkspaceCorner(false);
@@ -1535,20 +1767,21 @@ export default function App() {
       window.removeEventListener('mouseup', handleMouseUp);
     };
   }, [
-    isResizingSplit, isResizingHeight, isResizingCorner, isResizingHud,
+    isResizingSplit, isResizingHeight, isResizingCorner, isResizingHud, isResizingCorpus,
+    isResizingSparqlEditor, isResizingSparqlResults,
     isResizingWorkspaceSplit, isResizingWorkspaceHeight, isResizingWorkspaceCorner
   ]);
 
   // Telemetry Logs
-  const [telemetryLogs, setTelemetryLogs] = useState<string[]>([
-    `[${new Date().toLocaleTimeString()}] Authentic Talos RDF Visualizer initialized (Vis.js engine online).`,
-    `[${new Date().toLocaleTimeString()}] In-memory rdflib SPARQL execution layer active.`,
-    `[${new Date().toLocaleTimeString()}] Namespace Color Tokens: ibis:Issue(#F59E0B), ibis:Position(#10B981), ibis:rebuts(#EF4444), skos:Concept(#8B5CF6), schema:Person(#0EA5E9).`
+  const [telemetryLogs, setTelemetryLogs] = useState<TelemetryEntry[]>([
+    telemetryLine('Authentic Talos RDF Visualizer initialized (Vis.js engine online).'),
+    telemetryLine('In-memory rdflib SPARQL execution layer active.'),
+    telemetryLine('Namespace Color Tokens: ibis:Issue(#F59E0B), ibis:Position(#10B981), ibis:rebuts(#EF4444), skos:Concept(#8B5CF6), schema:Person(#0EA5E9), schema:Organization(#14B8A6), aif:supports/ibis:endorses(#10B981).')
   ]);
   const [isTelemetryOpen, setIsTelemetryOpen] = useState<boolean>(true);
 
-  const addLog = (msg: string) => {
-    setTelemetryLogs(prev => [...prev.slice(-30), `[${new Date().toLocaleTimeString()}] ${msg}`]);
+  const addLog = (msg: string, level: LogLevel = 'info') => {
+    setTelemetryLogs(prev => [...prev.slice(-30), telemetryLine(msg, level)]);
   };
 
   // Listen for Vis.js messages from iframe
@@ -1573,23 +1806,14 @@ export default function App() {
     return () => window.removeEventListener('message', handleMessage);
   }, []);
 
-  // Switch Benchmark Case
-  const handleSelectCase = (caseId: string) => {
-    setSelectedCaseId(caseId);
-    const c = BENCHMARK_CASES.find(item => item.id === caseId);
-    if (c) {
-      setCorpusBuffer(c.corpusText);
-      setSelectedNode(c.nodes[1] || c.nodes[0]);
-      setSparqlResults(c.sparqlResults[selectedSparqlPreset] || Object.values(c.sparqlResults)[0] || []);
-      setLiveGraph(null);
-      setActiveTtl(c.ttl);
-      setHealth(c.health as unknown as HealthReport);
-      addLog(`Loaded authentic case model: "${c.title}" with ${c.nodes.length} nodes and ${c.edges.length} edges.`);
-    }
-  };
-
   // Execute Ingestion → yt-media-pipeline harvester + Whisper ASR / HF VLM OCR
   const handleRunIngestion = async () => {
+    // This file already has a transcript in the buffer (the panel ran ASR on
+    // it); its next hand-off is the Studio, not a second pass.
+    if (ingestMode === 'audio' && uploadedFile?.transcribed) {
+      setActiveScreen(3);
+      return;
+    }
     setIsHarvesting(true);
     setHarvestProgress(15);
     setStagedDocs([]);
@@ -1630,8 +1854,47 @@ export default function App() {
         setIsHarvesting(false);
         return;
       } else if (ingestMode === 'video') {
-        const res = await api.ingestStream(streamUrl, streamFormat, audioLanguage, currentUser, activeProject);
-        if (!res.ok || !res.text) throw new Error(res.error || 'stream harvest returned no transcript');
+        // Download-only. Passing `true` here is what used to run Whisper
+        // during the harvest, before the Audio Speech panel ever changed.
+        const res = await api.ingestStream(streamUrl, streamFormat, audioLanguage, currentUser, activeProject, false);
+        // A playlist initiator is a download-only harvest: the tracks land in
+        // input/audio/<playlist title>/ and there is no transcript to pipe into
+        // the corpus buffer, so the run finishes here with the file list.
+        if (res.ok && res.kind === 'playlist') {
+          const files = res.files || [];
+          addLog(`Playlist "${res.playlist_title}" harvested: ${files.length} file(s) → ${res.directory}`);
+          files.forEach(f => addLog(`  ✓ ${f.split('/').pop()}`));
+          (res.stages || []).forEach(s =>
+            addLog(`  · ${s.stage}: ${s.ok ? 'ok' : 'FAILED'} in ${s.seconds}s${s.detail ? ` — ${s.detail}` : ''}`));
+          await refreshSandbox();
+          setHarvestProgress(100);
+          setIsHarvesting(false);
+          return;
+        }
+        if (!res.ok) throw new Error(res.error || 'stream download failed');
+        if (res.kind === 'download') {
+          if (!res.audio_rel_path) throw new Error('download did not produce a sandboxed audio file');
+          setUploadedFile({
+            name: res.audio_name || res.audio_rel_path.split('/').pop() || 'harvested audio',
+            size: formatBytes(res.audio_size),
+            type: 'audio/mpeg',
+            url: api.mediaUrl(currentUser, activeProject, res.audio_rel_path),
+            serverRelPath: res.audio_rel_path,
+            transcribed: false,
+          });
+          setIngestMode('audio');
+          addLog(`Downloaded audio imported into Audio Speech: ${res.audio_name || res.audio_rel_path}`);
+          addLog(`Video registered in yt-media-pipeline SQL DB: ${res.db_registered ? 'yes' : 'no'}${res.video_id ? ` (id: ${res.video_id})` : ''}.`);
+          addLog('Press "Transcribe File with Whisper ASR" to run Whisper on this file.');
+          (res.stages || []).forEach(s =>
+            addLog(`  · ${s.stage}: ${s.ok ? 'ok' : 'FAILED'} in ${s.seconds}s${s.detail ? ` — ${s.detail}` : ''}`));
+          setHarvestProgress(100);
+          setIsHarvesting(false);
+          return;
+        }
+        // Compatibility for a backend that still answers the old full-pipeline
+        // shape: it has already transcribed and synthesized by the time we see it.
+        if (!res.text) throw new Error(res.error || 'stream harvest returned no transcript');
         text = res.text;
         // The stream pipeline ends with graph synthesis — adopt the live graph
         if (res.nodes && res.edges && res.nodes.length) {
@@ -1650,10 +1913,23 @@ export default function App() {
         (res.stages || []).forEach(s =>
           addLog(`  · ${s.stage}: ${s.ok ? 'ok' : 'FAILED'} in ${s.seconds}s${s.detail ? ` — ${s.detail}` : ''}`));
       } else if (ingestMode === 'audio') {
-        if (!uploadedFile?.file) throw new Error('No audio file staged — upload or drop one first.');
-        if (uploadedFile.content) {
+        if (uploadedFile?.content) {
           text = uploadedFile.content; // local text transcript
-        } else {
+        } else if (uploadedFile?.serverRelPath) {
+          // A file the harvest downloaded: the bytes never left the server, so
+          // transcribe by the sandbox path the download returned. This is the
+          // user's click — the harvest itself only downloaded.
+          const res = await api.transcribeSandbox(uploadedFile.serverRelPath, audioLanguage, currentUser, activeProject);
+          if (!res.ok || !res.text) throw new Error(res.error || 'ASR returned no transcript');
+          text = (audioTask === 'translate' ? '[translate task not supported by the backend ASR — transcribed in source language]\n' : '') + res.text;
+          if (res.rel_path) {
+            setStagedDocs([{ label: uploadedFile.name, relPath: res.rel_path }]);
+            await refreshSandbox();
+          }
+          // The panel's action becomes the Studio hand-off; the transcript is
+          // on its way to the corpus buffer below.
+          setUploadedFile(prev => prev ? { ...prev, transcribed: true } : prev);
+        } else if (uploadedFile?.file) {
           const res = await api.ingestUpload(uploadedFile.file, 'audio', { language: audioLanguage, userId: currentUser, projectId: activeProject });
           if (!res.ok || !res.text) throw new Error(res.error || 'ASR returned no transcript');
           text = (audioTask === 'translate' ? '[translate task not supported by the backend ASR — transcribed in source language]\n' : '') + res.text;
@@ -1662,6 +1938,8 @@ export default function App() {
             setStagedDocs([{ label: uploadedFile.name, relPath: res.rel_path }]);
             await refreshSandbox();
           }
+        } else {
+          throw new Error('No audio file staged — upload or drop one first.');
         }
       } else {
         if (!uploadedFile?.file) throw new Error('No scan/PDF staged — upload one first.');
@@ -1676,7 +1954,9 @@ export default function App() {
     } catch (err) {
       setIsHarvesting(false);
       setHarvestProgress(0);
-      addLog(`Ingestion failed: ${err instanceof Error ? err.message : String(err)}`);
+      // Logged at 'error' so the dock does not present a failed run with the
+      // same weight as the "Ingestion completed" line it used to sit beside.
+      addLog(`Ingestion failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
     }
   };
 
@@ -1771,7 +2051,13 @@ export default function App() {
     setIsSynthesizing(true);
     addLog(`Running Knowledge Graph Synthesis via Digital_Humanities pipeline (Invariants I–V enforced)...`);
     try {
-      const res = await api.synthesize(corpus, currentUser, activeProject);
+      const res = await api.synthesize(
+        corpus,
+        currentUser,
+        activeProject,
+        genreSelection === 'auto' ? undefined : genreSelection,
+      );
+      if (res.genre) setDetectedGenre(res.genre);
       if (!res.ok || res.nodes.length === 0) {
         throw new Error(res.note || 'synthesis returned no graph');
       }
@@ -1830,6 +2116,54 @@ export default function App() {
     }
   };
 
+  // Download the Turtle document currently backing the canvas — the live graph
+  // after a synthesis or a .ttl upload, or the selected benchmark case before
+  // either. `activeTtl` is the one source that is correct on all four paths
+  // that change the canvas (case selection, synthesis, video ingest, upload);
+  // the benchmark `currentCase.ttl` goes stale the moment a live graph lands.
+  const downloadActiveTtl = () => {
+    if (!activeTtl.trim()) {
+      addLog('No Turtle document is loaded — synthesize a graph or upload a .ttl first.', 'warn');
+      return;
+    }
+    const filename = `${activeProject || selectedCaseId || 'talos'}_graph.ttl`;
+    const blob = new Blob([activeTtl], { type: 'text/turtle;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    // Release on the next tick, so the download has begun before the URL dies.
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+    addLog(`Exported ${activeTtl.length} bytes of Turtle RDF to ${filename}.`);
+  };
+
+  // Keep the reviewed canvas graph inside Talos, not only in the browser or
+  // the downloads folder: the backend writes it to
+  // data/users/<user>/graphs/ with the project name and a timestamp.
+  const saveActiveTtl = async () => {
+    if (!activeTtl.trim()) {
+      addLog('No Turtle document is loaded — synthesize a graph or upload a .ttl first.', 'warn');
+      return;
+    }
+    setIsSavingGraph(true);
+    try {
+      const res = await api.saveGraph(currentUser, activeProject, activeTtl);
+      if (!res.ok) {
+        throw new Error(res.error || 'The backend refused the save.');
+      }
+      addLog(`Saved ${activeTtl.length} bytes of Turtle RDF to ${res.rel_path}.`);
+      setGraphSaved(true);
+      window.setTimeout(() => setGraphSaved(false), 2000);
+    } catch (err) {
+      addLog(`Graph save failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setIsSavingGraph(false);
+    }
+  };
+
   // Generate Current Embedded Vis.js HTML document (live graph or benchmark case)
   const currentGraphHtml = generatePyvisHtml(displayGraph.nodes, displayGraph.edges);
 
@@ -1869,9 +2203,9 @@ export default function App() {
     // Reload the telemetry dock for the new session: logs from any previous
     // user or pre-login activity are wiped before this session's first line.
     setTelemetryLogs([
-      `[${new Date().toLocaleTimeString()}] Authentic Talos RDF Visualizer initialized (Vis.js engine online).`,
-      `[${new Date().toLocaleTimeString()}] In-memory rdflib SPARQL execution layer active.`,
-      `[${new Date().toLocaleTimeString()}] Namespace Color Tokens: ibis:Issue(#F59E0B), ibis:Position(#10B981), ibis:rebuts(#EF4444), skos:Concept(#8B5CF6), schema:Person(#0EA5E9).`
+      telemetryLine('Authentic Talos RDF Visualizer initialized (Vis.js engine online).'),
+      telemetryLine('In-memory rdflib SPARQL execution layer active.'),
+      telemetryLine('Namespace Color Tokens: ibis:Issue(#F59E0B), ibis:Position(#10B981), ibis:rebuts(#EF4444), skos:Concept(#8B5CF6), schema:Person(#0EA5E9), schema:Organization(#14B8A6), aif:supports/ibis:endorses(#10B981).')
     ]);
     addLog(`Session authenticated for user ${username}`);
     try {
@@ -1892,7 +2226,7 @@ export default function App() {
   return (
     <div id="talos-app" className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-blue-600 selection:text-white">
       {/* Top Universal Navbar */}
-      <header id="talos-header" className="h-16 border-b border-slate-800 bg-slate-900/90 backdrop-blur px-5 flex items-center justify-between sticky top-0 z-40">
+      <header id="talos-header" className="h-16 border-b border-slate-800 bg-slate-900/90 backdrop-blur px-3 flex items-center justify-between sticky top-0 z-40">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/20 text-white font-bold text-lg">
             🏛️
@@ -1988,8 +2322,11 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Container */}
-      <main className="flex-1 flex flex-col p-4 md:p-6 max-w-7xl mx-auto w-full gap-6">
+      {/* Main Container — full-bleed: no max-width cap, so the panels, tables
+          and graph canvas use the whole viewport instead of being boxed into
+          1280px. The gutter is kept at 8–12px rather than removed entirely, so
+          cards never touch the window edge. */}
+      <main className="flex-1 flex flex-col px-2 py-2 md:px-3 md:py-3 w-full gap-5">
 
         {/* ========================================================================= */}
         {/* SCREEN 1: Workspace Gateway & API Vault (64209d055ec247849a89b203b74418af) */}
@@ -2845,6 +3182,14 @@ export default function App() {
                       <span className="w-3 h-3 rounded-full bg-[#0EA5E9]"></span>
                       <span className="text-slate-300">schema:Person / prov:Activity (#0EA5E9)</span>
                     </div>
+                    <div className="flex items-center gap-2 bg-slate-950 p-2 rounded border border-slate-800">
+                      <span className="w-3 h-3 rounded-full bg-[#14B8A6]"></span>
+                      <span className="text-slate-300">schema:Organization (#14B8A6)</span>
+                    </div>
+                    <div className="flex items-center gap-2 bg-slate-950 p-2 rounded border border-slate-800">
+                      <span className="w-3 h-3 rounded-full bg-[#10B981]"></span>
+                      <span className="text-slate-300">aif:supports / ibis:endorses (#10B981)</span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -2938,8 +3283,8 @@ export default function App() {
                 <div className="flex items-center gap-2.5 text-xs text-slate-300">
                   <FileAudio className="w-4 h-4 text-indigo-400 shrink-0" />
                   <div>
-                    <span className="font-semibold text-white">Speech & Transcript Ingestion: </span>
-                    <span className="text-slate-400">Upload audio recordings (.mp3, .wav, .m4a) or text transcripts (.txt, .md, .vtt) for Whisper ASR processing into the corpus buffer.</span>
+                    <span className="font-semibold text-white">Speech, Scan & Transcript Ingestion: </span>
+                    <span className="text-slate-400">Upload audio (.mp3, .wav, .m4a) or text transcripts (.txt, .md, .vtt) for Whisper ASR, or document scans and PDFs (.png, .jpg, .pdf) for VLM OCR. The matching panel opens automatically.</span>
                   </div>
                 </div>
 
@@ -2965,11 +3310,12 @@ export default function App() {
                   <button
                     id="btn-upload-file-transcription-below-mode"
                     onClick={() => {
-                      setIngestMode('audio');
+                      // The panel is chosen by handleFileUpload once the file is
+                      // known — switching here would force audio on every pick.
                       setTimeout(() => audioFileInputRef.current?.click(), 50);
                     }}
                     className="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-semibold px-4 py-2 rounded-xl flex items-center gap-2 shadow-sm transition-all hover:shadow-indigo-600/25 cursor-pointer"
-                    title="Upload audio recording or speech file for transcription"
+                    title="Upload audio, text transcript, scan or PDF for transcription"
                   >
                     <Upload className="w-4 h-4" />
                     <span>Upload File for Transcription</span>
@@ -2998,7 +3344,7 @@ export default function App() {
                     ref={audioFileInputRef}
                     id="audio-file-transcription-input"
                     type="file"
-                    accept="audio/*,video/*,.mp3,.wav,.m4a,.ogg,.flac,.aac,.webm,.txt,.md,.json,.vtt,.srt"
+                    accept="audio/*,video/*,image/*,.mp3,.wav,.m4a,.ogg,.flac,.aac,.webm,.txt,.md,.json,.vtt,.srt,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,.pdf"
                     onChange={e => {
                       if (e.target.files && e.target.files.length > 0) {
                         handleFileUpload(e.target.files[0]);
@@ -3085,11 +3431,12 @@ export default function App() {
                   </div>
                 )}
 
-                {ingestMode === 'audio' && (
-                  <div className="space-y-4">
-                    {/* Drag and Drop Zone / File Staging */}
+                {/* Staging dropzone — shared by the Audio and Scan panels, which
+                    differ only in the engine that consumes the same staged file,
+                    so it lives outside both and follows the file type instead. */}
+                {(ingestMode === 'audio' || ingestMode === 'scan') && (
                     <div
-                      id="audio-upload-dropzone"
+                      id="file-upload-dropzone"
                       onDragOver={handleDragOver}
                       onDragLeave={handleDragLeave}
                       onDrop={handleDrop}
@@ -3103,7 +3450,7 @@ export default function App() {
                         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 bg-slate-900/90 border border-slate-800 rounded-lg p-3">
                           <div className="flex items-center gap-3 min-w-0">
                             <div className="p-2 bg-indigo-950/80 border border-indigo-800/60 rounded-lg text-indigo-400">
-                              <FileAudio className="w-5 h-5" />
+                              {stagedIsScan ? <Camera className="w-5 h-5" /> : <FileAudio className="w-5 h-5" />}
                             </div>
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
@@ -3112,21 +3459,31 @@ export default function App() {
                                   {uploadedFile.size}
                                 </span>
                                 <span className="text-[10px] bg-emerald-950 text-emerald-400 border border-emerald-800/60 px-2 py-0.5 rounded-full font-medium">
-                                  Staged for Whisper
+                                  {stagedEngineLabel}
                                 </span>
                               </div>
                               <p className="text-[11px] text-slate-400 mt-0.5">
-                                Ready to transcribe with speech diarization & timestamping
+                                {uploadedFile.transcribed
+                                  ? 'Transcribed in this panel — transcript already in the Ingested Corpus Buffer'
+                                  : stagedIsScan
+                                    ? 'Ready for VLM document OCR — extracted text feeds the corpus buffer'
+                                    : 'Ready to transcribe with speech diarization & timestamping'}
                               </p>
                             </div>
                           </div>
 
                           <div className="flex items-center gap-2 w-full md:w-auto justify-end">
-                            {uploadedFile.url && (
+                            {uploadedFile.url && (stagedIsScan ? (
+                              <img
+                                src={uploadedFile.url}
+                                alt={uploadedFile.name}
+                                className="h-12 max-w-[120px] rounded border border-slate-700 object-cover"
+                              />
+                            ) : (
                               <audio controls className="h-7 max-w-[200px]" src={uploadedFile.url}>
                                 Your browser does not support the audio element.
                               </audio>
-                            )}
+                            ))}
                             <button
                               id="btn-replace-upload-file"
                               onClick={() => audioFileInputRef.current?.click()}
@@ -3149,10 +3506,10 @@ export default function App() {
                         <div className="flex flex-col items-center justify-center py-4 text-center">
                           <UploadCloud className="w-8 h-8 text-indigo-400 mb-2" />
                           <p className="text-xs font-medium text-slate-300">
-                            Drag & drop speech audio recording, MP3/WAV, or transcript file here
+                            Drag & drop a document scan, PDF, audio recording or transcript file here
                           </p>
                           <p className="text-[11px] text-slate-500 mt-0.5 mb-3">
-                            Supports MP3, WAV, M4A, OGG, FLAC, WebM, and TXT/MD files
+                            MP3, WAV, M4A, OGG, FLAC, WebM, TXT/MD — or PNG, JPG, WebP, TIFF, PDF for document OCR
                           </p>
                           <button
                             id="btn-upload-file-transcription"
@@ -3165,7 +3522,10 @@ export default function App() {
                         </div>
                       )}
                     </div>
+                )}
 
+                {ingestMode === 'audio' && (
+                  <div className="space-y-4">
                     {/* Pre-loaded Sandboxed Audio Samples */}
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       <span className="text-[11px] text-slate-400">Sample recordings:</span>
@@ -3234,15 +3594,27 @@ export default function App() {
                         </select>
                       </div>
                       <div className="flex items-end">
-                        <button
-                          id="btn-run-whisper-transcribe"
-                          onClick={handleRunIngestion}
-                          disabled={isHarvesting}
-                          className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/20"
-                        >
-                          <Mic className="w-3.5 h-3.5" />
-                          <span>{isHarvesting ? 'Transcribing with Whisper...' : 'Transcribe File with Whisper ASR'}</span>
-                        </button>
+                        {uploadedFile?.transcribed ? (
+                          <button
+                            id="btn-open-studio-after-harvest"
+                            onClick={() => setActiveScreen(3)}
+                            className="w-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center justify-center gap-1.5 shadow-md shadow-blue-600/20"
+                            title="Open the Studio with this transcript already in the Ingested Corpus Buffer"
+                          >
+                            <ArrowRight className="w-3.5 h-3.5" />
+                            <span>Open Studio with this transcript</span>
+                          </button>
+                        ) : (
+                          <button
+                            id="btn-run-whisper-transcribe"
+                            onClick={handleRunIngestion}
+                            disabled={isHarvesting}
+                            className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/20"
+                          >
+                            <Mic className="w-3.5 h-3.5" />
+                            <span>{isHarvesting ? 'Transcribing with Whisper...' : 'Transcribe File with Whisper ASR'}</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -3338,7 +3710,9 @@ export default function App() {
                   className="p-3 bg-slate-950 border-t border-slate-800 font-mono text-[11px] text-slate-400 space-y-1 min-h-24 max-h-[26rem] overflow-y-auto resize-y"
                 >
                   {telemetryLogs.map((log, i) => (
-                    <div key={i}><span className="text-blue-400">&gt;</span> {log}</div>
+                    <div key={i} className={LOG_LEVEL_CLASS[log.level]}>
+                      <span className="text-blue-400">&gt;</span> [{log.at}] {log.msg}
+                    </div>
                   ))}
                 </div>
               )}
@@ -3355,16 +3729,30 @@ export default function App() {
             <div className="bg-slate-900 p-4 rounded-xl border border-slate-800 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div>
-                  <span className="text-[11px] text-slate-400 block uppercase font-mono tracking-wider">Benchmark Case</span>
+                  <span className="text-[11px] text-slate-400 block uppercase font-mono tracking-wider">Discourse Genre</span>
                   <select
-                    value={selectedCaseId}
-                    onChange={e => handleSelectCase(e.target.value)}
-                    className="bg-slate-950 border border-slate-800 text-xs font-semibold text-white rounded-lg px-2.5 py-1.5"
+                    value={genreSelection}
+                    onChange={e => setGenreSelection(e.target.value as DiscourseGenre | 'auto')}
+                    disabled={isSynthesizing}
+                    className="bg-slate-950 border border-slate-800 text-xs font-semibold text-white rounded-lg px-2.5 py-1.5 disabled:opacity-50"
+                    title="Auto-detected before synthesis; override it here if the classifier is wrong"
                   >
-                    {BENCHMARK_CASES.map(c => (
-                      <option key={c.id} value={c.id}>{c.title}</option>
-                    ))}
+                    <option value="auto">
+                      {detectedGenre
+                        ? `Auto-detect — ${GENRE_LABELS[detectedGenre]}`
+                        : 'Auto-detect Genre (Pre-flight Triage)'}
+                    </option>
+                    <option value="deliberation">Multi-Speaker Deliberation / Debate</option>
+                    <option value="resolution">Single-Source Institutional Resolution</option>
+                    <option value="statement">Single-Speaker Position / Statement</option>
                   </select>
+                  <span className="text-[10px] text-slate-500 block mt-1">
+                    {isTriaging
+                      ? 'Detecting…'
+                      : resolvedGenre
+                        ? `Synthesis will use: ${GENRE_LABELS[resolvedGenre]}`
+                        : 'Synthesis will detect the genre.'}
+                  </span>
                 </div>
                 <div className="border-l border-slate-800 pl-3">
                   <span className="text-[11px] text-slate-400 block uppercase font-mono tracking-wider">Ontology Invariants</span>
@@ -3482,16 +3870,12 @@ export default function App() {
                   <span>{isSynthesizing ? 'Synthesizing...' : 'Run Graph Synthesis'}</span>
                 </button>
 
+                {/* Exports the canvas's own Turtle document. This used to hand
+                    over `currentCase.ttl` — the benchmark sample — so after a
+                    synthesis or a .ttl upload it downloaded a graph that was
+                    not the one on screen. */}
                 <button
-                  onClick={() => {
-                    const blob = new Blob([currentCase.ttl], { type: 'text/turtle' });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = `${selectedCaseId}_graph.ttl`;
-                    a.click();
-                    addLog(`Exported ${currentCase.ttl.length} bytes of Turtle RDF.`);
-                  }}
+                  onClick={downloadActiveTtl}
                   className="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium px-3 py-2 rounded-lg flex items-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -3551,12 +3935,48 @@ export default function App() {
                 </select>
               </div>
 
-              <textarea
-                value={corpusBuffer}
-                onChange={e => setCorpusBuffer(e.target.value)}
-                rows={6}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-200 font-mono focus:outline-none focus:border-blue-500"
-              />
+              {/* The buffer and its resize handle are wrapped together so the grip
+                  hugs the bottom edge of the box it actually sizes. */}
+              <div>
+                <textarea
+                  ref={attachCorpusTextarea}
+                  value={corpusBuffer}
+                  onChange={e => setCorpusBuffer(e.target.value)}
+                  style={corpusHeight !== null ? { height: `${corpusHeight}px` } : undefined}
+                  className={`w-full min-h-[7.5rem] overflow-y-auto bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-200 font-mono focus:outline-none focus:border-blue-500 ${
+                    corpusHeight !== null
+                      // Manual height is set inline, so the native `resize-y` and
+                      // the `max-h` cap would only fight the drag.
+                      ? 'resize-none'
+                      : 'max-h-[70vh] resize-y'
+                  }`}
+                />
+
+                {/* Resize handle. Dragging pins an explicit height and that height
+                    then wins over auto-fit; double-clicking releases it back to
+                    auto-fit, so the window tracks its text again. */}
+                <div
+                  role="separator"
+                  aria-orientation="horizontal"
+                  aria-label="Resize the Ingested Corpus Buffer"
+                  title="Drag to resize the buffer — double-click to fit it to the text again"
+                  onMouseDown={e => {
+                    e.preventDefault();
+                    const el = corpusTextareaRef.current;
+                    corpusDragStartRef.current = {
+                      startY: e.clientY,
+                      startHeight: el ? el.getBoundingClientRect().height : 0,
+                    };
+                    setIsResizingCorpus(true);
+                  }}
+                  onDoubleClick={() => setCorpusHeight(null)}
+                  className="h-5 flex items-center justify-center cursor-row-resize select-none group"
+                >
+                  <div className={`h-1.5 w-16 rounded-full transition-colors ${
+                    isResizingCorpus ? 'bg-blue-500' : 'bg-slate-700 group-hover:bg-slate-500'
+                  }`} />
+                </div>
+              </div>
 
               <div className="flex justify-end gap-3">
                 <button
@@ -3628,6 +4048,31 @@ export default function App() {
                     >
                       <Upload className="w-3.5 h-3.5" />
                       <span>Upload .ttl</span>
+                    </button>
+                    {/* Download the Turtle document this canvas is rendering */}
+                    <button
+                      type="button"
+                      onClick={downloadActiveTtl}
+                      title="Download the Turtle (.ttl) document currently displayed on this canvas"
+                      className="flex items-center gap-1.5 bg-slate-800 hover:bg-emerald-600 active:scale-95 text-slate-300 hover:text-white px-2.5 py-1.5 rounded-lg border border-slate-700/60 transition-all cursor-pointer text-[11px] font-medium shrink-0"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Download .ttl</span>
+                    </button>
+                    {/* Save the reviewed graph inside Talos: the user's own
+                        data/users/<user>/graphs/ folder, not the downloads
+                        folder and not the browser's memory. */}
+                    <button
+                      type="button"
+                      onClick={saveActiveTtl}
+                      disabled={isSavingGraph}
+                      title={`Save this Turtle graph into ${currentUser}'s graphs folder`}
+                      className="flex items-center gap-1.5 bg-slate-800 hover:bg-indigo-600 disabled:opacity-60 active:scale-95 text-slate-300 hover:text-white px-2.5 py-1.5 rounded-lg border border-slate-700/60 transition-all cursor-pointer text-[11px] font-medium shrink-0"
+                    >
+                      {graphSaved
+                        ? <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        : <Save className={`w-3.5 h-3.5 ${isSavingGraph ? 'animate-pulse' : ''}`} />}
+                      <span>{isSavingGraph ? 'Saving…' : graphSaved ? 'Saved' : 'Save .ttl'}</span>
                     </button>
                     {/* Toggle Inspector HUD in fullscreen */}
                     {isCanvasFullscreen && selectedNode && (
@@ -3942,7 +4387,13 @@ export default function App() {
 
                 {/* Tab 1: Authentic In-Memory SPARQL Engine with Graph Metadata */}
                 {activeInspectorTab === 'sparql' && (
-                  <div className="flex-1 flex flex-col space-y-3 overflow-y-auto pr-1">
+                  <div
+                    className={
+                      isSparqlFullscreen
+                        ? 'fixed inset-0 z-50 bg-slate-950/98 backdrop-blur-md p-4 sm:p-6 flex flex-col space-y-3 overflow-y-auto'
+                        : 'flex-1 flex flex-col space-y-3 overflow-y-auto pr-1'
+                    }
+                  >
                     {/* Graph Metadata & Topology Panel */}
                     <div id="talos-graph-metadata-panel" className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs space-y-2.5 shadow-sm">
                       {/* Header with Title, URI badge, and Expand/Collapse toggle */}
@@ -4140,36 +4591,88 @@ export default function App() {
                       </select>
                     </div>
 
-                    <div className="flex flex-col min-h-0 space-y-1">
-                      <div className="flex justify-between items-center">
+                    {/* `shrink-0`, not `min-h-0`: this column's last child is the
+                        editor's resize grip, and letting the column be squeezed
+                        shorter than its own content pushed that grip out past its
+                        bottom edge, where the results block that follows painted
+                        straight over it. The grip was there and lit up on hover —
+                        it just could not be clicked. */}
+                    <div className="flex flex-col shrink-0 space-y-1">
+                      <div className="flex justify-between items-center gap-2 flex-wrap">
                         <label className="text-[11px] text-slate-400 font-semibold">In-Memory rdflib.Graph() Query</label>
-                        <button
-                          id="talos-run-sparql-btn"
-                          onClick={handleExecuteSparql}
-                          className="bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold px-2.5 py-0.5 rounded flex items-center gap-1 cursor-pointer transition-colors"
-                        >
-                          <Play className="w-3 h-3" />
-                          <span>Run Query</span>
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          {isSparqlFullscreen && (
+                            <span className="text-[10px] font-mono font-bold bg-cyan-950/90 text-cyan-300 border border-cyan-700/60 px-2 py-0.5 rounded flex items-center gap-1.5 shrink-0">
+                              <span className="w-2 h-2 rounded-full bg-cyan-400"></span>
+                              FULLSCREEN (Press ESC to Exit)
+                            </span>
+                          )}
+                          <button
+                            id="btn-sparql-fullscreen"
+                            type="button"
+                            onClick={() => applySparqlFullscreen(!isSparqlFullscreen)}
+                            title={isSparqlFullscreen ? 'Exit Fullscreen (or press Esc)' : 'Extend the SPARQL Lab to Full Screen'}
+                            className={`text-[11px] font-semibold px-2 py-0.5 rounded flex items-center gap-1 cursor-pointer transition-colors border ${
+                              isSparqlFullscreen
+                                ? 'bg-cyan-600/20 border-cyan-600/60 text-cyan-300 hover:bg-cyan-600/30'
+                                : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700 hover:text-white'
+                            }`}
+                          >
+                            {isSparqlFullscreen ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
+                            <span>{isSparqlFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}</span>
+                          </button>
+                          <button
+                            id="talos-run-sparql-btn"
+                            onClick={handleExecuteSparql}
+                            className="bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold px-2.5 py-0.5 rounded flex items-center gap-1 cursor-pointer transition-colors"
+                          >
+                            <Play className="w-3 h-3" />
+                            <span>Run Query</span>
+                          </button>
+                        </div>
                       </div>
+                      {/* `shrink-0` on the sized panes is load-bearing: they are
+                          flex children, and the default `flex-shrink: 1` silently
+                          squashes whatever height the grip just set — a textarea's
+                          automatic minimum size is only its default `rows`. */}
                       <textarea
                         id="talos-sparql-editor"
                         value={sparqlQueryText}
                         onChange={e => setSparqlQueryText(e.target.value)}
-                        rows={5}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 font-mono text-[11px] text-blue-300 resize-y focus:outline-none focus:border-blue-500"
+                        style={{ height: `${sparqlEditorHeight}px` }}
+                        className="w-full shrink-0 bg-slate-950 border border-slate-800 rounded-lg p-2 font-mono text-[11px] text-blue-300 resize-none focus:outline-none focus:border-blue-500"
                       />
+                      {/* Editor height — a long query should not scroll inside a
+                          five-row box. Double-click restores the default. */}
+                      <div
+                        role="separator"
+                        aria-orientation="horizontal"
+                        aria-label="Resize the SPARQL query editor"
+                        title="Drag to resize the query editor — double-click to reset"
+                        onMouseDown={e => {
+                          e.preventDefault();
+                          sparqlDragStartRef.current = { startY: e.clientY, startHeight: sparqlEditorHeight };
+                          setIsResizingSparqlEditor(true);
+                        }}
+                        onDoubleClick={() => setSparqlEditorHeight(110)}
+                        className="h-4 shrink-0 flex items-center justify-center cursor-row-resize select-none group"
+                      >
+                        <div className={`h-1 w-12 rounded-full transition-colors ${
+                          isResizingSparqlEditor ? 'bg-blue-500' : 'bg-slate-700 group-hover:bg-slate-500'
+                        }`} />
+                      </div>
                     </div>
 
-                    {/* Results Table with explicit max-h-[200px] overflow-y-auto CSS rule */}
+                    {/* Results Table — the viewport is the resizable pane, so the
+                        table itself never needs its own scroll container. */}
                     <div>
                       <div className="text-[11px] text-slate-400 font-semibold mb-1">
                         SPARQL Query Results ({sparqlResults.length} bindings)
                       </div>
                       <div
                         id="talos-sparql-table"
-                        className="max-h-[180px] overflow-y-auto border border-slate-800 rounded-lg text-[11px] font-mono bg-slate-950"
-                        style={{ maxHeight: '180px', overflowY: 'auto' }}
+                        className="shrink-0 overflow-y-auto border border-slate-800 rounded-lg text-[11px] font-mono bg-slate-950"
+                        style={{ height: `${sparqlResultsHeight}px`, overflowY: 'auto' }}
                       >
                         {sparqlResults.length > 0 ? (
                           <table className="w-full text-left">
@@ -4195,6 +4698,26 @@ export default function App() {
                         ) : (
                           <div className="p-4 text-center text-slate-500">No query results</div>
                         )}
+                      </div>
+                      {/* Results height. This is the pane that runs out of room
+                          first — a 40-row result set in a fixed 180px window is
+                          what made the Lab awkward to read. */}
+                      <div
+                        role="separator"
+                        aria-orientation="horizontal"
+                        aria-label="Resize the SPARQL results table"
+                        title="Drag to resize the results table — double-click to reset"
+                        onMouseDown={e => {
+                          e.preventDefault();
+                          sparqlDragStartRef.current = { startY: e.clientY, startHeight: sparqlResultsHeight };
+                          setIsResizingSparqlResults(true);
+                        }}
+                        onDoubleClick={() => setSparqlResultsHeight(180)}
+                        className="h-4 shrink-0 flex items-center justify-center cursor-row-resize select-none group"
+                      >
+                        <div className={`h-1 w-12 rounded-full transition-colors ${
+                          isResizingSparqlResults ? 'bg-emerald-500' : 'bg-slate-700 group-hover:bg-slate-500'
+                        }`} />
                       </div>
                     </div>
                   </div>

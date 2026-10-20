@@ -40,15 +40,16 @@ subsystem instead of knowing where the engine lives.
 
 from __future__ import annotations
 
-from typing import Dict
+from typing import Any, Dict
+
+from .invariants import health_fields
 
 # ── Canonical SPARQL Presets ──────────────────────────────────────────────────
 PRESET_QUERIES: Dict[str, str] = {
     "Node Divergence (D_nd)": """PREFIX ibis: <http://purl.org/ibis#>
-PREFIX aif: <http://www.arg.tech/aif#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 
-SELECT ?issueLabel ?faction1 ?pos1Label ?pos2Label
+SELECT ?issueLabel ?pos1Label ?pos2Label
 WHERE {
   ?issue a ibis:Issue ;
          rdfs:label ?issueLabel .
@@ -63,16 +64,19 @@ WHERE {
 
     "Hub Centrality (W_hub)": """PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 
-SELECT ?concept ?conceptLabel (COUNT(?connected) AS ?degreeCentrality)
+SELECT ?concept (SAMPLE(?lbl) AS ?conceptLabel)
+       (COUNT(DISTINCT ?neighbour) AS ?degreeCentrality)
 WHERE {
   ?concept a skos:Concept ;
-           rdfs:label ?conceptLabel .
-  { ?concept ?p ?connected . }
+           rdfs:label ?lbl .
+  { ?concept ?p ?neighbour .
+    FILTER(?p NOT IN (rdf:type, rdfs:label) && !isLiteral(?neighbour)) }
   UNION
-  { ?connected ?p2 ?concept . }
+  { ?neighbour ?p2 ?concept . FILTER(?p2 NOT IN (rdf:type, rdfs:label)) }
 }
-GROUP BY ?concept ?conceptLabel
+GROUP BY ?concept
 ORDER BY DESC(?degreeCentrality)""",
 
     "Discourse Quality Index (DQI)": """PREFIX ex: <http://example.org/ontology/>
@@ -81,46 +85,76 @@ PREFIX aif: <http://www.arg.tech/aif#>
 PREFIX schema: <https://schema.org/>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
-SELECT
-    ?speaker
-    (COUNT(DISTINCT ?claim) AS ?totalClaims)
-    (SUM(COALESCE(xsd:float(?weight), 0.0)) / COUNT(DISTINCT ?claim) AS ?meanJustification)
-    (COUNT(DISTINCT ?rebuttal) AS ?rebuttalCount)
-    (0.5 * (SUM(COALESCE(xsd:float(?weight), 0.0)) / COUNT(DISTINCT ?claim)) + 0.5 * (IF(COUNT(DISTINCT ?claim) > 0, xsd:float(COUNT(DISTINCT ?rebuttal)) / xsd:float(COUNT(DISTINCT ?claim)), 0.0)) AS ?compositeDQI)
+SELECT ?speaker
+       (COUNT(?claim) AS ?totalClaims)
+       (AVG(COALESCE(?claimWeight, 0.0e0)) AS ?meanJustification)
+       (SUM(COALESCE(?rebuttalEdges, 0)) AS ?rebuttalCount)
+       (SUM(IF(COALESCE(?rebuttalEdges, 0) > 0, 1, 0)) AS ?rebuttingClaims)
+       (xsd:float(0.5 * AVG(COALESCE(?claimWeight, 0.0e0))
+        + 0.5 * (SUM(IF(COALESCE(?rebuttalEdges, 0) > 0, 1, 0)) / COUNT(?claim)))
+        AS ?compositeDQI)
 WHERE {
-    ?speaker a schema:Person .
-    ?speaker ibis:asserts ?claim .
-    ?claim a ibis:Position .
-    OPTIONAL { ?claim ex:justificationWeight ?weight . }
-    OPTIONAL {
-        ?claim (ibis:rebuts|aif:conflicts) ?otherClaim .
-        BIND(?otherClaim AS ?rebuttal)
+    {
+        SELECT ?speaker ?claim
+               (MAX(COALESCE(xsd:float(?w), 0.0)) AS ?claimWeight)
+               (COUNT(DISTINCT ?otherClaim) AS ?rebuttalEdges)
+        WHERE {
+            ?speaker a schema:Person ;
+                     ibis:asserts ?claim .
+            ?claim a ibis:Position .
+            OPTIONAL { ?claim ex:justificationWeight ?w . }
+            OPTIONAL { ?claim (ibis:rebuts|aif:conflicts) ?otherClaim . }
+        }
+        GROUP BY ?speaker ?claim
     }
 }
 GROUP BY ?speaker
+HAVING (COUNT(?claim) > 0)
 ORDER BY DESC(?compositeDQI)""",
 
     "Claim Justification Score (Jc)": """PREFIX ex: <http://example.org/ontology/>
 PREFIX ibis: <http://purl.org/ibis#>
 PREFIX schema: <https://schema.org/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
-SELECT
-    ?claim
-    (SAMPLE(?claimLabel) AS ?labelSample)
-    (COUNT(DISTINCT ?evidence) AS ?evidenceCount)
-    (SUM(COALESCE(xsd:float(?weight), 0.0)) AS ?rawJustification)
-    (IF(SUM(COALESCE(xsd:float(?weight), 0.0)) > 1.0, 1.0, SUM(COALESCE(xsd:float(?weight), 0.0))) AS ?boundedJustificationScore)
+SELECT ?claim ?labelSample ?evidenceCount ?directWeight ?evidenceWeight
+       ?rawJustification ?boundedJustificationScore
 WHERE {
-    ?claim a ibis:Position ;
-           rdfs:label ?claimLabel .
-
-    OPTIONAL {
-        ?claim (schema:isBasedOn|schema:mentions) ?evidence .
-        ?evidence ex:justificationWeight ?weight .
+    {
+        SELECT ?claim
+               (SAMPLE(?label) AS ?labelSample)
+               (MAX(COALESCE(xsd:float(?dw), 0.0)) AS ?directWeight)
+        WHERE {
+            ?claim a ibis:Position ;
+                   rdfs:label ?label .
+            OPTIONAL { ?claim ex:justificationWeight ?dw . }
+        }
+        GROUP BY ?claim
+        HAVING (COUNT(?label) > 0)
     }
+    OPTIONAL {
+        SELECT ?claim
+               (COUNT(?evidence) AS ?rawEvidenceCount)
+               (SUM(?evidenceWeight) AS ?rawEvidenceWeight)
+        WHERE {
+            {
+                SELECT ?claim ?evidence
+                       (MAX(COALESCE(xsd:float(?ew), 0.0)) AS ?evidenceWeight)
+                WHERE {
+                    ?claim (schema:isBasedOn|schema:mentions) ?evidence .
+                    ?evidence ex:justificationWeight ?ew .
+                }
+                GROUP BY ?claim ?evidence
+            }
+        }
+        GROUP BY ?claim
+    }
+    BIND(COALESCE(?rawEvidenceCount, 0) AS ?evidenceCount)
+    BIND(COALESCE(?rawEvidenceWeight, 0.0) AS ?evidenceWeight)
+    BIND(IF(?evidenceCount > 0, ?evidenceWeight, ?directWeight) AS ?rawJustification)
+    BIND(IF(?rawJustification > 1.0, 1.0, ?rawJustification) AS ?boundedJustificationScore)
 }
-GROUP BY ?claim
 ORDER BY DESC(?boundedJustificationScore)""",
 
     "Discourse Reciprocity (R)": """PREFIX ibis: <http://purl.org/ibis#>
@@ -157,22 +191,26 @@ PREFIX schema: <https://schema.org/>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
-SELECT
-    ?speaker
-    (SAMPLE(?speakerNameStr) AS ?speakerName)
-    (SUM(COALESCE(xsd:float(?duration), 0.0)) AS ?totalFloorTimeSeconds)
-    (COUNT(?turn) AS ?turnCount)
+SELECT ?speaker
+       (SAMPLE(?turnSpeakerName) AS ?speakerName)
+       (SUM(COALESCE(?turnDuration, 0.0)) AS ?totalFloorTimeSeconds)
+       (COUNT(?turn) AS ?turnCount)
 WHERE {
-    ?turn a ex:SpeechAct ;
-          schema:speaker ?speaker ;
-          ex:durationSeconds ?duration .
-
-    OPTIONAL {
-        ?speaker rdfs:label ?speakerNameLbl .
-        BIND(STR(?speakerNameLbl) AS ?speakerNameStr)
+    {
+        SELECT ?speaker ?turn
+               (MAX(COALESCE(xsd:float(?d), 0.0)) AS ?turnDuration)
+               (SAMPLE(?lbl) AS ?turnSpeakerName)
+        WHERE {
+            ?turn a ex:SpeechAct ;
+                  schema:speaker ?speaker ;
+                  ex:durationSeconds ?d .
+            OPTIONAL { ?speaker rdfs:label ?lbl . }
+        }
+        GROUP BY ?speaker ?turn
     }
 }
 GROUP BY ?speaker
+HAVING (COUNT(?turn) > 0)
 ORDER BY DESC(?totalFloorTimeSeconds)"""
 }
 
@@ -201,6 +239,88 @@ def execute_query(ttl_content: str, sparql_query: str):
     except ImportError:
         return _execute_locally(ttl_content, sparql_query)
     return execute_sparql(ttl_content, sparql_query)
+
+
+def evaluate_presets(ttl_content: str, genre=None) -> Dict[str, Any]:
+    """Run every preset against one Turtle document and report each outcome.
+
+    The batch is *per-preset*, not all-or-nothing: a document that defeats one
+    query still answers the other five, and the one that failed says so with
+    the phase it failed in. That distinction matters here because the presets
+    read different parts of the graph — a deliberation with no reified turns
+    has no floor time to report but plenty of claim structure.
+
+    ``ok`` means the document parsed and at least one preset produced rows; it
+    is not a claim about every preset. Callers decide what a partial report
+    means for them. ``is_fallback`` says the document is the benchmark graph
+    synthesis substitutes when extraction fails, which is the one case where
+    a complete set of plausible metrics describes no real deliberation.
+
+    The document is parsed once, up front, for two reasons: an unparseable
+    document is a failure of the whole call rather than of six independent
+    queries, and the graph that comes out is what ``health_fields`` needs to
+    compute procedural equality without parsing the same Turtle again.
+    """
+    import rdflib
+
+    is_fallback = _is_canonical_fallback(ttl_content)
+    graph = rdflib.Graph()
+    try:
+        graph.parse(data=ttl_content, format="turtle")
+    except Exception as exc:
+        return {
+            "ok": False,
+            "error": f"Turtle parse failed: {exc}",
+            "phase": "parse",
+            "is_fallback": is_fallback,
+            "health": health_fields(ttl_content, genre=genre),
+        }
+
+    results: Dict[str, Any] = {}
+    any_rows = False
+
+    for name, query in PRESET_QUERIES.items():
+        df = execute_query(ttl_content, query)
+        if "Error" in df.columns:
+            row = df.iloc[0]
+            results[name] = {
+                "ok": False,
+                "error": str(row.get("Error", "")),
+                "phase": str(row.get("Phase", "query")),
+            }
+            continue
+        rows = df.fillna("").values.tolist()
+        results[name] = {
+            "ok": True,
+            "columns": [str(column) for column in df.columns],
+            "rows": rows,
+        }
+        if rows:
+            any_rows = True
+
+    return {
+        "ok": any_rows,
+        "is_fallback": is_fallback,
+        "health": health_fields(ttl_content, graph, genre=genre),
+        "results": results,
+    }
+
+
+def _is_canonical_fallback(ttl_content: str) -> bool:
+    """True when this document is the benchmark graph extraction falls back to.
+
+    Compared with whitespace collapsed, so a reindented copy of the benchmark
+    is still recognised. The comparison is textual rather than graph-isomorphic
+    because the only producer of this document is the fallback branch itself,
+    which assigns the constant directly.
+    """
+    from .builder import CANONICAL_BUDGET_TTL
+
+    def collapsed(text: str) -> str:
+        return " ".join(text.split())
+
+    return bool(ttl_content.strip()) and collapsed(ttl_content) == collapsed(
+        CANONICAL_BUDGET_TTL)
 
 
 def _execute_locally(ttl_content: str, sparql_query: str):

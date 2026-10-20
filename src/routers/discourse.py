@@ -8,8 +8,12 @@ from fastapi import APIRouter, Body
 from ..core.discourse_graph import (
     PRESET_QUERIES,
     build_discourse_graph,
+    coerce_genre,
+    detect_discourse_genre,
+    evaluate_presets,
     execute_query,
     health_fields,
+    save_user_graph,
     ttl_to_graph_json,
 )
 
@@ -18,20 +22,56 @@ logger = logging.getLogger("talos.routers.discourse")
 router = APIRouter()
 
 
+@router.post("/api/triage")
+def api_triage(payload: Dict[str, Any] = Body(...)):
+    """Classify a corpus before synthesis. Deterministic; no model call."""
+    text = payload.get("text", "")
+    if not isinstance(text, str) or not text.strip():
+        return {"ok": False, "error": "A non-empty 'text' string is required."}
+    return {"ok": True, "genre": detect_discourse_genre(text).value}
+
+
 @router.post("/api/synthesize_graph")
 def api_synthesize(payload: Dict[str, Any] = Body(...)):
+    raw_genre = payload.get("genre")
+    genre = coerce_genre(raw_genre)
+    if raw_genre is not None and genre is None:
+        return {"ok": False,
+                "error": f"Unknown genre: {raw_genre!r}. Expected one of "
+                         "resolution, deliberation, statement."}
+    text = payload.get("text", "")
+    if genre is None:
+        genre = detect_discourse_genre(text)
     ttl, html_doc, note = build_discourse_graph(
-        payload.get("text", ""),
+        text,
         payload.get("user_id", "researcher_alpha"),
         payload.get("project_id", "assembly_deliberation"),
+        genre=genre,
     )
     try:
         graph_json = ttl_to_graph_json(ttl)
     except Exception:
         graph_json = {"nodes": [], "edges": []}
     return {"ok": bool(ttl), "ttl": ttl, "html": html_doc, "note": note,
+            "genre": genre.value,
             "nodes": graph_json["nodes"], "edges": graph_json["edges"],
-            "health": health_fields(ttl)}
+            "health": health_fields(ttl, genre=genre)}
+
+
+@router.post("/api/graphs/save")
+def api_save_graph(payload: Dict[str, Any] = Body(...)):
+    """Persist the canvas's Turtle document into the user's ``graphs/`` folder.
+
+    The Studio's export button downloads a copy; this one keeps the reviewed
+    graph inside Talos under ``data/users/<user_id>/graphs/``. Filenames carry
+    the project and a timestamp, so repeated reviews never overwrite one
+    another.
+    """
+    return save_user_graph(
+        payload.get("user_id", ""),
+        payload.get("project_id", ""),
+        payload.get("ttl", ""),
+    )
 
 
 @router.post("/api/sparql")
@@ -44,6 +84,26 @@ def api_sparql(payload: Dict[str, Any] = Body(...)):
                 "rows": df.fillna("").values.tolist()}
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
+
+
+@router.post("/api/sparql/batch")
+def api_sparql_batch(payload: Dict[str, Any] = Body(...)):
+    """Every preset, plus the health panel, in one round trip.
+
+    The caller gets one response instead of six, which is what lets the UI
+    show the metrics as a set rather than as six independent panels that can
+    silently disagree about which graph they describe.
+
+    ``user_id`` and ``project_id`` are accepted for the payload shape the
+    frontend already sends and recorded for audit; they do not reach the
+    queries, which read the document and nothing else.
+    """
+    ttl = payload.get("ttl", "")
+    if not isinstance(ttl, str) or not ttl.strip():
+        return {"ok": False, "error": "A non-empty 'ttl' string is required."}
+    logger.info("[batch] preset evaluation for user=%s project=%s",
+                payload.get("user_id"), payload.get("project_id"))
+    return evaluate_presets(ttl, genre=payload.get("genre"))
 
 
 @router.get("/api/presets")
@@ -87,7 +147,7 @@ def api_health_report(payload: Dict[str, Any] = Body(...)):
     ttl = payload.get("ttl", "")
     if not ttl.strip():
         return {"ok": False, "error": "Empty TTL."}
-    health = health_fields(ttl)
+    health = health_fields(ttl, genre=payload.get("genre"))
     if "error" in health:
         return {"ok": False, "error": health["error"]}
     return {"ok": True, "health": health}

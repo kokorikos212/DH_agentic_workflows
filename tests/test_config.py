@@ -86,6 +86,34 @@ class TestConfig:
             cfg.load_env(env_file=env_file)
             assert cfg.deepseek_key == "sk-test-key-12345"
 
+    def test_load_env_reads_vlm_model_and_fallbacks(self):
+        """The VLM selection comes from .env, not only from os.environ.
+
+        Both fields have an ``os.environ`` default_factory, but this project
+        parses ``.env`` by hand and never exports it, so without an explicit
+        clause in ``load_env`` the values written there were silently ignored
+        and the hardcoded defaults won.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            env_file = Path(tmp) / ".env"
+            env_file.write_text(
+                "DEEPSEEK_KEY=sk-test-key-12345\n"
+                "BYTEZ_VL_MODEL=vendor/primary-vlm\n"
+                "VLM_FALLBACK_MODELS=vendor/fallback-a, vendor/fallback-b\n"
+            )
+
+            cfg = Config(project_root=Path(tmp))
+            cfg.load_env(env_file=env_file)
+            assert cfg.vl_model == "vendor/primary-vlm"
+            assert cfg.vlm_fallback_models == ["vendor/fallback-a",
+                                               "vendor/fallback-b"]
+
+    def test_vlm_fallback_models_always_a_list(self):
+        """With nothing configured the fallbacks are still a usable list."""
+        cfg = Config()
+        assert isinstance(cfg.vlm_fallback_models, list)
+        assert cfg.vlm_fallback_models
+
     def test_load_env_missing_file_raises(self):
         """load_env should raise RuntimeError if .env doesn't exist."""
         with tempfile.TemporaryDirectory() as tmp:

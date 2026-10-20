@@ -8,9 +8,15 @@ import logging
 from typing import Any, Dict
 
 from fastapi import APIRouter, Body, Query
+from starlette.responses import FileResponse, JSONResponse
 
 from ..paths import PROJECT_ROOT
-from ..core.ingestion.service import read_sandbox_file, safe_list_dir
+from ..core.ingestion.service import (
+    audio_media_type,
+    read_sandbox_file,
+    resolve_sandbox_file,
+    safe_list_dir,
+)
 
 logger = logging.getLogger("talos.routers.auth")
 
@@ -73,6 +79,32 @@ def api_read_file(user_id: str = Query(""), project_id: str = Query(""),
     without a manual copy-paste.
     """
     return read_sandbox_file(user_id, project_id, rel_path)
+
+
+@router.get("/api/files/media")
+def api_media_file(user_id: str = Query(""), project_id: str = Query(""),
+                   rel_path: str = Query("")):
+    """Stream a sandboxed audio file into the Audio Speech preview player.
+
+    A stream harvest writes its audio under ``input/audio/``; staging it in
+    the Audio Speech panel is only useful if that panel can play it, which
+    needs the bytes back. The read applies the same containment rule as
+    ``/api/files/read``, and only audio extensions are served — the sandbox
+    also holds transcripts and scans, and neither may be fetched through a
+    media URL.
+    """
+    resolved = resolve_sandbox_file(user_id, project_id, rel_path)
+    if not resolved["ok"]:
+        return JSONResponse(status_code=404, content=resolved)
+    media_type = audio_media_type(resolved["rel_path"])
+    if media_type is None:
+        return JSONResponse(
+            status_code=415,
+            content={"ok": False,
+                     "error": f"Not an audio file: {resolved['rel_path']}"})
+    # No Content-Disposition: this is inline media for an <audio> element,
+    # not a download.
+    return FileResponse(resolved["path"], media_type=media_type)
 
 
 @router.post("/api/keys")

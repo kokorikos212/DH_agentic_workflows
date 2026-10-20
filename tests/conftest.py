@@ -43,6 +43,7 @@ class FakeYDL:
     """Minimal yt_dlp.YoutubeDL stand-in for offline download tests."""
 
     PLAYLIST = {
+        "_type": "playlist",
         "title": "Test Playlist",
         "id": "PLtest123",
         "uploader": "Playlist Channel",
@@ -53,12 +54,20 @@ class FakeYDL:
     }
     VIDEO_INFO = {
         "title": "Test Song",
+        # The container yt-dlp downloads, before postprocessing rewrites it.
+        "ext": "webm",
         "uploader": "Test Artist",
         "view_count": 1000,
         "duration": 200,
         "upload_date": "20260101",
     }
     FAIL_URL = "https://example.com/fail"
+    #: A playlist-ONLY url. Real yt-dlp expands these even with
+    #: `noplaylist: True`, because that flag only applies when the URL also
+    #: names a video (`extractor/common.py::_yes_playlist` returns early when
+    #: there is no video id), and it then hands back the *playlist* dict with
+    #: every entry already downloaded.
+    PLAYLIST_URL = "https://example.com/playlist-as-video"
 
     def __init__(self, opts):
         self.opts = opts
@@ -74,20 +83,49 @@ class FakeYDL:
             raise RuntimeError("video unavailable")
         if not download:
             return self.PLAYLIST
-        return dict(self.VIDEO_INFO, url=url)
+        if url == self.PLAYLIST_URL:
+            return self.PLAYLIST
+        info = dict(self.VIDEO_INFO, url=url)
+        self._simulate_postprocess(info)
+        return info
+
+    def _simulate_postprocess(self, info):
+        """Leave on disk what a real run leaves.
+
+        The stream lands as ``<outtmpl>``; the postprocessor then rewrites the
+        container — ffmpeg's ``replace_extension()``, which swaps only the
+        *source* extension, so a title ending in ".wmv" becomes
+        "<title>.wmv.mp3" — and yt-dlp records the result in
+        ``info['filepath']`` while deleting the source file.
+        """
+        source = Path(self.opts["outtmpl"]
+                      .replace("%(title)s", info["title"])
+                      .replace("%(ext)s", info["ext"]))
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_bytes(b"dummy media stream")
+
+        postprocessors = self.opts.get("postprocessors") or [{}]
+        codec = (postprocessors[0].get("preferredcodec")
+                 or self.opts.get("merge_output_format"))
+        if not codec:
+            info["filepath"] = str(source)
+            return
+        final = source.with_suffix(f".{codec}")
+        final.write_bytes(b"dummy media file")
+        source.unlink()
+        info["filepath"] = str(final)
 
     def prepare_filename(self, info):
-        # download_video checks that the postprocessed file exists on disk.
-        fmt = self.opts.get("merge_output_format")
-        if fmt is None:
-            postprocessors = self.opts.get("postprocessors") or [{}]
-            fmt = postprocessors[0].get("preferredcodec") or "mp3"
-        base = (self.opts["outtmpl"]
+        """Render the output template the way yt-dlp does.
+
+        An absent field renders as the literal "NA" — which is what a
+        playlist result does to ``%(ext)s`` (a playlist has no container), and
+        what made the single-video path check look for
+        "<playlist title>.NA".
+        """
+        return (self.opts["outtmpl"]
                 .replace("%(title)s", info["title"])
-                .replace("%(ext)s", fmt))
-        path = Path(base)
-        path.write_bytes(b"dummy media file")
-        return str(path)
+                .replace("%(ext)s", info.get("ext") or "NA"))
 
 
 @pytest.fixture

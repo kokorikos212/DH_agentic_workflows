@@ -9,12 +9,15 @@ broadcast deterministic progress into it.
 
 import logging
 import re
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from urllib.parse import parse_qs, urlparse
 
 import pandas as pd
 
+from ..audio.preprocessing import preprocess_audio
 from ..discourse_graph import build_discourse_graph, ttl_to_graph_json
 from .jobs import JOB_MANAGER, JobState
 from .persistence import register_yt_download
@@ -38,8 +41,54 @@ def normalize_yt_input(link: str) -> str:
     return link
 
 
+def _is_playlist_only_url(url: str) -> bool:
+    """True for a YouTube URL that names a playlist and no video.
+
+    This is yt-dlp's own rule, read off the URL instead of asked of the
+    network: ``extractor/common.py::_yes_playlist`` ignores ``noplaylist``
+    exactly when the URL carries a ``list`` parameter *and no video id*, so
+    such a URL always expands to the whole playlist and cannot yield a single
+    file. Deciding it here costs no extraction — and, unlike the yt-dlp probe,
+    it cannot fail: ``identify_link_type`` extracts the playlist for real with
+    no ``ignoreerrors``, so one unavailable entry raises, the probe answers
+    "unknown", and the album silently went back down the single-video path
+    while the download itself (which does set ``ignoreerrors``) saved the rest.
+    """
+    parts = urlparse(url)
+    host = parts.netloc.rsplit("@", 1)[-1].split(":")[0].lower()
+    if host != "youtube.com" and not host.endswith(".youtube.com"):
+        return False
+    query = parse_qs(parts.query)
+    return bool(query.get("list")) and not query.get("v")
+
+
+def _classify_link(downloader: Any, url: str) -> str:
+    """'Playlist', 'Video' or 'unknown' for a harvest initiator.
+
+    A URL that answers the question on its own is not probed. Otherwise: one
+    yt-dlp extraction, and a failure to classify is not a failure to download,
+    so it answers 'unknown' and the caller attempts the single-video path
+    exactly as it did before classification existed.
+    """
+    if _is_playlist_only_url(url):
+        return "Playlist"
+    try:
+        return downloader.identify_link_type(url)
+    except Exception as exc:  # noqa: BLE001 — classification is best-effort
+        logger.warning("[ingest:stream] link classification failed for %s: %s",
+                       url, exc)
+        return "unknown"
+
+
 def ingest_stream(url: str, fmt: str, user_id: str, project_id: str) -> Dict[str, Any]:
-    """Harvest a video/audio stream via yt-media-pipeline AudioDownloader."""
+    """Harvest a video/audio stream via yt-media-pipeline AudioDownloader.
+
+    A playlist initiator is routed to ``download_playlist``, which saves every
+    entry under a folder named after the playlist and returns one path per
+    file; a video (or an initiator that could not be classified) goes through
+    ``download_video`` as before. The result carries ``kind: "playlist"`` with
+    ``files``/``directory``/``playlist_title`` for the former.
+    """
     from core.audio import AudioDownloader  # yt-media-pipeline
     from src.config import resolve_project_dir  # Digital_Humanities
 
@@ -54,15 +103,55 @@ def ingest_stream(url: str, fmt: str, user_id: str, project_id: str) -> Dict[str
         dl = AudioDownloader(output_directory=str(out_dir),
                              on_event=lambda msg: logger.info("[yt] %s", msg))
         _t0 = time.monotonic()
+        # The initiator decides the entry point. Handing a playlist URL to
+        # download_video() downloads every entry anyway — yt-dlp ignores
+        # `noplaylist` when the URL names no video — and then answers with a
+        # *playlist* dict, for which the single-file path check fails: the run
+        # reported "downloader returned no path" after saving all of it.
+        kind = _classify_link(dl, url)
+        if kind == "Playlist":
+            files = dl.download_playlist(url, fmt=fmt)
+            directory = str(Path(files[0]).parent) if files else ""
+            logger.info("[ingest:stream] playlist download finished in %.1fs → "
+                        "%d file(s) in %s", time.monotonic() - _t0, len(files),
+                        directory or "(nothing)")
+            if not files:
+                return {"ok": False,
+                        "error": "Playlist download produced no files "
+                                 "(unavailable, private or empty?)."}
+            return {"ok": True, "kind": "playlist", "files": files,
+                    "file_path": files[0], "directory": directory,
+                    "playlist_title": Path(directory).name,
+                    "detail": f"{len(files)} files → {directory}",
+                    "message": f"Downloaded playlist '{Path(directory).name}'"}
         path = dl.download_video(url, fmt=fmt)
         logger.info("[ingest:stream] download+conversion finished in %.1fs → %s",
                     time.monotonic() - _t0, path)
         if not path:
             logger.warning("[ingest:stream] downloader returned no path (unavailable/private?)")
             return {"ok": False, "error": "Downloader returned no path (video unavailable?)."}
+        # The Audio Speech panel stages this file by sandbox-relative path and
+        # plays it back through /api/files/media. A handle the media route
+        # would refuse is worse than none, so a downloader that wrote outside
+        # the project reports None instead of an absolute host path.
+        resolved = Path(path).resolve()
+        try:
+            audio_rel_path: Optional[str] = str(
+                resolved.relative_to(resolve_project_dir(user_id, project_id).resolve()))
+        except ValueError:
+            audio_rel_path = None
+        try:
+            audio_size: Optional[int] = resolved.stat().st_size
+        except OSError:
+            audio_size = None
         # Reuse the info dict already extracted during the download so the
         # SQL-registration step doesn't hit YouTube a second time.
         return {"ok": True, "file_path": str(path),
+                "audio_rel_path": audio_rel_path,
+                # All three describe one addressable file: when the path is
+                # not inside the sandbox, none of them is advertised.
+                "audio_name": resolved.name if audio_rel_path else None,
+                "audio_size": audio_size if audio_rel_path else None,
                 "info": getattr(dl, "last_info", None) or {},
                 "message": f"Harvested {url}"}
     except Exception as exc:
@@ -70,7 +159,15 @@ def ingest_stream(url: str, fmt: str, user_id: str, project_id: str) -> Dict[str
 
 
 def transcribe_local_audio(file_path: str, language: str) -> Dict[str, Any]:
-    """Whisper ASR via yt-media-pipeline/core/audio/transcriber.py."""
+    """Whisper ASR via yt-media-pipeline/core/audio/transcriber.py.
+
+    Audio is pre-processed first (``talos_src.core.audio.preprocessing``):
+    decoded to 16 kHz mono, high-pass filtered, level-normalized and stripped
+    of pauses longer than 0.5 s. If any of that fails — ffmpeg missing,
+    undecodable file, no speech found — the original file is transcribed
+    instead, so pre-processing never turns a working transcription into a
+    failed one.
+    """
     from core.audio import transcribe_audio  # yt-media-pipeline
 
     if not file_path:
@@ -80,7 +177,23 @@ def transcribe_local_audio(file_path: str, language: str) -> Dict[str, Any]:
         logger.info("[ingest:asr] transcribing %s (language=%s → %s, model=base)",
                     file_path, language, lang)
         _t0 = time.monotonic()
-        text = transcribe_audio(file_path, model_name="base", language=lang)
+        with tempfile.TemporaryDirectory(prefix="talos-asr-") as work_dir:
+            prepared = preprocess_audio(file_path, work_dir)
+            if prepared.get("ok"):
+                asr_path = prepared["path"]
+                stats = prepared["stats"]
+                logger.info("[ingest:asr] pre-processed audio: %.2fs → %.2fs "
+                            "(removed %.2fs, gain %+.1f dB)",
+                            stats.get("input_seconds", 0.0),
+                            stats.get("output_seconds", 0.0),
+                            stats.get("removed_seconds", 0.0),
+                            stats.get("gain_db", 0.0))
+            else:
+                asr_path = file_path
+                logger.warning("[ingest:asr] pre-processing skipped (%s) — "
+                               "transcribing the original file",
+                               prepared.get("error", "unknown error"))
+            text = transcribe_audio(asr_path, model_name="base", language=lang)
         logger.info("[ingest:asr] finished in %.1fs → %d chars",
                     time.monotonic() - _t0, len(text))
         return {"ok": True, "text": text,
@@ -91,16 +204,76 @@ def transcribe_local_audio(file_path: str, language: str) -> Dict[str, Any]:
         return {"ok": False, "error": f"ASR failed: {exc}"}
 
 
-def run_ocr(image_path: str, ocr_mode: str, user_id: str) -> str:
-    """Document OCR via Digital_Humanities/src/tools/transcription.py (HF VLM)."""
-    from src.auth_keys import resolve_api_key  # Digital_Humanities
-    from src.tools.transcription import transcribe_document_image
+def transcribe_sandbox_audio(rel_path: str, language: str, user_id: str,
+                             project_id: str) -> Dict[str, Any]:
+    """Whisper ASR for a file already inside the project sandbox.
 
+    This is the Audio Speech panel's entry point for a harvested download:
+    the bytes never leave the server, so the panel transcribes by the
+    sandbox-relative path the harvest gave it. The resolver is the same
+    traversal guard as ``read_sandbox_file`` and the media route, and only
+    audio extensions are accepted.
+
+    Returns ``{"ok": True, "text", "rel_path", "audio_rel_path", "engine"}``
+    (``rel_path`` is the persisted transcript) or ``{"ok": False, "error"}``.
+    """
+    resolved = resolve_sandbox_file(user_id, project_id, rel_path)
+    if not resolved["ok"]:
+        return resolved
+    if audio_media_type(resolved["rel_path"]) is None:
+        return {"ok": False,
+                "error": f"Not an audio file: {resolved['rel_path']}"}
+    logger.info("[ingest:asr] transcribing sandboxed %s (language=%s)",
+                resolved["rel_path"], language)
+    asr = transcribe_local_audio(str(resolved["path"]), language)
+    if not asr.get("ok"):
+        return asr
+    text = asr.get("text", "")
+    doc_rel_path = persist_transcript(user_id, project_id,
+                                      resolved["path"].stem, text)
+    return {"ok": True, "text": text, "rel_path": doc_rel_path,
+            "audio_rel_path": resolved["rel_path"],
+            "engine": asr.get("engine")}
+
+
+def run_ocr(image_path: str, ocr_mode: str, user_id: str) -> Dict[str, Any]:
+    """Document OCR via Digital_Humanities/src/tools/transcription.py (HF VLM).
+
+    Returns ``{"ok": True, "text": str}`` or ``{"ok": False, "error": str}``.
+
+    The engine signals a failed OCR by *returning* a human-readable notice
+    string, which a caller cannot tell apart from a real transcript — that is
+    how an error notice once reached the Studio as a 117-character
+    "transcript". It is therefore driven with ``raise_on_failure`` here and the
+    failure is re-shaped into the result contract above.
+    """
     if not image_path:
-        return "Please upload a scan or PDF first."
-    api_key = resolve_api_key(user_id, "hf")
-    return transcribe_document_image(image_path, target_language=ocr_mode,
-                                     user_id=user_id, api_key=api_key or None)
+        return {"ok": False, "error": "Please upload a scan or PDF first."}
+
+    from src.auth_keys import resolve_api_key  # Digital_Humanities
+    from src.tools.transcription import OcrError, transcribe_document_image
+
+    # The key name has to match what the Settings panel persists:
+    # src/routers/auth.py maps the UI's "hf" to "HF_TOKEN" before writing
+    # settings.json, so a lookup for "hf" here would always come back empty.
+    api_key = resolve_api_key(user_id, "HF_TOKEN")
+    try:
+        text = transcribe_document_image(
+            image_path, target_language=ocr_mode, user_id=user_id,
+            api_key=api_key or None, raise_on_failure=True)
+    except OcrError as exc:
+        logger.warning("[ingest:ocr] %s (reason=%s, user=%s)",
+                       exc, getattr(exc, "reason", "unknown"), user_id)
+        return {"ok": False, "error": f"OCR failed: {exc}"}
+    except Exception as exc:  # noqa: BLE001 — surfaced as a failed result
+        logger.warning("[ingest:ocr] unexpected failure: %s", exc)
+        return {"ok": False, "error": f"OCR failed: {exc}"}
+
+    # A blank completion is a failure, not an empty transcript: the alternative
+    # is staging a document in the sandbox that contains nothing.
+    if not text.strip():
+        return {"ok": False, "error": "OCR returned no text for this file."}
+    return {"ok": True, "text": text}
 
 
 def safe_list_dir(user_id: str, project_id: str,
@@ -125,17 +298,40 @@ def safe_list_dir(user_id: str, project_id: str,
 _MAX_DOC_BYTES = 5 * 1024 * 1024
 
 
-def read_sandbox_file(user_id: str, project_id: str,
-                      rel_path: str) -> Dict[str, Any]:
-    """Read a text file from inside the project sandbox.
+_AUDIO_MEDIA_TYPES = {
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
+    ".m4a": "audio/mp4",
+    ".ogg": "audio/ogg",
+    ".oga": "audio/ogg",
+    ".flac": "audio/flac",
+    ".aac": "audio/aac",
+    ".webm": "audio/webm",
+}
+
+
+def audio_media_type(rel_path: str) -> Optional[str]:
+    """The media type for a sandbox audio path, or ``None`` for anything else.
+
+    The media route feeds the Audio Speech preview player, so only the
+    extensions the downloader and the upload picker produce are admitted;
+    transcripts and scans share the same sandbox and must not be reachable
+    through it.
+    """
+    return _AUDIO_MEDIA_TYPES.get(Path(rel_path).suffix.lower())
+
+
+def resolve_sandbox_file(user_id: str, project_id: str, rel_path: str,
+                         *, max_bytes: Optional[int] = None) -> Dict[str, Any]:
+    """Resolve a regular file inside the project sandbox.
 
     ``rel_path`` is resolved against the project root and the result must stay
     inside it: ``..`` segments, absolute paths and symlinks pointing out of the
     sandbox are all rejected, so a crafted path can never reach the host
-    filesystem. Only regular files are served — directories and oversized
-    files are refused rather than streamed.
+    filesystem. Only regular files are resolved — directories and, when
+    ``max_bytes`` is given, oversized files are refused.
 
-    Returns ``{"ok": True, "content": str, "rel_path": str}`` or
+    Returns ``{"ok": True, "path": Path, "rel_path": str, "size": int}`` or
     ``{"ok": False, "error": str}``.
     """
     from src.config import resolve_project_dir  # Digital_Humanities
@@ -172,14 +368,38 @@ def read_sandbox_file(user_id: str, project_id: str,
         if not target.is_file():
             return {"ok": False, "error": f"No such file in the sandbox: {rel_path}"}
         size = target.stat().st_size
-        if size > _MAX_DOC_BYTES:
+        if max_bytes is not None and size > max_bytes:
             return {"ok": False,
                     "error": f"File too large to serve ({size:,} B)."}
-        content = target.read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        return {"ok": False, "error": f"Could not read {rel_path}: {exc}"}
+    return {"ok": True, "path": target,
+            "rel_path": str(target.relative_to(root)), "size": size}
+
+
+def read_sandbox_file(user_id: str, project_id: str,
+                      rel_path: str) -> Dict[str, Any]:
+    """Read a text file from inside the project sandbox.
+
+    ``rel_path`` is resolved against the project root and the result must stay
+    inside it: ``..`` segments, absolute paths and symlinks pointing out of the
+    sandbox are all rejected, so a crafted path can never reach the host
+    filesystem. Only regular files are served — directories and oversized
+    files are refused rather than streamed.
+
+    Returns ``{"ok": True, "content": str, "rel_path": str}`` or
+    ``{"ok": False, "error": str}``.
+    """
+    resolved = resolve_sandbox_file(user_id, project_id, rel_path,
+                                    max_bytes=_MAX_DOC_BYTES)
+    if not resolved["ok"]:
+        return resolved
+    try:
+        content = resolved["path"].read_text(encoding="utf-8", errors="replace")
     except OSError as exc:
         return {"ok": False, "error": f"Could not read {rel_path}: {exc}"}
     return {"ok": True, "content": content,
-            "rel_path": str(target.relative_to(root))}
+            "rel_path": resolved["rel_path"]}
 
 
 def persist_transcript(user_id: str, project_id: str, filename: str,
@@ -206,10 +426,17 @@ def persist_transcript(user_id: str, project_id: str, filename: str,
 
 def run_stream_pipeline(url: str, fmt: str, language: str, user_id: str,
                         project_id: str,
-                        job: Optional[JobState] = None) -> Dict[str, Any]:
+                        job: Optional[JobState] = None,
+                        *, transcribe: bool = True) -> Dict[str, Any]:
     """Harvest (URL or bare YT ID) → SQL registration → Whisper ASR →
     transcript persisted with provenance → knowledge graph synthesis
     (Invariants I–V).
+
+    ``transcribe=False`` stops after the download and SQL registration and
+    returns the audio handle instead; this is the Video/Stream Feed's
+    download-only mode, which leaves the ASR click to the Audio Speech panel
+    (``transcribe_sandbox_audio``). The default stays the full pipeline for
+    callers that ask for it, such as the terminal's ingest command.
 
     Every stage is timed and returned in `stages`; when `job` is given
     (background mode), progress is broadcast 0→100 deterministically and
@@ -240,9 +467,25 @@ def run_stream_pipeline(url: str, fmt: str, language: str, user_id: str,
     _tick(2, "downloading", f"downloading {link}")
     res = ingest_stream(link, fmt, user_id, project_id)
     _stage("download", res.get("ok", False),
-           res.get("error") or res.get("file_path", ""))
+           res.get("error") or res.get("detail") or res.get("file_path", ""))
     if not res.get("ok"):
         return {**res, "stages": stages}
+    if res.get("kind") == "playlist":
+        # A playlist initiator is a download-only harvest: every entry is saved
+        # under a folder named after the playlist, and there is no single
+        # stream to transcribe. SQL registration and the ASR → graph stages
+        # would each have to pick one arbitrary track, so they are skipped and
+        # the file list is returned instead.
+        files = res.get("files") or []
+        logger.info("[ingest] playlist harvest complete in %.1fs — %d file(s) "
+                    "in %s", time.monotonic() - _req_t0, len(files),
+                    res.get("directory"))
+        _tick(100, "completed",
+              f"playlist download complete ({len(files)} files)")
+        return {"ok": True, "kind": "playlist", "files": files,
+                "directory": res.get("directory"),
+                "playlist_title": res.get("playlist_title"),
+                "message": res.get("message"), "stages": stages}
     file_path = res["file_path"]
     _tick(40, "sql_registration", "SQL registration")
 
@@ -268,6 +511,23 @@ def run_stream_pipeline(url: str, fmt: str, language: str, user_id: str,
     db_ok = register_yt_download(link, info, user_id, project_id)
     _stage("sql_registration", bool(db_ok),
            f"video {info.get('id') or '?'}" if db_ok else "registration failed")
+
+    if not transcribe:
+        # The Audio Speech panel owns the transcription click, so a
+        # download-only harvest stops here: the file is on disk, the video is
+        # registered, and the panel gets its address. ASR and synthesis run
+        # only when the user asks for them there.
+        _tick(100, "downloaded", "audio ready for the Audio Speech panel")
+        logger.info("[ingest] download-only harvest complete in %.1fs — %s "
+                    "(ASR deferred to the Audio Speech panel)",
+                    time.monotonic() - _req_t0, res.get("audio_rel_path"))
+        return {"ok": True, "kind": "download",
+                "file_path": file_path,
+                "audio_rel_path": res.get("audio_rel_path"),
+                "audio_name": res.get("audio_name"),
+                "audio_size": res.get("audio_size"),
+                "video_id": info.get("id"), "db_registered": db_ok,
+                "message": res.get("message"), "stages": stages}
 
     _tick(50, "asr", "Whisper ASR")
     asr = transcribe_local_audio(file_path, language)
@@ -305,6 +565,12 @@ def run_stream_pipeline(url: str, fmt: str, language: str, user_id: str,
             "nodes": graph_json["nodes"], "edges": graph_json["edges"],
             "note": note, "db_registered": db_ok,
             "video_id": info.get("id"), "engine": asr.get("engine"),
+            # The downloaded audio, addressed the way the Audio Speech panel
+            # stages it and the media route serves it. `rel_path` is the
+            # transcript document, a different file.
+            "audio_rel_path": res.get("audio_rel_path"),
+            "audio_name": res.get("audio_name"),
+            "audio_size": res.get("audio_size"),
             "rel_path": doc_rel_path, "stages": stages}
 
 

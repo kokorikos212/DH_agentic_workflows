@@ -21,6 +21,7 @@ from ..core.ingestion.service import (
     run_stream_pipeline,
     submit_channel_job,
     transcribe_local_audio,
+    transcribe_sandbox_audio,
 )
 from ..core.ingestion.jobs import JOB_MANAGER
 
@@ -35,22 +36,35 @@ def api_ingest(payload: Dict[str, Any] = Body(...)):
     user_id = payload.get("user_id", "researcher_alpha")
     project_id = payload.get("project_id", "assembly_deliberation")
     if mode == "stream":
-        # Full ingestion pipeline: harvest (URL or bare YT ID) → SQL
-        # registration → Whisper ASR → transcript persisted with provenance
-        # → knowledge graph synthesis (Invariants I–V). Stage timings come
-        # back in `stages` so the UI can show where the time went.
+        # Harvest (URL or bare YT ID) → SQL registration, then either the
+        # full pipeline (Whisper ASR → transcript persisted with provenance
+        # → knowledge graph synthesis, Invariants I–V) or, with
+        # `transcribe: false`, a download the Audio Speech panel will
+        # transcribe on its own click. Stage timings come back in `stages`
+        # so the UI can show where the time went.
         return run_stream_pipeline(
             payload.get("url", ""), payload.get("format", "mp3"),
-            payload.get("language", "Auto-Detect"), user_id, project_id)
+            payload.get("language", "Auto-Detect"), user_id, project_id,
+            transcribe=payload.get("transcribe", True))
+    if mode == "transcribe":
+        # The Audio Speech panel's click for a file the harvest already put
+        # in the sandbox: ASR + persist, no synthesis. Filling the corpus
+        # buffer from `text` is the caller's next stage, not this endpoint's.
+        return transcribe_sandbox_audio(
+            payload.get("rel_path", ""), payload.get("language", "Auto-Detect"),
+            user_id, project_id)
     if mode == "audio":
         return transcribe_local_audio(payload.get("file_path", ""),
                                       payload.get("language", "Auto-Detect"))
     if mode == "ocr":
+        # run_ocr already answers with the {"ok", "text"/"error"} contract.
+        # Passing it straight through is what stops a failed OCR from being
+        # re-labelled a success here.
         try:
-            return {"ok": True, "text": run_ocr(payload.get("file_path", ""),
-                                                payload.get("ocr_mode", "Original"), user_id)}
+            return run_ocr(payload.get("file_path", ""),
+                           payload.get("ocr_mode", "Original"), user_id)
         except Exception as exc:
-            return {"ok": False, "error": str(exc)}
+            return {"ok": False, "error": f"OCR failed: {exc}"}
     return {"ok": False, "error": f"Unknown ingest mode {mode!r}"}
 
 
@@ -75,9 +89,10 @@ async def api_ingest_upload(
     # Heavy branches run in the threadpool so a long OCR/parse/ASR job never
     # blocks the event loop (this endpoint stays async for the file upload).
     if mode == "scan":
+        # run_ocr returns the result contract itself — see the note on the
+        # "ocr" branch above.
         try:
-            text = await run_in_threadpool(run_ocr, str(target), ocr_mode, user_id)
-            return {"ok": True, "text": text}
+            return await run_in_threadpool(run_ocr, str(target), ocr_mode, user_id)
         except Exception as exc:
             return {"ok": False, "error": f"OCR failed: {exc}"}
     if mode == "text":

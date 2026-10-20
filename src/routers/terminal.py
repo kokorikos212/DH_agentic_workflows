@@ -232,14 +232,22 @@ def api_terminal(payload: Dict[str, Any] = Body(...)):
         def _ingest_runner(job) -> None:
             result = run_stream_pipeline(url, fmt, language, user_id,
                                          project_id, job=job)
+            files = result.get("files") or []
             job.result = {"file_path": result.get("file_path"),
                           "video_id": result.get("video_id"),
                           "transcript_chars": len(result.get("text", "")),
+                          "files": files,
+                          "directory": result.get("directory"),
                           "stages": result.get("stages", [])}
             if not result.get("ok"):
                 raise RuntimeError(result.get("error") or "pipeline failed")
+            # A playlist initiator stops after the download — there is no
+            # transcript to count, so it reports its folder instead.
+            detail = (f"{len(files)} files → {result.get('directory')}"
+                      if result.get("kind") == "playlist"
+                      else f"{len(result.get('text', ''))} chars")
             job.update(status="completed", progress=100.0, stage="completed",
-                       detail=f"{len(result.get('text', ''))} chars")
+                       detail=detail)
 
         job_id = JOB_MANAGER.submit("ingest_stream", user_id, project_id,
                                     _ingest_runner)

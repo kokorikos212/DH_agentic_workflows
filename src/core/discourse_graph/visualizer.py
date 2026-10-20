@@ -30,8 +30,11 @@ palette is part of the product's visual language:
 ``ibis:Position``        Emerald #10B981
 ``skos:Concept``         Purple #8B5CF6
 ``schema:Person``        Sky #0EA5E9
+``schema:Organization``  Teal #14B8A6
 ``prov:Activity``        Sky #0EA5E9
 ``ibis:rebuts``          Crimson #EF4444
+``aif:supports``         Emerald #10B981
+``ibis:endorses``        Emerald #10B981
 =======================  ==============
 
 Invariant IV lives here too: :meth:`GraphBuilder.abstract_label` truncates a
@@ -88,6 +91,12 @@ TALOS_TYPE_COLORS: Dict[str, str] = {
     "prov:Activity": "#0EA5E9",
     "http://www.w3.org/ns/prov#Activity": "#0EA5E9",
     "Activity": "#0EA5E9",
+
+    # Collective Actors
+    "schema:Organization": "#14B8A6",
+    "https://schema.org/Organization": "#14B8A6",
+    "http://schema.org/Organization": "#14B8A6",
+    "Organization": "#14B8A6",
 }
 
 TALOS_EDGE_COLORS: Dict[str, str] = {
@@ -101,6 +110,8 @@ TALOS_EDGE_COLORS: Dict[str, str] = {
     "aif:supports": "#10B981",
     "http://www.arg.tech/aif#supports": "#10B981",
     "ibis:endorses": "#10B981",
+    "http://purl.org/ibis#endorses": "#10B981",
+    "endorses": "#10B981",
 
     "ibis:respondsTo": "#3B82F6",
     "http://purl.org/ibis#respondsTo": "#3B82F6",
@@ -261,6 +272,7 @@ class GraphBuilder:
     <div class="legend-item"><span class="dot" style="background:#F59E0B"></span> ibis:Issue</div>
     <div class="legend-item"><span class="dot" style="background:#10B981"></span> ibis:Position / AIF</div>
     <div class="legend-item"><span class="dot" style="background:#0EA5E9"></span> schema:Person</div>
+    <div class="legend-item"><span class="dot" style="background:#14B8A6"></span> schema:Organization</div>
     <div class="legend-item"><span class="dot" style="background:#8B5CF6"></span> skos:Concept</div>
     <div class="legend-item"><span style="color:#EF4444;font-weight:bold;">&#8594;</span> ibis:rebuts</div>
   </div>
@@ -470,6 +482,8 @@ _EDGE_TYPE_MAP = {
     str(IBIS.rebuts): "ibis:rebuts",
     str(IBIS.respondsTo): "ibis:respondsTo",
     str(IBIS.asserts): "ibis:asserts",
+    str(IBIS.endorses): "ibis:endorses",
+    str(AIF.supports): "aif:supports",
     str(SCHEMA.about): "schema:about",
     str(AIF.conflicts): "aif:conflicts",
     str(SCHEMA.isBasedOn): "schema:isBasedOn",
@@ -500,7 +514,12 @@ def ttl_to_graph_json(ttl: str) -> Dict[str, List[Dict[str, Any]]]:
     graph.parse(data=ttl, format="turtle")
 
     uris = set()
-    for subject, _predicate, obj in graph:
+    for subject, predicate, obj in graph:
+        # rdf:type objects are class IRIs (ibis:Position, aif:I-node, …), not
+        # propositions. Rendering them as nodes and `type` edges turns the
+        # vocabulary into canvas clutter; the type lives on each node instead.
+        if predicate == RDF.type:
+            continue
         if isinstance(subject, rdflib.URIRef):
             uris.add(subject)
         if isinstance(obj, rdflib.URIRef):
@@ -534,6 +553,8 @@ def ttl_to_graph_json(ttl: str) -> Dict[str, List[Dict[str, Any]]]:
 
     edges: List[Dict[str, Any]] = []
     for subject, predicate, obj in graph:
+        if predicate == RDF.type:
+            continue
         if not (isinstance(subject, rdflib.URIRef)
                 and isinstance(obj, rdflib.URIRef)):
             continue

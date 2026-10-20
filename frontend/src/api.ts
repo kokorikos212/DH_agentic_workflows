@@ -75,8 +75,12 @@ export interface IngestResponse {
    * `"playlist"` marks a download-only harvest: the tracks were saved under a
    * folder named after the playlist and no transcript was produced, so
    * `files`/`directory` carry the result instead of `text`.
+   *
+   * `"download"` is the single-video download-only result: the audio is on
+   * disk and `audio_rel_path` addresses it, but no ASR ran — the Audio
+   * Speech panel transcribes it on the user's click.
    */
-  kind?: 'playlist';
+  kind?: 'playlist' | 'download';
   /** Absolute paths of every file a playlist harvest downloaded. */
   files?: string[];
   /** Folder a playlist harvest wrote into (`input/audio/<playlist title>/`). */
@@ -237,12 +241,31 @@ export const api = {
     format: string,
     language: string,
     userId: string,
-    projectId: string
+    projectId: string,
+    transcribe = true
   ) =>
     post<IngestResponse>('/api/ingest', {
       mode: 'stream',
       url,
       format,
+      language,
+      user_id: userId,
+      project_id: projectId,
+      // false stops after the download: the Audio Speech panel owns the
+      // transcription click.
+      transcribe,
+    }),
+
+  /** Transcribe a file the harvest already put in the project sandbox. */
+  transcribeSandbox: (
+    relPath: string,
+    language: string,
+    userId: string,
+    projectId: string
+  ) =>
+    post<IngestResponse>('/api/ingest', {
+      mode: 'transcribe',
+      rel_path: relPath,
       language,
       user_id: userId,
       project_id: projectId,

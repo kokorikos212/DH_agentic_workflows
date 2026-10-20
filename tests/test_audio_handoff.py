@@ -199,3 +199,97 @@ class TestStreamPipelineAudioHandle:
         assert res["audio_rel_path"] == "input/audio/single.mp3"
         assert res["audio_name"] == "single.mp3"
         assert res["audio_size"] == 5
+
+
+class TestDownloadOnlyPipeline:
+    def test_download_only_pipeline_skips_asr(self, monkeypatch, sandbox):
+        """A harvest must stop after the download: the Audio Speech panel owns
+        the transcription click, so ASR here would run it without one."""
+        from src.config import resolve_project_dir
+
+        target = (resolve_project_dir(USER_ID, PROJECT_ID)
+                  / "input" / "audio" / "noam.mp3")
+        _install_downloader(monkeypatch, target)
+        monkeypatch.setattr(ingest_service, "register_yt_download",
+                            lambda *a, **k: True)
+
+        def _forbidden(*a, **k):
+            raise AssertionError("a download-only harvest must not run ASR")
+
+        monkeypatch.setattr(ingest_service, "transcribe_local_audio", _forbidden)
+
+        res = ingest_service.run_stream_pipeline(
+            "https://www.youtube.com/watch?v=abcdefghijk", "mp3", "English",
+            USER_ID, PROJECT_ID, transcribe=False)
+
+        assert res["ok"] is True
+        assert res["kind"] == "download"
+        assert res["audio_rel_path"] == "input/audio/noam.mp3"
+        assert res["audio_name"] == "noam.mp3"
+        assert "text" not in res
+        assert [s["stage"] for s in res["stages"]] == ["download",
+                                                       "sql_registration"]
+
+
+class TestTranscribeSandboxAudio:
+    def test_transcribes_a_file_that_is_already_in_the_sandbox(
+            self, monkeypatch, sandbox):
+        seen = {}
+
+        def fake_asr(file_path, language):
+            seen["path"] = Path(file_path)
+            seen["language"] = language
+            return {"ok": True, "text": TRANSCRIPT, "engine": "fake"}
+
+        monkeypatch.setattr(ingest_service, "transcribe_local_audio", fake_asr)
+        monkeypatch.setattr(
+            ingest_service, "persist_transcript",
+            lambda user, project, stem, text: f"documents/{stem}_transcript.md")
+
+        res = ingest_service.transcribe_sandbox_audio(
+            "input/audio/harvested.mp3", "English", USER_ID, PROJECT_ID)
+
+        assert res["ok"] is True
+        assert res["text"] == TRANSCRIPT
+        assert seen["path"] == (sandbox / "input" / "audio" / "harvested.mp3").resolve()
+        assert seen["language"] == "English"
+        assert res["rel_path"] == "documents/harvested_transcript.md"
+        assert res["audio_rel_path"] == "input/audio/harvested.mp3"
+
+    def test_a_non_audio_path_is_refused(self):
+        res = ingest_service.transcribe_sandbox_audio(
+            "documents/notes.md", "English", USER_ID, PROJECT_ID)
+        assert res["ok"] is False
+        assert "audio" in res["error"].lower()
+
+    def test_a_missing_file_is_refused(self):
+        res = ingest_service.transcribe_sandbox_audio(
+            "input/audio/nope.mp3", "English", USER_ID, PROJECT_ID)
+        assert res["ok"] is False
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# POST /api/ingest — the Audio Speech panel's transcription click
+# ═══════════════════════════════════════════════════════════════════════════════
+
+
+class TestTranscribeRoute:
+    def test_mode_transcribe_runs_asr_on_the_sandboxed_audio(self, monkeypatch):
+        monkeypatch.setattr(ingest_service, "transcribe_local_audio",
+                            lambda *a, **k: {"ok": True, "text": TRANSCRIPT})
+        monkeypatch.setattr(ingest_service, "persist_transcript",
+                            lambda *a, **k: "documents/harvested_transcript.md")
+
+        r = client.post("/api/ingest", json={
+            "mode": "transcribe",
+            "rel_path": "input/audio/harvested.mp3",
+            "language": "English",
+            "user_id": USER_ID,
+            "project_id": PROJECT_ID,
+        })
+
+        assert r.status_code == 200
+        body = r.json()
+        assert body["ok"] is True
+        assert body["text"] == TRANSCRIPT
+        assert body["rel_path"] == "documents/harvested_transcript.md"

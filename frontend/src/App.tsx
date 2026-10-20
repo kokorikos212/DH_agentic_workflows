@@ -859,7 +859,9 @@ export default function App() {
     type: string;
     url?: string;
     content?: string;
-    /** True when the stream pipeline already transcribed this file. */
+    /** Sandbox-relative path of a file the harvest downloaded. */
+    serverRelPath?: string;
+    /** True once the Audio Speech panel has transcribed this file. */
     transcribed?: boolean;
   } | null>({
     name: 'assembly_audio_ex.mp3',
@@ -1806,8 +1808,8 @@ export default function App() {
 
   // Execute Ingestion → yt-media-pipeline harvester + Whisper ASR / HF VLM OCR
   const handleRunIngestion = async () => {
-    // A harvested stream is already transcribed; its hand-off is the Studio,
-    // not a second ASR pass over the same file.
+    // This file already has a transcript in the buffer (the panel ran ASR on
+    // it); its next hand-off is the Studio, not a second pass.
     if (ingestMode === 'audio' && uploadedFile?.transcribed) {
       setActiveScreen(3);
       return;
@@ -1852,7 +1854,9 @@ export default function App() {
         setIsHarvesting(false);
         return;
       } else if (ingestMode === 'video') {
-        const res = await api.ingestStream(streamUrl, streamFormat, audioLanguage, currentUser, activeProject);
+        // Download-only. Passing `true` here is what used to run Whisper
+        // during the harvest, before the Audio Speech panel ever changed.
+        const res = await api.ingestStream(streamUrl, streamFormat, audioLanguage, currentUser, activeProject, false);
         // A playlist initiator is a download-only harvest: the tracks land in
         // input/audio/<playlist title>/ and there is no transcript to pipe into
         // the corpus buffer, so the run finishes here with the file list.
@@ -1867,7 +1871,30 @@ export default function App() {
           setIsHarvesting(false);
           return;
         }
-        if (!res.ok || !res.text) throw new Error(res.error || 'stream harvest returned no transcript');
+        if (!res.ok) throw new Error(res.error || 'stream download failed');
+        if (res.kind === 'download') {
+          if (!res.audio_rel_path) throw new Error('download did not produce a sandboxed audio file');
+          setUploadedFile({
+            name: res.audio_name || res.audio_rel_path.split('/').pop() || 'harvested audio',
+            size: formatBytes(res.audio_size),
+            type: 'audio/mpeg',
+            url: api.mediaUrl(currentUser, activeProject, res.audio_rel_path),
+            serverRelPath: res.audio_rel_path,
+            transcribed: false,
+          });
+          setIngestMode('audio');
+          addLog(`Downloaded audio imported into Audio Speech: ${res.audio_name || res.audio_rel_path}`);
+          addLog(`Video registered in yt-media-pipeline SQL DB: ${res.db_registered ? 'yes' : 'no'}${res.video_id ? ` (id: ${res.video_id})` : ''}.`);
+          addLog('Press "Transcribe File with Whisper ASR" to run Whisper on this file.');
+          (res.stages || []).forEach(s =>
+            addLog(`  · ${s.stage}: ${s.ok ? 'ok' : 'FAILED'} in ${s.seconds}s${s.detail ? ` — ${s.detail}` : ''}`));
+          setHarvestProgress(100);
+          setIsHarvesting(false);
+          return;
+        }
+        // Compatibility for a backend that still answers the old full-pipeline
+        // shape: it has already transcribed and synthesized by the time we see it.
+        if (!res.text) throw new Error(res.error || 'stream harvest returned no transcript');
         text = res.text;
         // The stream pipeline ends with graph synthesis — adopt the live graph
         if (res.nodes && res.edges && res.nodes.length) {
@@ -1882,29 +1909,27 @@ export default function App() {
           setStagedDocs([{ label: res.video_id || res.rel_path, relPath: res.rel_path }]);
           await refreshSandbox();
         }
-        // Hand the downloaded audio to the Audio Speech panel: the file the
-        // pipeline just transcribed becomes the panel's staged item, with the
-        // media route behind its player. The transcript itself is already on
-        // its way to the corpus buffer below.
-        if (res.audio_rel_path) {
-          setUploadedFile({
-            name: res.audio_name || res.audio_rel_path.split('/').pop() || 'harvested audio',
-            size: formatBytes(res.audio_size),
-            type: 'audio/mpeg',
-            url: api.mediaUrl(currentUser, activeProject, res.audio_rel_path),
-            transcribed: true,
-          });
-          setIngestMode('audio');
-          addLog(`Downloaded audio imported into Audio Speech: ${res.audio_name || res.audio_rel_path}`);
-        }
         // Per-stage timings from the backend pipeline (download → SQL → ASR → synthesis)
         (res.stages || []).forEach(s =>
           addLog(`  · ${s.stage}: ${s.ok ? 'ok' : 'FAILED'} in ${s.seconds}s${s.detail ? ` — ${s.detail}` : ''}`));
       } else if (ingestMode === 'audio') {
-        if (!uploadedFile?.file) throw new Error('No audio file staged — upload or drop one first.');
-        if (uploadedFile.content) {
+        if (uploadedFile?.content) {
           text = uploadedFile.content; // local text transcript
-        } else {
+        } else if (uploadedFile?.serverRelPath) {
+          // A file the harvest downloaded: the bytes never left the server, so
+          // transcribe by the sandbox path the download returned. This is the
+          // user's click — the harvest itself only downloaded.
+          const res = await api.transcribeSandbox(uploadedFile.serverRelPath, audioLanguage, currentUser, activeProject);
+          if (!res.ok || !res.text) throw new Error(res.error || 'ASR returned no transcript');
+          text = (audioTask === 'translate' ? '[translate task not supported by the backend ASR — transcribed in source language]\n' : '') + res.text;
+          if (res.rel_path) {
+            setStagedDocs([{ label: uploadedFile.name, relPath: res.rel_path }]);
+            await refreshSandbox();
+          }
+          // The panel's action becomes the Studio hand-off; the transcript is
+          // on its way to the corpus buffer below.
+          setUploadedFile(prev => prev ? { ...prev, transcribed: true } : prev);
+        } else if (uploadedFile?.file) {
           const res = await api.ingestUpload(uploadedFile.file, 'audio', { language: audioLanguage, userId: currentUser, projectId: activeProject });
           if (!res.ok || !res.text) throw new Error(res.error || 'ASR returned no transcript');
           text = (audioTask === 'translate' ? '[translate task not supported by the backend ASR — transcribed in source language]\n' : '') + res.text;
@@ -1913,6 +1938,8 @@ export default function App() {
             setStagedDocs([{ label: uploadedFile.name, relPath: res.rel_path }]);
             await refreshSandbox();
           }
+        } else {
+          throw new Error('No audio file staged — upload or drop one first.');
         }
       } else {
         if (!uploadedFile?.file) throw new Error('No scan/PDF staged — upload one first.');
@@ -3437,7 +3464,7 @@ export default function App() {
                               </div>
                               <p className="text-[11px] text-slate-400 mt-0.5">
                                 {uploadedFile.transcribed
-                                  ? 'Transcribed during the stream harvest — transcript already in the Ingested Corpus Buffer'
+                                  ? 'Transcribed in this panel — transcript already in the Ingested Corpus Buffer'
                                   : stagedIsScan
                                     ? 'Ready for VLM document OCR — extracted text feeds the corpus buffer'
                                     : 'Ready to transcribe with speech diarization & timestamping'}

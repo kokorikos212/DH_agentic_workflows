@@ -178,6 +178,38 @@ def transcribe_local_audio(file_path: str, language: str) -> Dict[str, Any]:
         return {"ok": False, "error": f"ASR failed: {exc}"}
 
 
+def transcribe_sandbox_audio(rel_path: str, language: str, user_id: str,
+                             project_id: str) -> Dict[str, Any]:
+    """Whisper ASR for a file already inside the project sandbox.
+
+    This is the Audio Speech panel's entry point for a harvested download:
+    the bytes never leave the server, so the panel transcribes by the
+    sandbox-relative path the harvest gave it. The resolver is the same
+    traversal guard as ``read_sandbox_file`` and the media route, and only
+    audio extensions are accepted.
+
+    Returns ``{"ok": True, "text", "rel_path", "audio_rel_path", "engine"}``
+    (``rel_path`` is the persisted transcript) or ``{"ok": False, "error"}``.
+    """
+    resolved = resolve_sandbox_file(user_id, project_id, rel_path)
+    if not resolved["ok"]:
+        return resolved
+    if audio_media_type(resolved["rel_path"]) is None:
+        return {"ok": False,
+                "error": f"Not an audio file: {resolved['rel_path']}"}
+    logger.info("[ingest:asr] transcribing sandboxed %s (language=%s)",
+                resolved["rel_path"], language)
+    asr = transcribe_local_audio(str(resolved["path"]), language)
+    if not asr.get("ok"):
+        return asr
+    text = asr.get("text", "")
+    doc_rel_path = persist_transcript(user_id, project_id,
+                                      resolved["path"].stem, text)
+    return {"ok": True, "text": text, "rel_path": doc_rel_path,
+            "audio_rel_path": resolved["rel_path"],
+            "engine": asr.get("engine")}
+
+
 def run_ocr(image_path: str, ocr_mode: str, user_id: str) -> Dict[str, Any]:
     """Document OCR via Digital_Humanities/src/tools/transcription.py (HF VLM).
 
@@ -368,10 +400,17 @@ def persist_transcript(user_id: str, project_id: str, filename: str,
 
 def run_stream_pipeline(url: str, fmt: str, language: str, user_id: str,
                         project_id: str,
-                        job: Optional[JobState] = None) -> Dict[str, Any]:
+                        job: Optional[JobState] = None,
+                        *, transcribe: bool = True) -> Dict[str, Any]:
     """Harvest (URL or bare YT ID) → SQL registration → Whisper ASR →
     transcript persisted with provenance → knowledge graph synthesis
     (Invariants I–V).
+
+    ``transcribe=False`` stops after the download and SQL registration and
+    returns the audio handle instead; this is the Video/Stream Feed's
+    download-only mode, which leaves the ASR click to the Audio Speech panel
+    (``transcribe_sandbox_audio``). The default stays the full pipeline for
+    callers that ask for it, such as the terminal's ingest command.
 
     Every stage is timed and returned in `stages`; when `job` is given
     (background mode), progress is broadcast 0→100 deterministically and
@@ -446,6 +485,23 @@ def run_stream_pipeline(url: str, fmt: str, language: str, user_id: str,
     db_ok = register_yt_download(link, info, user_id, project_id)
     _stage("sql_registration", bool(db_ok),
            f"video {info.get('id') or '?'}" if db_ok else "registration failed")
+
+    if not transcribe:
+        # The Audio Speech panel owns the transcription click, so a
+        # download-only harvest stops here: the file is on disk, the video is
+        # registered, and the panel gets its address. ASR and synthesis run
+        # only when the user asks for them there.
+        _tick(100, "downloaded", "audio ready for the Audio Speech panel")
+        logger.info("[ingest] download-only harvest complete in %.1fs — %s "
+                    "(ASR deferred to the Audio Speech panel)",
+                    time.monotonic() - _req_t0, res.get("audio_rel_path"))
+        return {"ok": True, "kind": "download",
+                "file_path": file_path,
+                "audio_rel_path": res.get("audio_rel_path"),
+                "audio_name": res.get("audio_name"),
+                "audio_size": res.get("audio_size"),
+                "video_id": info.get("id"), "db_registered": db_ok,
+                "message": res.get("message"), "stages": stages}
 
     _tick(50, "asr", "Whisper ASR")
     asr = transcribe_local_audio(file_path, language)

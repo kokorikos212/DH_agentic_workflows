@@ -128,9 +128,28 @@ def ingest_stream(url: str, fmt: str, user_id: str, project_id: str) -> Dict[str
         if not path:
             logger.warning("[ingest:stream] downloader returned no path (unavailable/private?)")
             return {"ok": False, "error": "Downloader returned no path (video unavailable?)."}
+        # The Audio Speech panel stages this file by sandbox-relative path and
+        # plays it back through /api/files/media. A handle the media route
+        # would refuse is worse than none, so a downloader that wrote outside
+        # the project reports None instead of an absolute host path.
+        resolved = Path(path).resolve()
+        try:
+            audio_rel_path: Optional[str] = str(
+                resolved.relative_to(resolve_project_dir(user_id, project_id).resolve()))
+        except ValueError:
+            audio_rel_path = None
+        try:
+            audio_size: Optional[int] = resolved.stat().st_size
+        except OSError:
+            audio_size = None
         # Reuse the info dict already extracted during the download so the
         # SQL-registration step doesn't hit YouTube a second time.
         return {"ok": True, "file_path": str(path),
+                "audio_rel_path": audio_rel_path,
+                # All three describe one addressable file: when the path is
+                # not inside the sandbox, none of them is advertised.
+                "audio_name": resolved.name if audio_rel_path else None,
+                "audio_size": audio_size if audio_rel_path else None,
                 "info": getattr(dl, "last_info", None) or {},
                 "message": f"Harvested {url}"}
     except Exception as exc:
@@ -221,17 +240,40 @@ def safe_list_dir(user_id: str, project_id: str,
 _MAX_DOC_BYTES = 5 * 1024 * 1024
 
 
-def read_sandbox_file(user_id: str, project_id: str,
-                      rel_path: str) -> Dict[str, Any]:
-    """Read a text file from inside the project sandbox.
+_AUDIO_MEDIA_TYPES = {
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
+    ".m4a": "audio/mp4",
+    ".ogg": "audio/ogg",
+    ".oga": "audio/ogg",
+    ".flac": "audio/flac",
+    ".aac": "audio/aac",
+    ".webm": "audio/webm",
+}
+
+
+def audio_media_type(rel_path: str) -> Optional[str]:
+    """The media type for a sandbox audio path, or ``None`` for anything else.
+
+    The media route feeds the Audio Speech preview player, so only the
+    extensions the downloader and the upload picker produce are admitted;
+    transcripts and scans share the same sandbox and must not be reachable
+    through it.
+    """
+    return _AUDIO_MEDIA_TYPES.get(Path(rel_path).suffix.lower())
+
+
+def resolve_sandbox_file(user_id: str, project_id: str, rel_path: str,
+                         *, max_bytes: Optional[int] = None) -> Dict[str, Any]:
+    """Resolve a regular file inside the project sandbox.
 
     ``rel_path`` is resolved against the project root and the result must stay
     inside it: ``..`` segments, absolute paths and symlinks pointing out of the
     sandbox are all rejected, so a crafted path can never reach the host
-    filesystem. Only regular files are served — directories and oversized
-    files are refused rather than streamed.
+    filesystem. Only regular files are resolved — directories and, when
+    ``max_bytes`` is given, oversized files are refused.
 
-    Returns ``{"ok": True, "content": str, "rel_path": str}`` or
+    Returns ``{"ok": True, "path": Path, "rel_path": str, "size": int}`` or
     ``{"ok": False, "error": str}``.
     """
     from src.config import resolve_project_dir  # Digital_Humanities
@@ -268,14 +310,38 @@ def read_sandbox_file(user_id: str, project_id: str,
         if not target.is_file():
             return {"ok": False, "error": f"No such file in the sandbox: {rel_path}"}
         size = target.stat().st_size
-        if size > _MAX_DOC_BYTES:
+        if max_bytes is not None and size > max_bytes:
             return {"ok": False,
                     "error": f"File too large to serve ({size:,} B)."}
-        content = target.read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        return {"ok": False, "error": f"Could not read {rel_path}: {exc}"}
+    return {"ok": True, "path": target,
+            "rel_path": str(target.relative_to(root)), "size": size}
+
+
+def read_sandbox_file(user_id: str, project_id: str,
+                      rel_path: str) -> Dict[str, Any]:
+    """Read a text file from inside the project sandbox.
+
+    ``rel_path`` is resolved against the project root and the result must stay
+    inside it: ``..`` segments, absolute paths and symlinks pointing out of the
+    sandbox are all rejected, so a crafted path can never reach the host
+    filesystem. Only regular files are served — directories and oversized
+    files are refused rather than streamed.
+
+    Returns ``{"ok": True, "content": str, "rel_path": str}`` or
+    ``{"ok": False, "error": str}``.
+    """
+    resolved = resolve_sandbox_file(user_id, project_id, rel_path,
+                                    max_bytes=_MAX_DOC_BYTES)
+    if not resolved["ok"]:
+        return resolved
+    try:
+        content = resolved["path"].read_text(encoding="utf-8", errors="replace")
     except OSError as exc:
         return {"ok": False, "error": f"Could not read {rel_path}: {exc}"}
     return {"ok": True, "content": content,
-            "rel_path": str(target.relative_to(root))}
+            "rel_path": resolved["rel_path"]}
 
 
 def persist_transcript(user_id: str, project_id: str, filename: str,
@@ -417,6 +483,12 @@ def run_stream_pipeline(url: str, fmt: str, language: str, user_id: str,
             "nodes": graph_json["nodes"], "edges": graph_json["edges"],
             "note": note, "db_registered": db_ok,
             "video_id": info.get("id"), "engine": asr.get("engine"),
+            # The downloaded audio, addressed the way the Audio Speech panel
+            # stages it and the media route serves it. `rel_path` is the
+            # transcript document, a different file.
+            "audio_rel_path": res.get("audio_rel_path"),
+            "audio_name": res.get("audio_name"),
+            "audio_size": res.get("audio_size"),
             "rel_path": doc_rel_path, "stages": stages}
 
 

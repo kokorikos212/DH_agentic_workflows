@@ -798,6 +798,15 @@ const isScanFile = (file: File): boolean => {
   return SCAN_EXTENSIONS.some(ext => name.endsWith(ext));
 };
 
+// Staged-file label for both uploads and harvests: the stream pipeline knows
+// the byte count, the file picker knows File.size, and both read the same.
+const formatBytes = (bytes?: number): string => {
+  if (!bytes || bytes <= 0) return 'audio';
+  return bytes > 1024 * 1024
+    ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+    : `${(bytes / 1024).toFixed(1)} KB`;
+};
+
 export default function App() {
   // Screen Router (1: Gateway/Vault, 2: Ingestion, 3: Graph Studio)
   const [activeScreen, setActiveScreen] = useState<1 | 2 | 3>(3);
@@ -850,6 +859,8 @@ export default function App() {
     type: string;
     url?: string;
     content?: string;
+    /** True when the stream pipeline already transcribed this file. */
+    transcribed?: boolean;
   } | null>({
     name: 'assembly_audio_ex.mp3',
     size: '3.4 MB',
@@ -859,10 +870,8 @@ export default function App() {
   const ttlFileInputRef = useRef<HTMLInputElement>(null);
 
   const handleFileUpload = (file: File) => {
-    const sizeStr = file.size > 1024 * 1024 
-      ? `${(file.size / (1024 * 1024)).toFixed(1)} MB` 
-      : `${(file.size / 1024).toFixed(1)} KB`;
-    
+    const sizeStr = formatBytes(file.size);
+
     const isText = isTextFile(file);
     const isScan = isScanFile(file);
 
@@ -922,9 +931,11 @@ export default function App() {
   // follow the file rather than the panel it happens to be rendered in.
   const stagedIsScan = !!uploadedFile?.file && isScanFile(uploadedFile.file);
   const stagedIsText = !!uploadedFile?.content;
-  const stagedEngineLabel = stagedIsScan
-    ? 'Staged for VLM OCR'
-    : stagedIsText ? 'Staged for Corpus Buffer' : 'Staged for Whisper';
+  const stagedEngineLabel = uploadedFile?.transcribed
+    ? 'Transcribed ✓'
+    : stagedIsScan
+      ? 'Staged for VLM OCR'
+      : stagedIsText ? 'Staged for Corpus Buffer' : 'Staged for Whisper';
 
   // Workspace Terminal State (Unix Navigation)
   const [terminalCwd, setTerminalCwd] = useState<string>('assembly_deliberation');
@@ -1795,6 +1806,12 @@ export default function App() {
 
   // Execute Ingestion → yt-media-pipeline harvester + Whisper ASR / HF VLM OCR
   const handleRunIngestion = async () => {
+    // A harvested stream is already transcribed; its hand-off is the Studio,
+    // not a second ASR pass over the same file.
+    if (ingestMode === 'audio' && uploadedFile?.transcribed) {
+      setActiveScreen(3);
+      return;
+    }
     setIsHarvesting(true);
     setHarvestProgress(15);
     setStagedDocs([]);
@@ -1864,6 +1881,21 @@ export default function App() {
         if (res.rel_path) {
           setStagedDocs([{ label: res.video_id || res.rel_path, relPath: res.rel_path }]);
           await refreshSandbox();
+        }
+        // Hand the downloaded audio to the Audio Speech panel: the file the
+        // pipeline just transcribed becomes the panel's staged item, with the
+        // media route behind its player. The transcript itself is already on
+        // its way to the corpus buffer below.
+        if (res.audio_rel_path) {
+          setUploadedFile({
+            name: res.audio_name || res.audio_rel_path.split('/').pop() || 'harvested audio',
+            size: formatBytes(res.audio_size),
+            type: 'audio/mpeg',
+            url: api.mediaUrl(currentUser, activeProject, res.audio_rel_path),
+            transcribed: true,
+          });
+          setIngestMode('audio');
+          addLog(`Downloaded audio imported into Audio Speech: ${res.audio_name || res.audio_rel_path}`);
         }
         // Per-stage timings from the backend pipeline (download → SQL → ASR → synthesis)
         (res.stages || []).forEach(s =>
@@ -3404,9 +3436,11 @@ export default function App() {
                                 </span>
                               </div>
                               <p className="text-[11px] text-slate-400 mt-0.5">
-                                {stagedIsScan
-                                  ? 'Ready for VLM document OCR — extracted text feeds the corpus buffer'
-                                  : 'Ready to transcribe with speech diarization & timestamping'}
+                                {uploadedFile.transcribed
+                                  ? 'Transcribed during the stream harvest — transcript already in the Ingested Corpus Buffer'
+                                  : stagedIsScan
+                                    ? 'Ready for VLM document OCR — extracted text feeds the corpus buffer'
+                                    : 'Ready to transcribe with speech diarization & timestamping'}
                               </p>
                             </div>
                           </div>
@@ -3533,15 +3567,27 @@ export default function App() {
                         </select>
                       </div>
                       <div className="flex items-end">
-                        <button
-                          id="btn-run-whisper-transcribe"
-                          onClick={handleRunIngestion}
-                          disabled={isHarvesting}
-                          className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/20"
-                        >
-                          <Mic className="w-3.5 h-3.5" />
-                          <span>{isHarvesting ? 'Transcribing with Whisper...' : 'Transcribe File with Whisper ASR'}</span>
-                        </button>
+                        {uploadedFile?.transcribed ? (
+                          <button
+                            id="btn-open-studio-after-harvest"
+                            onClick={() => setActiveScreen(3)}
+                            className="w-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center justify-center gap-1.5 shadow-md shadow-blue-600/20"
+                            title="Open the Studio with this transcript already in the Ingested Corpus Buffer"
+                          >
+                            <ArrowRight className="w-3.5 h-3.5" />
+                            <span>Open Studio with this transcript</span>
+                          </button>
+                        ) : (
+                          <button
+                            id="btn-run-whisper-transcribe"
+                            onClick={handleRunIngestion}
+                            disabled={isHarvesting}
+                            className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/20"
+                          >
+                            <Mic className="w-3.5 h-3.5" />
+                            <span>{isHarvesting ? 'Transcribing with Whisper...' : 'Transcribe File with Whisper ASR'}</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>

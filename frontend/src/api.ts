@@ -84,6 +84,11 @@ export interface IngestResponse {
   playlist_title?: string;
   /** Sandbox-relative path of the transcript Markdown written by this run. */
   rel_path?: string;
+  /** Sandbox-relative path of the audio a stream harvest downloaded.
+   *  Distinct from `rel_path`, which is the transcript document. */
+  audio_rel_path?: string;
+  audio_name?: string;
+  audio_size?: number;
   ttl?: string;
   nodes?: GraphNodeData[];
   edges?: GraphEdgeData[];
@@ -312,6 +317,12 @@ export const api = {
     }
     return res.json() as Promise<{ ok: boolean; columns: string[]; rows: (string | number)[][] }>;
   },
+
+  /** Source URL for the Audio Speech preview player (traversal-guarded). */
+  mediaUrl: (userId: string, projectId: string, relPath: string) =>
+    `/api/files/media?user_id=${encodeURIComponent(userId)}` +
+    `&project_id=${encodeURIComponent(projectId)}` +
+    `&rel_path=${encodeURIComponent(relPath)}`,
 
   /** Read a text file from inside the project sandbox (traversal-guarded). */
   readFile: async (userId: string, projectId: string, relPath: string) => {

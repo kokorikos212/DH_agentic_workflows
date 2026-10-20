@@ -1,4 +1,4 @@
-"""Invariants I–VI — the structural contract every Talos graph must satisfy.
+"""Invariants I–VII — the structural contract every Talos graph must satisfy.
 
 These are the rules the synthesis prompt asks the LLM to respect, restated as
 checks that can be run against the resulting Turtle. They are *verified*, not
@@ -25,9 +25,14 @@ V — Canonical URIs           One namespace per concept. A drifted IRI is a
                              different node to rdflib, so it fractures the
                              graph without any error being raised.
 VI — Turn exhaustiveness     Every speaking turn in a dialogue is represented
-                             by an extracted speech act, and every Position
-                             carries an asserting Person and a response edge.
-                             Checked only when the caller supplies the corpus.
+                             by a speech act asserting exactly that turn's one
+                             claim, and every Position carries an asserting
+                             Person and a response edge. Checked only when the
+                             caller supplies the corpus.
+VII — Node completeness      Every URI named by ibis:asserts, aif:supports,
+                             ibis:rebuts, aif:conflicts or schema:isBasedOn is
+                             declared: typed, labelled, and carrying literal
+                             text (``aif:claimText`` / ``nif:anchorOf``).
 ===========================  ==================================================
 
 Nothing here raises on a violating graph — a verifier that throws is useless
@@ -39,17 +44,24 @@ from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 from typing import Any, Dict, List
 
-from rdflib import Graph, URIRef
+from rdflib import Graph, Literal, URIRef
 
 from .ontology import (
     AIF,
+    EVIDENCE_CLASS,
+    EVIDENCE_GROUNDING_PREDICATE,
     EX,
     IBIS,
+    NIF,
+    PROV,
     RDF,
     RDFS,
     SCHEMA,
+    SKOS,
+    XSD,
     node_type,
     normalize_namespace,
     short_name,
@@ -283,9 +295,23 @@ def check_uri_canonicalization(graph: Graph) -> Dict[str, Any]:
 TURN_COVERAGE_FLOOR = 0.75
 
 
-def _normalise_name(value: str) -> str:
-    """Case- and punctuation-insensitive key for a speaker name."""
-    return "".join(char for char in value.casefold() if char.isalnum())
+#: Role words that name a node, not a speaker. "Turn 1" and "Noam Chomsky"
+#: must still match the corpus label "chomsky".
+_GENERIC_SPEAKER_TOKENS = frozenset({
+    "person", "speaker", "turn", "utterance", "pos", "position", "claim",
+    "argument", "statement", "act", "speech", "node",
+})
+
+
+def _name_tokens(value: str) -> set:
+    """Accent-, case- and punctuation-insensitive speaker-name tokens."""
+    decomposed = unicodedata.normalize("NFD", value.casefold())
+    stripped = "".join(char for char in decomposed
+                       if not unicodedata.combining(char))
+    return {
+        token for token in re.findall(r"[^\W_]+", stripped, flags=re.UNICODE)
+        if len(token) > 1 and token not in _GENERIC_SPEAKER_TOKENS
+    }
 
 
 def _act_speaker_name(graph: Graph, act) -> str:
@@ -307,7 +333,7 @@ def _act_turn_number(act) -> int | None:
     return int(match.group(1)) if match else None
 
 
-def _map_acts_to_turns(graph: Graph, turns, acts) -> Dict[int, Any]:
+def map_acts_to_turns(graph: Graph, turns, acts) -> Dict[int, Any]:
     """Deterministically bind extracted speech acts to detected turns.
 
     The prompt asks for ``ex:Turn_<n>`` IRIs, so the direct mapping runs
@@ -323,19 +349,30 @@ def _map_acts_to_turns(graph: Graph, turns, acts) -> Dict[int, Any]:
             mapped[number] = act
             used.add(act)
 
-    by_speaker: Dict[str, list] = {}
+    # The model is free to label a speaker "Noam Chomsky" while the corpus
+    # says "chomsky". Token-subset matching accepts the short label without
+    # accepting a different speaker: every turn token must appear, or every
+    # speaker token must (``noam chomsky`` ⊂ ``chomsky`` is false, but
+    # ``chomsky`` ⊂ ``noam chomsky`` is true).
+    by_speaker: List[tuple] = []
     for act in acts:
         if act in used:
             continue
         name = _act_speaker_name(graph, act)
-        if name:
-            by_speaker.setdefault(_normalise_name(name), []).append(act)
+        tokens = _name_tokens(name)
+        if tokens:
+            by_speaker.append((tokens, act))
     for turn in turns:
         if turn.number in mapped:
             continue
-        candidates = by_speaker.get(_normalise_name(turn.speaker))
-        if candidates:
-            mapped[turn.number] = candidates.pop(0)
+        wanted = _name_tokens(turn.speaker)
+        if not wanted:
+            continue
+        for index, (tokens, act) in enumerate(by_speaker):
+            if (wanted <= tokens or tokens <= wanted):
+                mapped[turn.number] = act
+                by_speaker.pop(index)
+                break
     return mapped
 
 
@@ -351,8 +388,9 @@ def audit_turn_coverage(graph: Graph, corpus_text: str) -> Dict[str, Any]:
     turns = parse_speaking_turns(corpus_text)
     if not turns:
         return {"applicable": False, "ok": True, "detected_turns": 0,
-                "extracted_acts": 0, "coverage": 1.0,
+                "extracted_acts": 0, "coverage": 1.0, "act_coverage": 1.0,
                 "position_coverage": 1.0, "missing_turns": [],
+                "acts_missing": [], "bundled_turns": [],
                 "phatic_turns": [], "dangling_positions": [],
                 "positions_not_linked_to_primary": []}
 
@@ -365,18 +403,24 @@ def audit_turn_coverage(graph: Graph, corpus_text: str) -> Dict[str, Any]:
          if act not in restored),
         key=str,
     )
-    mapped = _map_acts_to_turns(graph, turns, extracted)
+    all_acts = sorted(graph.subjects(RDF.type, EX.SpeechAct), key=str)
+    mapped = map_acts_to_turns(graph, turns, extracted)
+    mapped_all = map_acts_to_turns(graph, turns, all_acts)
 
     phatic = {
-        number for number, act in mapped.items()
+        number for number, act in mapped_all.items()
         if list(graph.triples((act, EX.phatic, None)))
     }
     positionable = [turn.number for turn in turns
-                    if turn.number in mapped and turn.number not in phatic]
+                    if turn.number in mapped_all and turn.number not in phatic]
     with_position = [
         number for number in positionable
-        if list(graph.objects(mapped[number], IBIS.asserts))
+        if list(graph.objects(mapped_all[number], IBIS.asserts))
     ]
+    bundled = sorted(
+        number for number, act in mapped_all.items()
+        if len(list(graph.objects(act, IBIS.asserts))) > 1
+    )
 
     positions = (
         set(graph.subjects(RDF.type, IBIS.Position))
@@ -402,45 +446,187 @@ def audit_turn_coverage(graph: Graph, corpus_text: str) -> Dict[str, Any]:
 
     detected = len(turns)
     coverage = len(mapped) / detected
+    act_coverage = len(mapped_all) / detected
     position_coverage = (len(with_position) / len(positionable)
                          if positionable else 1.0)
     missing = sorted(turn.number for turn in turns
                      if turn.number not in mapped)
+    acts_missing = sorted(turn.number for turn in turns
+                          if turn.number not in mapped_all)
     return {
         "applicable": True,
         "detected_turns": detected,
         "extracted_acts": len(mapped),
         "coverage": round(coverage, 4),
+        "act_coverage": round(act_coverage, 4),
         "position_coverage": round(position_coverage, 4),
         "missing_turns": missing,
+        "acts_missing": acts_missing,
+        "bundled_turns": bundled,
         "phatic_turns": sorted(phatic),
         "dangling_positions": sorted(str(node) for node in dangling),
         "primary_issue": str(primary) if primary is not None else None,
         "positions_not_linked_to_primary": sorted(
             str(node) for node in unlinked_primary),
-        "ok": (coverage >= TURN_COVERAGE_FLOOR
+        "ok": (act_coverage >= TURN_COVERAGE_FLOOR
                and position_coverage >= TURN_COVERAGE_FLOOR
+               and not bundled
                and not dangling),
     }
 
 
-#: The five checks in order, with the id and name used in reports and docs.
+# ── VII — referenced node completeness ─────────────────────────────────────
+
+#: Predicates whose objects and (for asserts) subjects the consumers join
+#: over. A URI named here but never declared is a stub: rdflib will happily
+#: serialize it, and every metric will silently miss its label.
+REFERENCE_PREDICATES = (
+    IBIS.asserts,
+    AIF.supports,
+    IBIS.rebuts,
+    AIF.conflicts,
+    SCHEMA.isBasedOn,
+)
+
+#: Vocabulary namespaces are classes and properties, not graph instances.
+#: ``ex:`` is deliberately absent: everything there must be declared.
+_VOCABULARY_NAMESPACES = tuple(str(namespace) for namespace in (
+    IBIS, AIF, SKOS, PROV, SCHEMA, NIF, RDF, RDFS, XSD,
+))
+
+
+def _is_instance_node(node) -> bool:
+    """True for a URI the extraction was supposed to declare."""
+    return (isinstance(node, URIRef)
+            and not str(node).startswith(_VOCABULARY_NAMESPACES))
+
+
+def _literal_values(graph: Graph, node: URIRef, *predicates) -> List[Literal]:
+    """Literal objects of ``predicates`` on ``node`` (URIs do not count)."""
+    return [value for predicate in predicates
+            for value in graph.objects(node, predicate)
+            if isinstance(value, Literal)]
+
+
+def _has_type(graph: Graph, node: URIRef) -> bool:
+    return any(isinstance(value, URIRef)
+               for value in graph.objects(node, RDF.type))
+
+
+def referenced_node_roles(graph: Graph) -> Dict[URIRef, set]:
+    """Instance nodes named by a structural predicate, with inferred roles.
+
+    Explicit ``rdf:type`` wins where it exists. An undeclared stub is typed
+    by the position it occupies: an object of ``ibis:asserts`` is a Position,
+    a subject an agent, an ``schema:isBasedOn`` object Evidence, and an
+    ``aif:supports`` subject a claim whose evidence/Position role the
+    deterministic completion decides.
+    """
+    roles: Dict[URIRef, set] = {}
+
+    def add(node, role: str) -> None:
+        if _is_instance_node(node):
+            roles.setdefault(node, set()).add(role)
+
+    for subject, predicate, obj in graph:
+        if predicate == IBIS.asserts:
+            add(subject, "agent")
+            add(obj, "position")
+        elif predicate in (IBIS.rebuts, AIF.conflicts):
+            add(subject, "position")
+            add(obj, "position")
+        elif predicate == SCHEMA.isBasedOn:
+            add(subject, "position")
+            add(obj, "evidence")
+        elif predicate == AIF.supports:
+            # Direction is explicit in the prompt but models still invert it;
+            # sanitization repairs the edge later, so the role stays soft.
+            add(subject, "claim")
+            add(obj, "position")
+
+    for node in list(roles):
+        types = set(graph.objects(node, RDF.type))
+        if IBIS.Issue in types:
+            roles[node].add("issue")
+        if IBIS.Position in types or AIF["I-node"] in types:
+            roles[node].add("position")
+        if EVIDENCE_CLASS in types or AIF["L-node"] in types:
+            roles[node].add("evidence")
+        if SCHEMA.Person in types or SCHEMA.Organization in types:
+            roles[node].add("agent")
+        if EX.SpeechAct in types:
+            roles[node].add("act")
+    return roles
+
+
+def _node_completeness_violations(graph: Graph, node: URIRef,
+                                  roles: set) -> List[str]:
+    """Why a referenced node is not a complete declaration, if it is not."""
+    violations: List[str] = []
+    name = short_name(node)
+    if not _has_type(graph, node):
+        violations.append(f"{name}: referenced but has no rdf:type")
+    if not _literal_values(graph, node, RDFS.label, SCHEMA.name):
+        violations.append(f"{name}: referenced but has no rdfs:label")
+    if "position" in roles:
+        if not _literal_values(graph, node, AIF.claimText):
+            violations.append(
+                f"{name}: Position without a literal aif:claimText")
+    if "evidence" in roles:
+        if not _literal_values(graph, node, EVIDENCE_GROUNDING_PREDICATE):
+            violations.append(
+                f"{name}: Evidence without a literal nif:anchorOf")
+    if "claim" in roles and not roles & {"position", "evidence", "agent",
+                                         "issue", "act"}:
+        if not _literal_values(graph, node, AIF.claimText,
+                               EVIDENCE_GROUNDING_PREDICATE):
+            violations.append(
+                f"{name}: referenced claim without literal claim text or "
+                "anchor")
+    return violations
+
+
+def check_node_completeness(graph: Graph) -> Dict[str, Any]:
+    """Invariant VII: every referenced URI is a complete node declaration.
+
+    The predicate list is the one every metric joins over. A node may be
+    rich and still be a stub if it lacks a type, a label, or the literal
+    text the metric reads — a URI-valued ``aif:claimText`` is not text.
+    """
+    roles = referenced_node_roles(graph)
+    violations: List[str] = []
+    for node in sorted(roles, key=str):
+        violations.extend(_node_completeness_violations(
+            graph, node, roles[node]))
+    return {
+        "passed": not violations,
+        "detail": (f"{len(violations)} incomplete of {len(roles)} referenced "
+                   "node(s)" if violations else
+                   f"{len(roles)} referenced node(s) complete"),
+        "violations": violations[:20],
+    }
+
+
+#: The checks in order, with the id and name used in reports and docs.
 CHECKS = (
     ("I", "Single-component connectivity", check_connectivity),
     ("II", "Phatic noise purge", check_phatic_noise),
     ("III", "Directed rebuttals", check_directed_rebuttals),
     ("IV", "Concise labels (3–7 words)", check_label_bounds),
     ("V", "Canonical URI normalization", check_uri_canonicalization),
+    ("VII", "Node completeness", check_node_completeness),
 )
 
 
 def verify_invariants(ttl: str, source_text: str = "") -> Dict[str, Any]:
-    """Run the five invariant checks over a Turtle document.
+    """Run the structural invariant checks over a Turtle document.
 
     When ``source_text`` is supplied and it parses as dialogue, Invariant VI
     additionally audits turn exhaustiveness: every detected turn must be
-    represented by an extracted speech act, and every Position must carry an
-    asserting Person and a ``ibis:respondsTo`` edge.
+    represented by a speech act asserting exactly one Position, and every
+    Position must carry an asserting Person and an ``ibis:respondsTo`` edge.
+    Invariant VII always checks that every URI named by a structural
+    predicate is a complete node declaration.
 
     Returns ``{"ok", "triples", "invariants": [...], "failed": [...]}``, or
     ``{"ok": False, "error": ...}`` when the document does not parse — an
@@ -465,11 +651,16 @@ def verify_invariants(ttl: str, source_text: str = "") -> Dict[str, Any]:
         turn_audit = audit_turn_coverage(graph, source_text)
         if turn_audit["applicable"]:
             violations = []
-            if turn_audit["coverage"] < TURN_COVERAGE_FLOOR:
+            if turn_audit["act_coverage"] < TURN_COVERAGE_FLOOR:
                 violations.append(
-                    f"only {turn_audit['extracted_acts']} of "
-                    f"{turn_audit['detected_turns']} turns have an extracted "
-                    f"speech act (floor {TURN_COVERAGE_FLOOR:.0%})")
+                    f"only {turn_audit['act_coverage']:.0%} of "
+                    f"{turn_audit['detected_turns']} turns have a speech act "
+                    f"(floor {TURN_COVERAGE_FLOOR:.0%})")
+            if turn_audit["bundled_turns"]:
+                violations.append(
+                    "speech acts bundle several claims from separate turns: "
+                    + ", ".join(str(number)
+                                for number in turn_audit["bundled_turns"]))
             if turn_audit["position_coverage"] < TURN_COVERAGE_FLOOR:
                 violations.append(
                     "substance-bearing turns without an asserted Position: "
@@ -481,7 +672,9 @@ def verify_invariants(ttl: str, source_text: str = "") -> Dict[str, Any]:
                 "name": "Turn exhaustiveness",
                 "passed": not violations,
                 "detail": (f"{turn_audit['extracted_acts']}/"
-                           f"{turn_audit['detected_turns']} turns represented"
+                           f"{turn_audit['detected_turns']} turns extracted, "
+                           f"{turn_audit['act_coverage']:.0%} structurally "
+                           "covered"
                            if not violations else
                            f"{len(violations)} turn-coverage defect(s)"),
                 "violations": violations[:20],
@@ -505,7 +698,7 @@ def summarize(report: Dict[str, Any]) -> str:
         return f"invariant check skipped ({report['error']})"
     if report.get("ok"):
         ids = [item["id"] for item in report.get("invariants", [])]
-        span = "I–VI" if "VI" in ids else "I–V"
+        span = "I–VII" if "VI" in ids else "I–V and VII"
         return f"invariants {span} hold ({report.get('triples', 0)} triples)"
     return "invariant violations: " + ", ".join(report.get("failed", []))
 
@@ -517,7 +710,7 @@ def health_fields(ttl: str, graph: Graph | None = None,
     """Invariant summary in the shape the Studio's health panel expects.
 
     Distinct from :func:`verify_invariants` on purpose. ``verify_invariants``
-    is this repository's *own* structural reading of the five invariants and
+    is this repository's *own* structural reading of the invariants and
     runs with nothing but rdflib. ``health_fields`` is the **presentation
     adapter**: it asks Digital_Humanities' analytics engine
     (``src.analytics.health_diagnostics``) for the deliberative-health numbers

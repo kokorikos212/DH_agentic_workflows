@@ -4,10 +4,11 @@ This is the genre-rule half of the sanitization stage. :mod:`.repair` has
 already fixed evidence direction, pruned evidence with no verbatim anchor,
 and neutralised rebuttals inside a single-source document; this module
 enforces the structural promises that remain. It parses the returned Turtle,
-rewrites or removes only the triples the genre forbids, binds isolated nodes
-to the root Issue, and returns a note for every change. It never invents a
-node and never raises on an unparseable document — the caller has already
-validated the Turtle.
+rewrites or removes only the triples the genre forbids (or the transcript
+contradicts), binds isolated nodes to the root Issue, and returns a note for
+every change. The only node it creates is a missing ``ex:SpeechAct`` for a
+turn the transcript contains. It never raises on an unparseable document —
+the caller has already validated the Turtle.
 
 Rules (see ``docs/superpowers/specs/2026-10-18-genre-adaptive-extraction-design.md``):
 
@@ -26,10 +27,12 @@ Rules (see ``docs/superpowers/specs/2026-10-18-genre-adaptive-extraction-design.
   except that a document whose only Position is ungrounded keeps it (that is
   the real claim, not an invented critic); only the speaker asserting the
   most surviving Positions is kept.
-* deliberation — no structural rewriting, but every extracted speaker is
-  reified as an ``ex:SpeechAct`` turn carrying ``schema:speaker``,
-  ``ibis:asserts`` and an estimated ``ex:durationSeconds`` so floor-time
-  analytics do not fall back.
+* deliberation — every detected speaking turn gets exactly one
+  ``ex:SpeechAct`` carrying ``schema:speaker``, one ``ibis:asserts`` and an
+  estimated ``ex:durationSeconds`` so floor-time analytics do not fall back;
+  missing turns are created, surplus acts and bundled claims are repaired,
+  and competing Positions are bound to a shared parent Issue so node
+  divergence can see the disagreement.
 * every genre — speakers are bound to their Positions with ``ibis:asserts``
   (from a SpeechAct or a name match) and never to the Issue with
   ``schema:about``; a Position without ``ibis:respondsTo`` is anchored to the
@@ -40,13 +43,18 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
 from typing import List, Tuple
 
 from rdflib import Graph, Literal, RDF, URIRef
 from rdflib.namespace import RDFS, XSD
 
+from .invariants import map_acts_to_turns, referenced_node_roles
 from .ontology import (
+    AIF,
     DURATION_SECONDS,
+    EVIDENCE_CLASS,
+    EVIDENCE_GROUNDING_PREDICATE,
     EX,
     IBIS,
     ORGANIZATION_CLASS,
@@ -203,79 +211,421 @@ def _estimate_duration(text: str) -> Literal:
     return Literal(round(seconds, 1), datatype=XSD.float)
 
 
+# ── Deterministic node completion ─────────────────────────────────────────
+
+#: Role prefixes the extraction puts in front of an IRI local name. They are
+#: naming noise, not part of the claim.
+_ROLE_PREFIX_RE = re.compile(
+    r"^(pos|position|evid|evidence|issue|person|speaker|turn|claim|arg|"
+    r"argument|speechact|act)[_-]+", re.IGNORECASE)
+
+#: Sentence boundaries used to recover a verbatim anchor for evidence.
+_SENTENCE_RE = re.compile(r"(?<=[.!?])\s+|\n+")
+
+#: Minimum share of a node's name tokens a sentence must contain to be its
+#: anchor. Below this the match is coincidental, so the evidence is left
+#: unanchored for the pruner to remove.
+_MIN_TEXT_OVERLAP = 0.6
+
+
+def _humanize_local(value: str) -> str:
+    """``Pos_ChomskyInnateCapacity`` → ``Chomsky Innate Capacity``."""
+    local = str(value).rsplit("#", 1)[-1].rsplit("/", 1)[-1]
+    local = _ROLE_PREFIX_RE.sub("", local)
+    local = _CAMEL_BOUNDARY_RE.sub(" ", local)
+    words = ["".join(char for char in word if char.isalnum())
+             for word in re.split(r"[_\W]+", local, flags=re.UNICODE)]
+    return " ".join(word for word in words if word)
+
+
+def _text_tokens(value: str) -> set:
+    """Accent- and case-insensitive word tokens for text-similarity scoring."""
+    decomposed = unicodedata.normalize("NFD", value.casefold())
+    stripped = "".join(char for char in decomposed
+                       if not unicodedata.combining(char))
+    return {token for token in re.findall(r"[^\W_]+", stripped, flags=re.UNICODE)
+            if len(token) > 1}
+
+
+def _overlap_score(wanted: set, haystack: set) -> float:
+    """Share of ``wanted`` present in ``haystack``, with 5-char stems equal.
+
+    ``acquisition`` and ``acquire`` are the same claim in two morphological
+    forms; an exact token test would drop the anchor.
+    """
+    if not wanted:
+        return 0.0
+    hits = 0
+    for token in wanted:
+        if token in haystack or any(
+                token[:5] == other[:5] and min(len(token), len(other)) >= 5
+                for other in haystack):
+            hits += 1
+    return hits / len(wanted)
+
+
+def _corpus_sentences(source_text: str) -> List[str]:
+    """Utterance-sized verbatim spans from the corpus, speaker prefix removed."""
+    turns = parse_speaking_turns(source_text)
+    chunks = [turn.text for turn in turns] if turns else [source_text]
+    sentences: List[str] = []
+    for chunk in chunks:
+        sentences.extend(part.strip()
+                         for part in _SENTENCE_RE.split(chunk) if part.strip())
+    return sentences
+
+
+def _literal_values(graph: Graph, node: URIRef, *predicates) -> List[Literal]:
+    return [value for predicate in predicates
+            for value in graph.objects(node, predicate)
+            if isinstance(value, Literal)]
+
+
+def _act_turn_number(act) -> int | None:
+    local = str(act).rsplit("#", 1)[-1].rsplit("/", 1)[-1]
+    match = re.fullmatch(r"turn[_-]?(\d+)", local, flags=re.IGNORECASE)
+    return int(match.group(1)) if match else None
+
+
+def _act_turn(graph: Graph, act, turns):
+    """The detected turn an act belongs to, by IRI number or speaker order.
+
+    Speaker matching is positional, not identity-only: a speaker with three
+    turns has three acts, and ``Turn_Chomsky2`` is the *second* Chomsky turn,
+    not the first. Reusing :func:`map_acts_to_turns` keeps this identical to
+    the audit's own idea of which act belongs to which turn.
+    """
+    number = _act_turn_number(act)
+    for turn in turns:
+        if turn.number == number:
+            return turn
+    acts = sorted(graph.subjects(RDF.type, SPEECH_ACT_CLASS), key=str)
+    for mapped_number, mapped_act in map_acts_to_turns(graph, turns,
+                                                       acts).items():
+        if mapped_act != act:
+            continue
+        for turn in turns:
+            if turn.number == mapped_number:
+                return turn
+    return None
+
+
+def _turn_for_position(graph: Graph, position: URIRef, turns):
+    """The turn whose speech act asserts ``position``, if any."""
+    for act in sorted(graph.subjects(IBIS.asserts, position), key=str):
+        turn = _act_turn(graph, act, turns)
+        if turn is not None:
+            return turn
+    return None
+
+
+def _node_text(graph: Graph, node: URIRef) -> str:
+    labels = [str(value) for value in graph.objects(node, RDFS.label)]
+    return " ".join(labels) or _humanize_local(node)
+
+
+def _claim_text_for(graph: Graph, node: URIRef, turns) -> str:
+    """Verbatim text for a Position: its turn, else the closest turn, else label."""
+    turn = _turn_for_position(graph, node, turns)
+    if turn is not None:
+        return turn.text
+    candidate = _node_text(graph, node)
+    wanted = _text_tokens(candidate)
+    best, best_score = None, 0.0
+    for possible in turns:
+        score = _overlap_score(wanted, _text_tokens(possible.text))
+        if score > best_score:
+            best, best_score = possible, score
+    if best is not None and best_score >= _MIN_TEXT_OVERLAP:
+        return best.text
+    return candidate.strip()
+
+
+def _anchor_for(graph: Graph, node: URIRef, source_text: str) -> str:
+    """A verbatim corpus sentence matching the node's name, or ``""``."""
+    wanted = _text_tokens(_node_text(graph, node))
+    best, best_score = "", 0.0
+    for sentence in _corpus_sentences(source_text):
+        score = _overlap_score(wanted, _text_tokens(sentence))
+        if score > best_score:
+            best, best_score = sentence, score
+    return best if best_score >= _MIN_TEXT_OVERLAP else ""
+
+
+def _label_for(graph: Graph, node: URIRef, roles: set, turns) -> str:
+    """A 1–7 word label: turn wording for claims, the name for everything else."""
+    if roles & {"position", "issue"}:
+        words = _claim_text_for(graph, node, turns).split()
+        while len(words) < 3:
+            words.append("claim")
+        return " ".join(words[:7])
+    words = _humanize_local(node).split()
+    return " ".join(words[:7]) or "Unnamed node"
+
+
+def complete_referenced_nodes(graph: Graph,
+                              source_text: str) -> List[str]:
+    """Complete every URI named by a structural predicate before repair.
+
+    Three passes, all deterministic:
+
+    1. A URI used as ``aif:claimText`` or ``nif:anchorOf`` is not text. The
+       value is replaced by a literal: the claim URI's own wording for
+       ``aif:claimText`` (trusting the act map here would copy a neighbouring
+       turn's text), the matching corpus sentence for an anchor, or dropped
+       so the evidence pruner can remove the ungrounded node.
+    2. An undeclared node is typed by the role the predicate graph gives it.
+       A subject of ``aif:supports`` with a corpus-matching name is Evidence;
+       otherwise it is a Position.
+    3. Every referenced node gets the label and literal text its role needs.
+
+    Only nodes the structural predicates name are touched; an isolated node
+    the extraction wrote is left to the isolation binder.
+    """
+    turns = parse_speaking_turns(source_text)
+    if not turns:
+        return []
+    notes: List[str] = []
+
+    text_fixed = 0
+    for predicate in (AIF.claimText, EVIDENCE_GROUNDING_PREDICATE):
+        for node, _predicate, value in list(
+                graph.triples((None, predicate, None))):
+            if isinstance(value, Literal):
+                continue
+            graph.remove((node, predicate, value))
+            text_fixed += 1
+            if predicate == AIF.claimText:
+                # The URI encodes the wording the model chose for *this*
+                # claim; trusting the act-to-turn map here would copy a
+                # neighbouring turn's text onto the wrong Position.
+                text = _humanize_local(value)
+            else:
+                text = _anchor_for(graph, node, source_text)
+            if text:
+                graph.add((node, predicate, Literal(text)))
+    if text_fixed:
+        notes.append("Post-processing: replaced "
+                     f"{text_fixed} URI-valued text value(s) with literals.")
+
+    roles = referenced_node_roles(graph)
+    for node, node_roles in list(roles.items()):
+        if node_roles != {"claim"}:
+            continue
+        roles[node] = ({"evidence"} if _anchor_for(graph, node, source_text)
+                       else {"position"})
+
+    typed = labelled = claimed = anchored = 0
+    for node in sorted(roles, key=str):
+        node_roles = roles[node]
+        if not list(graph.objects(node, RDF.type)):
+            if "act" in node_roles:
+                graph.add((node, RDF.type, SPEECH_ACT_CLASS))
+                graph.add((node, RDF.type, PROV.Activity))
+            elif "evidence" in node_roles:
+                graph.add((node, RDF.type, EVIDENCE_CLASS))
+                graph.add((node, RDF.type, AIF["L-node"]))
+            elif "position" in node_roles:
+                graph.add((node, RDF.type, IBIS.Position))
+                graph.add((node, RDF.type, AIF["I-node"]))
+            elif "issue" in node_roles:
+                graph.add((node, RDF.type, IBIS.Issue))
+            elif "agent" in node_roles:
+                graph.add((node, RDF.type, SCHEMA.Person))
+            else:
+                graph.add((node, RDF.type, IBIS.Position))
+                graph.add((node, RDF.type, AIF["I-node"]))
+            typed += 1
+
+        if not _literal_values(graph, node, RDFS.label, SCHEMA.name):
+            graph.add((node, RDFS.label,
+                       Literal(_label_for(graph, node, node_roles, turns))))
+            labelled += 1
+
+        if "position" in node_roles and not _literal_values(
+                graph, node, AIF.claimText):
+            graph.add((node, AIF.claimText,
+                       Literal(_claim_text_for(graph, node, turns))))
+            claimed += 1
+
+        if "evidence" in node_roles and not _literal_values(
+                graph, node, EVIDENCE_GROUNDING_PREDICATE):
+            anchor = _anchor_for(graph, node, source_text)
+            if anchor:
+                graph.add((node, EVIDENCE_GROUNDING_PREDICATE,
+                           Literal(anchor)))
+                anchored += 1
+
+    if typed:
+        notes.append(f"Post-processing: typed {typed} undeclared "
+                     "referenced node(s).")
+    if labelled:
+        notes.append(f"Post-processing: labelled {labelled} unlabelled "
+                     "referenced node(s).")
+    if claimed:
+        notes.append(f"Post-processing: supplied literal claim text for "
+                     f"{claimed} Position(s).")
+    if anchored:
+        notes.append(f"Post-processing: re-anchored {anchored} Evidence "
+                     "node(s) to the corpus.")
+    return notes
+
+
+# ── Turn-to-claim restoration ──────────────────────────────────────────────
+
+def _candidate_claims(graph: Graph, person, act, positions: set,
+                      turn) -> set:
+    """Every Position that could belong to ``turn``, from all three signals."""
+    claims = set()
+    if person is not None:
+        claims |= {position for position in graph.objects(person, IBIS.asserts)
+                   if position in positions}
+    if act is not None:
+        claims |= {position for position in graph.objects(act, IBIS.asserts)
+                   if position in positions}
+    tokens = (_node_name_tokens(graph, person) if person is not None
+              else _name_tokens(turn.speaker))
+    for position in positions:
+        if tokens and tokens & _node_name_tokens(graph, position):
+            claims.add(position)
+    return claims
+
+
+def _choose_claim(graph: Graph, turn, candidates: set, claimed: set,
+                  current: set):
+    """One claim per turn, preferring unclaimed text that matches the turn."""
+    pool = set(candidates)
+    if not pool:
+        return None
+    unclaimed = pool - claimed
+    if unclaimed:
+        pool = unclaimed
+    elif current:
+        pool = current & pool or pool
+
+    def rank(position):
+        if position in current:
+            bonus = 1
+        else:
+            bonus = 0
+        score = _overlap_score(_text_tokens(turn.text),
+                               _text_tokens(_node_text(graph, position)))
+        return (-score, -bonus, str(position))
+
+    return min(pool, key=rank)
+
+
 def restore_speech_acts(graph: Graph, source_text: str) -> List[str]:
-    """Reify a turn for every extracted speaker the model left un-reified.
+    """Bind every detected turn to exactly one SpeechAct and one claim.
 
-    The DQI floor-time query reads ``ex:SpeechAct`` nodes carrying
-    ``schema:speaker`` and ``ex:durationSeconds``; without them procedural
-    equality silently falls back to 1.0. The corpus supplies the turns, the
-    graph supplies the speakers, and duration is estimated from the turn's
-    word count. A turn whose speaker has no extracted Position is phatic (or
-    was never extracted) and is skipped — no speaker is invented.
+    The extraction may stop early, bundle several turns' claims onto one act,
+    or name its acts ``Turn_Chomsky1`` instead of ``Turn_<n>``. This pass
+    repairs all three deterministically:
 
-    Created acts carry ``ex:restoredByPostProcessing`` so the turn audit can
-    tell a repair from an act the model actually extracted. A turn marked
-    ``ex:phatic`` stays a pure speech act: attaching the speaker's claims to
-    it would manufacture an argument the turn never made.
+    * acts are mapped to turns by IRI number first, then by speaker name
+      (``Noam Chomsky`` matches the corpus label ``chomsky``);
+    * each turn keeps exactly one Position — the one whose text best matches
+      that turn — so no act bundles a later turn's claim;
+    * a missing turn gets ``ex:Turn_<n>`` with an estimated duration and is
+      marked ``ex:restoredByPostProcessing`` so the audit can still tell a
+      repair from an extraction.
+
+    A phatic act stays a pure speech act: attaching the speaker's claims to
+    it would manufacture an argument the turn never made. A turn whose
+    speaker has no candidate claim is skipped; no speaker is invented.
     """
     turns = parse_speaking_turns(source_text)
     if not turns:
         return []
     positions_in_graph = position_nodes(graph)
-    created = enriched = 0
+    acts = sorted(graph.subjects(RDF.type, SPEECH_ACT_CLASS), key=str)
+    mapped = map_acts_to_turns(graph, turns, acts)
+    # A corpus with N turns has N utterances. An act beyond that count is
+    # over-generation: it double-counts floor time and can duplicate a
+    # claim. The Position survives through its asserting Person.
+    surplus = [act for act in acts if act not in set(mapped.values())]
+    for act in surplus:
+        remove_node(graph, act)
+    claimed: set = set()
+    created = rewritten = enriched = 0
+
     for turn in turns:
         person = _match_person(graph, turn.speaker)
-        if person is None:
+        act = mapped.get(turn.number)
+        if act is None:
+            expected = EX[f"Turn_{turn.number}"]
+            if list(graph.triples((expected, None, None))):
+                act = expected
+        if act is None and person is None:
             continue
-        positions = sorted(
-            (position for position in graph.objects(person, IBIS.asserts)
-             if position in positions_in_graph),
-            key=str,
-        )
-        if not positions:
+
+        if act is not None and list(graph.triples((act, EX.phatic, None))):
+            for position in list(graph.objects(act, IBIS.asserts)):
+                graph.remove((act, IBIS.asserts, position))
+            if person is not None and not list(
+                    graph.triples((act, SPEAKER_PREDICATE, None))):
+                graph.add((act, SPEAKER_PREDICATE, person))
             continue
-        act = EX[f"Turn_{turn.number}"]
-        if (act, RDF.type, SPEECH_ACT_CLASS) in graph:
+
+        current = {position for position in (
+            graph.objects(act, IBIS.asserts) if act is not None else ())
+            if position in positions_in_graph}
+        candidates = _candidate_claims(
+            graph, person, act, positions_in_graph, turn)
+        chosen = _choose_claim(graph, turn, candidates, claimed, current)
+        if chosen is None:
+            continue
+        claimed.add(chosen)
+
+        if act is not None:
             changed = False
+            for position in list(graph.objects(act, IBIS.asserts)):
+                if position != chosen:
+                    graph.remove((act, IBIS.asserts, position))
+                    changed = True
+            if (act, IBIS.asserts, chosen) not in graph:
+                graph.add((act, IBIS.asserts, chosen))
+                changed = True
             if (act, RDF.type, PROV.Activity) not in graph:
                 graph.add((act, RDF.type, PROV.Activity))
                 changed = True
-            if not list(graph.triples((act, SPEAKER_PREDICATE, None))):
+            if person is not None and not list(
+                    graph.triples((act, SPEAKER_PREDICATE, None))):
                 graph.add((act, SPEAKER_PREDICATE, person))
                 changed = True
             if not list(graph.triples((act, DURATION_SECONDS, None))):
                 graph.add((act, DURATION_SECONDS,
                            _estimate_duration(turn.text)))
                 changed = True
-            # A phatic turn is a pure speech act by design: it carries no
-            # Position, so attaching this speaker's claims to it would
-            # manufacture an argument the turn never made.
-            phatic = bool(list(graph.triples((act, EX.phatic, None))))
-            if (not phatic
-                    and not list(graph.triples((act, IBIS.asserts, None)))):
-                for position in positions:
-                    graph.add((act, IBIS.asserts, position))
-                changed = True
             enriched += int(changed)
+            if changed and len(current) > 1:
+                rewritten += 1
             continue
-        if list(graph.triples((None, SPEAKER_PREDICATE, person))):
-            # The speaker's speech is already reified under another IRI;
-            # a second act would double-count floor time.
+
+        if person is None:
             continue
+        act = EX[f"Turn_{turn.number}"]
         graph.add((act, RDF.type, SPEECH_ACT_CLASS))
         graph.add((act, RDF.type, PROV.Activity))
         graph.add((act, SPEAKER_PREDICATE, person))
         graph.add((act, DURATION_SECONDS, _estimate_duration(turn.text)))
         graph.add((act, EX.restoredByPostProcessing, Literal(True)))
-        for position in positions:
-            graph.add((act, IBIS.asserts, position))
+        graph.add((act, IBIS.asserts, chosen))
         created += 1
 
     notes = []
+    if surplus:
+        notes.append("Post-processing: removed "
+                     f"{len(surplus)} surplus speech act(s) with no "
+                     "corresponding transcript turn.")
     if created:
         notes.append("Post-processing: restored "
                      f"{created} speech act turn(s) with estimated floor "
                      "time.")
+    if rewritten:
+        notes.append("Post-processing: split "
+                     f"{rewritten} bundled speech act(s) into one claim per "
+                     "turn.")
     if enriched:
         notes.append("Post-processing: completed "
                      f"{enriched} existing ex:SpeechAct node(s).")
@@ -602,6 +952,56 @@ def bind_isolated_nodes(graph: Graph) -> List[str]:
     return notes
 
 
+def bind_conflicts_to_shared_issue(graph: Graph) -> List[str]:
+    """Make two conflicting Positions answer the same parent Issue.
+
+    Node divergence (D_nd) joins both ends of a rebuttal through one
+    ``ibis:respondsTo`` object. When extraction files each claim under a
+    different Issue, a real disagreement becomes invisible to the metric.
+
+    The canonical Issue is the one most Positions already answer (ties broken
+    by IRI order), so the repair follows the graph's own majority rather than
+    inventing a question. Positions that already share an Issue are left
+    untouched; no Issue is created.
+    """
+    positions = position_nodes(graph)
+    pairs = []
+    for predicate in (IBIS.rebuts, AIF.conflicts):
+        for subject, _predicate, obj in graph.triples((None, predicate, None)):
+            if (subject in positions and obj in positions
+                    and subject != obj):
+                pairs.append((subject, obj))
+    if not pairs:
+        return []
+
+    frequency = Counter(
+        issue for position in positions
+        for issue in graph.objects(position, IBIS.respondsTo)
+    )
+    changed = 0
+    for subject, obj in pairs:
+        subject_parents = set(graph.objects(subject, IBIS.respondsTo))
+        object_parents = set(graph.objects(obj, IBIS.respondsTo))
+        if subject_parents & object_parents:
+            continue
+        candidates = subject_parents | object_parents
+        if not candidates:
+            # Both are unresponsive; the root binder gives them one Issue.
+            continue
+        chosen = sorted(candidates,
+                        key=lambda issue: (-frequency[issue], str(issue)))[0]
+        for position in (subject, obj):
+            if (position, IBIS.respondsTo, chosen) not in graph:
+                graph.add((position, IBIS.respondsTo, chosen))
+                changed += 1
+
+    if not changed:
+        return []
+    return ["Post-processing: bound "
+            f"{changed} conflicting Position(s) to a shared parent Issue "
+            "so node divergence can see the disagreement."]
+
+
 def bind_unresponsive_positions(graph: Graph) -> List[str]:
     """Give every Position an ``ibis:respondsTo`` edge to the root Issue.
 
@@ -640,9 +1040,18 @@ def enforce_genre_constraints(
     except Exception:
         return ttl, []
 
+    notes: List[str] = []
+    # Completion runs first: the pruner and the direction repair can only
+    # reason about nodes that carry the types and literal text they read.
+    if source_text:
+        notes.extend(complete_referenced_nodes(graph, source_text))
     # Stage 3: repair evidence grounding and direction, and neutralise
     # opposition inside a single-source document.
-    notes: List[str] = sanitize_graph(graph, genre, source_text)
+    notes.extend(sanitize_graph(graph, genre, source_text))
+    # Turn repair runs before attribution: rewriting a bundled act's claims
+    # first stops it from scattering one turn's claims across every speaker.
+    if genre is DiscourseGenre.MULTI_SPEAKER_DELIBERATION and source_text:
+        notes.extend(restore_speech_acts(graph, source_text))
     # Attribution runs before the statement ranking: a speaker who asserts
     # claims on paper must outrank one who merely appears in the graph.
     notes.extend(bind_speakers_to_positions(graph))
@@ -650,8 +1059,8 @@ def enforce_genre_constraints(
         notes.extend(_resolution_rules(graph))
     elif genre is DiscourseGenre.SINGLE_POSITION_STATEMENT:
         notes.extend(_statement_rules(graph))
-    elif genre is DiscourseGenre.MULTI_SPEAKER_DELIBERATION and source_text:
-        notes.extend(restore_speech_acts(graph, source_text))
+    if genre is DiscourseGenre.MULTI_SPEAKER_DELIBERATION:
+        notes.extend(bind_conflicts_to_shared_issue(graph))
 
     notes.extend(bind_unresponsive_positions(graph))
     notes.extend(bind_isolated_nodes(graph))

@@ -24,7 +24,8 @@ in order:
    (:func:`~talos_src.core.discourse_graph.repair.repair_ttl`) attempts to fix
    the syntax before the canonical fallback is used.
 6. **Verify** — :func:`~talos_src.core.discourse_graph.invariants.verify_invariants`
-   checks Invariants I–V, and for a dialogue corpus the turn-exhaustiveness
+   checks Invariants I–VII: the structural contract, node completeness, and
+   for a dialogue corpus the turn-exhaustiveness
    audit (VI): every detected turn must be represented by an extracted speech
    act. If the audit finds missing turns, one continuation pass appends them
    before the verdict is recorded. Verdicts are logged and folded into the
@@ -186,6 +187,14 @@ _COMMON_FOOTER = (
     "    schema:isBasedOn ex:Evidence. NEVER emit ex:Position aif:supports\n"
     "    ex:Evidence; a Position never supports its own evidence.\n"
     "\n"
+    "NODE COMPLETENESS: every URI that appears as an object of ibis:asserts,\n"
+    "aif:supports, ibis:rebuts or schema:isBasedOn, or as the subject of\n"
+    "ibis:asserts, MUST also be declared in the document with an rdf:type\n"
+    "and an rdfs:label. An ibis:Position also carries aif:claimText; an\n"
+    "ex:Evidence also carries nif:anchorOf. Both take a string literal: a\n"
+    "URI in aif:claimText or nif:anchorOf is not text and leaves a stub.\n"
+    "Never name a node in a structural predicate unless you also declare it.\n"
+    "\n"
     "Invariants, all of which must hold:\n"
     "  I.   Every node is reachable from every other — one connected\n"
     "       component, no orphans.\n"
@@ -197,6 +206,9 @@ _COMMON_FOOTER = (
     "       verbatim wording, unsummarized.\n"
     "  V.   Every IRI lives in a namespace above, with a non-empty local name\n"
     "       and no whitespace in it.\n"
+    "  VII. Every URI used by a structural predicate is a complete node\n"
+    "       declaration: typed, labelled, and carrying literal claim text or\n"
+    "       a literal verbatim anchor.\n"
     "\n"
     "Return a JSON object whose 'ttl' field holds the Turtle RDF document."
 )
@@ -254,14 +266,18 @@ _DELIBERATION_BODY = (
     "ex:durationSeconds (estimate the duration from the word count at\n"
     "2.5 words per second when the corpus states none). Every non-phatic\n"
     "turn yields one ibis:Position, aif:I-node whose core claim responds\n"
-    "to the root ibis:Issue, and its SpeechAct asserts it with\n"
-    "ibis:asserts. A purely phatic or administrative turn yields its\n"
+    "to the root ibis:Issue, and only that turn's SpeechAct asserts it\n"
+    "with ibis:asserts. Exactly one claim per act: never bundle claims\n"
+    "from separate turns onto one ex:SpeechAct, and never give one turn\n"
+    "two Positions. A purely phatic or administrative turn yields its\n"
     "SpeechAct only, marked ex:phatic true, with no Position and no\n"
     "ibis:asserts edge (Invariant II). A later turn MUST resolve against\n"
     "the earlier positions by IRI: disagreement becomes ibis:rebuts or\n"
     "aif:conflicts, agreement ibis:endorses or aif:supports,\n"
-    "reinterpretation aif:reframes. Never terminate the extraction\n"
-    "midway.\n"
+    "reinterpretation aif:reframes. Competing Positions that rebut one\n"
+    "another MUST link ibis:respondsTo to the same parent ibis:Issue;\n"
+    "without that shared parent node divergence cannot see the\n"
+    "disagreement. Never terminate the extraction midway.\n"
     "\n"
     "EXPLICIT AGREEMENT: when a speaker says they agree, support, or endorse a\n"
     "position (for example \"συμφωνώ απόλυτα\" or \"I fully agree\"), reify that\n"

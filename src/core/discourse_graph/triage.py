@@ -162,8 +162,11 @@ def _parse_speaker_lines(text: str) -> list[SpeakingTurn]:
             continue
         end = (matches[index + 1].start()
                if index + 1 < len(matches) else len(text))
-        turns.append(SpeakingTurn(len(turns) + 1, label,
-                                  text[match.start():end].strip()))
+        # The label is the speaker, not the utterance. Carrying ``Maria:``
+        # into ``text`` put the speaker's own name inside every claimText
+        # and anchor derived from a plain ``Name: …`` transcript.
+        body = text[match.start():end].split(":", 1)[1].strip()
+        turns.append(SpeakingTurn(len(turns) + 1, label, body))
     return turns
 
 

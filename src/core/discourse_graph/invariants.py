@@ -1,4 +1,4 @@
-"""Invariants I–V — the structural contract every Talos graph must satisfy.
+"""Invariants I–VI — the structural contract every Talos graph must satisfy.
 
 These are the rules the synthesis prompt asks the LLM to respect, restated as
 checks that can be run against the resulting Turtle. They are *verified*, not
@@ -24,6 +24,10 @@ IV — Concise labels          3–7 word summaries keep the canvas readable and
 V — Canonical URIs           One namespace per concept. A drifted IRI is a
                              different node to rdflib, so it fractures the
                              graph without any error being raised.
+VI — Turn exhaustiveness     Every speaking turn in a dialogue is represented
+                             by an extracted speech act, and every Position
+                             carries an asserting Person and a response edge.
+                             Checked only when the caller supplies the corpus.
 ===========================  ==================================================
 
 Nothing here raises on a violating graph — a verifier that throws is useless
@@ -34,20 +38,23 @@ reported as a top-level ``error``.
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any, Dict, List
 
 from rdflib import Graph, URIRef
 
 from .ontology import (
     AIF,
+    EX,
     IBIS,
     RDF,
     RDFS,
+    SCHEMA,
     node_type,
     normalize_namespace,
     short_name,
 )
-from .triage import DiscourseGenre, coerce_genre
+from .triage import DiscourseGenre, coerce_genre, parse_speaking_turns
 
 logger = logging.getLogger("talos.core.discourse_graph.invariants")
 
@@ -269,6 +276,154 @@ def check_uri_canonicalization(graph: Graph) -> Dict[str, Any]:
     }
 
 
+# ── VI — turn exhaustiveness ────────────────────────────────────────────────
+
+#: A transcript may legitimately lose a turn or two to phatic noise or an
+#: unattributable marker; below three quarters the extraction is truncated.
+TURN_COVERAGE_FLOOR = 0.75
+
+
+def _normalise_name(value: str) -> str:
+    """Case- and punctuation-insensitive key for a speaker name."""
+    return "".join(char for char in value.casefold() if char.isalnum())
+
+
+def _act_speaker_name(graph: Graph, act) -> str:
+    """The speaker's human name for a reified act, or ``""``."""
+    for speaker in graph.objects(act, SCHEMA.speaker):
+        if not isinstance(speaker, URIRef):
+            return str(speaker)
+        for predicate in (SCHEMA.name, RDFS.label):
+            name = next(iter(graph.objects(speaker, predicate)), None)
+            if name is not None:
+                return str(name)
+        return short_name(speaker)
+    return ""
+
+
+def _act_turn_number(act) -> int | None:
+    """``ex:Turn_7`` → ``7``; any other IRI → ``None``."""
+    match = re.fullmatch(r"turn[_-]?(\d+)", short_name(act), flags=re.IGNORECASE)
+    return int(match.group(1)) if match else None
+
+
+def _map_acts_to_turns(graph: Graph, turns, acts) -> Dict[int, Any]:
+    """Deterministically bind extracted speech acts to detected turns.
+
+    The prompt asks for ``ex:Turn_<n>`` IRIs, so the direct mapping runs
+    first. Acts the model named otherwise are assigned by speaker, in turn
+    order, so a non-conforming but complete extraction is still counted.
+    """
+    numbers = {turn.number for turn in turns}
+    mapped: Dict[int, Any] = {}
+    used = set()
+    for act in acts:
+        number = _act_turn_number(act)
+        if number in numbers and number not in mapped:
+            mapped[number] = act
+            used.add(act)
+
+    by_speaker: Dict[str, list] = {}
+    for act in acts:
+        if act in used:
+            continue
+        name = _act_speaker_name(graph, act)
+        if name:
+            by_speaker.setdefault(_normalise_name(name), []).append(act)
+    for turn in turns:
+        if turn.number in mapped:
+            continue
+        candidates = by_speaker.get(_normalise_name(turn.speaker))
+        if candidates:
+            mapped[turn.number] = candidates.pop(0)
+    return mapped
+
+
+def audit_turn_coverage(graph: Graph, corpus_text: str) -> Dict[str, Any]:
+    """Invariant VI: every conversational turn is represented in the graph.
+
+    Counts only speech acts the extraction itself produced. Acts created by
+    :func:`~.constraints.restore_speech_acts` carry
+    ``ex:restoredByPostProcessing`` and are repairs, not evidence that the
+    model processed the turn — counting them would hide exactly the
+    truncation this audit exists to catch.
+    """
+    turns = parse_speaking_turns(corpus_text)
+    if not turns:
+        return {"applicable": False, "ok": True, "detected_turns": 0,
+                "extracted_acts": 0, "coverage": 1.0,
+                "position_coverage": 1.0, "missing_turns": [],
+                "phatic_turns": [], "dangling_positions": [],
+                "positions_not_linked_to_primary": []}
+
+    restored = set()
+    for act in graph.subjects(RDF.type, EX.SpeechAct):
+        if list(graph.triples((act, EX.restoredByPostProcessing, None))):
+            restored.add(act)
+    extracted = sorted(
+        (act for act in graph.subjects(RDF.type, EX.SpeechAct)
+         if act not in restored),
+        key=str,
+    )
+    mapped = _map_acts_to_turns(graph, turns, extracted)
+
+    phatic = {
+        number for number, act in mapped.items()
+        if list(graph.triples((act, EX.phatic, None)))
+    }
+    positionable = [turn.number for turn in turns
+                    if turn.number in mapped and turn.number not in phatic]
+    with_position = [
+        number for number in positionable
+        if list(graph.objects(mapped[number], IBIS.asserts))
+    ]
+
+    positions = (
+        set(graph.subjects(RDF.type, IBIS.Position))
+        | set(graph.subjects(RDF.type, AIF["I-node"]))
+    ) - set(graph.subjects(RDF.type, IBIS.Issue))
+    dangling = []
+    for position in positions:
+        asserted = any(
+            (person, RDF.type, SCHEMA.Person) in graph
+            for person in graph.subjects(IBIS.asserts, position)
+        )
+        responsive = bool(list(graph.objects(position, IBIS.respondsTo)))
+        if not asserted or not responsive:
+            dangling.append(position)
+
+    issues = sorted(set(graph.subjects(RDF.type, IBIS.Issue)), key=str)
+    primary = issues[0] if issues else None
+    unlinked_primary = [
+        position for position in positions
+        if primary is not None
+        and (position, IBIS.respondsTo, primary) not in graph
+    ]
+
+    detected = len(turns)
+    coverage = len(mapped) / detected
+    position_coverage = (len(with_position) / len(positionable)
+                         if positionable else 1.0)
+    missing = sorted(turn.number for turn in turns
+                     if turn.number not in mapped)
+    return {
+        "applicable": True,
+        "detected_turns": detected,
+        "extracted_acts": len(mapped),
+        "coverage": round(coverage, 4),
+        "position_coverage": round(position_coverage, 4),
+        "missing_turns": missing,
+        "phatic_turns": sorted(phatic),
+        "dangling_positions": sorted(str(node) for node in dangling),
+        "primary_issue": str(primary) if primary is not None else None,
+        "positions_not_linked_to_primary": sorted(
+            str(node) for node in unlinked_primary),
+        "ok": (coverage >= TURN_COVERAGE_FLOOR
+               and position_coverage >= TURN_COVERAGE_FLOOR
+               and not dangling),
+    }
+
+
 #: The five checks in order, with the id and name used in reports and docs.
 CHECKS = (
     ("I", "Single-component connectivity", check_connectivity),
@@ -279,8 +434,13 @@ CHECKS = (
 )
 
 
-def verify_invariants(ttl: str) -> Dict[str, Any]:
-    """Run all five invariant checks over a Turtle document.
+def verify_invariants(ttl: str, source_text: str = "") -> Dict[str, Any]:
+    """Run the five invariant checks over a Turtle document.
+
+    When ``source_text`` is supplied and it parses as dialogue, Invariant VI
+    additionally audits turn exhaustiveness: every detected turn must be
+    represented by an extracted speech act, and every Position must carry an
+    asserting Person and a ``ibis:respondsTo`` edge.
 
     Returns ``{"ok", "triples", "invariants": [...], "failed": [...]}``, or
     ``{"ok": False, "error": ...}`` when the document does not parse — an
@@ -299,13 +459,44 @@ def verify_invariants(ttl: str) -> Dict[str, Any]:
     for invariant_id, name, check in CHECKS:
         verdict = check(graph)
         results.append({"id": invariant_id, "name": name, **verdict})
+
+    turn_audit = None
+    if source_text:
+        turn_audit = audit_turn_coverage(graph, source_text)
+        if turn_audit["applicable"]:
+            violations = []
+            if turn_audit["coverage"] < TURN_COVERAGE_FLOOR:
+                violations.append(
+                    f"only {turn_audit['extracted_acts']} of "
+                    f"{turn_audit['detected_turns']} turns have an extracted "
+                    f"speech act (floor {TURN_COVERAGE_FLOOR:.0%})")
+            if turn_audit["position_coverage"] < TURN_COVERAGE_FLOOR:
+                violations.append(
+                    "substance-bearing turns without an asserted Position: "
+                    f"{turn_audit['position_coverage']:.0%} coverage")
+            for uri in turn_audit["dangling_positions"]:
+                violations.append(f"dangling Position: {uri}")
+            results.append({
+                "id": "VI",
+                "name": "Turn exhaustiveness",
+                "passed": not violations,
+                "detail": (f"{turn_audit['extracted_acts']}/"
+                           f"{turn_audit['detected_turns']} turns represented"
+                           if not violations else
+                           f"{len(violations)} turn-coverage defect(s)"),
+                "violations": violations[:20],
+            })
+
     failed = [r["id"] for r in results if not r["passed"]]
-    return {
+    report = {
         "ok": not failed,
         "triples": len(graph),
         "invariants": results,
         "failed": failed,
     }
+    if turn_audit is not None:
+        report["turn_audit"] = turn_audit
+    return report
 
 
 def summarize(report: Dict[str, Any]) -> str:
@@ -313,7 +504,9 @@ def summarize(report: Dict[str, Any]) -> str:
     if "error" in report:
         return f"invariant check skipped ({report['error']})"
     if report.get("ok"):
-        return f"invariants I–V hold ({report.get('triples', 0)} triples)"
+        ids = [item["id"] for item in report.get("invariants", [])]
+        span = "I–VI" if "VI" in ids else "I–V"
+        return f"invariants {span} hold ({report.get('triples', 0)} triples)"
     return "invariant violations: " + ", ".join(report.get("failed", []))
 
 

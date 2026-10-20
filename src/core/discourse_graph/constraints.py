@@ -212,6 +212,11 @@ def restore_speech_acts(graph: Graph, source_text: str) -> List[str]:
     graph supplies the speakers, and duration is estimated from the turn's
     word count. A turn whose speaker has no extracted Position is phatic (or
     was never extracted) and is skipped — no speaker is invented.
+
+    Created acts carry ``ex:restoredByPostProcessing`` so the turn audit can
+    tell a repair from an act the model actually extracted. A turn marked
+    ``ex:phatic`` stays a pure speech act: attaching the speaker's claims to
+    it would manufacture an argument the turn never made.
     """
     turns = parse_speaking_turns(source_text)
     if not turns:
@@ -242,7 +247,12 @@ def restore_speech_acts(graph: Graph, source_text: str) -> List[str]:
                 graph.add((act, DURATION_SECONDS,
                            _estimate_duration(turn.text)))
                 changed = True
-            if not list(graph.triples((act, IBIS.asserts, None))):
+            # A phatic turn is a pure speech act by design: it carries no
+            # Position, so attaching this speaker's claims to it would
+            # manufacture an argument the turn never made.
+            phatic = bool(list(graph.triples((act, EX.phatic, None))))
+            if (not phatic
+                    and not list(graph.triples((act, IBIS.asserts, None)))):
                 for position in positions:
                     graph.add((act, IBIS.asserts, position))
                 changed = True
@@ -256,6 +266,7 @@ def restore_speech_acts(graph: Graph, source_text: str) -> List[str]:
         graph.add((act, RDF.type, PROV.Activity))
         graph.add((act, SPEAKER_PREDICATE, person))
         graph.add((act, DURATION_SECONDS, _estimate_duration(turn.text)))
+        graph.add((act, EX.restoredByPostProcessing, Literal(True)))
         for position in positions:
             graph.add((act, IBIS.asserts, position))
         created += 1

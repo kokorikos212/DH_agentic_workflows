@@ -16,7 +16,9 @@ Module                  Stage
 :mod:`.repair`          ``clean_ttl`` / ``ttl_parses`` / ``repair_ttl`` — the
                         escalating cleanup an LLM-authored document needs
                         before it can be trusted.
-:mod:`.invariants`      ``verify_invariants`` — Invariants I–V, and
+:mod:`.invariants`      ``verify_invariants`` — Invariants I–V, plus the
+                        turn-exhaustiveness audit (VI) when the corpus is
+                        supplied, and
                         ``health_fields``, the adapter to the frontend's
                         health panel.
 :mod:`.visualizer`      ``ttl_to_graph_json`` / ``render_pyvis_html`` — the

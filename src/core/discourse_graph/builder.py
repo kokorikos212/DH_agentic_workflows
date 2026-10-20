@@ -9,7 +9,10 @@ in order:
    driven with a system prompt stating the ontology, the invariants, and the
    required ``{"ttl": …}`` JSON envelope. It runs up to 12 iterations,
    calling tools, and may either return the document inline or persist it into
-   the user's sandbox as a ``.ttl`` file.
+   the user's sandbox as a ``.ttl`` file. A deliberation longer than
+   ``MAX_SINGLE_PASS_TURNS`` is split at the midpoint: pass 1 builds the
+   foundation, pass 2 extends it with the remaining turns, and the two
+   documents are merged deterministically.
 3. **Recover** — the response is accepted in whichever of three shapes it
    arrives: inline Turtle, JSON carrying a TTL field, or nothing at all (in
    which case the newest ``.ttl`` in the project sandbox is adopted, since the
@@ -21,9 +24,12 @@ in order:
    (:func:`~talos_src.core.discourse_graph.repair.repair_ttl`) attempts to fix
    the syntax before the canonical fallback is used.
 6. **Verify** — :func:`~talos_src.core.discourse_graph.invariants.verify_invariants`
-   checks Invariants I–V and the verdicts are logged and folded into the note.
-   The graph is *reported* on, never rejected: a violation is information
-   about the extraction, and the canvas still renders.
+   checks Invariants I–V, and for a dialogue corpus the turn-exhaustiveness
+   audit (VI): every detected turn must be represented by an extracted speech
+   act. If the audit finds missing turns, one continuation pass appends them
+   before the verdict is recorded. Verdicts are logged and folded into the
+   note. The graph is *reported* on, never rejected: a violation is
+   information about the extraction, and the canvas still renders.
 7. **Render** — the validated document is handed to
    :func:`~talos_src.core.discourse_graph.visualizer.build_embedded_graph_html`.
 
@@ -42,23 +48,37 @@ import logging
 import time
 from typing import Dict, Tuple
 
+from rdflib import Graph, URIRef
+
 from .constraints import enforce_genre_constraints
-from .invariants import summarize, verify_invariants
+from .invariants import TURN_COVERAGE_FLOOR, summarize, verify_invariants
 from .ontology import (  # noqa: F401 — PREFIXES is used by _NAMESPACE_BLOCK
     ASSERTION_PREDICATES,
     CONCEPT_CLASS,
     DURATION_SECONDS,
     EVIDENCE_PREDICATES,
+    EX,
+    IBIS,
     JUSTIFICATION_WEIGHT,
     PREFIXES,
+    RDF,
+    RDFS,
     REBUTTAL_PREDICATES,
     RESPONSE_PREDICATES,
+    SCHEMA,
     SPEAKER_PREDICATE,
     SPEECH_ACT_CLASS,
     abbreviate,
+    bind_prefixes,
 )
 from .repair import clean_ttl, repair_ttl, ttl_parses
-from .triage import DiscourseGenre, coerce_genre, detect_discourse_genre
+from .triage import (
+    DiscourseGenre,
+    SpeakingTurn,
+    coerce_genre,
+    detect_discourse_genre,
+    parse_speaking_turns,
+)
 from .visualizer import build_embedded_graph_html
 
 logger = logging.getLogger("talos.core.discourse_graph.builder")
@@ -225,12 +245,23 @@ _DELIBERATION_BODY = (
     "  - Link claims to their skos:Concept topics with skos:related so the\n"
     "    concept has neighbours; an unlinked concept has zero centrality.\n"
     "\n"
-    "TURN COMPLETENESS: The text contains multiple speaking turns. You MUST\n"
-    "extract every speaker and their respective claims, including the final\n"
+    "TRANSCRIPT EXHAUSTIVENESS INVARIANT (TURN COMPLETENESS): The text\n"
+    "contains multiple speaking turns. You MUST extract every speaker and\n"
+    "their respective claims for every turn 1..N, including the final\n"
     "turn. Do not stop after the first turn, and never merge two speakers\n"
-    "into one. A later turn that disagrees becomes ibis:rebuts or\n"
-    "aif:conflicts between the two Positions; a later turn that agrees\n"
-    "becomes ibis:endorses or aif:supports.\n"
+    "into one. Exactly one ex:SpeechAct a prov:Activity per turn, named\n"
+    "ex:Turn_<n> after its turn number, carrying schema:speaker and\n"
+    "ex:durationSeconds (estimate the duration from the word count at\n"
+    "2.5 words per second when the corpus states none). Every non-phatic\n"
+    "turn yields one ibis:Position, aif:I-node whose core claim responds\n"
+    "to the root ibis:Issue, and its SpeechAct asserts it with\n"
+    "ibis:asserts. A purely phatic or administrative turn yields its\n"
+    "SpeechAct only, marked ex:phatic true, with no Position and no\n"
+    "ibis:asserts edge (Invariant II). A later turn MUST resolve against\n"
+    "the earlier positions by IRI: disagreement becomes ibis:rebuts or\n"
+    "aif:conflicts, agreement ibis:endorses or aif:supports,\n"
+    "reinterpretation aif:reframes. Never terminate the extraction\n"
+    "midway.\n"
     "\n"
     "EXPLICIT AGREEMENT: when a speaker says they agree, support, or endorse a\n"
     "position (for example \"συμφωνώ απόλυτα\" or \"I fully agree\"), reify that\n"
@@ -372,6 +403,255 @@ def _ttl_from_sandbox(user_id: str, project_id: str) -> Tuple[str, str]:
     return found[1], "Loaded graph persisted by the pipeline writer tool."
 
 
+def _join_notes(*notes: str) -> str:
+    return " ".join(note for note in notes if note)
+
+
+#: Above this many turns one extraction call truncates: the model spends its
+#: budget on the opening turns and stops. Two passes halve the window, and
+#: the turn audit catches whatever still falls through.
+MAX_SINGLE_PASS_TURNS = 6
+
+_PASS_ONE_HEADER = (
+    "MULTI-PASS EXTRACTION — PASS 1 OF 2.\n"
+    "Extract the foundation graph from the turns below only: the root\n"
+    "ibis:Issue, the actors introduced so far, and one ex:SpeechAct,\n"
+    "ibis:Position and cross-claim link per turn. A second pass appends\n"
+    "the remaining turns to this graph.\n\n"
+)
+
+_PASS_TWO_HEADER = (
+    "MULTI-PASS EXTRACTION — PASS 2 OF 2.\n"
+    "The graph below was extracted from the first {split} turns. EXTEND\n"
+    "it with the turns that follow. Reuse every existing IRI exactly;\n"
+    "never mint a second actor or a second root issue. Append one\n"
+    "ex:SpeechAct per new turn and link each new ibis:Position to the\n"
+    "earlier positions it answers with ibis:rebuts, aif:conflicts,\n"
+    "ibis:endorses, aif:supports or aif:reframes.\n\n"
+    "Existing actors: {actors}\n"
+    "Root issue: {issue}\n\n"
+    "Existing graph:\n```ttl\n{ttl}\n```\n\n"
+    "Turns {first}–{last} — process every one, including the last:\n\n"
+)
+
+_CONTINUATION_HEADER = (
+    "CONTINUATION PASS. The extraction below is incomplete: turns\n"
+    "{numbers} are missing. Add exactly those turns, reusing the\n"
+    "existing actor and issue IRIs; do not restate the turns that are\n"
+    "already present.\n\n"
+    "Existing actors: {actors}\n"
+    "Root issue: {issue}\n\n"
+    "Existing graph:\n```ttl\n{ttl}\n```\n\n"
+    "Missing turns:\n\n"
+)
+
+
+def _render_turn(turn: SpeakingTurn) -> str:
+    body = " ".join(turn.text.split())
+    speaker = " ".join(turn.speaker.split())
+    if speaker and not body.casefold().startswith(speaker.casefold()):
+        body = f"{speaker}: {body}"
+    return f"Turn {turn.number}: {body}"
+
+
+def _render_turns(turns) -> str:
+    return "\n\n".join(_render_turn(turn) for turn in turns)
+
+
+def _graph_context(ttl: str) -> Tuple[str, str]:
+    """Actor URIs and the root Issue, for the extension prompts."""
+    graph = Graph()
+    try:
+        graph.parse(data=ttl, format="turtle")
+    except Exception:
+        return "none", "none"
+    actors = []
+    for person in sorted(set(graph.subjects(RDF.type, SCHEMA.Person)), key=str):
+        name = next(iter(graph.objects(person, SCHEMA.name)), None)
+        if name is None:
+            name = next(iter(graph.objects(person, RDFS.label)), None)
+        label = abbreviate(person)
+        actors.append(f"{label} ({name})" if name is not None else label)
+    issues = sorted(set(graph.subjects(RDF.type, IBIS.Issue)), key=str)
+    return ("; ".join(actors) if actors else "none",
+            abbreviate(issues[0]) if issues else "none")
+
+
+def _normalise_label(value) -> str:
+    return " ".join(str(value).casefold().split())
+
+
+def _dedupe_typed_nodes(graph: Graph, rdf_type, label_predicates) -> int:
+    """Collapse nodes of one type that carry the same label.
+
+    The second pass is told to reuse URIs, but a model that re-mints
+    ``ex:Maria_2`` for a speaker already present would split that speaker's
+    floor time in two. The lexicographically first IRI wins; every edge that
+    pointed at a duplicate is rewired to it.
+    """
+    groups: Dict[str, list] = {}
+    for node in graph.subjects(RDF.type, rdf_type):
+        if not isinstance(node, URIRef):
+            continue
+        for predicate in label_predicates:
+            label = next(iter(graph.objects(node, predicate)), None)
+            if label is not None and str(label).strip():
+                groups.setdefault(_normalise_label(label), []).append(node)
+                break
+    merged = 0
+    for nodes in groups.values():
+        if len(nodes) < 2:
+            continue
+        canonical = min(nodes, key=str)
+        for duplicate in nodes:
+            if duplicate == canonical:
+                continue
+            outgoing = list(graph.triples((duplicate, None, None)))
+            incoming = list(graph.triples((None, None, duplicate)))
+            graph.remove((duplicate, None, None))
+            graph.remove((None, None, duplicate))
+            for _, predicate, obj in outgoing:
+                graph.add((canonical, predicate, obj))
+            for subject, predicate, _ in incoming:
+                graph.add((subject, predicate, canonical))
+            merged += 1
+    return merged
+
+
+def _merge_ttl(left_ttl: str, right_ttl: str,
+               supersede_markers=()) -> str:
+    """Union two extraction passes into one graph, preserving shared IRIs.
+
+    ``supersede_markers`` names turn numbers whose ``restoredByPostProcessing``
+    marker the new document may clear. A marker is cleared only when the
+    incoming document adds triples about that turn — a model that merely
+    copies the context graph has not extracted anything.
+    """
+    graph = Graph()
+    graph.parse(data=left_ttl, format="turtle")
+    incoming = Graph()
+    incoming.parse(data=right_ttl, format="turtle")
+
+    new_triples = set(incoming) - set(graph)
+    new_nodes = ({subject for subject, _, _ in new_triples}
+                 | {obj for _, _, obj in new_triples})
+    for triple in incoming:
+        graph.add(triple)
+    for number in supersede_markers:
+        act = EX[f"Turn_{number}"]
+        if act in new_nodes:
+            graph.remove((act, EX.restoredByPostProcessing, None))
+
+    _dedupe_typed_nodes(graph, SCHEMA.Person, (SCHEMA.name, RDFS.label))
+    _dedupe_typed_nodes(graph, IBIS.Issue, (RDFS.label,))
+    bind_prefixes(graph)
+    return graph.serialize(format="turtle")
+
+
+def _extract_ttl(user_prompt: str, system_prompt: str, user_id: str,
+                 project_id: str,
+                 max_iterations: int = 12) -> Tuple[str, str]:
+    """Run one extraction call and recover a parseable TTL, or ``("", note)``."""
+    from src.pipeline import run_pipeline  # Digital_Humanities
+
+    started = time.monotonic()
+    result = run_pipeline(
+        user_prompt=user_prompt,
+        system_prompt=system_prompt,
+        max_iterations=max_iterations,
+        user_id=user_id,
+    )
+    logger.info("[synthesize] pipeline call finished in %.1fs → %s",
+                time.monotonic() - started,
+                "inline TTL" if isinstance(result, str) and "@prefix" in result
+                else "JSON result" if isinstance(result, str)
+                and result.strip().startswith("{")
+                else f"result type {type(result).__name__}")
+
+    ttl, note = "", ""
+    if isinstance(result, str) and "@prefix" in result:
+        ttl = result
+    elif isinstance(result, str) and result.strip().startswith("{"):
+        ttl, note = _ttl_from_json(result)
+    else:
+        ttl, note = _ttl_from_sandbox(user_id, project_id)
+        if not ttl:
+            note = (f"Pipeline returned: {result[:160]}"
+                    if isinstance(result, str)
+                    else "Pipeline finished without inline TTL or a "
+                         "persisted graph.")
+    if not ttl:
+        return "", note
+
+    ttl = clean_ttl(ttl)
+    if ttl_parses(ttl):
+        return ttl, note
+
+    logger.warning("[synthesize] LLM TTL does not parse — requesting "
+                   "one-shot repair")
+    repaired = repair_ttl(ttl, user_id)
+    if repaired and ttl_parses(repaired):
+        return repaired, _note(note, "LLM TTL repaired and validated.")
+    return "", _note(note, "LLM TTL unparseable.")
+
+
+def _multi_pass_extraction(text: str, turns, system_prompt: str,
+                           user_id: str, project_id: str) -> Tuple[str, str]:
+    """Split a long debate at the midpoint and merge two extraction passes."""
+    split = len(turns) // 2
+    first_ttl, first_note = _extract_ttl(
+        _PASS_ONE_HEADER + _render_turns(turns[:split]),
+        system_prompt, user_id, project_id)
+    if not first_ttl:
+        logger.warning("[synthesize] multi-pass: pass 1 produced no TTL — "
+                       "falling back to one pass")
+        fallback_ttl, fallback_note = _extract_ttl(
+            text, system_prompt, user_id, project_id)
+        return fallback_ttl, _join_notes(
+            first_note, fallback_note,
+            "Multi-pass pass 1 failed; single pass used.")
+
+    actors, issue = _graph_context(first_ttl)
+    second_prompt = _PASS_TWO_HEADER.format(
+        split=split, actors=actors, issue=issue, ttl=first_ttl,
+        first=split + 1, last=len(turns),
+    ) + _render_turns(turns[split:])
+    second_ttl, second_note = _extract_ttl(
+        second_prompt, system_prompt, user_id, project_id)
+    if not second_ttl:
+        return first_ttl, _join_notes(
+            first_note, second_note,
+            "Multi-pass extraction: pass 2 failed; first-half graph kept.")
+
+    merged = _merge_ttl(first_ttl, second_ttl)
+    return merged, _join_notes(
+        first_note, second_note,
+        f"Multi-pass extraction: 2 passes over {len(turns)} turns.")
+
+
+def _continuation_extraction(ttl: str, missing_turns, system_prompt: str,
+                             user_id: str,
+                             project_id: str) -> Tuple[str, str]:
+    """Ask for exactly the turns the audit found missing, then merge."""
+    actors, issue = _graph_context(ttl)
+    prompt = _CONTINUATION_HEADER.format(
+        numbers=", ".join(str(turn.number) for turn in missing_turns),
+        actors=actors, issue=issue, ttl=ttl,
+    ) + _render_turns(missing_turns)
+    extra_ttl, extra_note = _extract_ttl(
+        prompt, system_prompt, user_id, project_id)
+    if not extra_ttl:
+        return ttl, _join_notes(
+            extra_note, "Continuation pass produced no TTL.")
+    return _merge_ttl(
+        ttl, extra_ttl,
+        supersede_markers=tuple(turn.number for turn in missing_turns),
+    ), _join_notes(
+        extra_note,
+        "Continuation pass appended turn(s) "
+        + ", ".join(str(turn.number) for turn in missing_turns) + ".")
+
+
 def build_discourse_graph(text: str, user_id: str,
                           project_id: str,
                           genre: DiscourseGenre | str | None = None
@@ -385,43 +665,32 @@ def build_discourse_graph(text: str, user_id: str,
     deterministic post-processing rules; when omitted it is detected from the
     corpus by :func:`~.triage.detect_discourse_genre`.
     """
-    from src.pipeline import run_pipeline  # Digital_Humanities
-
     if not text.strip():
         return "", "", "Error: empty corpus."
 
     resolved_genre = coerce_genre(genre) or detect_discourse_genre(text)
     logger.info("[synthesize] genre=%s", resolved_genre.value)
 
+    profile = system_prompt_for(resolved_genre)
+    turns = (parse_speaking_turns(text)
+             if resolved_genre is DiscourseGenre.MULTI_SPEAKER_DELIBERATION
+             else [])
+    multi_pass = len(turns) > MAX_SINGLE_PASS_TURNS
+    logger.info(
+        "[synthesize] corpus=%d chars user=%s project=%s — %s",
+        len(text), user_id, project_id,
+        f"two-pass extraction over {len(turns)} turns" if multi_pass
+        else "running agentic pipeline (max 12 iterations)")
+
     ttl, note = "", ""
     used_fallback = False
-    logger.info("[synthesize] corpus=%d chars user=%s project=%s — running agentic "
-                "pipeline (max 12 iterations)", len(text), user_id, project_id)
-
     try:
-        started = time.monotonic()
-        result = run_pipeline(
-            user_prompt=text,
-            system_prompt=system_prompt_for(resolved_genre),
-            max_iterations=12,
-            user_id=user_id,
-        )
-        logger.info("[synthesize] pipeline finished in %.1fs → %s",
-                    time.monotonic() - started,
-                    "inline TTL" if isinstance(result, str) and "@prefix" in result
-                    else "JSON result" if isinstance(result, str) and result.strip().startswith("{")
-                    else f"result type {type(result).__name__}")
-
-        if isinstance(result, str) and "@prefix" in result:
-            ttl = result
-        elif isinstance(result, str) and result.strip().startswith("{"):
-            ttl, note = _ttl_from_json(result)
+        if multi_pass:
+            ttl, note = _multi_pass_extraction(
+                text, turns, profile, user_id, project_id)
         else:
-            ttl, note = _ttl_from_sandbox(user_id, project_id)
-            if not ttl:
-                note = (f"Pipeline returned: {result[:160]}"
-                        if isinstance(result, str)
-                        else "Pipeline finished without inline TTL or a persisted graph.")
+            ttl, note = _extract_ttl(
+                text, profile, user_id, project_id)
     except Exception as exc:
         note = f"Pipeline execution failed: {exc}"
         logger.warning("[synthesize] pipeline raised: %s", exc)
@@ -431,24 +700,6 @@ def build_discourse_graph(text: str, user_id: str,
         used_fallback = True
         note = _note(note, "Falling back to canonical benchmark TTL.")
         logger.warning("[synthesize] no TTL produced → canonical benchmark fallback")
-    else:
-        # LLM output varies between runs: verify the TTL actually parses,
-        # clean markdown fences, and fall back instead of breaking the canvas.
-        ttl = clean_ttl(ttl)
-        if ttl_parses(ttl):
-            logger.info("[synthesize] TTL parses cleanly")
-        else:
-            logger.warning("[synthesize] LLM TTL does not parse — requesting one-shot repair")
-            repaired = repair_ttl(ttl, user_id)
-            if repaired and ttl_parses(repaired):
-                ttl = repaired
-                note = _note(note, "LLM TTL repaired and validated.")
-                logger.info("[synthesize] repair succeeded")
-            else:
-                ttl = CANONICAL_BUDGET_TTL
-                used_fallback = True
-                note = _note(note, "LLM TTL unparseable — falling back to canonical benchmark TTL.")
-                logger.warning("[synthesize] repair failed → canonical benchmark fallback")
 
     # The canonical benchmark is a fixed debate document. Rewriting it under a
     # resolution profile would misrepresent both the fallback and the genre.
@@ -458,13 +709,50 @@ def build_discourse_graph(text: str, user_id: str,
         for post_note in post_notes:
             note = _note(note, post_note)
 
-    # Invariant enforcement: I–V are checked on whatever document survived the
-    # steps above, and the verdicts are recorded rather than acted on. A graph
-    # that violates them still renders; the note is where a reader finds out.
-    report = verify_invariants(ttl)
-    logger.info("[synthesize] %s", summarize(report))
-    if report.get("failed"):
-        note = _note(note, f"Invariant violations: {', '.join(report['failed'])}.")
+        # Invariant VI is the turn audit: it compares the corpus's detected
+        # turns against the speech acts the model actually extracted. Only a
+        # deliberation profile promises speech acts — a resolution explicitly
+        # forbids them, so auditing it against speaker lines would be wrong.
+        audit_source = (text if resolved_genre
+                        is DiscourseGenre.MULTI_SPEAKER_DELIBERATION else "")
+        report = verify_invariants(ttl, source_text=audit_source)
+        logger.info("[synthesize] %s", summarize(report))
+        audit = report.get("turn_audit") or {}
+        missing_numbers = set(audit.get("missing_turns") or ())
+        missing_turns = [turn for turn in turns
+                         if turn.number in missing_numbers]
+        if (resolved_genre is DiscourseGenre.MULTI_SPEAKER_DELIBERATION
+                and missing_turns
+                and audit.get("coverage", 1.0) < TURN_COVERAGE_FLOOR):
+            logger.warning(
+                "[synthesize] turn coverage %.0f%% — running one "
+                "continuation pass over %d missing turn(s)",
+                audit["coverage"] * 100, len(missing_turns))
+            ttl, continuation_note = _continuation_extraction(
+                ttl, missing_turns, profile, user_id, project_id)
+            note = _note(note, continuation_note)
+            ttl, more_notes = enforce_genre_constraints(
+                ttl, resolved_genre, source_text=text)
+            for post_note in more_notes:
+                note = _note(note, post_note)
+            report = verify_invariants(ttl, source_text=audit_source)
+            logger.info("[synthesize] after continuation: %s",
+                        summarize(report))
+            audit = report.get("turn_audit") or {}
+            if audit.get("coverage", 1.0) < TURN_COVERAGE_FLOOR:
+                note = _note(
+                    note, "Turn coverage below 75% after the continuation "
+                          "pass.")
+
+        if report.get("failed"):
+            note = _note(note, f"Invariant violations: "
+                               f"{', '.join(report['failed'])}.")
+    else:
+        report = verify_invariants(ttl)
+        logger.info("[synthesize] %s", summarize(report))
+        if report.get("failed"):
+            note = _note(note, f"Invariant violations: "
+                               f"{', '.join(report['failed'])}.")
 
     html_doc = build_embedded_graph_html(ttl)
     logger.info("[synthesize] done — ttl=%d chars, html=%d chars", len(ttl), len(html_doc))

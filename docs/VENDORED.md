@@ -77,7 +77,7 @@ commit, or it will silently revert those edits.
 
 ## The five patches
 
-Every local edit is marked `# [VENDORED PATCH]` in the file — eight markers
+Every local edit is marked `# [VENDORED PATCH]` in the file — nine markers
 across five files, and those five are the only files in `engines/` that
 differ from upstream:
 
@@ -152,10 +152,10 @@ configured" whenever the process cwd is not the engine root.
 Values supplied through the environment or `.env` still win; an absolute value
 is never rewritten.
 
-### 4. `engines/yt-media-pipeline/core/audio/downloader.py` — a playlist URL handed to `download_video`
+### 4. `engines/yt-media-pipeline/core/audio/downloader.py` — playlist guard and coarse download progress
 
-Two markers: the guard inside `download_video`, and the two helpers it calls
-(`_is_playlist_result`, `_playlist_entry_count`).
+Three markers: the guard inside `download_video`, the two helpers it calls
+(`_is_playlist_result`, `_playlist_entry_count`), and the progress hook.
 
 `download_video` is the single-file entry point and sets `noplaylist: True`,
 but that flag only applies when the URL *also* names a video — yt-dlp's
@@ -191,6 +191,18 @@ the same way again.
 
 **Patch 4 is inert when the engines run standalone**: it only changes what
 happens on a playlist result, which upstream also failed to handle.
+
+**Coarse download progress.** `_progress_hook` used to emit the video title and
+then return for the rest of the download. It now also emits `⬇ Progress: N%`,
+at most once per 5% of bytes, so a listener can move a progress bar during a
+single-file download instead of showing the stage entry value until the file is
+already on disk. The step avoids one event per chunk (yt-dlp calls the hook
+thousands of times for a large file); `_hook_last_pct` resets at the top of
+each `download_video`, beside the existing title flag.
+
+This part is **not inert** when the engines run standalone: the GUI queue and
+the CLIs now receive the extra lines. No signature, return value or caller
+changes; consumers that do not recognise `⬇ Progress:` can ignore it.
 
 ### 5. `engines/yt-media-pipeline/core/audio/playlist.py` — playlist entries are numbered
 

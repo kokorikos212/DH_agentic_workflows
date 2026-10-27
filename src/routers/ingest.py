@@ -20,6 +20,7 @@ from ..core.ingestion.service import (
     run_ocr,
     run_stream_pipeline,
     submit_channel_job,
+    submit_stream_job,
     transcribe_local_audio,
 )
 from ..core.ingestion.jobs import JOB_MANAGER
@@ -39,9 +40,23 @@ def api_ingest(payload: Dict[str, Any] = Body(...)):
         # registration → Whisper ASR → transcript persisted with provenance
         # → knowledge graph synthesis (Invariants I–V). Stage timings come
         # back in `stages` so the UI can show where the time went.
+        #
+        # With `background: true` the same pipeline runs as a managed job and
+        # the response is its id: the Studio polls `GET /api/jobs/{id}` and
+        # streams the downloader's live progress (queue size, current track,
+        # completed count) into the telemetry dock.
+        if bool(payload.get("background", False)):
+            return submit_stream_job(
+                payload.get("url", ""), payload.get("format", "mp3"),
+                payload.get("language", "Auto-Detect"), user_id, project_id,
+                download_only=bool(payload.get("download_only", False)))
         return run_stream_pipeline(
             payload.get("url", ""), payload.get("format", "mp3"),
-            payload.get("language", "Auto-Detect"), user_id, project_id)
+            payload.get("language", "Auto-Detect"), user_id, project_id,
+            # The Studio harvests download-only and hands the audio to the
+            # transcription panel; API clients that want the full pipeline
+            # (SQL → ASR → synthesis) simply omit the flag.
+            download_only=bool(payload.get("download_only", False)))
     if mode == "audio":
         return transcribe_local_audio(payload.get("file_path", ""),
                                       payload.get("language", "Auto-Detect"))
@@ -151,6 +166,29 @@ def api_job_status(job_id: str):
     if state is None:
         return {"ok": False, "error": f"Unknown job {job_id}."}
     return {"ok": True, "job": state.snapshot()}
+
+
+@router.post("/api/jobs/{job_id}/control")
+def api_job_control(job_id: str, payload: Dict[str, Any] = Body(...)):
+    """Stop a running job, or continue past a safe-download checkpoint.
+
+    ``stop`` is cooperative: the worker finishes the track/video it is on and
+    then stops, leaving already-written files in place. ``continue`` is only
+    meaningful while the snapshot reports ``status == "paused"``.
+    """
+    state = JOB_MANAGER.get(job_id)
+    if state is None:
+        return {"ok": False, "error": f"Unknown job {job_id}."}
+    action = str(payload.get("action", "")).strip().lower()
+    if action == "stop":
+        changed = state.request_stop()
+    elif action in ("continue", "resume"):
+        changed = state.request_continue()
+    else:
+        return {"ok": False,
+                "error": "action must be 'stop' or 'continue'."}
+    logger.info("[jobs] control %s on %s → changed=%s", action, job_id, changed)
+    return {"ok": True, "changed": changed, "job": state.snapshot()}
 
 
 @router.get("/api/jobs")

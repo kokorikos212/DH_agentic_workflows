@@ -79,6 +79,11 @@ class AudioDownloader(PlaylistMixin):
         #: Full yt-dlp info dict of the most recent download_video call,
         #: so callers can register metadata without a second extraction.
         self.last_info: Optional[dict] = None
+        #: Human-readable reason the most recent download_video call returned
+        #: None (unavailable/private, missing ffmpeg, postprocessing failure).
+        #: Callers that report per-track status can surface the real cause
+        #: instead of guessing "unavailable".
+        self.last_error: str = ""
         #: Optional GUI-facing callback receiving user-facing progress
         #: lines ("[3/25] Title"); the queue attaches its log appender.
         #: None (default) keeps CLI/agent callers behaving exactly as before.
@@ -86,6 +91,9 @@ class AudioDownloader(PlaylistMixin):
         #: True once the progress hook has emitted the real video title
         #: for the current download_video call.
         self._hook_title_emitted = False
+        #: Last percentage the hook reported for the current download_video
+        #: call; progress is emitted in 5% steps, not once per chunk.
+        self._hook_last_pct = 0
         #: Persistence sink(s): the player database above and/or a generic
         #: `on_metadata(record)` observer. Keeping the routing in one place
         #: means this class never touches the Songs/Artists schema itself.
@@ -107,19 +115,33 @@ class AudioDownloader(PlaylistMixin):
                 pass
 
     def _progress_hook(self, d: dict) -> None:
-        """Emit the real video title once, when the download actually starts.
+        """Emit the real video title once, then coarse download percentages.
 
         `info["title"]` is only known after extract_info returns, so this
         yt-dlp hook is the only way to surface the title live at the start
-        of a single-video download.
+        of a single-video download. It is also the only source of
+        byte-level progress: the job bar used to sit at its stage entry
+        value until the file was already saved.
         """
-        if d.get("status") != "downloading" or self._hook_title_emitted:
+        if d.get("status") != "downloading":
             return
         info = d.get("info_dict") or {}
         title = info.get("title")
-        if title:
+        if title and not self._hook_title_emitted:
             self._hook_title_emitted = True
             self._emit(f"⬇ Downloading: {title}")
+
+        # [VENDORED PATCH] Report progress in 5% steps so a listener can move
+        # a progress bar without the log turning into one line per chunk.
+        # Consumers ignore these for playlists, where the queue count is the
+        # better measure; the event stays harmless for every other caller.
+        total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+        done = d.get("downloaded_bytes") or 0
+        if total:
+            pct = int(done * 100 / total)
+            if pct >= self._hook_last_pct + 5:
+                self._hook_last_pct = pct
+                self._emit(f"⬇ Progress: {pct}%")
 
     # ------------------------------------------------------------------ #
     # Utilities
@@ -296,8 +318,10 @@ class AudioDownloader(PlaylistMixin):
         # Reset the last-song bookmark so a failed download never links a
         # stale song id to a playlist.
         self._last_song_id = None
+        self.last_error = ""
         # The progress hook emits the title once per download_video call.
         self._hook_title_emitted = False
+        self._hook_last_pct = 0
 
         ydl_opts = self._ydl_options(str(target_dir), fmt=fmt, proxy=proxy,
                                      save_name=save_name)
@@ -315,6 +339,7 @@ class AudioDownloader(PlaylistMixin):
                     "extract + download + postprocess finished in %.1fs",
                     time.monotonic() - _t0)
                 if info is None:
+                    self.last_error = "unavailable or private video"
                     self.logger.warning(
                         "Skipped unavailable or private video: %s", url)
                     self._emit(f"⚠️ Skipped unavailable or private video: "
@@ -340,6 +365,7 @@ class AudioDownloader(PlaylistMixin):
                         f"{target_dir} — use download_playlist() to download a "
                         f"playlist under its own folder."
                     )
+                    self.last_error = message
                     self.logger.error("%s (url=%s)", message, url)
                     self._emit(f"⚠️ {message}", level=logging.ERROR)
                     return None
@@ -350,16 +376,25 @@ class AudioDownloader(PlaylistMixin):
             base_filename, _ = os.path.splitext(filename)
             final_path = Path(f"{base_filename}.{fmt}")
             if not final_path.exists():
-                if Path(filename).exists():
-                    self.logger.warning(
-                        "Postprocessor output not found; keeping original: %s",
-                        filename,
-                    )
-                    final_path = Path(filename)
+                original = Path(filename)
+                if (original.exists()
+                        and original.suffix.lower() == f".{fmt.lower()}"):
+                    # Already in the requested container: nothing to convert.
+                    final_path = original
                 else:
+                    # [VENDORED PATCH] Never report success with the wrong
+                    # container. The old fallback kept the .webm and returned
+                    # its path, so a missing ffmpeg looked like a completed
+                    # mp3 download. Remove the unconverted artifact so a retry
+                    # cannot mistake it for a finished track, and raise so the
+                    # caller records a failure.
+                    if original.exists():
+                        original.unlink(missing_ok=True)
                     raise FileNotFoundError(
-                        f"Neither {final_path} nor {filename} exists after "
-                        "download."
+                        f"yt-dlp produced {original.suffix or 'no extension'} "
+                        f"but {fmt} was requested; ffmpeg/ffprobe are "
+                        "required for conversion. Install ffmpeg or add it "
+                        "to PATH."
                     )
 
             # Persist metadata (each song stores its OWN url). The record is
@@ -378,6 +413,7 @@ class AudioDownloader(PlaylistMixin):
             return str(final_path)
 
         except Exception as e:  # noqa: BLE001 — log and skip gracefully
+            self.last_error = str(e)
             self.logger.error("Error processing %s: %s", url, e, exc_info=True)
             self._emit(f"⚠️ Error processing {url}: {e}",
                        level=logging.ERROR)

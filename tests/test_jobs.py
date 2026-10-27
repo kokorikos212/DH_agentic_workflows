@@ -13,9 +13,15 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 import app  # noqa: E402 — binds engine roots + loads talos_src
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app import app as fastapi_app  # noqa: E402
 from app import talos_src  # noqa: E402
 
 from talos_src.core.ingestion.jobs import JOB_MANAGER, TERMINAL  # noqa: E402
+
+CLIENT = TestClient(fastapi_app)
 
 
 def _wait(job_id: str, timeout: float = 10.0) -> dict:
@@ -132,3 +138,49 @@ def test_channel_processor_continues_after_failed_video(monkeypatch):
     assert len(processed) == 2
     assert state.progress == 100.0
     assert any("ERROR" in line for line in state.logs)
+
+
+# ── Safe-download checkpoints through the REST control endpoint ─────────────
+
+def _wait_paused(job_id: str, timeout: float = 5.0) -> dict:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        state = JOB_MANAGER.get(job_id)
+        snap = state.snapshot() if state else None
+        if snap and snap["status"] == "paused":
+            return snap
+        time.sleep(0.02)
+    raise AssertionError(f"job {job_id} did not pause within {timeout}s")
+
+
+def test_control_endpoint_continue_releases_a_checkpoint():
+    job_id = JOB_MANAGER.submit(
+        "unit", "u", "p",
+        lambda state: state.wait_at_checkpoint(25, "2/8 tracks"))
+
+    snap = _wait_paused(job_id)
+    assert snap["checkpoint"] == {"percent": 25, "detail": "2/8 tracks"}
+
+    body = CLIENT.post(f"/api/jobs/{job_id}/control",
+                       json={"action": "continue"}).json()
+    assert body["ok"] is True
+    assert body["changed"] is True
+
+    final = _wait(job_id)
+    assert final["status"] == "completed"
+    assert final["progress"] == 100.0
+    assert final["checkpoint"] is None
+
+
+def test_control_endpoint_rejects_unknown_jobs_and_actions():
+    unknown = CLIENT.post("/api/jobs/no-such-job/control",
+                          json={"action": "stop"}).json()
+    assert unknown["ok"] is False
+    assert "Unknown job" in unknown["error"]
+
+    job_id = JOB_MANAGER.submit("unit", "u", "p", lambda state: None)
+    _wait(job_id)
+    invalid = CLIENT.post(f"/api/jobs/{job_id}/control",
+                          json={"action": "explode"}).json()
+    assert invalid["ok"] is False
+    assert "action must be" in invalid["error"]

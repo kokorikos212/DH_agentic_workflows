@@ -20,8 +20,9 @@ logger = logging.getLogger("talos.core.ingestion.jobs")
 #: Prune policy — keep at most this many finished jobs in the registry.
 _MAX_FINISHED_JOBS = 50
 
-#: Terminal states.
-TERMINAL = ("completed", "failed")
+#: Terminal states. ``cancelled`` is terminal even though the job stopped
+#: before reaching its natural end (files already written stay on disk).
+TERMINAL = ("completed", "failed", "cancelled")
 
 
 class JobState:
@@ -37,16 +38,27 @@ class JobState:
         self.kind = kind
         self.user_id = user_id
         self.project_id = project_id
-        self.status = "queued"   # queued | running | completed | failed
+        self.status = "queued"   # queued | running | paused | completed | failed | cancelled
         self.progress = 0.0      # 0..100
         self.stage = "queued"
         self.detail = ""
+        #: Set while a safe-download checkpoint holds the worker: what the
+        #: UI must ask the operator, and at which percentage.
+        self.checkpoint: Optional[Dict[str, Any]] = None
         self.logs: List[str] = []
+        #: Every line ever written; ``snapshot`` only carries a window of the
+        #: most recent ones, so pollers need an absolute cursor to know which
+        #: of them they have not seen yet.
+        self._log_total = 0
         self.result: Optional[Dict[str, Any]] = None
         self.error: Optional[str] = None
         self.started_at: Optional[float] = None
         self.finished_at: Optional[float] = None
         self._lock = threading.Lock()
+        #: Cooperative stop/continue signals. A stop is checked at safe
+        #: boundaries (between tracks/videos); a paused worker waits here.
+        self._stop_event = threading.Event()
+        self._resume_event = threading.Event()
 
     def update(self, *, status: Optional[str] = None,
                progress: Optional[float] = None, stage: Optional[str] = None,
@@ -64,15 +76,76 @@ class JobState:
     def log(self, line: str) -> None:
         with self._lock:
             self.logs.append(f"{time.strftime('%H:%M:%S')} {line}")
+            self._log_total += 1
             if len(self.logs) > 200:
                 self.logs = self.logs[-200:]
 
+    def should_stop(self) -> bool:
+        """True once the operator asked to stop this job."""
+        return self._stop_event.is_set()
+
+    def request_stop(self) -> bool:
+        """Ask the worker to stop at its next safe boundary.
+
+        A paused worker is woken immediately; a running one finishes the
+        item it is on (a download or transcription cannot be interrupted
+        mid-call) and stops before the next. Files already written remain.
+        """
+        if self.status in TERMINAL:
+            return False
+        self._stop_event.set()
+        self._resume_event.set()  # wake a worker waiting at a checkpoint
+        self.log("⏹ Stop requested — stopping at the next safe point.")
+        return True
+
+    def request_continue(self) -> bool:
+        """Release a safe-download checkpoint. False if not paused."""
+        with self._lock:
+            if self.status != "paused":
+                return False
+        self._resume_event.set()
+        return True
+
+    def wait_at_checkpoint(self, percent: int, detail: str) -> bool:
+        """Pause until the operator continues, or return False on stop.
+
+        The worker thread blocks here; polling clients see ``status ==
+        "paused"`` plus the ``checkpoint`` payload and call
+        :meth:`request_continue` or :meth:`request_stop`.
+        """
+        if self._stop_event.is_set():
+            return False
+        with self._lock:
+            self.status = "paused"
+            self.stage = "checkpoint"
+            self.checkpoint = {"percent": int(percent), "detail": detail}
+        self.log(f"⏸ Checkpoint at {percent}% — waiting for continue or stop.")
+        while not self._stop_event.is_set():
+            if self._resume_event.wait(timeout=0.5):
+                self._resume_event.clear()
+                break
+        with self._lock:
+            self.checkpoint = None
+            if not self._stop_event.is_set():
+                self.status = "running"
+                self.stage = "downloading"
+        if self._stop_event.is_set():
+            return False
+        self.log(f"▶ Continuing past the {percent}% checkpoint.")
+        return True
+
     def snapshot(self) -> Dict[str, Any]:
         with self._lock:
+            window = self.logs[-25:]
             return {
                 "id": self.id, "kind": self.kind, "status": self.status,
                 "progress": self.progress, "stage": self.stage,
-                "detail": self.detail, "logs": list(self.logs[-25:]),
+                "detail": self.detail, "logs": list(window),
+                # Absolute position of the window, so a poller can ask "what
+                # is new" without skipping lines when the window slides.
+                "log_total": self._log_total,
+                "log_start": self._log_total - len(window),
+                "checkpoint": dict(self.checkpoint) if self.checkpoint else None,
                 "result": self.result, "error": self.error,
                 "started_at": self.started_at, "finished_at": self.finished_at,
             }

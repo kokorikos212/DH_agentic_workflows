@@ -11,7 +11,7 @@ import logging
 import re
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 from urllib.parse import parse_qs, urlparse
 
 import pandas as pd
@@ -78,7 +78,116 @@ def _classify_link(downloader: Any, url: str) -> str:
         return "unknown"
 
 
-def ingest_stream(url: str, fmt: str, user_id: str, project_id: str) -> Dict[str, Any]:
+def _project_rel_path(path: str, project_dir: Path) -> Optional[str]:
+    """Project-relative form of a harvested file, or None when it is outside.
+
+    The browser addresses sandbox files by relative path (``/api/files/
+    download``); the absolute server path a downloader returns means nothing
+    to a remote client.
+    """
+    try:
+        return str(Path(path).resolve().relative_to(project_dir.resolve()))
+    except (OSError, ValueError):
+        return None
+
+
+_PLAYLIST_TOTAL_RE = re.compile(r"^Playlist '.*?':\s*(\d+)\s+entries$")
+_PLAYLIST_ENTRY_RE = re.compile(r"^\[(\d+)/(\d+)\]\s+(.+)$")
+_MEDIA_SAVED_RE = re.compile(r"^✅ Media saved to (.+)$")
+_SINGLE_PROGRESS_RE = re.compile(r"^⬇ Progress: (\d+)%$")
+
+
+class _DownloadTelemetry:
+    """Translate yt-dlp downloader events into counted job telemetry.
+
+    The engine speaks in raw lines (``Playlist 'X': 40 entries``,
+    ``[7/40] Title``, ``✅ Media saved to …``). A job's log wants the story:
+    how much of the queue exists, which track is downloading now, and how many
+    are done — plus progress that tracks the queue rather than the wall clock.
+    Unknown lines (warnings, the final summary) pass through untouched, and
+    extractor URLs are dropped because the title already arrived.
+    """
+
+    def __init__(self, job: JobState) -> None:
+        self.job = job
+        self.total: Optional[int] = None
+        self.done = 0
+        self.title: Optional[str] = None
+
+    def _progress(self) -> float:
+        if not self.total:
+            return 5.0
+        # The download owns most of the bar; the pipeline's own ticks handle
+        # the stages after it.
+        return round(5.0 + 90.0 * self.done / self.total, 1)
+
+    def __call__(self, msg: str) -> None:
+        logger.info("[yt] %s", msg)
+
+        m = _PLAYLIST_TOTAL_RE.match(msg)
+        if m:
+            self.total = int(m.group(1))
+            self.done = 0
+            self.job.update(stage="downloading", progress=5.0,
+                            detail=f"0/{self.total} completed")
+            self.job.log(f"Playlist: {self.total} video(s) to download")
+            return
+
+        m = _PLAYLIST_ENTRY_RE.match(msg)
+        if m:
+            idx, total, title = int(m.group(1)), int(m.group(2)), m.group(3)
+            self.total = total
+            self.job.update(stage="downloading", progress=self._progress(),
+                            detail=f"{self.done}/{total} completed — "
+                                   f"downloading {title}")
+            self.job.log(f"[{idx}/{total}] Downloading: {title}")
+            return
+
+        m = _MEDIA_SAVED_RE.match(msg)
+        if m:
+            name = Path(m.group(1)).name
+            if self.total:
+                self.done += 1
+                self.job.update(stage="downloading", progress=self._progress(),
+                                detail=f"{self.done}/{self.total} completed")
+                self.job.log(f"✅ Completed ({self.done}/{self.total}): {name}")
+            else:
+                self.job.update(stage="downloading", detail=f"Saved {name}")
+                self.job.log(f"✅ Saved: {name}")
+            return
+
+        if msg.startswith("⬇ Downloading:"):
+            # "<url> (fmt=…)" is extractor noise; the title line (and, in a
+            # playlist, the [i/N] line) already says what is downloading.
+            if "(fmt=" in msg:
+                return
+            if self.total is None:
+                self.title = msg.split(": ", 1)[-1].strip()
+                self.job.update(stage="downloading",
+                                detail=f"Downloading {self.title}")
+                self.job.log(msg)
+            return
+
+        m = _SINGLE_PROGRESS_RE.match(msg)
+        if m:
+            pct = int(m.group(1))
+            # A playlist's bar follows the completed-track count, not the
+            # percentage of whichever entry is downloading now.
+            if self.total is None:
+                detail = f"Downloading {self.title}" if self.title else "Downloading"
+                self.job.update(stage="downloading",
+                                progress=round(5.0 + 0.9 * pct, 1),
+                                detail=f"{detail} — {pct}%")
+            return
+
+        if msg.startswith("▶ Playlist:"):
+            return  # the "N entries" line right after it is the useful one
+
+        self.job.log(msg)
+
+
+def ingest_stream(url: str, fmt: str, user_id: str, project_id: str,
+                  on_event: Optional[Callable[[str], None]] = None) -> Dict[str, Any]:
     """Harvest a video/audio stream via yt-media-pipeline AudioDownloader.
 
     A playlist initiator is routed to ``download_playlist``, which saves every
@@ -86,20 +195,26 @@ def ingest_stream(url: str, fmt: str, user_id: str, project_id: str) -> Dict[str
     file; a video (or an initiator that could not be classified) goes through
     ``download_video`` as before. The result carries ``kind: "playlist"`` with
     ``files``/``directory``/``playlist_title`` for the former.
+
+    ``on_event`` receives every downloader status line; by default they go to
+    the server log. The background job passes a :class:`_DownloadTelemetry`
+    that also turns them into counted progress.
     """
     from core.audio import AudioDownloader  # yt-media-pipeline
     from src.config import resolve_project_dir  # Digital_Humanities
 
     if not url.strip():
         return {"ok": False, "error": "Empty stream URL."}
-    out_dir = resolve_project_dir(user_id, project_id) / "input" / "audio"
+    project_dir = resolve_project_dir(user_id, project_id)
+    out_dir = project_dir / "input" / "audio"
     logger.info("[ingest:stream] downloading '%s' as %s → %s (user=%s, project=%s)",
                 url, fmt, out_dir, user_id, project_id)
     try:
         # on_event forwards every downloader status line to the server log
         # ("⬇ Downloading: <title>", "✅ Media saved to …") for live debugging.
-        dl = AudioDownloader(output_directory=str(out_dir),
-                             on_event=lambda msg: logger.info("[yt] %s", msg))
+        dl = AudioDownloader(
+            output_directory=str(out_dir),
+            on_event=on_event or (lambda msg: logger.info("[yt] %s", msg)))
         _t0 = time.monotonic()
         # The initiator decides the entry point. Handing a playlist URL to
         # download_video() downloads every entry anyway — yt-dlp ignores
@@ -119,6 +234,9 @@ def ingest_stream(url: str, fmt: str, user_id: str, project_id: str) -> Dict[str
                                  "(unavailable, private or empty?)."}
             return {"ok": True, "kind": "playlist", "files": files,
                     "file_path": files[0], "directory": directory,
+                    # What the Studio turns into the "download all" archive link.
+                    "directory_rel_path": _project_rel_path(directory,
+                                                            project_dir),
                     "playlist_title": Path(directory).name,
                     "detail": f"{len(files)} files → {directory}",
                     "message": f"Downloaded playlist '{Path(directory).name}'"}
@@ -131,6 +249,8 @@ def ingest_stream(url: str, fmt: str, user_id: str, project_id: str) -> Dict[str
         # Reuse the info dict already extracted during the download so the
         # SQL-registration step doesn't hit YouTube a second time.
         return {"ok": True, "file_path": str(path),
+                # What the Studio turns into the "download MP3" link.
+                "audio_rel_path": _project_rel_path(str(path), project_dir),
                 "info": getattr(dl, "last_info", None) or {},
                 "message": f"Harvested {url}"}
     except Exception as exc:
@@ -221,6 +341,50 @@ def safe_list_dir(user_id: str, project_id: str,
 _MAX_DOC_BYTES = 5 * 1024 * 1024
 
 
+class SandboxPathError(ValueError):
+    """A ``rel_path`` that may not be served from the project sandbox."""
+
+
+def resolve_sandbox_path(user_id: str, project_id: str,
+                         rel_path: str) -> tuple[Path, Path]:
+    """Resolve ``rel_path`` inside the caller's project sandbox.
+
+    Returns ``(root, target)``. ``..`` segments, absolute paths and symlinks
+    pointing out of the sandbox are all rejected, so a crafted path can never
+    reach the host filesystem. Raises :class:`SandboxPathError` otherwise —
+    this is the one guard every sandbox-serving endpoint goes through, so a
+    download cannot be looser than a read.
+    """
+    from src.config import resolve_project_dir  # Digital_Humanities
+
+    if not user_id or not project_id:
+        raise SandboxPathError("user_id and project_id are required.")
+    rel_path = (rel_path or "").strip()
+    if not rel_path:
+        raise SandboxPathError("rel_path is required.")
+
+    root = resolve_project_dir(user_id, project_id).resolve()
+    # An anchored path would make `root / candidate` discard `root` entirely,
+    # so it is refused before anything touches the filesystem.
+    candidate = Path(rel_path)
+    if candidate.is_absolute():
+        raise SandboxPathError(
+            "rel_path must be relative to the project sandbox.")
+    try:
+        # resolve() collapses ".." and symlinks so the containment check below
+        # sees the real destination.
+        target = (root / candidate).resolve()
+    except (OSError, ValueError) as exc:
+        # pathlib raises rather than reporting a missing file for an embedded
+        # NUL byte or an over-long name; that must not escape as a 500.
+        raise SandboxPathError(f"Invalid path ({exc}).") from exc
+    if not target.is_relative_to(root):
+        logger.warning("[sandbox] rejected out-of-sandbox path: %r (user=%s project=%s)",
+                       rel_path, user_id, project_id)
+        raise SandboxPathError("Path escapes the project sandbox.")
+    return root, target
+
+
 def read_sandbox_file(user_id: str, project_id: str,
                       rel_path: str) -> Dict[str, Any]:
     """Read a text file from inside the project sandbox.
@@ -234,32 +398,10 @@ def read_sandbox_file(user_id: str, project_id: str,
     Returns ``{"ok": True, "content": str, "rel_path": str}`` or
     ``{"ok": False, "error": str}``.
     """
-    from src.config import resolve_project_dir  # Digital_Humanities
-
-    if not user_id or not project_id:
-        return {"ok": False, "error": "user_id and project_id are required."}
-    rel_path = (rel_path or "").strip()
-    if not rel_path:
-        return {"ok": False, "error": "rel_path is required."}
-
-    root = resolve_project_dir(user_id, project_id).resolve()
-    # An anchored path would make `root / candidate` discard `root` entirely,
-    # so it is refused before anything touches the filesystem.
-    candidate = Path(rel_path)
-    if candidate.is_absolute():
-        return {"ok": False, "error": "rel_path must be relative to the project sandbox."}
     try:
-        # resolve() collapses ".." and symlinks so the containment check below
-        # sees the real destination.
-        target = (root / candidate).resolve()
-    except (OSError, ValueError) as exc:
-        # pathlib raises rather than reporting a missing file for an embedded
-        # NUL byte or an over-long name; that must not escape as a 500.
-        return {"ok": False, "error": f"Invalid path ({exc})."}
-    if not target.is_relative_to(root):
-        logger.warning("[sandbox] rejected out-of-sandbox read: %r (user=%s project=%s)",
-                       rel_path, user_id, project_id)
-        return {"ok": False, "error": "Path escapes the project sandbox."}
+        root, target = resolve_sandbox_path(user_id, project_id, rel_path)
+    except SandboxPathError as exc:
+        return {"ok": False, "error": str(exc)}
     # Every filesystem call below can raise rather than merely report absence
     # (over-long names, permission errors), so they share one guard.
     try:
@@ -302,10 +444,16 @@ def persist_transcript(user_id: str, project_id: str, filename: str,
 
 def run_stream_pipeline(url: str, fmt: str, language: str, user_id: str,
                         project_id: str,
-                        job: Optional[JobState] = None) -> Dict[str, Any]:
+                        job: Optional[JobState] = None,
+                        download_only: bool = False) -> Dict[str, Any]:
     """Harvest (URL or bare YT ID) → SQL registration → Whisper ASR →
     transcript persisted with provenance → knowledge graph synthesis
     (Invariants I–V).
+
+    With ``download_only`` the run stops after the download and returns the
+    audio like the transcription panel's own stage results: harvesting is a
+    download, and Whisper is started by the user from that panel, where the
+    language and task are chosen.
 
     Every stage is timed and returned in `stages`; when `job` is given
     (background mode), progress is broadcast 0→100 deterministically and
@@ -334,7 +482,8 @@ def run_stream_pipeline(url: str, fmt: str, language: str, user_id: str,
     if not link.strip():
         return {"ok": False, "error": "Empty URL or video ID."}
     _tick(2, "downloading", f"downloading {link}")
-    res = ingest_stream(link, fmt, user_id, project_id)
+    res = ingest_stream(link, fmt, user_id, project_id,
+                        on_event=_DownloadTelemetry(job) if job is not None else None)
     _stage("download", res.get("ok", False),
            res.get("error") or res.get("detail") or res.get("file_path", ""))
     if not res.get("ok"):
@@ -353,7 +502,17 @@ def run_stream_pipeline(url: str, fmt: str, language: str, user_id: str,
               f"playlist download complete ({len(files)} files)")
         return {"ok": True, "kind": "playlist", "files": files,
                 "directory": res.get("directory"),
+                "directory_rel_path": res.get("directory_rel_path"),
                 "playlist_title": res.get("playlist_title"),
+                "message": res.get("message"), "stages": stages}
+    if download_only:
+        # Stop before SQL registration and ASR. The caller stages the audio
+        # for transcription instead, so the user picks the language and task
+        # and an ASR failure can no longer abort a download that succeeded.
+        _tick(100, "completed", "download complete")
+        return {"ok": True, "kind": "audio",
+                "file_path": res.get("file_path"),
+                "audio_rel_path": res.get("audio_rel_path"),
                 "message": res.get("message"), "stages": stages}
     file_path = res["file_path"]
     _tick(40, "sql_registration", "SQL registration")
@@ -412,12 +571,39 @@ def run_stream_pipeline(url: str, fmt: str, language: str, user_id: str,
     logger.info("[ingest] pipeline complete in %.1fs — %s",
                 time.monotonic() - _req_t0,
                 " | ".join(f"{s['stage']}={s['seconds']}s" for s in stages))
-    return {"ok": True, "file_path": file_path, "text": transcript,
+    return {"ok": True, "file_path": file_path,
+            "audio_rel_path": res.get("audio_rel_path"), "text": transcript,
             "transcript": transcript, "ttl": ttl,
             "nodes": graph_json["nodes"], "edges": graph_json["edges"],
             "note": note, "db_registered": db_ok,
             "video_id": info.get("id"), "engine": asr.get("engine"),
             "rel_path": doc_rel_path, "stages": stages}
+
+
+def submit_stream_job(url: str, fmt: str, language: str, user_id: str,
+                      project_id: str,
+                      download_only: bool = True) -> Dict[str, Any]:
+    """Run a stream/playlist harvest as a managed job; return its id at once.
+
+    The worker feeds the job from the downloader's own events — playlist
+    size, the current track, each completed file — so the Studio can poll
+    ``GET /api/jobs/{id}`` and follow the queue live instead of waiting on
+    one opaque request. The job's ``result`` is the pipeline's return value.
+    """
+    def _runner(job: JobState) -> None:
+        res = run_stream_pipeline(url, fmt, language, user_id, project_id,
+                                  job=job, download_only=download_only)
+        job.result = res
+        if not res.get("ok"):
+            job.error = res.get("error") or "stream download failed"
+            job.log(f"ERROR: {job.error}")
+            job.update(status="failed", stage="failed", detail=job.error)
+            return
+        job.update(status="completed", stage="completed",
+                   detail="download complete")
+
+    job_id = JOB_MANAGER.submit("stream_download", user_id, project_id, _runner)
+    return {"ok": True, "job_id": job_id}
 
 
 # ── Whole-channel pipeline (catalogue → SQL → optional processing) ────────────

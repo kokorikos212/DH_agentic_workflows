@@ -1,6 +1,6 @@
 """Explainable domain engines for the Talos studio.
 
-Three subsystems, each one folder, each with a single public entry point:
+Four subsystems, each one folder, each with a single public entry point:
 
 ``discourse_graph``
     RDF knowledge-graph construction and invariant enforcement — ontology,
@@ -14,6 +14,10 @@ Three subsystems, each one folder, each with a single public entry point:
 ``agent``
     The tool-calling subsystem: a Pydantic-schema'd tool base class, the
     registry the routers dispatch through, and one module per capability.
+
+``vault``
+    Obsidian research-vault ingestion: workflow notes (YAML frontmatter,
+    system prompts, ``[[wikilinks]]``) parsed into an RDF workflow graph.
 
 Import note — the ``talos_src`` alias
 -------------------------------------

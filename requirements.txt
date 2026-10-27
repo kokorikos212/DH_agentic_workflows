@@ -18,6 +18,7 @@ numpy==2.2.6
 rdflib==7.6.0
 pyvis==0.3.2
 networkx==3.4.2
+python-frontmatter==1.1.0       # Obsidian workflow-vault YAML parsing
 
 # ── Backend engines (Digital_Humanities / yt-media-pipeline) ─────────────────
 openai==2.41.0

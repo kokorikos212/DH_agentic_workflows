@@ -4,6 +4,7 @@ import logging
 from typing import Any, Dict
 
 from fastapi import APIRouter, Body
+from rdflib.namespace import RDF
 
 from ..core.discourse_graph import (
     PRESET_QUERIES,
@@ -16,6 +17,7 @@ from ..core.discourse_graph import (
     save_user_graph,
     ttl_to_graph_json,
 )
+from ..core.vault.parser import TALOS_WF, ObsidianWorkflowParser
 
 logger = logging.getLogger("talos.routers.discourse")
 
@@ -116,6 +118,54 @@ def api_presets():
     ``docs/EXPLAINABILITY_GRAPH.md``.
     """
     return {"ok": True, "presets": list(PRESET_QUERIES.keys())}
+
+
+@router.get("/api/discourse/workflow-graph")
+def api_workflow_graph(user_id: str = "researcher_alpha",
+                       project_id: str = "assembly_deliberation"):
+    """Vis.js payload for one project's Obsidian workflow vault.
+
+    Notes under ``<project>/Verse/02.research_vault`` typed
+    ``agent-workflow-node`` become agent nodes carrying their model and
+    system prompt; their ``outputs`` wikilinks become directed data-flow
+    edges. A missing vault is reported as a failure rather than as an empty
+    canvas, which would look like a vault with no workflows in it.
+    """
+    from src.config import resolve_project_dir  # Digital_Humanities
+
+    vault_path = (resolve_project_dir(user_id, project_id)
+                  / "Verse" / "02.research_vault")
+    if not vault_path.is_dir():
+        return {"ok": False, "error": f"Vault path '{vault_path}' not found."}
+
+    graph = ObsidianWorkflowParser(vault_path).parse_workflow_graph()
+
+    nodes = []
+    for subject in graph.subjects(RDF.type, TALOS_WF.AgentNode):
+        agent_id = str(subject).rsplit("#", 1)[-1]
+        nodes.append({
+            "id": agent_id,
+            "label": str(graph.value(subject, TALOS_WF.label) or agent_id),
+            "group": "agent_node",
+            "model": str(graph.value(subject, TALOS_WF.model) or "default"),
+            "systemPrompt": str(
+                graph.value(subject, TALOS_WF.systemPrompt) or ""),
+        })
+
+    edges = []
+    for subject, _, target in graph.triples(
+            (None, TALOS_WF.passesOutputTo, None)):
+        edges.append({
+            "from": str(subject).rsplit("#", 1)[-1],
+            "to": str(target).rsplit("#", 1)[-1],
+            "arrows": "to",
+            "label": "passesOutputTo",
+        })
+
+    # Deterministic payloads keep the canvas and the tests stable across runs.
+    nodes.sort(key=lambda node: node["id"])
+    edges.sort(key=lambda edge: (edge["from"], edge["to"]))
+    return {"ok": True, "nodes": nodes, "edges": edges}
 
 
 @router.post("/api/divergence")

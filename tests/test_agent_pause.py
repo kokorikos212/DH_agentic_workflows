@@ -400,11 +400,15 @@ def test_stream_endpoint_pause_reaches_the_final_envelope(fake_llm, live_app):
 
 def test_continue_runs_the_queued_tools_and_finishes(
         fake_llm, monkeypatch, live_app):
-    """A pause between tool calls keeps the batch. Continue must execute the
+    """Pause mid-batch over real HTTP, then Continue over real HTTP.
+
+    A pause between tool calls keeps the batch. Continue must execute the
     queued call and only then ask the model for the next step — not re-plan
-    from the start, and not drop the call the model already requested."""
+    from the start, and not drop the call the model already requested.
+    """
     started = threading.Event()
     release = threading.Event()
+    pause_posted = threading.Event()
     called = []
 
     def slow_tool(**kwargs):
@@ -431,34 +435,59 @@ def test_continue_runs_the_queued_tools_and_finishes(
         _end_chunk(),
     ])
 
-    event = agent_runs.register_run("cell-continue-tools")
-    collector = TelemetryCollector(task_description="resume tools")
-    outcome = {}
+    envelopes = []
+    pause_reply = {}
+    done = threading.Event()
 
-    def run():
-        outcome["result"] = _run_agent(
-            dict(PAYLOAD), collector, pause_event=event)
+    def consume():
+        # Separate clients: the pause must not wait behind the open stream.
+        with httpx.Client(base_url=live_app, timeout=15) as stream_client, \
+                httpx.Client(base_url=live_app, timeout=15) as control:
+            with stream_client.stream("POST", "/api/agent/stream",
+                                      json=dict(PAYLOAD)) as response:
+                for line in response.iter_lines():
+                    if not line:
+                        continue
+                    envelope = json.loads(line)
+                    envelopes.append(envelope)
+                    if envelope["type"] == "telemetry":
+                        event = envelope["event"]
+                        if (event["event_type"] == "tool_call"
+                                and event["label"] == "slow_tool"):
+                            # The slow tool is blocked; the pause lands while
+                            # it runs, so the queued call cannot have begun.
+                            pause_reply.update(control.post(
+                                "/api/agent/pause",
+                                json={"cell_id": envelope["cell_id"]}).json())
+                            pause_posted.set()
+                    elif envelope["type"] == "final":
+                        done.set()
 
-    worker = threading.Thread(target=run, daemon=True)
-    worker.start()
+    reader = threading.Thread(target=consume, daemon=True)
+    reader.start()
     try:
         assert started.wait(5), "the slow tool never started"
-        assert agent_runs.request_pause("cell-continue-tools") is True
+        assert pause_posted.wait(5), "the pause was never accepted"
         release.set()
-        worker.join(5)
+        assert done.wait(10), "the paused stream never produced a final"
+        reader.join(5)
     finally:
         release.set()
-        agent_runs.release_run("cell-continue-tools")
-    assert outcome["result"]["paused"] is True
+
+    paused_final = envelopes[-1]
+    assert pause_reply["ok"] is True
+    assert paused_final["type"] == "final"
+    assert paused_final["status"] == "paused"
     assert called == ["slow"]
+    paused_cell = paused_final["cell_id"]
 
-    envelopes = _consume_stream(
+    continuation = _consume_stream(
         live_app, "/api/agent/continue/stream",
-        {"cell_id": collector.cell_id})
+        {"cell_id": paused_cell})
 
-    start, final = envelopes[0], envelopes[-1]
+    start, final = continuation[0], continuation[-1]
     assert start["type"] == "start"
-    assert start["cell_id"] != collector.cell_id  # its own live run
+    assert start["cell_id"] != paused_cell  # its own live run
     assert final["type"] == "final"
     assert final["ok"] is True
     assert final["reply"] == "Finished after resume."

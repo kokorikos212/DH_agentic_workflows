@@ -39,6 +39,31 @@ if "src" not in sys.modules:
 from core.audio import AudioDownloader
 
 
+@pytest.fixture(scope="session", autouse=True)
+def isolated_user_data(tmp_path_factory):
+    """Keep every test's user data out of the repository checkout.
+
+    Registration, key settings and project sandboxes all resolve through
+    ``config.project_root`` (and ``src.auth.USERS_DIR`` for accounts).
+    Pointing both at a session temporary directory means a test run cannot
+    create or modify ``data/users`` in the checkout, whether or not an
+    individual test remembers to clean up after itself.
+    """
+    from src import auth as dh_auth
+    from src.config import config as dh_config
+
+    root = tmp_path_factory.mktemp("talos-data")
+    previous_root = dh_config.project_root
+    previous_users = dh_auth.USERS_DIR
+    dh_config.project_root = root
+    dh_auth.USERS_DIR = root / "data" / "users"
+    try:
+        yield root
+    finally:
+        dh_config.project_root = previous_root
+        dh_auth.USERS_DIR = previous_users
+
+
 class FakeYDL:
     """Minimal yt_dlp.YoutubeDL stand-in for offline download tests."""
 

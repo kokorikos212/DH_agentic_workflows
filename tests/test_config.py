@@ -37,6 +37,22 @@ class TestConfig:
         cfg = Config()
         assert cfg.output_dir == cfg.project_root / "output"
 
+    def test_test_suite_user_data_is_isolated_from_the_checkout(self):
+        """The suite must never create accounts or projects in data/users.
+
+        ``tests/conftest.py`` redirects the config singleton and the auth
+        module at a session temporary directory. Without that fixture, tests
+        that register users or resolve project sandboxes leave ``testuser``,
+        ``provtest`` and similar folders in the repository.
+        """
+        from src import auth
+        from src.config import config as suite_config
+
+        checkout = Path(__file__).resolve().parent.parent
+        assert suite_config.project_root != checkout
+        assert not suite_config.project_root.is_relative_to(checkout)
+        assert auth.USERS_DIR.is_relative_to(suite_config.project_root)
+
     def test_property_paths_are_absolute(self):
         """All path properties should be absolute Paths."""
         cfg = Config()

@@ -117,6 +117,7 @@ app.include_router(agent_router.router)
 # One-time user-data migrations (idempotent).
 auth_router.ensure_all_user_skeletons()
 auth_router.migrate_legacy_user_settings()
+auth_router.migrate_legacy_key_names()
 
 
 @app.get("/api/health")

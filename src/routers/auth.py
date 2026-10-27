@@ -9,7 +9,7 @@ import os
 import tempfile
 import zipfile
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Body, HTTPException, Query
 from fastapi.responses import FileResponse
@@ -27,9 +27,33 @@ logger = logging.getLogger("talos.routers.auth")
 
 router = APIRouter()
 
-# The pipeline/agent resolve "DEEPSEEK_KEY" / "HF_TOKEN"; the UI vault uses
-# friendly names, so map them before persisting.
-_KEY_NAME_MAP = {"deepseek": "DEEPSEEK_KEY", "hf": "HF_TOKEN"}
+# The pipeline/agent resolve "DEEPSEEK_KEY" / "HF_TOKEN" / "BRAVE_API_KEY";
+# the UI vault uses friendly names, so map them before persisting.
+_KEY_NAME_MAP = {
+    "deepseek": "DEEPSEEK_KEY",
+    "hf": "HF_TOKEN",
+    "brave": "BRAVE_API_KEY",
+}
+
+#: A real credential is far longer than a display suffix. A stored 4-char
+#: fragment (e.g. "2722") looks like a key to ``save_user_keys`` but shadows
+#: the working ``.env`` key, so every request fails with 401 instead.
+_MIN_KEY_LENGTH = 12
+
+
+def _validate_key(value: str) -> Optional[str]:
+    """Return why *value* cannot be a credential, or None when it looks sane.
+
+    Masked placeholders are the dangerous case: a mask saved into the vault
+    is indistinguishable from a key at call time, but always fails auth.
+    """
+    if "•" in value or "*" in value:
+        return "looks like a masked placeholder, not a key"
+    if len(value) < _MIN_KEY_LENGTH:
+        return f"too short ({len(value)} chars)"
+    if any(character.isspace() for character in value):
+        return "contains whitespace"
+    return None
 
 
 @router.post("/api/auth")
@@ -178,14 +202,30 @@ def api_save_keys(payload: Dict[str, Any] = Body(...)):
     from src.auth_keys import save_llm_provider, save_user_keys
 
     user_id = payload.get("user_id", "")
-    keys = {_KEY_NAME_MAP.get(str(k), str(k)): str(v)
-            for k, v in payload.get("keys", {}).items() if v}
+    clean: Dict[str, str] = {}
+    rejected: List[str] = []
+    for friendly, value in (payload.get("keys") or {}).items():
+        name = _KEY_NAME_MAP.get(str(friendly), str(friendly))
+        raw = str(value or "").strip()
+        if not raw:
+            # Empty means "leave the stored key alone"; the engine treats ""
+            # as a removal, so it must never reach save_user_keys from here.
+            continue
+        reason = _validate_key(raw)
+        if reason:
+            rejected.append(f"{name} ({reason})")
+            continue
+        clean[name] = raw
+
     msgs = []
-    if keys:
-        msgs.append(save_user_keys(user_id, keys))
+    if clean:
+        msgs.append(save_user_keys(user_id, clean))
     provider = payload.get("provider", "deepseek")
     msgs.append(save_llm_provider(user_id, provider))
-    return {"ok": True, "message": " | ".join(msgs)}
+    if rejected:
+        msgs.append("Ignored invalid key(s): " + "; ".join(rejected))
+    return {"ok": not rejected, "message": " | ".join(msgs),
+            "rejected": rejected}
 
 
 @router.get("/api/keys")
@@ -206,6 +246,33 @@ def ensure_all_user_skeletons() -> None:
                 ensure_user_skeleton(child)
     except Exception:
         pass
+
+
+def migrate_legacy_key_names() -> None:
+    """Rename vault keys saved under the UI's friendly names.
+
+    An early Enclave build posted ``brave``/``hf``/``deepseek`` directly. The
+    pipelines look up ``BRAVE_API_KEY``/``HF_TOKEN``/``DEEPSEEK_KEY``, so those
+    entries were silently invisible. The value is preserved; only the name
+    changes, and an existing correctly-named entry always wins.
+    """
+    try:
+        from src.auth import USERS_DIR
+        from src.auth_keys import load_user_keys, save_user_keys
+
+        for child in USERS_DIR.iterdir():
+            if not child.is_dir():
+                continue
+            stored = load_user_keys(child.name)
+            for legacy, vault_name in _KEY_NAME_MAP.items():
+                if legacy == vault_name or not stored.get(legacy):
+                    continue
+                if stored.get(vault_name):
+                    continue
+                save_user_keys(child.name,
+                               {vault_name: stored[legacy], legacy: ""})
+    except Exception:
+        logger.exception("legacy key-name migration failed")
 
 
 def migrate_legacy_user_settings() -> None:

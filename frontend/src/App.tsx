@@ -50,28 +50,52 @@ import {
   GripHorizontal,
   Columns2,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Square,
+  Brain,
+  Wrench,
+  Package,
+  AlertTriangle,
+  XCircle,
+  BarChart3,
+  type LucideIcon
 } from 'lucide-react';
 
-import { api, DiscourseGenre, HealthReport, ProcessedVideo } from './api';
+import {
+  api,
+  AgentTelemetryEntry,
+  AgentTelemetryEvent,
+  AgentTelemetryType,
+  AgentToolCallResult,
+  ChannelJobResult,
+  DiscourseGenre,
+  HealthReport,
+  IngestResponse,
+  JobSnapshot,
+  ProcessedVideo
+} from './api';
 import LoggingPage from './components/LoggingPage';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 interface GraphNodeData {
   id: string;
   label: string;
-  type: 'ibis:Issue' | 'ibis:Position' | 'schema:Person' | 'schema:Organization' | 'prov:Activity' | 'skos:Concept';
+  type: 'ibis:Issue' | 'ibis:Position' | 'schema:Person' | 'schema:Organization' | 'prov:Activity' | 'skos:Concept' | 'talos:AgentNode';
   speaker?: string;
   claimText?: string;
   timestamp?: string;
   weight?: number;
+  /** Obsidian workflow nodes: model id declared in frontmatter. */
+  model?: string;
+  /** Obsidian workflow nodes: full note body shown in the inspector HUD. */
+  systemPrompt?: string;
 }
 
 interface GraphEdgeData {
   source: string;
   target: string;
   label: string;
-  type: 'ibis:rebuts' | 'ibis:respondsTo' | 'ibis:asserts' | 'schema:about' | 'aif:conflicts' | 'schema:isBasedOn' | 'ibis:endorses' | 'aif:supports';
+  type: 'ibis:rebuts' | 'ibis:respondsTo' | 'ibis:asserts' | 'schema:about' | 'aif:conflicts' | 'schema:isBasedOn' | 'ibis:endorses' | 'aif:supports' | 'talos:passesOutputTo';
 }
 
 interface BenchmarkCase {
@@ -109,7 +133,32 @@ interface AgentToolCall {
   status: 'done' | 'running' | 'error';
   /** Full SPARQL text when the call was a graph query (details is truncated). */
   query?: string;
+  /** Set when the tool started a managed job (e.g. a collection download). */
+  job_id?: string;
 }
+
+/** The collection-download job the agent panel is following. Mirrors the
+ *  fields the card renders, so a poll only replaces this one object. */
+interface CollectionJobView {
+  jobId: string;
+  status: JobSnapshot['status'];
+  progress: number;
+  stage: string;
+  detail: string;
+  checkpoint?: JobSnapshot['checkpoint'];
+  error?: string | null;
+  stopRequested?: boolean;
+}
+
+/** A cell's lifecycle. `pause-pending` is the gap between the red button and
+ *  the loop reaching a boundary — an in-flight tool cannot be killed, so it is
+ *  allowed to finish; `paused` is the server's confirmation that it stopped. */
+type AgentCellStatus =
+  | 'running'
+  | 'pause-pending'
+  | 'paused'
+  | 'completed'
+  | 'failed';
 
 interface AgentMessage {
   id: string;
@@ -117,6 +166,14 @@ interface AgentMessage {
   content: string;
   timestamp: string;
   toolCalls?: AgentToolCall[];
+  /** Server-side run trace (LLM/tool timings); rendered collapsed. */
+  telemetry?: AgentTelemetryEntry[];
+  /** Live cell events; supersedes the legacy tool cards and run trace. */
+  events?: AgentTelemetryEvent[];
+  cellId?: string;
+  cellStatus?: AgentCellStatus;
+  taskDescription?: string;
+  totalDurationMs?: number;
   apiKeyUsed?: string;
   providerUsed?: string;
 }
@@ -135,7 +192,9 @@ const TYPE_COLOR_MAP: Record<string, string> = {
   'schema:Person': '#0EA5E9',
   'schema:Organization': '#14B8A6',
   'prov:Activity': '#0EA5E9',
-  'skos:Concept': '#8B5CF6'
+  'skos:Concept': '#8B5CF6',
+  // Obsidian workflow-vault agent nodes.
+  'talos:AgentNode': '#A855F7'
 };
 
 const EDGE_COLOR_MAP: Record<string, string> = {
@@ -146,7 +205,9 @@ const EDGE_COLOR_MAP: Record<string, string> = {
   'schema:about': '#8B5CF6',
   'schema:isBasedOn': '#6366F1',
   'ibis:endorses': '#10B981',
-  'aif:supports': '#10B981'
+  'aif:supports': '#10B981',
+  // Workflow data-flow edge (agent A outputs to agent B).
+  'talos:passesOutputTo': '#38BDF8'
 };
 
 const GENRE_LABELS: Record<DiscourseGenre, string> = {
@@ -170,12 +231,14 @@ function generatePyvisHtml(nodes: GraphNodeData[], edges: GraphEdgeData[]): stri
   const visNodes = nodes.map(n => {
     const bg = TYPE_COLOR_MAP[n.type] || '#0EA5E9';
     const shortLabel = abstractLabel(n.label, 7);
+    // Agent nodes read as pipeline stages, so they share the issue box.
+    const isBox = n.type === 'ibis:Issue' || n.type === 'talos:AgentNode';
 
     return {
       id: n.id,
       label: shortLabel,
-      shape: n.type === 'ibis:Issue' ? 'box' : 'dot',
-      size: n.type === 'ibis:Issue' ? 24 : 18,
+      shape: isBox ? 'box' : 'dot',
+      size: isBox ? 24 : 18,
       color: {
         background: bg,
         border: '#FFFFFF',
@@ -202,6 +265,11 @@ function generatePyvisHtml(nodes: GraphNodeData[], edges: GraphEdgeData[]): stri
       font: { color: '#CBD5E1', size: 10, align: 'middle', strokeWidth: 0 }
     };
   });
+
+  const hasAgentNodes = nodes.some(n => n.type === 'talos:AgentNode');
+  const agentLegendItem = hasAgentNodes
+    ? '<div class="legend-item"><span class="dot" style="background:#A855F7"></span> talos:AgentNode</div>'
+    : '';
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -272,6 +340,7 @@ function generatePyvisHtml(nodes: GraphNodeData[], edges: GraphEdgeData[]): stri
     <div class="legend-item"><span class="dot" style="background:#8B5CF6"></span> skos:Concept</div>
     <div class="legend-item"><span style="color:#EF4444;font-weight:bold;">&#8594;</span> ibis:rebuts</div>
     <div class="legend-item"><span style="color:#10B981;font-weight:bold;">&#8594;</span> aif:supports / ibis:endorses</div>
+    ${agentLegendItem}
   </div>
 
   <div id="network-viewport"></div>
@@ -787,6 +856,11 @@ const SCAN_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif',
   '.tif', '.tiff', '.pdf'];
 const TEXT_EXTENSIONS = ['.txt', '.md', '.json', '.vtt', '.srt', '.ttl'];
 
+/** Consecutive failed status polls tolerated before a job is reported lost.
+ *  A gateway in front of the server can answer 504 while the job itself keeps
+ *  running; one bad poll must never discard work that is still progressing. */
+const MAX_UNREACHABLE_POLLS = 4;
+
 const isTextFile = (file: File): boolean => {
   const name = file.name.toLowerCase();
   return TEXT_EXTENSIONS.some(ext => name.endsWith(ext));
@@ -797,6 +871,237 @@ const isScanFile = (file: File): boolean => {
   const name = file.name.toLowerCase();
   return SCAN_EXTENSIONS.some(ext => name.endsWith(ext));
 };
+
+/** Map the wire shape once; replies and failure paths share it. */
+const toAgentToolCalls = (calls?: AgentToolCallResult[]): AgentToolCall[] =>
+  (calls ?? []).map(tc => ({
+    tool: tc.tool,
+    details: tc.details,
+    status: tc.status === 'error' ? 'error' : 'done',
+    query: tc.query,
+    job_id: tc.job_id
+  }));
+
+/** The run trace the server writes as ``[agent]`` log lines, collapsed by
+ *  default. A native ``<details>`` keeps the disclosure stateless. */
+function AgentTelemetryLog({ entries }: { entries: AgentTelemetryEntry[] }) {
+  const reply = entries.find(entry => entry.kind === 'reply');
+  const total = reply?.seconds
+    ?? entries.reduce((sum, entry) => sum + (entry.seconds ?? 0), 0);
+  const format = (seconds?: number) => (seconds ?? 0).toFixed(1);
+
+  return (
+    <details className="mt-2.5 border-t border-slate-800/80 pt-1.5 group">
+      <summary className="flex items-center gap-1.5 text-[10px] font-mono text-slate-500 hover:text-slate-300 cursor-pointer select-none list-none">
+        <ChevronRight className="w-3 h-3 transition-transform group-open:rotate-90" />
+        <Activity className="w-3 h-3" />
+        <span className="uppercase tracking-wide">telemetry</span>
+        <span className="text-slate-600">•</span>
+        <span>{entries.length} events</span>
+        <span className="text-slate-600">•</span>
+        <span>{format(total)}s</span>
+      </summary>
+      <div className="mt-1.5 rounded-lg bg-slate-950 border border-slate-800 p-2 font-mono text-[10px] leading-relaxed text-slate-400 space-y-0.5">
+        {entries.map((entry, idx) => {
+          if (entry.kind === 'llm') {
+            return (
+              <div key={idx}>
+                <span className="text-indigo-400">iteration {entry.iteration}</span>
+                <span className="text-slate-500">: LLM call </span>
+                <span className="text-slate-200">{format(entry.seconds)}s</span>
+                <span className="text-slate-500"> ({entry.model})</span>
+              </div>
+            );
+          }
+          if (entry.kind === 'tool') {
+            return (
+              <div key={idx}>
+                <div>
+                  <span className="text-slate-500">tool call → </span>
+                  <span className={entry.status === 'error' ? 'text-rose-400' : 'text-sky-300'}>
+                    {entry.tool}
+                  </span>
+                </div>
+                <div className="pl-3">
+                  <span className="text-slate-500">tool {entry.tool} done in </span>
+                  <span className="text-slate-200">{format(entry.seconds)}s</span>
+                  <span className={entry.status === 'error' ? 'text-rose-400' : 'text-emerald-400'}>
+                    {' '}({entry.status === 'error' ? 'error' : 'done'})
+                  </span>
+                </div>
+              </div>
+            );
+          }
+          if (entry.kind === 'reply') {
+            return (
+              <div key={idx} className="text-emerald-400">
+                final reply in {format(entry.seconds)}s ({entry.chars} chars)
+              </div>
+            );
+          }
+          if (entry.kind === 'limit') {
+            return (
+              <div key={idx} className="text-amber-300">
+                stopped after the maximum tool iterations ({format(entry.seconds)}s)
+              </div>
+            );
+          }
+          if (entry.kind === 'paused') {
+            return (
+              <div key={idx} className="text-amber-300">
+                paused by user ({format(entry.seconds)}s)
+              </div>
+            );
+          }
+          return (
+            <div key={idx} className="text-rose-400 whitespace-pre-wrap break-words">
+              {entry.message}
+            </div>
+          );
+        })}
+      </div>
+    </details>
+  );
+}
+
+/** Icon and colour per event kind; unknown kinds fall back to a metric row. */
+const TELEMETRY_META: Record<AgentTelemetryType, {
+  icon: LucideIcon;
+  color: string;
+}> = {
+  thought: { icon: Brain, color: 'text-violet-300' },
+  tool_call: { icon: Wrench, color: 'text-sky-300' },
+  tool_result: { icon: Package, color: 'text-emerald-300' },
+  warning: { icon: AlertTriangle, color: 'text-amber-300' },
+  error: { icon: XCircle, color: 'text-rose-400' },
+  metric: { icon: BarChart3, color: 'text-slate-400' },
+};
+
+const CELL_STATUS_STYLES: Record<AgentCellStatus, string> = {
+  running: 'bg-blue-950 text-blue-300 border-blue-800 animate-pulse',
+  'pause-pending': 'bg-amber-950 text-amber-300 border-amber-800 animate-pulse',
+  paused: 'bg-amber-950 text-amber-300 border-amber-800',
+  completed: 'bg-emerald-950 text-emerald-400 border-emerald-800',
+  failed: 'bg-rose-950 text-rose-400 border-rose-800',
+};
+
+const CELL_STATUS_LABELS: Record<AgentCellStatus, string> = {
+  running: 'running',
+  'pause-pending': 'pause pending',
+  paused: 'paused',
+  completed: 'completed',
+  failed: 'failed',
+};
+
+const formatTelemetryMs = (ms?: number): string => {
+  const value = Math.max(0, ms ?? 0);
+  return value >= 1000 ? `${(value / 1000).toFixed(1)}s` : `${Math.round(value)}ms`;
+};
+
+/** One collapsible "Thought & Telemetry Cell" per agent turn.
+ *
+ * Collapsed, it carries the live status: the most recent step, the number of
+ * steps, the elapsed time and the run status. Expanded, it is the timeline the
+ * old ``[agent]`` log showed, with each event's JSON detail. A native
+ * ``<details>`` keeps the disclosure stateless and closes by default. */
+function AgentTelemetryCell({
+  events,
+  status,
+  cellId,
+  taskDescription,
+  totalDurationMs,
+}: {
+  events: AgentTelemetryEvent[];
+  status: AgentCellStatus;
+  cellId?: string;
+  taskDescription?: string;
+  totalDurationMs?: number;
+}) {
+  const latest = events[events.length - 1];
+  const elapsed = totalDurationMs ?? latest?.elapsed_ms ?? 0;
+
+  return (
+    <details
+      className="mt-2.5 mb-2 rounded-lg bg-slate-950 border border-slate-800 overflow-hidden group"
+      data-agent-cell
+      data-cell-id={cellId}
+      data-cell-status={status}
+    >
+      <summary className="px-2.5 py-1.5 text-[10px] font-mono text-slate-500 hover:text-slate-300 cursor-pointer select-none list-none">
+        <div className="flex items-center gap-1.5">
+          <ChevronRight className="w-3 h-3 shrink-0 transition-transform group-open:rotate-90" />
+          <span className="w-3.5 h-3.5 rounded-full border border-amber-400 bg-amber-500/20 flex items-center justify-center shrink-0">
+            <Star className="w-2 h-2 text-amber-400 fill-amber-400" />
+          </span>
+          <span className="font-semibold text-amber-300 shrink-0">Talos Agent</span>
+          <span className="text-slate-600 shrink-0">•</span>
+          <span className="uppercase tracking-wide shrink-0">thought &amp; telemetry</span>
+          <span
+            className={`ml-auto shrink-0 px-1.5 py-0.2 rounded border font-bold uppercase ${CELL_STATUS_STYLES[status]}`}
+          >
+            {CELL_STATUS_LABELS[status]}
+          </span>
+        </div>
+        <div className="flex items-center gap-1.5 pl-9 mt-0.5">
+          <span
+            className="truncate min-w-0 text-slate-400"
+            title={latest?.label || taskDescription || ''}
+          >
+            {latest?.label || taskDescription
+              || (status === 'running' ? 'starting…' : 'no events')}
+          </span>
+          <span className="ml-auto shrink-0 flex items-center gap-1.5">
+            <span>{events.length} steps</span>
+            <span className="text-slate-600">•</span>
+            <span className="tabular-nums">{formatTelemetryMs(elapsed)}</span>
+          </span>
+        </div>
+      </summary>
+      <div
+        className="border-t border-slate-800/80 px-2.5 py-1.5 font-mono text-[10px] leading-relaxed text-slate-400 max-h-72 overflow-y-auto space-y-0.5"
+        data-agent-timeline
+      >
+        {events.length === 0 && (
+          <div className="text-slate-500 animate-pulse">
+            waiting for the first event…
+          </div>
+        )}
+        {events.map((event, idx) => {
+          const meta = TELEMETRY_META[event.event_type] ?? TELEMETRY_META.metric;
+          const Icon = meta.icon;
+          return (
+            <div
+              key={`${event.elapsed_ms}-${idx}`}
+              className="flex items-start gap-1.5"
+              data-telemetry-type={event.event_type}
+            >
+              <span className="text-slate-600 tabular-nums shrink-0 pl-0.5">
+                [+{formatTelemetryMs(event.elapsed_ms)}]
+              </span>
+              <Icon className={`w-3 h-3 mt-0.5 shrink-0 ${meta.color}`} />
+              <div className="min-w-0 flex-1">
+                <span className={meta.color}>{event.label}</span>
+                {event.detail && Object.keys(event.detail).length > 0 && (
+                  <pre className="mt-0.5 mb-1 px-1.5 py-1 rounded bg-slate-900/70 border border-slate-800/70 text-[9px] leading-snug text-slate-500 whitespace-pre-wrap break-words max-h-28 overflow-y-auto">
+                    {JSON.stringify(event.detail)}
+                  </pre>
+                )}
+              </div>
+            </div>
+          );
+        })}
+        {status === 'running' && events.length > 0 && (
+          <div className="text-slate-500 animate-pulse pl-4">working…</div>
+        )}
+        {status === 'pause-pending' && (
+          <div className="text-amber-400/80 pl-4">
+            pause pending — finishing the current tool…
+          </div>
+        )}
+      </div>
+    </details>
+  );
+}
 
 export default function App() {
   // Screen Router (1: Gateway/Vault, 2: Ingestion, 3: Graph Studio)
@@ -812,12 +1117,31 @@ export default function App() {
   ]);
   const [newProjectName, setNewProjectName] = useState<string>('');
 
-  // Key Enclave
-  const [deepseekKey, setDeepseekKey] = useState<string>('sk-dsk9823489129031209381023');
-  const [hfToken, setHfToken] = useState<string>('hf_981249812904812093810293');
-  const [maskedKeys, setMaskedKeys] = useState<{ [k: string]: boolean }>({ ds: true, hf: true });
+  // Key Enclave. The fields start empty on purpose: the vault never hands a
+  // secret back to the browser, so there is nothing to prefill. Saving only
+  // sends fields the operator actually typed; an empty field leaves the
+  // stored key untouched instead of popping it.
+  const [deepseekKey, setDeepseekKey] = useState<string>('');
+  const [hfToken, setHfToken] = useState<string>('');
+  const [braveKey, setBraveKey] = useState<string>('');
+  const [maskedKeys, setMaskedKeys] = useState<{ [k: string]: boolean }>({ ds: true, hf: true, brave: true });
   const [llmProvider, setLlmProvider] = useState<string>('DeepSeek Chat (V3)');
   const [vaultSavedNotice, setVaultSavedNotice] = useState<string>('');
+  // Which vault names are present (values are masks, used only for the badge).
+  const [storedKeys, setStoredKeys] = useState<{ [name: string]: string }>({});
+
+  // Refresh the "stored" badges when the active user changes.
+  useEffect(() => {
+    let cancelled = false;
+    if (!currentUser) {
+      setStoredKeys({});
+      return;
+    }
+    api.getKeys(currentUser)
+      .then((r) => { if (!cancelled) setStoredKeys(r.keys || {}); })
+      .catch(() => { if (!cancelled) setStoredKeys({}); });
+    return () => { cancelled = true; };
+  }, [currentUser]);
 
   // Files in Sandbox
   const [projectFiles, setProjectFiles] = useState<Array<{ name: string; type: string; size: string; relPath: string }>>([
@@ -830,6 +1154,9 @@ export default function App() {
   // Documents produced by the most recent ingest run: the completion hand-off
   // on Screen 2. Reset at the start of every run.
   const [stagedDocs, setStagedDocs] = useState<Array<{ label: string; relPath: string }>>([]);
+  // Audio the most recent harvest saved into the sandbox, exposed as plain
+  // HTTP attachment links so a remote user can save it to their own device.
+  const [harvestDownloads, setHarvestDownloads] = useState<Array<{ label: string; href: string }>>([]);
 
   // Screen 2 Ingestion
   const [ingestMode, setIngestMode] = useState<'video' | 'audio' | 'scan' | 'channel'>('audio');
@@ -842,6 +1169,9 @@ export default function App() {
   const [scanLanguage, setScanLanguage] = useState<string>('Original');
   const [isHarvesting, setIsHarvesting] = useState<boolean>(false);
   const [harvestProgress, setHarvestProgress] = useState<number>(0);
+  /** Live one-line status from the running job (e.g. "3/12 completed —
+   *  downloading <track>"); the dock's progress row shows it as it changes. */
+  const [harvestDetail, setHarvestDetail] = useState<string>('');
   const [isDraggingFile, setIsDraggingFile] = useState<boolean>(false);
   const [uploadedFile, setUploadedFile] = useState<{
     file?: File;
@@ -992,10 +1322,60 @@ export default function App() {
   const [isAgentMaximized, setIsAgentMaximized] = useState<boolean>(false);
   const [agentInput, setAgentInput] = useState<string>('');
   const [isAgentThinking, setIsAgentThinking] = useState<boolean>(false);
+  // The red button's intermediate state: the pause reached the server and the
+  // loop is finishing the step already in flight.
+  const [isAgentPausePending, setIsAgentPausePending] = useState<boolean>(false);
+  // The run the Stop/Continue controls target: its cell_id (known once the
+  // stream's start envelope arrives), the reply row to update, the transport
+  // handle used as a fallback stop when no cell_id is known yet, and the
+  // events seen so far (kept for a continuation's concatenated cell).
+  const activeAgentRunRef = useRef<{
+    replyId: string;
+    cellId?: string;
+    controller: AbortController;
+    events: AgentTelemetryEvent[];
+  } | null>(null);
+  // The checkpoint the green Continue button can re-enter. It is set only
+  // when the server's final envelope confirms a pause (so the backend really
+  // saved a resumable state), and cleared once resumed or superseded.
+  const [pausedAgentRun, setPausedAgentRun] = useState<{
+    replyId: string;
+    cellId: string;
+    events: AgentTelemetryEvent[];
+  } | null>(null);
   // Which agent reply was last copied, so its button can flash a confirmation.
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
   const agentMessagesEndRef = useRef<HTMLDivElement>(null);
-  const agentInputRef = useRef<HTMLInputElement>(null);
+  const agentInputRef = useRef<HTMLTextAreaElement>(null);
+  // Floating window position in viewport pixels. Null keeps the default
+  // bottom-right anchor until the header is dragged for the first time.
+  const [agentWindowPos, setAgentWindowPos] = useState<{ left: number; top: number } | null>(null);
+  const [isAgentDragging, setIsAgentDragging] = useState(false);
+  const agentWindowRef = useRef<HTMLDivElement>(null);
+  const agentDragRef = useRef<{ pointerId: number; offsetX: number; offsetY: number } | null>(null);
+  // Explicit size once a resize handle is dragged; null keeps the responsive
+  // default width/height classes.
+  const [agentWindowSize, setAgentWindowSize] = useState<{ width: number; height: number } | null>(null);
+  const [isAgentResizing, setIsAgentResizing] = useState(false);
+  const agentResizeRef = useRef<{
+    pointerId: number;
+    dir: string;
+    startX: number;
+    startY: number;
+    startLeft: number;
+    startTop: number;
+    startWidth: number;
+    startHeight: number;
+  } | null>(null);
+  const AGENT_MIN_WIDTH = 340;
+  const AGENT_MIN_HEIGHT = 280;
+  // The layout viewport excludes scrollbars. window.innerWidth includes them,
+  // so clamping to it would let the window slide under the vertical scrollbar
+  // where the window and its resize grips cannot receive clicks.
+  const layoutViewport = () => ({
+    width: document.documentElement.clientWidth || window.innerWidth,
+    height: document.documentElement.clientHeight || window.innerHeight
+  });
 
   const [agentMessages, setAgentMessages] = useState<AgentMessage[]>([
     {
@@ -1003,10 +1383,16 @@ export default function App() {
       role: 'agent',
       timestamp: 'Online',
       content: `Greetings! I am your Talos Agentic Terminal, embedded directly into your active workspace.\n\nI have programmatic access to project files, multimodal ingestion pipelines, and SPARQL analytics—executing actions using your authenticated API enclave keys.\n\n**Common Commands:**\n• *"Create a file named debate_summary.ttl"*\n• *"Delete transcript_session_01.md"*\n• *"Ingest https://www.youtube.com/watch?v=parliament-live"*\n• *"List project files"* or *"Status"*\n\nHow can I assist your deliberation analysis?`,
-      apiKeyUsed: 'sk-dsk9...1023',
       providerUsed: 'DeepSeek Chat (V3)'
     }
   ]);
+
+  /** The collection job started by a tool call, followed while the panel is
+   *  open (the job itself lives on the server and survives panel changes). */
+  const [collectionJob, setCollectionJob] = useState<CollectionJobView | null>(null);
+  // A new job supersedes the previous poll loop; the token makes the old loop
+  // exit instead of overwriting the card with the old job's snapshot.
+  const collectionPollToken = useRef(0);
 
   useEffect(() => {
     if (isAgentOpen && !isAgentMinimized) {
@@ -1014,26 +1400,258 @@ export default function App() {
     }
   }, [agentMessages, isAgentOpen, isAgentMinimized, isAgentThinking]);
 
+  // The composer is a textarea so Shift+Enter can add a line; grow it with
+  // the draft up to a cap, then scroll, and shrink it again after sending.
+  useEffect(() => {
+    const el = agentInputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+  }, [agentInput, isAgentOpen, isAgentMinimized]);
+
+  // Drag the floating terminal by its header. Buttons in the header keep
+  // their own clicks; pointer capture keeps the drag alive when the cursor
+  // outruns the window. The position is clamped so the window cannot be
+  // dropped past a viewport edge.
+  const startAgentWindowDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isAgentMaximized) return;
+    if ((e.target as HTMLElement).closest('button, a, input, select, textarea')) return;
+    const el = agentWindowRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    agentDragRef.current = {
+      pointerId: e.pointerId,
+      offsetX: e.clientX - rect.left,
+      offsetY: e.clientY - rect.top
+    };
+    // Pin the window where it already sits, so switching from the CSS
+    // bottom/right anchor to explicit coordinates never moves it a pixel.
+    setAgentWindowPos({ left: rect.left, top: rect.top });
+    setIsAgentDragging(true);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  };
+
+  const moveAgentWindow = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = agentDragRef.current;
+    const el = agentWindowRef.current;
+    if (!drag || !el || drag.pointerId !== e.pointerId) return;
+    const rect = el.getBoundingClientRect();
+    const viewport = layoutViewport();
+    const maxLeft = Math.max(0, viewport.width - rect.width);
+    const maxTop = Math.max(0, viewport.height - rect.height);
+    setAgentWindowPos({
+      left: Math.min(Math.max(e.clientX - drag.offsetX, 0), maxLeft),
+      top: Math.min(Math.max(e.clientY - drag.offsetY, 0), maxTop)
+    });
+  };
+
+  const endAgentWindowDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!agentDragRef.current) return;
+    agentDragRef.current = null;
+    setIsAgentDragging(false);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  };
+
+  // Resize the floating terminal from any edge or corner. The window is
+  // pinned to explicit coordinates on the first move, so dragging a top/left
+  // handle shifts the origin while the opposite edge stays put. Sizes are
+  // clamped to the viewport and to a usable minimum.
+  const startAgentWindowResize = (e: React.PointerEvent<HTMLDivElement>, dir: string) => {
+    if (isAgentMaximized) return;
+    const el = agentWindowRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    agentResizeRef.current = {
+      pointerId: e.pointerId,
+      dir,
+      startX: e.clientX,
+      startY: e.clientY,
+      startLeft: rect.left,
+      startTop: rect.top,
+      startWidth: rect.width,
+      startHeight: rect.height
+    };
+    setAgentWindowPos({ left: rect.left, top: rect.top });
+    setAgentWindowSize({ width: rect.width, height: rect.height });
+    setIsAgentResizing(true);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    e.stopPropagation();
+    e.preventDefault();
+  };
+
+  const moveAgentWindowResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    const resize = agentResizeRef.current;
+    if (!resize || resize.pointerId !== e.pointerId) return;
+    const dx = e.clientX - resize.startX;
+    const dy = e.clientY - resize.startY;
+    let left = resize.startLeft;
+    let top = resize.startTop;
+    let width = resize.startWidth;
+    let height = resize.startHeight;
+
+    if (resize.dir.includes('e')) {
+      width = resize.startWidth + dx;
+    }
+    if (resize.dir.includes('s')) {
+      height = resize.startHeight + dy;
+    }
+    if (resize.dir.includes('w')) {
+      left = Math.max(0, Math.min(resize.startLeft + dx, resize.startLeft + resize.startWidth - AGENT_MIN_WIDTH));
+      width = resize.startLeft + resize.startWidth - left;
+    }
+    if (resize.dir.includes('n')) {
+      top = Math.max(0, Math.min(resize.startTop + dy, resize.startTop + resize.startHeight - AGENT_MIN_HEIGHT));
+      height = resize.startTop + resize.startHeight - top;
+    }
+
+    // Keep the window usable and on-screen. When an east/south drag reaches
+    // the viewport edge, the origin slides so the window can keep growing
+    // instead of stopping dead (the default open position is edge-anchored).
+    const viewport = layoutViewport();
+    width = Math.max(AGENT_MIN_WIDTH, Math.min(width, viewport.width - 8));
+    height = Math.max(AGENT_MIN_HEIGHT, Math.min(height, viewport.height - 8));
+    left = Math.min(Math.max(left, 0), Math.max(0, viewport.width - width));
+    top = Math.min(Math.max(top, 0), Math.max(0, viewport.height - height));
+
+    setAgentWindowPos({ left, top });
+    setAgentWindowSize({ width, height });
+  };
+
+  const endAgentWindowResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!agentResizeRef.current) return;
+    agentResizeRef.current = null;
+    setIsAgentResizing(false);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  };
+
+  // A window dragged near the right/bottom edge must not disappear when the
+  // browser shrinks; pull it back inside on resize.
+  const hasAgentWindowPos = agentWindowPos !== null;
+  useEffect(() => {
+    if (!hasAgentWindowPos || isAgentMaximized) return;
+    const keepInView = () => {
+      const el = agentWindowRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const viewport = layoutViewport();
+      const maxLeft = Math.max(0, viewport.width - rect.width);
+      const maxTop = Math.max(0, viewport.height - rect.height);
+      setAgentWindowPos(pos => pos ? {
+        left: Math.min(pos.left, maxLeft),
+        top: Math.min(pos.top, maxTop)
+      } : pos);
+      // A manually sized window also has to fit a shrinking viewport.
+      setAgentWindowSize(size => size ? {
+        width: Math.max(AGENT_MIN_WIDTH, Math.min(size.width, viewport.width - 8)),
+        height: Math.max(AGENT_MIN_HEIGHT, Math.min(size.height, viewport.height - 8))
+      } : size);
+    };
+    window.addEventListener('resize', keepInView);
+    return () => window.removeEventListener('resize', keepInView);
+  }, [hasAgentWindowPos, isAgentMaximized]);
+
+  /** The red button: stop the active run at the server's next boundary.
+   *
+   * A tool already executing cannot be killed safely, so the backend lets it
+   * finish and checks the pause between tool calls and between completion
+   * chunks. The row shows "pause pending" immediately and settles on "paused"
+   * only when the stream's final envelope confirms the loop has stopped. */
+  const handlePauseAgent = async () => {
+    const run = activeAgentRunRef.current;
+    if (!run || isAgentPausePending) return;
+
+    setIsAgentPausePending(true);
+    setAgentMessages(prev => prev.map(msg =>
+      msg.id === run.replyId
+        ? {
+            ...msg,
+            cellStatus: 'pause-pending',
+            content: 'Pause pending — completing the current tool before pausing…',
+          }
+        : msg));
+
+    if (!run.cellId) {
+      // The start envelope has not named the run yet. Closing the stream is
+      // the only handle available; the server treats the disconnect as a stop.
+      run.controller.abort();
+      return;
+    }
+
+    try {
+      const res = await api.pauseAgent(run.cellId);
+      // `not-running` means the run finished in the milliseconds before the
+      // click; its final envelope is already on the way and will settle the row.
+      if (!res.ok && activeAgentRunRef.current === run) {
+        addLog(`Agent pause was too late: ${res.status ?? 'not running'}`);
+      }
+    } catch (err) {
+      if (activeAgentRunRef.current !== run) return; // already settled
+      const message = err instanceof Error ? err.message : String(err);
+      addLog(`Agent pause request failed (${message}); stopping the stream.`);
+      run.controller.abort();
+    }
+  };
+
   const handleSendAgentMessage = async (rawText?: string) => {
     const textToSend = rawText !== undefined ? rawText : agentInput;
     const trimmed = textToSend.trim();
     if (!trimmed || isAgentThinking) return;
 
+    // A new message starts a different process; the paused checkpoint is no
+    // longer the thing this conversation is doing.
+    setPausedAgentRun(null);
     setAgentInput('');
-    const userMsgId = `usr-${Date.now()}`;
+    const sentAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const userMsg: AgentMessage = {
-      id: userMsgId,
+      id: `usr-${Date.now()}`,
       role: 'user',
       content: trimmed,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      timestamp: sentAt
     };
 
-    setAgentMessages(prev => [...prev, userMsg]);
-    setIsAgentThinking(true);
+    // The vault only returns a mask; identify the stored key by that mask
+    // rather than by a plaintext value the browser should never hold.
+    const activeKeyFormatted = (llmProvider.startsWith('DeepSeek')
+      ? storedKeys.DEEPSEEK_KEY
+      : storedKeys.HF_TOKEN) || 'server key';
 
-    const activeKeyFormatted = maskedKeys.ds
-      ? `${deepseekKey.slice(0, 7)}...${deepseekKey.slice(-4)}`
-      : deepseekKey;
+    // The cell appears immediately, running, and fills in while the model and
+    // its tools work; the final reply replaces the placeholder's empty body.
+    const replyId = `agent-${Date.now()}`;
+    const runningMsg: AgentMessage = {
+      id: replyId,
+      role: 'agent',
+      content: '',
+      timestamp: sentAt,
+      events: [],
+      cellStatus: 'running',
+      taskDescription: trimmed,
+      apiKeyUsed: activeKeyFormatted,
+      providerUsed: 'DeepSeek Chat'
+    };
+
+    setAgentMessages(prev => [...prev, userMsg, runningMsg]);
+    setIsAgentThinking(true);
+    setIsAgentPausePending(false);
+
+    const controller = new AbortController();
+    const run = {
+      replyId,
+      controller,
+      cellId: undefined as string | undefined,
+      events: [] as AgentTelemetryEvent[],
+    };
+    activeAgentRunRef.current = run;
+
+    const patchReply = (patch: Partial<AgentMessage>) => {
+      setAgentMessages(prev => prev.map(msg =>
+        msg.id === replyId ? { ...msg, ...patch } : msg));
+    };
 
     try {
       // Real DeepSeek agent with the Digital_Humanities pipeline tool map
@@ -1045,38 +1663,234 @@ export default function App() {
       // The corpus on screen and the active graph ride beside the message, so
       // the agent can read them via its own tools (never as model-supplied
       // arguments).
-      const res = await api.agent(trimmed, currentUser, activeProject, history, {
-        corpus: corpusBuffer.slice(0, AGENT_CORPUS_MAX),
-        ttl: activeTtl,
+      const res = await api.agentStream(
+        trimmed, currentUser, activeProject, history,
+        {
+          corpus: corpusBuffer.slice(0, AGENT_CORPUS_MAX),
+          ttl: activeTtl,
+        },
+        {
+          onStart: start => {
+            run.cellId = start.cell_id;
+            patchReply({
+              cellId: start.cell_id,
+              taskDescription: start.task_description,
+            });
+          },
+          // Append to this message's own rows; a burst of events never
+          // rewrites the rest of the conversation.
+          onEvent: event => {
+            run.events = [...run.events, event];
+            setAgentMessages(prev => prev.map(msg =>
+              msg.id === replyId
+                ? { ...msg, events: [...(msg.events ?? []), event] }
+                : msg));
+          },
+        },
+        controller.signal
+      );
+      // The final envelope carries the authoritative trace. Keep the rows the
+      // stream already delivered if an older server omits them.
+      const finalEvents = res.events ?? res.trace?.events;
+      const wasPaused = res.paused === true || res.status === 'paused';
+      patchReply({
+        role: res.ok || wasPaused ? 'agent' : 'system',
+        content: wasPaused
+          ? (res.reply || 'Paused by user.')
+          : res.ok
+            ? (res.reply || '(no reply)')
+            : `Agent error: ${res.error || 'agent failed'}`,
+        toolCalls: toAgentToolCalls(res.tool_calls),
+        telemetry: res.telemetry ?? [],
+        cellId: res.cell_id,
+        cellStatus: wasPaused
+          ? 'paused'
+          : !res.ok || res.status === 'failed' ? 'failed' : 'completed',
+        totalDurationMs: res.total_duration_ms,
+        ...(finalEvents ? { events: finalEvents } : {}),
       });
-      if (!res.ok) throw new Error(res.error || 'agent failed');
-
-      const agentMsg: AgentMessage = {
-        id: `agent-${Date.now()}`,
-        role: 'agent',
-        content: res.reply || '(no reply)',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        toolCalls: (res.tool_calls ?? []).map(tc => ({
-          tool: tc.tool,
-          details: tc.details,
-          status: tc.status === 'error' ? 'error' : 'done',
-          query: tc.query
-        })),
-        apiKeyUsed: activeKeyFormatted || 'unset',
-        providerUsed: 'DeepSeek Chat'
-      };
-      setAgentMessages(prev => [...prev, agentMsg]);
+      if (wasPaused) {
+        // The server checkpointed the loop; offer to re-enter it.
+        if (res.cell_id) {
+          setPausedAgentRun({
+            replyId,
+            cellId: res.cell_id,
+            events: finalEvents ?? run.events,
+          });
+        }
+        addLog('Agent run paused by user.');
+        return;
+      }
+      if (!res.ok) {
+        addLog(`Agent request failed: ${res.error || 'agent failed'}`);
+        return;
+      }
+      // A tool that started a managed download returns its job id; follow it
+      // in the panel so progress, checkpoints and stop are one click away.
+      const startedJobId = (res.tool_calls ?? [])
+        .map(tc => tc.job_id)
+        .filter((id): id is string => Boolean(id))
+        .pop();
+      if (startedJobId) {
+        void followCollectionJob(startedJobId);
+      }
     } catch (err) {
+      if (controller.signal.aborted) {
+        // The red button closed the transport (before the server named the
+        // run, or after the pause request itself failed); the stop is still
+        // deliberate, so this is the settled `paused` state, not an error.
+        patchReply({
+          role: 'agent',
+          content: 'Paused by user.',
+          cellStatus: 'paused',
+        });
+        if (run.cellId) {
+          // A disconnect is also a stop: if the server checkpointed the run,
+          // its cell id is the handle Continue needs.
+          setPausedAgentRun({
+            replyId,
+            cellId: run.cellId,
+            events: run.events,
+          });
+        }
+        addLog('Agent run paused by user.');
+        return;
+      }
       const message = err instanceof Error ? err.message : String(err);
-      setAgentMessages(prev => [...prev, {
-        id: `agent-${Date.now()}`,
+      patchReply({
         role: 'system',
         content: `Agent error: ${message}`,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      }]);
+        cellStatus: 'failed',
+      });
       addLog(`Agent request failed: ${message}`);
     } finally {
       setIsAgentThinking(false);
+      setIsAgentPausePending(false);
+      if (activeAgentRunRef.current === run) {
+        activeAgentRunRef.current = null;
+      }
+    }
+  };
+
+  /** The green button: re-enter the paused loop instead of starting over.
+   *
+   * The server checkpoint holds the interrupted conversation, its tool log
+   * and any tool calls the pause skipped. The continuation is a new streamed
+   * run (new cell id) and can be paused again; its events are appended to the
+   * same chat row so the cell reads as one continuous process. */
+  const handleContinueAgent = async () => {
+    const paused = pausedAgentRun;
+    if (!paused || isAgentThinking) return;
+
+    const { replyId, cellId, events: priorEvents } = paused;
+    setPausedAgentRun(null);
+    setIsAgentThinking(true);
+    setIsAgentPausePending(false);
+    setAgentMessages(prev => prev.map(msg =>
+      msg.id === replyId
+        ? { ...msg, cellStatus: 'running', content: '', events: priorEvents }
+        : msg));
+
+    const controller = new AbortController();
+    const run = {
+      replyId,
+      controller,
+      cellId: undefined as string | undefined,
+      events: priorEvents,
+    };
+    activeAgentRunRef.current = run;
+
+    const patchReply = (patch: Partial<AgentMessage>) => {
+      setAgentMessages(prev => prev.map(msg =>
+        msg.id === replyId ? { ...msg, ...patch } : msg));
+    };
+
+    try {
+      const res = await api.continueAgentStream(cellId, {
+        onStart: start => {
+          run.cellId = start.cell_id;
+          patchReply({ cellId: start.cell_id });
+        },
+        onEvent: event => {
+          run.events = [...run.events, event];
+          setAgentMessages(prev => prev.map(msg =>
+            msg.id === replyId
+              ? { ...msg, events: [...(msg.events ?? []), event] }
+              : msg));
+        },
+      }, controller.signal);
+
+      const continuationEvents = res.events ?? res.trace?.events
+        ?? run.events.slice(priorEvents.length);
+      const allEvents = [...priorEvents, ...continuationEvents];
+      const wasPaused = res.paused === true || res.status === 'paused';
+      patchReply({
+        role: res.ok || wasPaused ? 'agent' : 'system',
+        content: wasPaused
+          ? (res.reply || 'Paused by user.')
+          : res.ok
+            ? (res.reply || '(no reply)')
+            : `Agent error: ${res.error || 'agent failed'}`,
+        toolCalls: toAgentToolCalls(res.tool_calls),
+        telemetry: res.telemetry ?? [],
+        cellId: res.cell_id ?? run.cellId ?? cellId,
+        cellStatus: wasPaused
+          ? 'paused'
+          : !res.ok || res.status === 'failed' ? 'failed' : 'completed',
+        totalDurationMs: res.total_duration_ms,
+        events: allEvents,
+      });
+      if (wasPaused) {
+        setPausedAgentRun({
+          replyId,
+          cellId: res.cell_id ?? run.cellId ?? cellId,
+          events: allEvents,
+        });
+        addLog('Agent run paused by user.');
+        return;
+      }
+      if (!res.ok) {
+        addLog(`Agent continuation failed: ${res.error || 'agent failed'}`);
+        return;
+      }
+      addLog('Agent run continued to completion.');
+      const startedJobId = (res.tool_calls ?? [])
+        .map(tc => tc.job_id)
+        .filter((id): id is string => Boolean(id))
+        .pop();
+      if (startedJobId) {
+        void followCollectionJob(startedJobId);
+      }
+    } catch (err) {
+      if (controller.signal.aborted) {
+        patchReply({
+          role: 'agent',
+          content: 'Paused by user.',
+          cellStatus: 'paused',
+        });
+        if (run.cellId) {
+          setPausedAgentRun({
+            replyId,
+            cellId: run.cellId,
+            events: run.events,
+          });
+        }
+        addLog('Agent run paused by user.');
+        return;
+      }
+      const message = err instanceof Error ? err.message : String(err);
+      patchReply({
+        role: 'system',
+        content: `Agent error: ${message}`,
+        cellStatus: 'failed',
+      });
+      addLog(`Agent continuation failed: ${message}`);
+    } finally {
+      setIsAgentThinking(false);
+      setIsAgentPausePending(false);
+      if (activeAgentRunRef.current === run) {
+        activeAgentRunRef.current = null;
+      }
     }
   };
 
@@ -1377,6 +2191,7 @@ export default function App() {
   const [liveGraph, setLiveGraph] = useState<{ nodes: GraphNodeData[]; edges: GraphEdgeData[] } | null>(null);
   const [activeTtl, setActiveTtl] = useState<string>(BENCHMARK_CASES[0].ttl);
   const [isSavingGraph, setIsSavingGraph] = useState(false);
+  const [isLoadingWorkflow, setIsLoadingWorkflow] = useState(false);
   const [graphSaved, setGraphSaved] = useState(false);
   const [health, setHealth] = useState<HealthReport | null>(null);
   const displayGraph = liveGraph || { nodes: currentCase.nodes, edges: currentCase.edges };
@@ -1793,11 +2608,43 @@ export default function App() {
     return () => window.removeEventListener('message', handleMessage);
   }, []);
 
+  // Pull a server-side harvest into the transcription panel exactly as if it
+  // had been dropped there: the same staged shape the Whisper button reads.
+  // Nothing is transcribed here — the user starts that when they choose to.
+  const stageHarvestedAudio = async (relPath: string) => {
+    const name = relPath.split('/').pop() || 'harvested.mp3';
+    const res = await fetch(api.downloadUrl(currentUser, activeProject, relPath));
+    if (!res.ok) {
+      throw new Error(`Could not retrieve harvested audio (${res.status})`);
+    }
+    const blob = await res.blob();
+    const file = new File([blob], name, { type: blob.type || 'audio/mpeg' });
+    const sizeStr = file.size > 1024 * 1024
+      ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
+      : `${(file.size / 1024).toFixed(1)} KB`;
+    let objectUrl: string | undefined;
+    try {
+      objectUrl = URL.createObjectURL(file);
+    } catch {
+      // Audio preview stays unavailable; the staged file is still usable.
+    }
+    setUploadedFile({
+      file,
+      name,
+      size: sizeStr,
+      type: file.type || 'audio/mpeg',
+      url: objectUrl,
+    });
+    setIngestMode('audio');
+  };
+
   // Execute Ingestion → yt-media-pipeline harvester + Whisper ASR / HF VLM OCR
   const handleRunIngestion = async () => {
     setIsHarvesting(true);
     setHarvestProgress(15);
+    setHarvestDetail('');
     setStagedDocs([]);
+    setHarvestDownloads([]);
     addLog(`Initiating harvesting for mode [${ingestMode.toUpperCase()}]`);
     if (ingestMode === 'audio' && uploadedFile) {
       addLog(`Transcribing file "${uploadedFile.name}" via Whisper ASR (${audioLanguage}, task=${audioTask})...`);
@@ -1835,39 +2682,68 @@ export default function App() {
         setIsHarvesting(false);
         return;
       } else if (ingestMode === 'video') {
-        const res = await api.ingestStream(streamUrl, streamFormat, audioLanguage, currentUser, activeProject);
+        // Harvesting downloads the audio and stops there. Whisper is started
+        // by the user from the transcription panel, where the language and
+        // task are chosen — it used to run here before they could choose.
+        // The download runs as a managed job so the dock can follow the queue
+        // live: how many tracks exist, which one is downloading, how many are
+        // done — instead of one opaque request that ends in silence or error.
+        const started = await api.downloadStreamJob(
+          streamUrl, streamFormat, currentUser, activeProject);
+        let res: IngestResponse | null;
+        if (started.job_id) {
+          addLog(`Download job ${started.job_id} started — following the queue…`);
+          res = await pollDownloadJob(started.job_id);
+        } else if (started.ok && (started.audio_rel_path || started.kind === 'playlist')) {
+          // The backend ran the harvest inside the request (no managed jobs).
+          // Use its result: the audio is on disk and must still be staged.
+          addLog('Download finished — staging the harvested audio…');
+          res = started;
+        } else {
+          throw new Error(started.error || 'could not start the download job');
+        }
+        if (!res) return;  // the poller already logged the failure
         // A playlist initiator is a download-only harvest: the tracks land in
-        // input/audio/<playlist title>/ and there is no transcript to pipe into
-        // the corpus buffer, so the run finishes here with the file list.
+        // input/audio/<playlist title>/ and there is no single file to stage.
         if (res.ok && res.kind === 'playlist') {
           const files = res.files || [];
           addLog(`Playlist "${res.playlist_title}" harvested: ${files.length} file(s) → ${res.directory}`);
           files.forEach(f => addLog(`  ✓ ${f.split('/').pop()}`));
           (res.stages || []).forEach(s =>
             addLog(`  · ${s.stage}: ${s.ok ? 'ok' : 'FAILED'} in ${s.seconds}s${s.detail ? ` — ${s.detail}` : ''}`));
+          // A playlist is a batch download: one archive keeps the tracks
+          // together, numbered in playlist order.
+          if (res.directory_rel_path) {
+            setHarvestDownloads([{
+              label: `Download "${res.playlist_title}" — ${files.length} track(s), ZIP`,
+              href: api.downloadZipUrl(currentUser, activeProject, res.directory_rel_path),
+            }]);
+          }
           await refreshSandbox();
           setHarvestProgress(100);
           setIsHarvesting(false);
           return;
         }
-        if (!res.ok || !res.text) throw new Error(res.error || 'stream harvest returned no transcript');
-        text = res.text;
-        // The stream pipeline ends with graph synthesis — adopt the live graph
-        if (res.nodes && res.edges && res.nodes.length) {
-          setLiveGraph({ nodes: res.nodes, edges: res.edges });
-          setActiveTtl(res.ttl ?? activeTtl);
-          setSelectedNode(res.nodes[1] || res.nodes[0] || null);
-          addLog(`Ingestion pipeline synthesized a live graph (${res.nodes.length} nodes, ${res.edges.length} edges).`);
+        if (!res.ok || !res.audio_rel_path) {
+          throw new Error(res.error || 'stream harvest returned no audio');
         }
-        addLog(`Video registered in yt-media-pipeline SQL DB: ${res.db_registered ? 'yes' : 'no'}${res.video_id ? ` (id: ${res.video_id})` : ''}.`);
-        // The stream pipeline persists its transcript — stage it for the Studio.
-        if (res.rel_path) {
-          setStagedDocs([{ label: res.video_id || res.rel_path, relPath: res.rel_path }]);
-          await refreshSandbox();
-        }
-        // Per-stage timings from the backend pipeline (download → SQL → ASR → synthesis)
+        const audioName = res.audio_rel_path.split('/').pop() || 'harvested audio';
+        // Hand the downloaded track to the transcription panel, staged the
+        // same way a dropped file is — the Whisper button is the only way it
+        // starts, so the language and task are chosen before any ASR runs.
+        await stageHarvestedAudio(res.audio_rel_path);
+        setHarvestDownloads([{
+          label: `Download MP3 — ${audioName}`,
+          href: api.downloadUrl(currentUser, activeProject, res.audio_rel_path),
+        }]);
+        await refreshSandbox();
+        addLog(`Harvested "${audioName}" — staged in the transcription panel. Press "Transcribe File with Whisper ASR" when ready.`);
+        // Per-stage timings from the backend pipeline (download only)
         (res.stages || []).forEach(s =>
           addLog(`  · ${s.stage}: ${s.ok ? 'ok' : 'FAILED'} in ${s.seconds}s${s.detail ? ` — ${s.detail}` : ''}`));
+        setHarvestProgress(100);
+        setIsHarvesting(false);
+        return;
       } else if (ingestMode === 'audio') {
         if (!uploadedFile?.file) throw new Error('No audio file staged — upload or drop one first.');
         if (uploadedFile.content) {
@@ -1905,11 +2781,18 @@ export default function App() {
   // The backend guarantees every job ends at 100% progress with a terminal
   // log line, so the harvest bar always completes deterministically.
   const pollChannelJob = async (jobId: string) => {
-    let logIdx = 0;
+    // The snapshot carries only the most recent lines; `log_total` is the
+    // absolute count, so this cursor keeps following the log after the
+    // window starts sliding instead of freezing at its length.
+    let cursor = 0;
+    // The job runs on the server; a proxy in front of it can drop a poll
+    // (504) without the job failing. Give a short outage time to clear.
+    let unreachable = 0;
     for (;;) {
       await new Promise(r => setTimeout(r, 1500));
       try {
-        const jr = await api.jobStatus(jobId);
+        const jr = await api.jobStatus<ChannelJobResult>(jobId);
+        unreachable = 0;
         if (!jr.ok || !jr.job) {
           addLog(`Job ${jobId} status unavailable: ${jr.error || 'unknown error'}`);
           setHarvestProgress(100);
@@ -1918,10 +2801,13 @@ export default function App() {
         }
         const job = jr.job;
         setHarvestProgress(job.progress);
-        if (job.logs.length > logIdx) {
-          job.logs.slice(logIdx).forEach(l => addLog(`[job] ${l}`));
-          logIdx = job.logs.length;
+        if (job.detail) setHarvestDetail(job.detail);
+        const start = job.log_total - job.logs.length;
+        const from = Math.max(cursor, start);
+        if (job.log_total > from) {
+          job.logs.slice(from - start).forEach(l => addLog(`[job] ${l}`));
         }
+        cursor = job.log_total;
         if (job.status === 'completed') {
           setHarvestProgress(100);
           setIsHarvesting(false);
@@ -1951,11 +2837,183 @@ export default function App() {
           return;
         }
       } catch (err) {
+        unreachable += 1;
+        const reason = err instanceof Error ? err.message : String(err);
+        if (unreachable <= MAX_UNREACHABLE_POLLS) {
+          addLog(`Job ${jobId} status unreachable (${reason}) — retrying…`);
+          continue;
+        }
         setHarvestProgress(100);
         setIsHarvesting(false);
-        addLog(`Job polling failed: ${err instanceof Error ? err.message : String(err)}`);
+        addLog(`Job polling failed: ${reason}`);
         return;
       }
+    }
+  };
+
+  // Follow a download job and stream the engine's own events into the dock:
+  // playlist size, the title downloading now, and each file as it lands.
+  // Returns the pipeline result, or null when the run failed — the failure is
+  // already in the dock, so the caller only has to stop.
+  const pollDownloadJob = async (jobId: string): Promise<IngestResponse | null> => {
+    let cursor = 0;
+    // Everything the download does happens on the server. A gateway answering
+    // 504 says nothing about the job, so a transient failure must not abandon
+    // a run that is still writing files — retry before giving up.
+    let unreachable = 0;
+    for (;;) {
+      await new Promise(r => setTimeout(r, 1500));
+      try {
+        const jr = await api.jobStatus<IngestResponse>(jobId);
+        unreachable = 0;
+        if (!jr.ok || !jr.job) {
+          addLog(`Download job ${jobId} status unavailable: ${jr.error || 'unknown error'}`, 'error');
+          setHarvestProgress(100);
+          setIsHarvesting(false);
+          return null;
+        }
+        const job = jr.job;
+        setHarvestProgress(job.progress);
+        if (job.detail) setHarvestDetail(job.detail);
+        const start = job.log_total - job.logs.length;
+        const from = Math.max(cursor, start);
+        if (job.log_total > from) {
+          job.logs.slice(from - start).forEach(l => addLog(l));
+        }
+        cursor = job.log_total;
+        if (job.status === 'completed') {
+          setHarvestProgress(100);
+          setIsHarvesting(false);
+          return job.result ?? null;
+        }
+        if (job.status === 'failed') {
+          addLog(`Download FAILED: ${job.error || job.detail || 'see server logs'}`, 'error');
+          setHarvestProgress(100);
+          setIsHarvesting(false);
+          return null;
+        }
+      } catch (err) {
+        unreachable += 1;
+        const reason = err instanceof Error ? err.message : String(err);
+        if (unreachable <= MAX_UNREACHABLE_POLLS) {
+          addLog(`Download status unreachable (${reason}) — retrying…`);
+          continue;
+        }
+        addLog(`Download status unreachable after ${unreachable} tries: ${reason}. ` +
+               'The download may still finish on the server — check the sandbox files.', 'error');
+        setHarvestProgress(100);
+        setIsHarvesting(false);
+        return null;
+      }
+    }
+  };
+
+  // Follow a collection-download job from the agent panel. Unlike the
+  // ingestion pollers this touches no harvest state: the download runs while
+  // the operator is anywhere in the Studio. Server log lines are copied into
+  // the telemetry dock; the card shows the live stage and any checkpoint.
+  const followCollectionJob = async (jobId: string) => {
+    const token = ++collectionPollToken.current;
+    setCollectionJob({
+      jobId,
+      status: 'queued',
+      progress: 0,
+      stage: 'queued',
+      detail: 'Waiting for the worker to start…'
+    });
+    let cursor = 0;
+    let unreachable = 0;
+    for (;;) {
+      await new Promise(r => setTimeout(r, 1500));
+      if (collectionPollToken.current !== token) return;
+      try {
+        const jr = await api.jobStatus(jobId);
+        if (collectionPollToken.current !== token) return;
+        unreachable = 0;
+        if (!jr.ok || !jr.job) {
+          addLog(`Collection job ${jobId} status unavailable: ${jr.error || 'unknown error'}`, 'error');
+          setCollectionJob(prev => prev
+            ? { ...prev, status: 'failed', error: jr.error || 'status unavailable' }
+            : prev);
+          return;
+        }
+        const job = jr.job;
+        setCollectionJob(prev => ({
+          jobId,
+          status: job.status,
+          progress: job.progress,
+          stage: job.stage,
+          detail: job.detail,
+          checkpoint: job.checkpoint,
+          error: job.error,
+          stopRequested: prev?.stopRequested && job.status !== 'cancelled'
+        }));
+        const start = job.log_total - job.logs.length;
+        const from = Math.max(cursor, start);
+        if (job.log_total > from) {
+          job.logs.slice(from - start).forEach(l => addLog(`[collection] ${l}`));
+        }
+        cursor = job.log_total;
+        if (job.status === 'completed') {
+          addLog(`Collection download ${jobId} completed.`);
+          return;
+        }
+        if (job.status === 'failed') {
+          addLog(`Collection download ${jobId} FAILED: ${job.error || job.detail || 'see server logs'}`, 'error');
+          return;
+        }
+        if (job.status === 'cancelled') {
+          addLog(`Collection download ${jobId} stopped; files already downloaded remain in the sandbox.`, 'warn');
+          return;
+        }
+      } catch (err) {
+        unreachable += 1;
+        const reason = err instanceof Error ? err.message : String(err);
+        if (unreachable <= MAX_UNREACHABLE_POLLS) {
+          addLog(`Collection job ${jobId} status unreachable (${reason}) — retrying…`);
+          continue;
+        }
+        addLog(`Collection job ${jobId} status unreachable after ${unreachable} tries: ${reason}. ` +
+               'The download may still finish on the server.', 'error');
+        setCollectionJob(prev => prev ? { ...prev, status: 'failed', error: reason } : prev);
+        return;
+      }
+    }
+  };
+
+  // Continue past a safe-download checkpoint, or ask the worker to stop.
+  const controlCollectionJob = async (action: 'stop' | 'continue') => {
+    if (!collectionJob) return;
+    const jobId = collectionJob.jobId;
+    try {
+      const r = await api.jobControl(jobId, action);
+      if (!r.ok) {
+        addLog(`Collection job control failed: ${r.error || 'unknown error'}`, 'error');
+        return;
+      }
+      if (!r.changed) {
+        addLog(`Collection job ${jobId}: ${action} had no effect (status: ${r.job?.status || 'terminal'}).`, 'warn');
+      } else {
+        addLog(action === 'continue'
+          ? `Collection job ${jobId}: continuing past the checkpoint.`
+          : `Collection job ${jobId}: stop requested — finishing the current track.`,
+          action === 'stop' ? 'warn' : 'info');
+      }
+      const job = r.job;
+      if (job) {
+        setCollectionJob(prev => prev ? {
+          ...prev,
+          status: job.status,
+          progress: job.progress,
+          stage: job.stage,
+          detail: job.detail,
+          checkpoint: job.checkpoint,
+          error: job.error,
+          stopRequested: action === 'stop' ? true : prev.stopRequested
+        } : prev);
+      }
+    } catch (err) {
+      addLog(`Collection job control failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
     }
   };
 
@@ -2057,6 +3115,48 @@ export default function App() {
     }
   };
 
+  // Load the project's Obsidian workflow vault onto the same canvas. Each
+  // note body rides along as `systemPrompt`, so selecting an agent node fills
+  // the inspector HUD without a second request.
+  const handleLoadWorkflowGraph = async () => {
+    setIsLoadingWorkflow(true);
+    addLog(`Loading the workflow vault for project ${activeProject}...`);
+    try {
+      const res = await api.workflowGraph(currentUser, activeProject);
+      if (!res.ok) throw new Error(res.error || 'workflow vault unavailable');
+      if (!res.nodes.length) {
+        throw new Error('the vault has no agent-workflow-node notes');
+      }
+      const nodes: GraphNodeData[] = res.nodes.map(node => ({
+        id: node.id,
+        label: node.label,
+        type: 'talos:AgentNode',
+        model: node.model,
+        systemPrompt: node.systemPrompt,
+      }));
+      const edges: GraphEdgeData[] = res.edges.map(edge => ({
+        source: edge.from,
+        target: edge.to,
+        label: edge.label,
+        type: 'talos:passesOutputTo',
+      }));
+      setLiveGraph({ nodes, edges });
+      setActiveTtl('');
+      setHealth(null);
+      setSelectedNode(nodes[0]);
+      setIsHudOpen(true);
+      setStudioLayoutMode('split');
+      setSparqlResults([{
+        Result: 'Workflow vault loaded — select an agent node to inspect its system prompt.',
+      }]);
+      addLog(`Workflow vault loaded: ${nodes.length} agent nodes, ${edges.length} data-flow edges.`);
+    } catch (err) {
+      addLog(`Workflow vault load failed: ${err instanceof Error ? err.message : String(err)}`, 'warn');
+    } finally {
+      setIsLoadingWorkflow(false);
+    }
+  };
+
   // Download the Turtle document currently backing the canvas — the live graph
   // after a synthesis or a .ttl upload, or the selected benchmark case before
   // either. `activeTtl` is the one source that is correct on all four paths
@@ -2083,18 +3183,22 @@ export default function App() {
 
   // Keep the reviewed canvas graph inside Talos, not only in the browser or
   // the downloads folder: the backend writes it to
-  // data/users/<user>/graphs/ with the project name and a timestamp.
+  // data/users/<user>/graphs/ with the project name and a timestamp. Once the
+  // file is on disk, ask the backend to show that folder in the host's file
+  // manager — an http page cannot navigate to file:// itself.
   const saveActiveTtl = async () => {
     if (!activeTtl.trim()) {
       addLog('No Turtle document is loaded — synthesize a graph or upload a .ttl first.', 'warn');
       return;
     }
     setIsSavingGraph(true);
+    let savedRelPath: string | undefined;
     try {
       const res = await api.saveGraph(currentUser, activeProject, activeTtl);
       if (!res.ok) {
         throw new Error(res.error || 'The backend refused the save.');
       }
+      savedRelPath = res.rel_path;
       addLog(`Saved ${activeTtl.length} bytes of Turtle RDF to ${res.rel_path}.`);
       setGraphSaved(true);
       window.setTimeout(() => setGraphSaved(false), 2000);
@@ -2102,6 +3206,17 @@ export default function App() {
       addLog(`Graph save failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setIsSavingGraph(false);
+    }
+    if (!savedRelPath) return;
+    try {
+      const reveal = await api.revealGraph(currentUser, savedRelPath);
+      if (reveal.ok) {
+        addLog('Opened the graphs folder in your file manager.');
+      } else {
+        addLog(`Saved, but could not open the folder: ${reveal.error}`, 'warn');
+      }
+    } catch (err) {
+      addLog(`Saved, but could not open the folder: ${err instanceof Error ? err.message : String(err)}`, 'warn');
     }
   };
 
@@ -3023,7 +4138,12 @@ export default function App() {
                   <div className="space-y-3">
                     <div>
                       <div className="flex justify-between items-center mb-1">
-                        <label className="text-xs text-slate-400">DeepSeek Reasoning API Key</label>
+                        <label className="text-xs text-slate-400">
+                          DeepSeek Reasoning API Key
+                          {storedKeys.DEEPSEEK_KEY && (
+                            <span className="ml-2 text-[10px] font-mono text-emerald-400">stored</span>
+                          )}
+                        </label>
                         <button
                           onClick={() => setMaskedKeys({ ...maskedKeys, ds: !maskedKeys.ds })}
                           className="text-[11px] text-blue-400 hover:underline"
@@ -3035,13 +4155,19 @@ export default function App() {
                         type={maskedKeys.ds ? 'password' : 'text'}
                         value={deepseekKey}
                         onChange={e => setDeepseekKey(e.target.value)}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-white"
+                        placeholder="sk-… — stored server-side, never sent to the model"
+                        className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-white placeholder-slate-600"
                       />
                     </div>
 
                     <div>
                       <div className="flex justify-between items-center mb-1">
-                        <label className="text-xs text-slate-400">Hugging Face Serverless Token</label>
+                        <label className="text-xs text-slate-400">
+                          Hugging Face Serverless Token
+                          {storedKeys.HF_TOKEN && (
+                            <span className="ml-2 text-[10px] font-mono text-emerald-400">stored</span>
+                          )}
+                        </label>
                         <button
                           onClick={() => setMaskedKeys({ ...maskedKeys, hf: !maskedKeys.hf })}
                           className="text-[11px] text-blue-400 hover:underline"
@@ -3053,7 +4179,32 @@ export default function App() {
                         type={maskedKeys.hf ? 'password' : 'text'}
                         value={hfToken}
                         onChange={e => setHfToken(e.target.value)}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-white"
+                        placeholder="hf_… — stored server-side, never sent to the model"
+                        className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-white placeholder-slate-600"
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex justify-between items-center mb-1">
+                        <label className="text-xs text-slate-400">
+                          Brave Search API Key <span className="text-slate-500">(agent web search)</span>
+                          {storedKeys.BRAVE_API_KEY && (
+                            <span className="ml-2 text-[10px] font-mono text-emerald-400">stored</span>
+                          )}
+                        </label>
+                        <button
+                          onClick={() => setMaskedKeys({ ...maskedKeys, brave: !maskedKeys.brave })}
+                          className="text-[11px] text-blue-400 hover:underline"
+                        >
+                          {maskedKeys.brave ? 'Reveal' : 'Mask'}
+                        </button>
+                      </div>
+                      <input
+                        type={maskedKeys.brave ? 'password' : 'text'}
+                        value={braveKey}
+                        onChange={e => setBraveKey(e.target.value)}
+                        placeholder="BSA… — stored server-side, never sent to the model"
+                        className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-white placeholder-slate-600"
                       />
                     </div>
 
@@ -3076,13 +4227,39 @@ export default function App() {
                       <button
                         onClick={async () => {
                           try {
+                            // Empty fields are omitted, not sent: the vault
+                            // treats "" as a removal, and an operator saving
+                            // only a new Brave key must not wipe DeepSeek/HF.
+                            const draft: { deepseek?: string; hf?: string; brave?: string } = {};
+                            if (deepseekKey.trim()) draft.deepseek = deepseekKey.trim();
+                            if (hfToken.trim()) draft.hf = hfToken.trim();
+                            if (braveKey.trim()) draft.brave = braveKey.trim();
                             const r = await api.saveKeys(
                               currentUser,
-                              { deepseek: deepseekKey, hf: hfToken },
+                              draft,
                               llmProvider === 'DeepSeek Chat (V3)' ? 'deepseek' : 'hf'
                             );
-                            setVaultSavedNotice('Keys securely persisted.');
+                            const rejected = r.rejected || [];
+                            if (rejected.length) {
+                              // Keep the inputs so the operator can fix them;
+                              // a 4-char fragment saved as a key shadows the
+                              // working .env key and breaks every request.
+                              setVaultSavedNotice('Some keys were rejected — see the log.');
+                              addLog(`Key validation: ${rejected.join('; ')}`);
+                            } else {
+                              // Drop the plaintext from component state once stored.
+                              setDeepseekKey('');
+                              setHfToken('');
+                              setBraveKey('');
+                              setVaultSavedNotice(
+                                Object.keys(draft).length
+                                  ? 'Keys securely persisted.'
+                                  : 'No new key entered — stored keys were not changed.'
+                              );
+                            }
                             addLog(`Saved user keys for ${currentUser} — ${r.message}`);
+                            const fresh = await api.getKeys(currentUser).catch(() => null);
+                            if (fresh) setStoredKeys(fresh.keys || {});
                             setTimeout(() => setVaultSavedNotice(''), 3000);
                           } catch (err) {
                             addLog(`Key save failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -3576,9 +4753,11 @@ export default function App() {
 
               {isHarvesting && (
                 <div className="space-y-1">
-                  <div className="flex justify-between text-xs text-slate-400">
-                    <span>Executing pipeline...</span>
-                    <span>{harvestProgress}%</span>
+                  <div className="flex justify-between gap-3 text-xs text-slate-400">
+                    <span className="truncate" title={harvestDetail || undefined}>
+                      {harvestDetail || 'Executing pipeline...'}
+                    </span>
+                    <span className="shrink-0">{harvestProgress}%</span>
                   </div>
                   <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
                     <div className="bg-blue-500 h-full rounded-full" style={{ width: `${harvestProgress}%` }} />
@@ -3614,6 +4793,29 @@ export default function App() {
                       </button>
                     ))}
                   </div>
+                </div>
+              )}
+
+              {/* Audio hand-off: the harvested MP3s live in the server
+                  sandbox, so a remote user saves them through a plain HTTP
+                  attachment link rather than filesystem access. */}
+              {!isHarvesting && harvestDownloads.length > 0 && (
+                <div className="bg-slate-950 border border-emerald-500/30 rounded-xl p-3 space-y-2">
+                  <div className="flex items-center gap-2 text-xs text-slate-300">
+                    <Download className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span>Harvested audio — save a copy to this device:</span>
+                  </div>
+                  {harvestDownloads.map(d => (
+                    <a
+                      key={d.href}
+                      href={d.href}
+                      download
+                      className="w-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-2 rounded-lg flex items-center justify-between gap-2 shadow-lg shadow-emerald-600/25"
+                    >
+                      <span className="truncate">{d.label}</span>
+                      <Download className="w-3.5 h-3.5 shrink-0" />
+                    </a>
+                  ))}
                 </div>
               )}
             </div>
@@ -3976,6 +5178,18 @@ export default function App() {
                       <Upload className="w-3.5 h-3.5" />
                       <span>Upload .ttl</span>
                     </button>
+                    {/* Load this project's Obsidian workflow vault onto the
+                        canvas: agent notes become nodes, outputs become edges. */}
+                    <button
+                      type="button"
+                      onClick={handleLoadWorkflowGraph}
+                      disabled={isLoadingWorkflow}
+                      title="Load this project's Obsidian workflow vault (Verse/02.research_vault) onto the canvas"
+                      className="flex items-center gap-1.5 bg-slate-800 hover:bg-fuchsia-600 disabled:opacity-60 active:scale-95 text-slate-300 hover:text-white px-2.5 py-1.5 rounded-lg border border-slate-700/60 transition-all cursor-pointer text-[11px] font-medium shrink-0"
+                    >
+                      <FolderTree className={`w-3.5 h-3.5 ${isLoadingWorkflow ? 'animate-pulse' : ''}`} />
+                      <span>{isLoadingWorkflow ? 'Loading…' : 'Workflow Vault'}</span>
+                    </button>
                     {/* Download the Turtle document this canvas is rendering */}
                     <button
                       type="button"
@@ -4160,6 +5374,20 @@ export default function App() {
                         <div>
                           <span className="text-[10px] text-slate-400 block font-mono">Recorded Timestamp</span>
                           <span className="font-mono text-slate-400 text-[11px]">{selectedNode.timestamp}</span>
+                        </div>
+                      )}
+
+                      {selectedNode.model && (
+                        <div>
+                          <span className="text-[10px] text-slate-400 block font-mono">Agent Model</span>
+                          <span className="font-mono text-cyan-400 text-[11px]">{selectedNode.model}</span>
+                        </div>
+                      )}
+
+                      {selectedNode.systemPrompt && (
+                        <div>
+                          <span className="text-[10px] text-slate-400 block font-mono">System Prompt &amp; Operational Context</span>
+                          <pre className="bg-slate-950 p-2 rounded text-slate-300 text-[11px] leading-relaxed border border-slate-800 whitespace-pre-wrap break-words max-h-72 overflow-y-auto font-mono">{selectedNode.systemPrompt}</pre>
                         </div>
                       )}
                     </div>
@@ -4930,14 +6158,37 @@ export default function App() {
       {isAgentOpen && !isAgentMinimized && (
         <div
           id="talos-agentic-terminal-window"
-          className={`fixed z-50 bg-slate-950/95 border border-amber-500/50 shadow-2xl rounded-2xl flex flex-col overflow-hidden backdrop-blur-md transition-all duration-200 ${
+          ref={agentWindowRef}
+          style={
+            isAgentMaximized
+              ? undefined
+              : {
+                  ...(agentWindowPos ? { left: agentWindowPos.left, top: agentWindowPos.top } : {}),
+                  // Once resized, explicit pixels replace the responsive
+                  // width/height classes.
+                  ...(agentWindowSize ? { width: agentWindowSize.width, height: agentWindowSize.height } : {})
+                }
+          }
+          className={`fixed z-50 bg-slate-950/95 border border-amber-500/50 shadow-2xl rounded-2xl flex flex-col overflow-hidden backdrop-blur-md ${
             isAgentMaximized
               ? 'inset-3 sm:inset-6'
-              : 'bottom-4 right-4 w-[94vw] sm:w-[520px] md:w-[560px] h-[600px] max-h-[85vh]'
-          }`}
+              : agentWindowSize
+                ? (agentWindowPos ? '' : 'bottom-4 right-4')
+                : `w-[94vw] sm:w-[520px] md:w-[560px] h-[600px] max-h-[85vh] ${agentWindowPos ? '' : 'bottom-4 right-4'}`
+          } ${isAgentDragging || isAgentResizing ? 'select-none' : 'transition-all duration-200'}`}
         >
-          {/* Terminal Window Header */}
-          <div className="h-12 bg-slate-900/95 border-b border-slate-800 px-3.5 flex items-center justify-between shrink-0 select-none">
+          {/* Terminal Window Header — also the drag handle for the floating
+              window. Minimize/maximize/close sit inside it and opt out of the
+              drag by element type. */}
+          <div
+            className={`h-12 bg-slate-900/95 border-b border-slate-800 px-3.5 flex items-center justify-between shrink-0 select-none ${
+              isAgentMaximized ? '' : 'cursor-move touch-none'
+            }`}
+            onPointerDown={startAgentWindowDrag}
+            onPointerMove={moveAgentWindow}
+            onPointerUp={endAgentWindowDrag}
+            onPointerCancel={endAgentWindowDrag}
+          >
             <div className="flex items-center gap-2.5">
               {/* Mandatory Icon: little circle with a star inside */}
               <div className="w-6 h-6 rounded-full border border-amber-400 bg-gradient-to-tr from-amber-500/30 to-indigo-600/30 flex items-center justify-center shrink-0 shadow-inner">
@@ -4962,6 +6213,44 @@ export default function App() {
               <span className="hidden sm:inline text-[10px] font-mono text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded border border-slate-700/60">
                 {llmProvider.split(' ')[0]}
               </span>
+
+              {/* The red safety button. Visible only while a run is active;
+                  its label is the first of the two stop states, and the
+                  message row settles on "paused" when the server confirms. */}
+              {isAgentThinking && (
+                <button
+                  id="btn-agent-stop"
+                  type="button"
+                  onClick={() => void handlePauseAgent()}
+                  disabled={isAgentPausePending}
+                  className="h-7 pl-2 pr-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:bg-rose-900/70 disabled:text-rose-300/80 text-white flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide transition-colors cursor-pointer disabled:cursor-wait"
+                  title={isAgentPausePending
+                    ? 'Pause pending — completing the current tool before stopping'
+                    : 'Stop the agent at its next safe boundary (Ctrl+C in the empty composer)'}
+                >
+                  <Square className="w-3 h-3 fill-current" />
+                  <span className="hidden sm:inline">
+                    {isAgentPausePending ? 'Pausing…' : 'Stop'}
+                  </span>
+                </button>
+              )}
+
+              {/* The green Continue button. A pause leaves a server-side
+                  checkpoint; this re-enters that loop instead of sending a
+                  fresh prompt, and settles back to "paused" if stopped again. */}
+              {!isAgentThinking && pausedAgentRun && (
+                <button
+                  id="btn-agent-continue"
+                  type="button"
+                  onClick={() => void handleContinueAgent()}
+                  disabled={isAgentPausePending}
+                  className="h-7 pl-2 pr-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-emerald-900/70 disabled:text-emerald-300/80 text-white flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide transition-colors cursor-pointer disabled:cursor-wait"
+                  title="Resume the paused agent run (Ctrl+C in the empty composer)"
+                >
+                  <Play className="w-3 h-3 fill-current" />
+                  <span className="hidden sm:inline">Continue</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -4998,7 +6287,9 @@ export default function App() {
               <Key className="w-3 h-3 text-blue-400" />
               <span>Enclave: <strong className="text-slate-200">{llmProvider}</strong></span>
               <span className="text-slate-600">|</span>
-              <span className="text-slate-400">Key: <span className="text-emerald-400">{maskedKeys.ds ? `${deepseekKey.slice(0, 6)}...${deepseekKey.slice(-4)}` : deepseekKey}</span></span>
+              <span className="text-slate-400">Key: <span className="text-emerald-400">{(llmProvider.startsWith('DeepSeek') ? storedKeys.DEEPSEEK_KEY : storedKeys.HF_TOKEN) || 'server key'}</span></span>
+              <span className="text-slate-600">|</span>
+              <span className="text-slate-400">Brave: <span className="text-emerald-400">{storedKeys.BRAVE_API_KEY ? 'stored' : 'not set'}</span></span>
             </div>
             <div className="flex items-center gap-1.5 text-emerald-400 text-[10px]">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
@@ -5029,30 +6320,32 @@ export default function App() {
                       <span className="font-semibold text-amber-300">Talos Agent</span>
                       <span>•</span>
                       <span>{msg.timestamp}</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (navigator.clipboard) {
-                            navigator.clipboard.writeText(msg.content);
-                          }
-                          setCopiedMessageId(msg.id);
-                          setTimeout(() => setCopiedMessageId(null), 1500);
-                        }}
-                        className="ml-0.5 flex items-center gap-1 text-slate-500 hover:text-amber-300 transition-colors cursor-pointer"
-                        title="Copy this response"
-                      >
-                        {copiedMessageId === msg.id ? (
-                          <>
-                            <Check className="w-3 h-3 text-emerald-400" />
-                            <span className="text-emerald-400">Copied</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3 h-3" />
-                            <span>Copy</span>
-                          </>
-                        )}
-                      </button>
+                      {msg.content && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (navigator.clipboard) {
+                              navigator.clipboard.writeText(msg.content);
+                            }
+                            setCopiedMessageId(msg.id);
+                            setTimeout(() => setCopiedMessageId(null), 1500);
+                          }}
+                          className="ml-0.5 flex items-center gap-1 text-slate-500 hover:text-amber-300 transition-colors cursor-pointer"
+                          title="Copy this response"
+                        >
+                          {copiedMessageId === msg.id ? (
+                            <>
+                              <Check className="w-3 h-3 text-emerald-400" />
+                              <span className="text-emerald-400">Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
+                      )}
                     </>
                   )}
                 </div>
@@ -5065,8 +6358,8 @@ export default function App() {
                       : 'bg-slate-900 border border-slate-800 text-slate-200 shadow-sm'
                   }`}
                 >
-                  {/* Tool Call Cards */}
-                  {msg.toolCalls && msg.toolCalls.length > 0 && (
+                  {/* Tool Call Cards (legacy replies without cell events) */}
+                  {!msg.events?.length && msg.toolCalls && msg.toolCalls.length > 0 && (
                     <div className="space-y-2 mb-2.5">
                       {msg.toolCalls.map((tc, idx) => (
                         <div
@@ -5104,8 +6397,27 @@ export default function App() {
                     </div>
                   )}
 
+                  {/* The live cell: running while the turn executes, then the
+                      complete timeline beside the reply. */}
+                  {msg.events && (
+                    <AgentTelemetryCell
+                      events={msg.events}
+                      status={msg.cellStatus ?? 'completed'}
+                      cellId={msg.cellId}
+                      taskDescription={msg.taskDescription}
+                      totalDurationMs={msg.totalDurationMs}
+                    />
+                  )}
+
                   {/* Body Content */}
-                  <div className="whitespace-pre-wrap">{msg.content}</div>
+                  {msg.content && (
+                    <div className="whitespace-pre-wrap" data-agent-reply>{msg.content}</div>
+                  )}
+
+                  {/* Legacy run trace for replies without cell events. */}
+                  {!msg.events?.length && msg.telemetry && msg.telemetry.length > 0 && (
+                    <AgentTelemetryLog entries={msg.telemetry} />
+                  )}
 
                   {/* Footer Enclave Badge */}
                   {msg.apiKeyUsed && msg.role === 'agent' && (
@@ -5118,8 +6430,10 @@ export default function App() {
               </div>
             ))}
 
-            {/* Thinking Indicator */}
-            {isAgentThinking && (
+            {/* Thinking Indicator — the running cell above already shows the
+                live step, so this is only for the gap before it exists. */}
+            {isAgentThinking && !agentMessages.some(m =>
+              m.cellStatus === 'running' || m.cellStatus === 'pause-pending') && (
               <div className="flex items-start gap-2 text-slate-400 font-mono text-xs animate-pulse">
                 <div className="w-4 h-4 rounded-full border border-amber-400 bg-amber-500/20 flex items-center justify-center shrink-0 mt-0.5">
                   <Star className="w-2.5 h-2.5 text-amber-400 fill-amber-400 animate-spin-slow" />
@@ -5132,6 +6446,98 @@ export default function App() {
 
             <div ref={agentMessagesEndRef} />
           </div>
+
+          {/* Collection-download follower. A tool that starts a managed job
+              returns its id; this strip follows that job independently of
+              the ingestion dock and exposes stop/continue at a checkpoint. */}
+          {collectionJob && (
+            <div className="px-3 py-2 bg-slate-900/95 border-t border-amber-500/25 shrink-0 font-mono text-[11px] space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-amber-300 font-semibold min-w-0">
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">collection_download</span>
+                </span>
+                <span
+                  className={`text-[10px] px-1.5 py-0.5 rounded border font-bold uppercase ${
+                    collectionJob.status === 'completed'
+                      ? 'bg-emerald-950 text-emerald-400 border-emerald-800'
+                      : collectionJob.status === 'failed'
+                        ? 'bg-rose-950 text-rose-400 border-rose-800'
+                        : collectionJob.status === 'paused'
+                          ? 'bg-amber-950 text-amber-300 border-amber-800'
+                          : collectionJob.status === 'cancelled'
+                            ? 'bg-slate-800 text-slate-400 border-slate-700'
+                            : 'bg-blue-950 text-blue-300 border-blue-800'
+                  }`}
+                >
+                  {collectionJob.status}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-3 text-slate-400">
+                <span
+                  className="truncate"
+                  title={collectionJob.checkpoint?.detail || collectionJob.detail || collectionJob.stage}
+                >
+                  {collectionJob.checkpoint
+                    ? `Paused at ${collectionJob.checkpoint.percent}% — ${collectionJob.checkpoint.detail}`
+                    : collectionJob.error || collectionJob.detail || collectionJob.stage}
+                </span>
+                <span className="shrink-0">{Math.round(collectionJob.progress)}%</span>
+              </div>
+              <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all ${
+                    collectionJob.status === 'failed'
+                      ? 'bg-rose-500'
+                      : collectionJob.status === 'cancelled'
+                        ? 'bg-slate-500'
+                        : collectionJob.status === 'paused'
+                          ? 'bg-amber-400'
+                          : 'bg-emerald-500'
+                  }`}
+                  style={{ width: `${collectionJob.progress}%` }}
+                />
+              </div>
+              <div className="flex items-center gap-1.5">
+                {collectionJob.status === 'paused' && (
+                  <button
+                    type="button"
+                    onClick={() => controlCollectionJob('continue')}
+                    className="bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold px-2 py-1 rounded flex items-center gap-1 cursor-pointer"
+                  >
+                    <Play className="w-3 h-3" /> Continue
+                  </button>
+                )}
+                {(collectionJob.status === 'queued'
+                  || collectionJob.status === 'running'
+                  || collectionJob.status === 'paused') && (
+                  <button
+                    type="button"
+                    onClick={() => controlCollectionJob('stop')}
+                    disabled={collectionJob.stopRequested}
+                    className="bg-rose-700 hover:bg-rose-600 disabled:opacity-40 text-white text-[10px] font-bold px-2 py-1 rounded flex items-center gap-1 cursor-pointer"
+                  >
+                    <Square className="w-3 h-3" />
+                    {collectionJob.stopRequested ? 'Stopping…' : 'Stop'}
+                  </button>
+                )}
+                {(collectionJob.status === 'completed'
+                  || collectionJob.status === 'failed'
+                  || collectionJob.status === 'cancelled') && (
+                  <button
+                    type="button"
+                    onClick={() => setCollectionJob(null)}
+                    className="bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] px-2 py-1 rounded cursor-pointer"
+                  >
+                    Dismiss
+                  </button>
+                )}
+                <span className="ml-auto text-[10px] text-slate-500 truncate" title={collectionJob.jobId}>
+                  job {collectionJob.jobId}
+                </span>
+              </div>
+            </div>
+          )}
 
           {/* Quick Action Chips */}
           <div className="px-3 py-1.5 bg-slate-900/70 border-t border-slate-800/80 flex items-center gap-1.5 overflow-x-auto text-[11px] font-mono shrink-0 no-scrollbar">
@@ -5183,22 +6589,51 @@ export default function App() {
                 e.preventDefault();
                 handleSendAgentMessage();
               }}
-              className="flex items-center gap-2"
+              className="flex items-end gap-2"
             >
               <div className="relative flex-1 flex items-center">
-                <input
+                <textarea
                   ref={agentInputRef}
-                  type="text"
+                  rows={1}
                   value={agentInput}
                   onChange={(e) => setAgentInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    // Ctrl/Cmd+C in an empty composer is the keyboard form of
+                    // the red/green button: there is nothing to copy, so the
+                    // gesture stops a live run — or resumes a paused one.
+                    // Any draft text or selection keeps the native copy.
+                    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey
+                        && e.key.toLowerCase() === 'c'
+                        && !agentInput.trim()
+                        && e.currentTarget.selectionStart
+                          === e.currentTarget.selectionEnd) {
+                      if (isAgentThinking && !isAgentPausePending) {
+                        e.preventDefault();
+                        void handlePauseAgent();
+                        return;
+                      }
+                      if (!isAgentThinking && pausedAgentRun) {
+                        e.preventDefault();
+                        void handleContinueAgent();
+                        return;
+                      }
+                    }
+                    // Enter sends; Shift+Enter falls through to the textarea's
+                    // native newline. IME composition owns Enter while active.
+                    if (e.key === 'Enter' && !e.shiftKey
+                        && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      handleSendAgentMessage();
+                    }
+                  }}
                   placeholder="Ask agent to create/delete files, ingest links, or analyze..."
-                  className="w-full bg-slate-950 border border-slate-800 focus:border-amber-400/80 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 font-mono outline-none transition-all pr-8"
+                  className="w-full bg-slate-950 border border-slate-800 focus:border-amber-400/80 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 font-mono outline-none transition-all pr-8 resize-none leading-5 max-h-32 overflow-y-auto"
                 />
                 {agentInput && (
                   <button
                     type="button"
                     onClick={() => setAgentInput('')}
-                    className="absolute right-2.5 text-slate-500 hover:text-slate-300 p-0.5 rounded cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 p-0.5 rounded cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -5215,10 +6650,57 @@ export default function App() {
               </button>
             </form>
             <div className="flex items-center justify-between text-[10px] text-slate-400 mt-1.5 px-1 font-mono">
-              <span>Press <kbd className="text-slate-300 bg-slate-800 px-1 rounded">Enter</kbd> to send</span>
+              <span>
+                Press <kbd className="text-slate-300 bg-slate-800 px-1 rounded">Enter</kbd> to send &bull; <kbd className="text-slate-300 bg-slate-800 px-1 rounded">Shift</kbd>+<kbd className="text-slate-300 bg-slate-800 px-1 rounded">Enter</kbd> for a new line
+                {isAgentThinking && (
+                  <> &bull; <kbd className="text-slate-300 bg-slate-800 px-1 rounded">Ctrl</kbd>+<kbd className="text-slate-300 bg-slate-800 px-1 rounded">C</kbd> in the empty box to stop</>
+                )}
+                {!isAgentThinking && pausedAgentRun && (
+                  <> &bull; <kbd className="text-slate-300 bg-slate-800 px-1 rounded">Ctrl</kbd>+<kbd className="text-slate-300 bg-slate-800 px-1 rounded">C</kbd> in the empty box to continue</>
+                )}
+              </span>
               <span>Context retained across all page tabs</span>
             </div>
           </div>
+
+          {/* Resize grips: invisible bands on the edges/corners (the layout
+              pins the window while they drag) plus a visible SE mark. */}
+          {!isAgentMaximized && (
+            <>
+              {([
+                ['n', 'top-0 left-2 right-2 h-1.5 cursor-ns-resize'],
+                ['s', 'bottom-0 left-2 right-2 h-1.5 cursor-ns-resize'],
+                ['w', 'left-0 top-2 bottom-2 w-1.5 cursor-ew-resize'],
+                ['e', 'right-0 top-2 bottom-2 w-1.5 cursor-ew-resize'],
+                ['nw', 'top-0 left-0 w-3.5 h-3.5 cursor-nwse-resize'],
+                ['ne', 'top-0 right-0 w-3.5 h-3.5 cursor-nesw-resize'],
+                ['sw', 'bottom-0 left-0 w-3.5 h-3.5 cursor-nesw-resize'],
+                ['se', 'bottom-0 right-0 w-4 h-4 cursor-nwse-resize']
+              ] as const).map(([dir, cls]) => (
+                <div
+                  key={dir}
+                  onPointerDown={(e) => startAgentWindowResize(e, dir)}
+                  onPointerMove={moveAgentWindowResize}
+                  onPointerUp={endAgentWindowResize}
+                  onPointerCancel={endAgentWindowResize}
+                  className={`absolute z-30 touch-none ${cls}`}
+                  aria-hidden="true"
+                />
+              ))}
+              <div className="pointer-events-none absolute bottom-1 right-1 z-20 w-3 h-3 opacity-70">
+                <svg
+                  viewBox="0 0 12 12"
+                  className="w-full h-full text-amber-400"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                >
+                  <path d="M2 10 L10 2 M6 10 L10 6 M9 10 L10 9" />
+                </svg>
+              </div>
+            </>
+          )}
         </div>
       )}
     </div>

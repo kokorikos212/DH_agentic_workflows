@@ -1,0 +1,763 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Parliament Pipeline Readiness</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Literata:ital,wght@0,400;0,600;0,700;1,400&display=swap">
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #eef2f5;
+    --surface: #f9fbfc;
+    --surface-2: #e2e9ef;
+    --ink: #15222e;
+    --muted: #55636f;
+    --line: #ccd7e0;
+    --accent: #1d4f7c;
+    --accent-soft: #dbe8f3;
+    --ok: #2c684c;
+    --ok-soft: #dbeee4;
+    --warn: #7f5d14;
+    --warn-soft: #f3e8ca;
+    --bad: #96382b;
+    --bad-soft: #f3ddd8;
+    --code-bg: #e4ebf1;
+    --display: "Literata", Georgia, "Times New Roman", serif;
+    --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #0e151c;
+      --surface: #141e27;
+      --surface-2: #1b2833;
+      --ink: #e7eef4;
+      --muted: #9dabb7;
+      --line: #2a3946;
+      --accent: #84b4dd;
+      --accent-soft: #1b2e3f;
+      --ok: #7fc6a4;
+      --ok-soft: #173026;
+      --warn: #d7b467;
+      --warn-soft: #332a17;
+      --bad: #e39184;
+      --bad-soft: #3a211d;
+      --code-bg: #1a2530;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0e151c;
+    --surface: #141e27;
+    --surface-2: #1b2833;
+    --ink: #e7eef4;
+    --muted: #9dabb7;
+    --line: #2a3946;
+    --accent: #84b4dd;
+    --accent-soft: #1b2e3f;
+    --ok: #7fc6a4;
+    --ok-soft: #173026;
+    --warn: #d7b467;
+    --warn-soft: #332a17;
+    --bad: #e39184;
+    --bad-soft: #3a211d;
+    --code-bg: #1a2530;
+  }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--body);
+    font-size: 16px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding-left: max(20px, env(safe-area-inset-left, 0px));
+    padding-right: max(20px, env(safe-area-inset-right, 0px));
+    padding-block: 44px 80px;
+  }
+
+  h1, h2, h3 {
+    font-family: var(--display);
+    font-weight: 600;
+    text-wrap: balance;
+    letter-spacing: -0.01em;
+  }
+
+  h1 {
+    margin: 10px 0 0;
+    font-size: clamp(2.2rem, 5.4vw, 3.6rem);
+    line-height: 1.06;
+    max-width: 18ch;
+  }
+
+  h2 {
+    margin: 0 0 18px;
+    font-size: clamp(1.45rem, 2.6vw, 1.9rem);
+    line-height: 1.2;
+  }
+
+  h3 {
+    margin: 0 0 8px;
+    font-size: 1.12rem;
+    line-height: 1.3;
+  }
+
+  p { margin: 0 0 14px; }
+  p:last-child { margin-bottom: 0; }
+
+  .eyebrow {
+    margin: 0;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .lede {
+    margin-top: 18px;
+    max-width: 64ch;
+    font-size: 1.16rem;
+    line-height: 1.55;
+    color: var(--muted);
+  }
+
+  .verdict {
+    margin-top: 32px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    gap: 28px;
+    padding: 24px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--bad);
+    border-radius: 12px;
+  }
+
+  .verdict-label {
+    margin: 0 0 6px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--bad);
+  }
+
+  .verdict p {
+    font-size: 1.02rem;
+    max-width: 58ch;
+  }
+
+  .verdict-stats {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+    align-content: start;
+  }
+
+  .stat {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 0.88rem;
+  }
+
+  .stat:last-child { border-bottom: 0; }
+  .stat dt { color: var(--muted); }
+  .stat dd {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 0.84rem;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+
+  .section {
+    margin-top: 64px;
+    padding-top: 26px;
+    border-top: 1px solid var(--line);
+  }
+
+  .section > .eyebrow { margin-bottom: 8px; }
+
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 22px;
+  }
+
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 22px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    min-width: 0;
+  }
+
+  .card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .card h3 { margin: 0; }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .chip.ok { color: var(--ok); background: var(--ok-soft); }
+  .chip.bad { color: var(--bad); background: var(--bad-soft); }
+  .chip.warn { color: var(--warn); background: var(--warn-soft); }
+
+  .card p {
+    font-size: 0.94rem;
+    color: var(--muted);
+    margin: 0;
+  }
+
+  .card-facts {
+    margin: auto 0 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    display: grid;
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .checks {
+    margin: 18px 0 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 11px;
+  }
+
+  .checks li {
+    position: relative;
+    padding-left: 26px;
+    font-size: 0.96rem;
+  }
+
+  .checks li::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 0.48em;
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+    background: var(--ok);
+  }
+
+  .checks li strong { font-weight: 600; }
+
+  .table-scroll {
+    margin-top: 20px;
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+    min-width: 620px;
+  }
+
+  th, td {
+    padding: 11px 14px;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--line);
+  }
+
+  th {
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    background: var(--surface-2);
+    white-space: nowrap;
+  }
+
+  tr:last-child td { border-bottom: 0; }
+
+  td.num {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  code {
+    font-family: var(--mono);
+    font-size: 0.86em;
+    background: var(--code-bg);
+    padding: 1px 5px;
+    border-radius: 4px;
+    overflow-wrap: anywhere;
+  }
+
+  .note {
+    margin-top: 12px;
+    font-size: 0.86rem;
+    color: var(--muted);
+  }
+
+  .blockers {
+    display: grid;
+    gap: 16px;
+    margin-top: 22px;
+  }
+
+  .blocker {
+    display: grid;
+    grid-template-columns: 54px minmax(0, 1fr);
+    gap: 4px 18px;
+    padding: 22px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+
+  .blocker-index {
+    grid-row: span 2;
+    font-family: var(--mono);
+    font-size: 1.5rem;
+    line-height: 1;
+    color: var(--bad);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .blocker h3 { font-size: 1.16rem; }
+
+  .blocker-grid {
+    display: grid;
+    grid-template-columns: 82px minmax(0, 1fr);
+    gap: 7px 14px;
+    margin: 6px 0 0;
+    font-size: 0.9rem;
+  }
+
+  .blocker-grid dt {
+    font-size: 0.66rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding-top: 2px;
+  }
+
+  .blocker-grid dd { margin: 0; }
+
+  .priority {
+    display: inline-block;
+    min-width: 30px;
+    padding: 1px 7px;
+    border-radius: 4px;
+    font-family: var(--mono);
+    font-size: 0.74rem;
+    font-weight: 500;
+    text-align: center;
+  }
+
+  .priority.p0 { color: var(--bad); background: var(--bad-soft); }
+  .priority.p1 { color: var(--warn); background: var(--warn-soft); }
+  .priority.p2 { color: var(--muted); background: var(--surface-2); }
+  .priority.done { color: var(--ok); background: var(--ok-soft); }
+
+  .matrix td:first-child { width: 44%; }
+  .matrix td:last-child { color: var(--muted); }
+
+  .steps {
+    counter-reset: step;
+    margin: 22px 0 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 14px;
+  }
+
+  .steps li {
+    counter-increment: step;
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    gap: 14px;
+    padding: 18px 20px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+
+  .steps li::before {
+    content: counter(step);
+    font-family: var(--mono);
+    font-size: 1.1rem;
+    color: var(--accent);
+    font-weight: 500;
+  }
+
+  .steps h3 { font-size: 1rem; margin-bottom: 3px; }
+  .steps p { margin: 0; font-size: 0.9rem; color: var(--muted); }
+
+  .footer {
+    margin-top: 64px;
+    padding-top: 22px;
+    border-top: 1px solid var(--line);
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+
+  .footer p { margin-bottom: 6px; }
+
+  @media (max-width: 760px) {
+    .verdict { grid-template-columns: 1fr; gap: 20px; }
+    .cards { grid-template-columns: 1fr; }
+    .blocker { grid-template-columns: 1fr; }
+    .blocker-index { grid-row: auto; font-size: 1rem; }
+    .blocker-grid { grid-template-columns: 1fr; gap: 2px; }
+    .blocker-grid dt { padding-top: 8px; }
+  }
+</style>
+</head>
+<body>
+
+
+<div class="wrap">
+
+  <header>
+    <p class="eyebrow">Pipeline readiness review · 27 October 2026 · updated after implementation</p>
+    <h1>Parliament Pipeline Readiness</h1>
+    <p class="lede">Can the agent download the PDF record of a Greek Parliament deliberation on its own? Yes. A live run on 27 October 2026 searched both 2015 session windows, downloaded the July PDF, the August PDF and the legacy July <code>.doc</code>, verified the bytes on disk, extracted the Greek text and answered transcript-search queries — all through the registered agent tools.</p>
+
+    <div class="verdict">
+      <div>
+        <p class="verdict-label">Verdict</p>
+        <p>The pipeline is operational. The four blockers from the baseline review are closed: the download cap is now 100 MB and files stream to disk; the plenary archive and the Wayback index are retried; the two 2015 sessions are recorded fixtures and a live end-to-end test; and legacy <code>.doc</code> files are converted with LibreOffice. The remaining gaps are reading ergonomics and background job control, not retrieval.</p>
+      </div>
+      <dl class="verdict-stats">
+        <div class="stat"><dt>Tools registered</dt><dd>4 parliament / 22 total</dd></div>
+        <div class="stat"><dt>Offline tests</dt><dd>57 parliament / 824 total</dd></div>
+        <div class="stat"><dt>Files fetched by the agent</dt><dd>3 live, 0 by hand</dd></div>
+        <div class="stat"><dt>Download cap</dt><dd>100 MB, streamed</dd></div>
+      </dl>
+    </div>
+  </header>
+
+  <section class="section">
+    <p class="eyebrow">At a glance</p>
+    <h2>Two sources, one pipeline</h2>
+
+    <div class="cards">
+      <article class="card">
+        <div class="card-head">
+          <h3>Transparency Open Data</h3>
+          <span class="chip ok">Operational</span>
+        </div>
+        <p>Search published decisions and reports, download an attachment by ADA, verify its published SHA-256, extract the text and page through it. Proven against the live API. This source does not index plenary transcripts.</p>
+        <div class="card-facts">
+          <span>38 records for “ψυχολόγων”</span>
+          <span>96,663 bytes for ADA 0Ζ-033Ζ</span>
+          <span>SHA-256 match, 25,372 chars extracted</span>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <h3>Plenary transcripts</h3>
+          <span class="chip ok">Operational</span>
+        </div>
+        <p>Search a date window, follow the PDF/DOCX/DOC links, stream the file to disk, verify the digest and extract the text. A live run retrieved both 2015 sessions and the legacy <code>.doc</code> edition; <code>parliament_search_transcript</code> then finds Greek terms without re-downloading.</p>
+        <div class="card-facts">
+          <span>July 2015: 8.8 MB, 310,735 chars</span>
+          <span>August 2015: 43.3 MB, 970,147 chars</span>
+          <span>July .doc: 520,192 B, 220,413 chars</span>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="section">
+    <p class="eyebrow">What already works</p>
+    <h2>The foundation is real</h2>
+    <ul class="checks">
+      <li><strong>Four agent tools are registered</strong> with valid OpenAI schemas: <code>parliament_search_documents</code>, <code>parliament_get_document</code>, <code>parliament_search_sessions</code> and <code>parliament_search_transcript</code>.</li>
+      <li><strong>57 parliament tests pass</strong> against a real local HTTP server and the recorded 2015 transcripts, not hand-made string mocks. The full suite is 824 passing, 13 skipped.</li>
+      <li><strong>The live transparency path works:</strong> a Greek query returned 38 records; ADA <code>0Ζ-033Ζ</code> downloaded at 96,663 bytes, its SHA-256 matched, 25,372 characters were extracted, and a second page came from the saved copy.</li>
+      <li><strong>The live plenary path works end to end:</strong> both 2015 session windows returned the expected session, the July and August PDFs and the July <code>.doc</code> were downloaded through the agent, and their saved bytes match the reported size and digest.</li>
+      <li><strong>Large files stream to disk:</strong> downloads go to a <code>.part</code> file with incremental SHA-256, a 100 MB ceiling, a Content-Length precheck and atomic replacement. The 43.3 MB August transcript passes; the old 25 MB limit refused it.</li>
+      <li><strong>Outages have a scoped fallback:</strong> the plenary client retries 429/5xx and timeouts, and the downloader can resolve a raw Wayback <code>id_</code> snapshot from the CDX index. A hand-written <code>web.archive.org</code> URL is still refused.</li>
+      <li><strong>Transcript search is accent- and case-insensitive:</strong> <code>ψυχολογων</code> finds <code>ψυχολόγων</code> and <code>ΨΥΧΟΛΟΓΩΝ</code>, returning character offsets and trimmed snippets inside the 4,000-character agent cap.</li>
+      <li><strong>Legacy <code>.doc</code> files produce text:</strong> headless LibreOffice conversion yields 220,413 Greek characters from the July 2015 <code>.doc</code>; a missing converter is a warning, never an empty success.</li>
+      <li><strong>Failure paths are deliberate:</strong> invalid and inverted dates, unknown document types, foreign hosts, hand-written Wayback URLs, missing attachments, 429 retries, 504 outages and bot-challenge pages all produce errors instead of empty successes.</li>
+      <li><strong>The download boundary is guarded:</strong> <code>*.hellenicparliament.gr</code> allowlist, HTTP(S) only, credentials refused, HTML and JSON bodies refused, atomic writes, filename escape guard and SHA-256 verification whenever the API publishes one.</li>
+    </ul>
+  </section>
+
+  <section class="section">
+    <p class="eyebrow">Case study</p>
+    <h2>The 2015 sessions: retrieved by the agent</h2>
+    <p>The two sessions the operator asked for are now the acceptance case. The agent searched each date window, followed the returned transcript link, streamed the file to <code>sources/parliament/</code>, verified the bytes on disk and extracted the text. No external script touched the retrieval path.</p>
+
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Session</th>
+            <th>Official record</th>
+            <th>Size</th>
+            <th>Extracted text</th>
+            <th>Retrieved by</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>15 July 2015, ΟΕ΄</td>
+            <td><code>es20150715.pdf</code>, 63 pp</td>
+            <td class="num">8,785,757 B</td>
+            <td class="num">310,735 chars</td>
+            <td>Agent, live HTTP</td>
+          </tr>
+          <tr>
+            <td>14 August 2015, ΠΕ΄</td>
+            <td><code>es20150814.pdf</code>, 212 pp</td>
+            <td class="num">43,339,981 B</td>
+            <td class="num">970,147 chars</td>
+            <td>Agent, live HTTP</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">The August file is 43,339,981 bytes and the tool’s ceiling is 100 MB, so it streams to disk instead of buffering in memory. The 27 October run reached the live host; the Wayback fallback is covered by the offline suite against a real local HTTP server and recorded CDX responses.</p>
+  </section>
+
+  <section class="section">
+    <p class="eyebrow">Original priority zero</p>
+    <h2>The four blockers — now closed</h2>
+
+    <div class="blockers">
+      <article class="blocker">
+        <span class="blocker-index">1</span>
+        <h3>Large files stream to disk</h3>
+        <dl class="blocker-grid">
+          <dt>State</dt>
+          <dd><code>fetch_url_to_file</code> writes to a <code>.part</code> sibling, hashes incrementally, prechecks <code>Content-Length</code> and enforces a 100 MB ceiling.</dd>
+          <dt>Evidence</dt>
+          <dd>The 43,339,981-byte August transcript saved and hashed through the agent. A 5,000-byte body against a 1,024-byte limit is refused and leaves no partial file.</dd>
+          <dt>Covered by</dt>
+          <dd><code>test_streaming_download_handles_the_real_2015_transcripts</code>, <code>test_fetch_url_to_file_enforces_the_limit_and_removes_partial</code>.</dd>
+        </dl>
+      </article>
+
+      <article class="blocker">
+        <span class="blocker-index">2</span>
+        <h3>Discovery retries and has a scoped fallback</h3>
+        <dl class="blocker-grid">
+          <dt>State</dt>
+          <dd>Plenary search retries 429/5xx and timeouts. The downloader asks the CDX index for the exact URL and fetches a raw <code>id_</code> snapshot only after the live host fails.</dd>
+          <dt>Evidence</dt>
+          <dd>The resolver rejects a non-parliament URL before any request; a live 504 falls back to a snapshot in the local end-to-end server; a hand-written <code>web.archive.org</code> URL is still refused by the document tool.</dd>
+          <dt>Covered by</dt>
+          <dd><code>test_fetch_url_to_file_falls_back_to_a_wayback_snapshot</code>, <code>test_session_search_uses_wayback_when_the_live_archive_fails</code>, <code>test_wayback_resolver_rejects_a_foreign_host_before_any_request</code>.</dd>
+        </dl>
+      </article>
+
+      <article class="blocker">
+        <span class="blocker-index">3</span>
+        <h3>The 2015 transcripts are fixtures and a live test</h3>
+        <dl class="blocker-grid">
+          <dt>State</dt>
+          <dd>The real July <code>.doc</code>, July PDF and August PDF are recorded under <code>tests/fixtures/parliament/</code>. The live E2E downloads all three and searches their saved text.</dd>
+          <dt>Evidence</dt>
+          <dd>57 parliament tests pass. The 27 October live run recorded 81 passing checks, including both 2015 session windows and all three transcript files.</dd>
+          <dt>Covered by</dt>
+          <dd><code>test_legacy_doc_extraction_reads_the_real_2015_transcript</code>, <code>test_streaming_download_handles_the_real_2015_transcripts</code>, <code>scripts/e2e_live_parliament.py</code>.</dd>
+        </dl>
+      </article>
+
+      <article class="blocker">
+        <span class="blocker-index">4</span>
+        <h3>Legacy <code>.doc</code> transcripts produce text</h3>
+        <dl class="blocker-grid">
+          <dt>State</dt>
+          <dd><code>_extract_doc</code> converts with headless LibreOffice in a private profile, reads UTF-8 and strips the byte-order mark. A missing converter is a warning.</dd>
+          <dt>Evidence</dt>
+          <dd>220,413 Greek characters from <code>es150715.doc</code>. The no-LibreOffice path returns a warning and leaves the original file untouched.</dd>
+          <dt>Covered by</dt>
+          <dd><code>test_legacy_doc_extraction_reads_the_real_2015_transcript</code>, <code>test_legacy_doc_without_libreoffice_is_a_warning</code>.</dd>
+        </dl>
+      </article>
+    </div>
+  </section>
+
+  <section class="section">
+    <p class="eyebrow">The rest of the gap</p>
+    <h2>Usability, analysis and polish</h2>
+
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Priority</th>
+            <th>Gap</th>
+            <th>Effect</th>
+            <th>Resolution</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="priority done">Done</span></td>
+            <td>Targeted reading</td>
+            <td>A 970,000-character transcript could not be searched; only sequential paging was possible.</td>
+            <td>Delivered: <code>parliament_search_transcript</code> folds accents and case, returns snippets with character offsets, and reads the saved <code>document.txt</code> directly.</td>
+          </tr>
+          <tr>
+            <td><span class="priority p2">P2</span></td>
+            <td>Whole-document reading</td>
+            <td>A summary still needs one search per theme; there is no chunked digest of a long session.</td>
+            <td>Chunk summaries or a dedicated reading job, if whole-session digests are in scope.</td>
+          </tr>
+          <tr>
+            <td><span class="priority p1">P1</span></td>
+            <td>Synchronous download</td>
+            <td>A 43 MB download and PDF extraction block the request thread. No job id, progress or cancel.</td>
+            <td>A managed job with telemetry and stop, like collection downloads.</td>
+          </tr>
+          <tr>
+            <td><span class="priority done">Done</span></td>
+            <td>Scanned vote protocols</td>
+            <td>July PDF pages 11–13, 35–36, 38 and 40–57 (24 pages) are images; <code>pdftotext</code> returns headers only.</td>
+            <td>Delivered: <code>pdf_ocr.py</code> flags low-text pages, rasterises them with <code>pdftoppm</code> and transcribes them through the saved <code>HF_TOKEN</code> (Qwen2.5-VL), capped at <code>ocr_max_pages</code> with per-page caching for resume. Open external blocker: the current Hugging Face account has no inference credits, so the live call returns HTTP 402.</td>
+          </tr>
+          <tr>
+            <td><span class="priority p1">P1</span></td>
+            <td>No archive cache</td>
+            <td>The Wayback resolver caches snapshots for the process lifetime; every new run still depends on the flaky host.</td>
+            <td>Persist session metadata, URLs and hashes under the project.</td>
+          </tr>
+          <tr>
+            <td><span class="priority done">Done</span></td>
+            <td>Documentation</td>
+            <td><code>docs/README.md</code> did not list the parliament tools or their limitations.</td>
+            <td>Delivered: the API table lists all four tools, the 100 MB streaming cap, the Wayback scoping and the LibreOffice requirement. Keep it in sync when tool arguments change.</td>
+          </tr>
+          <tr>
+            <td><span class="priority p2">P2</span></td>
+            <td>Hard-coded configuration</td>
+            <td>Allowlist, timeout and size cap are defaults; Wayback hosts are fixed with the resolver.</td>
+            <td>Per-source configuration with separate allowlists for transparency, archive and Wayback.</td>
+          </tr>
+          <tr>
+            <td><span class="priority p2">P2</span></td>
+            <td>Content sniffing</td>
+            <td>Only <code>Content-Type</code> is checked before saving.</td>
+            <td>Verify the <code>%PDF-</code> magic bytes so a mislabeled error page is refused.</td>
+          </tr>
+          <tr>
+            <td><span class="priority p2">P2</span></td>
+            <td>Video files</td>
+            <td><code>GetFileInfo.ashx</code> is unresolved; only archive fragment links exist.</td>
+            <td>Resolve direct files, or declare video out of scope.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section">
+    <p class="eyebrow">Capability matrix</p>
+    <h2>What the agent can answer today</h2>
+
+    <div class="table-scroll">
+      <table class="matrix">
+        <thead>
+          <tr>
+            <th>Request</th>
+            <th>Today</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>Find published decisions, reports or acts</td><td>Yes, live.</td></tr>
+          <tr><td>Get an ADA attachment and read it</td><td>Yes, live, SHA-256 verified.</td></tr>
+          <tr><td>Find a plenary session and its transcript links</td><td>Yes. Live on 27 October 2026; retries and a scoped Wayback snapshot cover outages.</td></tr>
+          <tr><td>Download a transcript from a reachable host</td><td>Yes, live. Streamed to disk and SHA-256 hashed.</td></tr>
+          <tr><td>Download the 14 August 2015 transcript (43.3 MB)</td><td>Yes, live. 43,339,981 bytes under the 100 MB streaming ceiling.</td></tr>
+          <tr><td>Download during an archive outage</td><td>Yes, when the URL has a CDX capture. A raw snapshot of the same URL is used only after the live host fails.</td></tr>
+          <tr><td>Read a full 970,000-character transcript</td><td>Targeted questions yes, with snippets and offsets. A whole-session digest still needs chunk summaries.</td></tr>
+          <tr><td>Extract per-name roll-call votes</td><td>Pipeline yes: scanned pages are detected, rendered and sent to Hugging Face OCR, with caching and account-level stop. Live transcription is blocked because the current HF account has no inference credits (HTTP 402); the offline suite covers the whole path over real HTTP.</td></tr>
+          <tr><td>Read a <code>.doc</code> transcript</td><td>Yes, with LibreOffice installed. 220,413 characters from the July file.</td></tr>
+          <tr><td>Watch progress, pause or cancel a transcript download</td><td>No. The call is synchronous.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section">
+    <p class="eyebrow">Definition of done</p>
+    <h2>Acceptance criteria</h2>
+    <ol class="steps">
+      <li><div><h3>Both 2015 PDFs pass through the two agent tools <span class="chip ok">Met</span></h3><p>Search, download, bytes on disk matching the reported size and hash, Greek text extracted, and offsets returned — on 27 October 2026.</p></div></li>
+      <li><div><h3>A file above the old 25 MB cap streams to disk <span class="chip ok">Met</span></h3><p>The 43,339,981-byte August transcript streamed under a 100 MB ceiling. <code>Content-Length</code> and byte-count checks refuse an over-limit body and leave no <code>.part</code> file.</p></div></li>
+      <li><div><h3>An archive outage degrades predictably <span class="chip ok">Met</span></h3><p>A 504 from the live host resolves to a raw snapshot of the same URL — verified against a local HTTP server with recorded CDX responses. Session search additionally retries 429/5xx and timeouts, and a model-supplied <code>web.archive.org</code> URL is still refused.</p></div></li>
+      <li><div><h3><code>.doc</code> transcripts produce text <span class="chip ok">Met</span></h3><p>220,413 characters via headless LibreOffice in a private profile; a missing converter returns a warning instead of failing silently.</p></div></li>
+      <li><div><h3>Transcript search answers three sample questions <span class="chip ok">Met</span></h3><p>Accent- and case-insensitive matches with character offsets. The live E2E searched a word taken from the extracted text and validated the snippet.</p></div></li>
+      <li><div><h3>A transcript download exposes job state <span class="chip warn">Open</span></h3><p>Still synchronous. Job id, progress and a stop control that interrupts the run remain to be built.</p></div></li>
+    </ol>
+  </section>
+
+  <section class="section">
+    <p class="eyebrow">Build order — updated</p>
+    <h2>What shipped, and what remains</h2>
+    <ol class="steps">
+      <li><div><h3>Streaming download <span class="chip ok">Shipped</span></h3><p>Shipped in <code>fetch_url_to_file</code>: atomic <code>.part</code> write, incremental SHA-256, 100 MB ceiling. The August file no longer exceeds the cap and nothing buffers in memory.</p></div></li>
+      <li><div><h3>End-to-end proof <span class="chip ok">Shipped</span></h3><p>The three real 2015 transcripts are fixtures, and the live E2E runs both session windows through search, download, extraction and transcript search — 81 checks.</p></div></li>
+      <li><div><h3>Archived discovery <span class="chip ok">Shipped</span></h3><p>Retries on 429/5xx and timeouts, a scoped Wayback resolver that accepts only <code>id_</code> captures of the same parliament URL, and no hand-written snapshot URLs.</p></div></li>
+      <li><div><h3>Reading and jobs <span class="chip warn">Partly shipped</span></h3><p>Transcript search shipped. A managed download with progress and cancel is the remaining piece.</p></div></li>
+      <li><div><h3>Scanned-page OCR <span class="chip warn">Code shipped</span></h3><p>Page-level detection, real <code>pdftoppm</code> rendering, Hugging Face Qwen2.5-VL transcription, a per-page cache and an account-level stop are implemented and tested over a real HTTP server. The live probe reaches the provider but the account answers HTTP 402 (no inference credits); per-name votes become readable once the account is topped up.</p></div></li>
+    </ol>
+  </section>
+
+  <footer class="footer">
+    <p>Basis: working tree on <code>feat/turn-exhaustive-dialogue</code> after the implementation pass, live probes on 27 October 2026, and the validated deliverable at <code>data/users/Panos/parliament_2015_deliverable/</code>.</p>
+    <p>The four priority-zero blockers are implemented and covered by the offline suite; the live E2E recorded 81 passing checks. Scanned-page OCR is implemented and tested against a local HTTP OCR endpoint; its live probe is blocked by HF account credits (HTTP 402). The remaining gaps are the ones listed above.</p>
+  </footer>
+
+</div>
+
+</body>
+</html>

@@ -1,0 +1,277 @@
+"""Hellenic Parliament Session & Transcript Scraper Module.
+
+Designed for automated ingestion pipelines feeding deliberation platforms
+(APOPSIS, Onto4JARGs) and multi-agent persona profiling.
+"""
+
+from dataclasses import asdict, dataclass
+import json
+import logging
+from typing import Any, Dict, List, Optional
+import urllib.parse
+from bs4 import BeautifulSoup
+import requests
+
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class ParliamentSessionRecord:
+    """Represents a structured record of a parliamentary plenary session."""
+
+    session_id: str
+    session_title: str
+    session_date: str
+    session_details_url: str
+    pdf_transcript_url: Optional[str] = None
+    txt_transcript_url: Optional[str] = None
+    broadcast_video_url: Optional[str] = None
+    metadata: Optional[Dict[str, Any]] = None
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+class HellenicParliamentScraper:
+    """Ingestion client for querying and scraping parliamentary proceedings,
+
+    transcripts, and broadcast video streams from hellenicparliament.gr.
+    """
+
+    BASE_URL = "https://www.hellenicparliament.gr"
+    PLENARY_SEARCH_URL = f"{BASE_URL}/Praktika/Synedriaseis-Olomeleias"
+    LAWS_API_ENDPOINT = f"{BASE_URL}/api.ashx?q=laws"
+
+    def __init__(self, timeout: int = 20):
+        self.timeout = timeout
+        self.session = requests.Session()
+        self.session.headers.update(
+            {
+                "User-Agent": (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/124.0.0.0 Safari/537.36"
+                ),
+                "Accept-Language": "el-GR,el;q=0.9,en;q=0.8",
+            }
+        )
+
+    def search_sessions(
+        self,
+        date_from: str,
+        date_to: str,
+        keyword: Optional[str] = None,
+        max_results: int = 10,
+    ) -> List[ParliamentSessionRecord]:
+        """Search plenary sessions within a date window and extract transcripts/video links.
+
+        Args:
+            date_from: Start date in DD/MM/YYYY format (e.g., '11/12/2024')
+            date_to: End date in DD/MM/YYYY format (e.g., '18/12/2024')
+            keyword: Optional search keyword (e.g., 'Προϋπολογισμός')
+            max_results: Max number of session records to retrieve.
+
+        Returns:
+            List of ParliamentSessionRecord objects.
+        """
+        params = {
+            "search": "on",
+            "DateFrom": date_from,
+            "DateTo": date_to,
+            "SortBy": "SessionDate",
+            "SortDirection": "desc",
+        }
+        if keyword:
+            params["Keywords"] = keyword
+
+        logger.info(
+            f"Querying sessions: {date_from} to {date_to} (keyword='{keyword}')"
+        )
+        try:
+            resp = self.session.get(
+                self.PLENARY_SEARCH_URL, params=params, timeout=self.timeout
+            )
+            resp.raise_for_status()
+        except requests.RequestException as exc:
+            logger.error(f"Failed to fetch session list: {exc}")
+            return []
+
+        soup = BeautifulSoup(resp.text, "html.parser")
+        return self._parse_session_search_page(soup, max_results=max_results)
+
+    def _parse_session_search_page(
+        self, soup: BeautifulSoup, max_results: int
+    ) -> List[ParliamentSessionRecord]:
+        """Parse the search results table returned by the parliamentary portal."""
+        records: List[ParliamentSessionRecord] = []
+        table_rows = soup.find_all("tr")
+
+        for row in table_rows:
+            if len(records) >= max_results:
+                break
+
+            cols = row.find_all("td")
+            if not cols:
+                continue
+
+            session_date = cols[0].get_text(strip=True)
+            links = row.find_all("a", href=True)
+            if not links:
+                continue
+
+            session_title = ""
+            details_url = ""
+            pdf_url = None
+            txt_url = None
+            video_url = None
+
+            for a_tag in links:
+                href = a_tag["href"]
+                text = a_tag.get_text(strip=True).lower()
+                full_url = urllib.parse.urljoin(self.BASE_URL, href)
+
+                # 1. Identify Session Details permalink (contains sessionRecord UUID)
+                if (
+                    "sessionrecord" in href.lower()
+                    or "synedriaseis-olomeleias" in href.lower()
+                ):
+                    session_title = a_tag.get_text(strip=True)
+                    details_url = full_url
+
+                # 2. Identify PDF Stenographic Transcripts
+                if href.lower().endswith(".pdf") or "pdf" in text:
+                    pdf_url = full_url
+
+                # 3. Identify TXT / Word formats
+                elif (
+                    href.lower().endswith(".txt")
+                    or href.lower().endswith(".docx")
+                    or "αρχείο κειμένου" in text
+                ):
+                    txt_url = full_url
+
+                # 4. Identify YouTube / WebTV Video streams
+                elif (
+                    "youtube.com" in href
+                    or "youtu.be" in href
+                    or "webtv" in href.lower()
+                    or "video" in text
+                ):
+                    video_url = full_url
+
+            # If video or PDF is not in the row, inspect the child session record page
+            if details_url and (not pdf_url or not video_url):
+                pdf_url, txt_url, video_url = self._deep_scrape_session_page(
+                    details_url, pdf_url, txt_url, video_url
+                )
+
+            # Generate stable session_id from URL query or hash
+            session_id = self._extract_session_id(details_url, session_date)
+
+            if details_url or pdf_url:
+                record = ParliamentSessionRecord(
+                    session_id=session_id,
+                    session_title=session_title or f"Συνεδρίαση {session_date}",
+                    session_date=session_date,
+                    session_details_url=details_url,
+                    pdf_transcript_url=pdf_url,
+                    txt_transcript_url=txt_url,
+                    broadcast_video_url=video_url,
+                )
+                records.append(record)
+
+        return records
+
+    def _deep_scrape_session_page(
+        self,
+        details_url: str,
+        current_pdf: Optional[str],
+        current_txt: Optional[str],
+        current_video: Optional[str],
+    ) -> tuple[Optional[str], Optional[str], Optional[str]]:
+        """Visit the specific session record page to discover embedded links and media."""
+        try:
+            resp = self.session.get(details_url, timeout=self.timeout)
+            if resp.status_code != 200:
+                return current_pdf, current_txt, current_video
+
+            soup = BeautifulSoup(resp.text, "html.parser")
+
+            # Search links inside the details page
+            for a_tag in soup.find_all("a", href=True):
+                href = a_tag["href"]
+                text = a_tag.get_text(strip=True).lower()
+                full_url = urllib.parse.urljoin(self.BASE_URL, href)
+
+                if not current_pdf and (
+                    href.lower().endswith(".pdf") or "pdf" in text
+                ):
+                    current_pdf = full_url
+                elif not current_txt and (
+                    href.lower().endswith(".txt") or "αρχείο κειμένου" in text
+                ):
+                    current_txt = full_url
+                elif not current_video and (
+                    "youtube.com" in href
+                    or "youtu.be" in href
+                    or "webtv" in href.lower()
+                ):
+                    current_video = full_url
+
+            # Check for embedded iframe players (e.g., YouTube embeds)
+            if not current_video:
+                for iframe in soup.find_all("iframe", src=True):
+                    src = iframe["src"]
+                    if "youtube.com" in src or "webtv" in src:
+                        current_video = src
+                        break
+
+        except requests.RequestException:
+            pass
+
+        return current_pdf, current_txt, current_video
+
+    @staticmethod
+    def _extract_session_id(details_url: str, fallback_date: str) -> str:
+        """Extract GUID or build deterministic session identifier."""
+        parsed = urllib.parse.urlparse(details_url)
+        params = urllib.parse.parse_qs(parsed.query)
+        if "sessionRecord" in params:
+            return params["sessionRecord"][0]
+        # Clean alphanumeric date fallback
+        cleaned_date = "".join(filter(str.isalnum, fallback_date))
+        return f"SYN_{cleaned_date}" if cleaned_date else "SYN_UNKNOWN"
+
+    def fetch_laws_metadata(self, limit: int = 5) -> List[Dict[str, Any]]:
+        """Fetch high-level legislative metadata from the laws REST endpoint."""
+        try:
+            resp = self.session.get(self.LAWS_API_ENDPOINT, timeout=self.timeout)
+            resp.raise_for_status()
+            data = resp.json()
+            return data[:limit] if isinstance(data, list) else [data]
+        except Exception as exc:
+            logger.warning(
+                f"Laws REST endpoint unavailable or returned non-JSON: {exc}"
+            )
+            return []
+
+
+# ==============================================================================
+# Usage & Pipeline Integration Example
+# ==============================================================================
+if __name__ == "__main__":
+    client = HellenicParliamentScraper()
+
+    # Search for the plenary budget debates (typically mid-December)
+    records = client.search_sessions(
+        date_from="11/12/2024",
+        date_to="18/12/2024",
+        keyword="Προϋπολογισμός",
+        max_results=3,
+    )
+
+    print(f"\nDiscovered {len(records)} session records:")
+    print(json.dumps([r.to_dict() for r in records], ensure_ascii=False, indent=2))

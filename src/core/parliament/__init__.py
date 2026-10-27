@@ -1,0 +1,62 @@
+"""Hellenic Parliament data clients used by the studio agent tools.
+
+Two independent sources, because they cover different material:
+
+* :mod:`.transparency` — the live Parliamentary Transparency Open Data API
+  (decisions, acts, reports and their PDF attachments).
+* :mod:`.sessions` — the plenary session archive (stenographic transcripts and
+  broadcast links), adapted from
+  ``src/core/discourse_graph/Experiment/parliament_scraper.py``.
+
+:mod:`.documents` owns the disk side: safe filenames, atomic writes, SHA-256
+verification against the API metadata, and text extraction (pdftotext for PDF,
+the OOXML package for .docx). :mod:`.pdf_ocr` adds the page-level fallback for
+scanned PDFs: low-text pages are rasterised with ``pdftoppm`` and transcribed
+through the saved ``HF_TOKEN``, with a per-page cache for resuming.
+"""
+
+from .documents import (
+    HashMismatchError,
+    SavedDocument,
+    extract_text,
+    safe_filename,
+    safe_slug,
+    save_document,
+)
+from .sessions import (
+    ParliamentParseError,
+    ParliamentSessionRecord,
+    ParliamentUnavailable,
+    PlenarySessionClient,
+    parse_session_search_page,
+)
+from .transparency import (
+    SOURCE,
+    TransparencyClient,
+    ParliamentAPIError,
+    format_api_date,
+    normalize_date_range,
+    normalize_for_match,
+    parse_api_date,
+)
+
+__all__ = [
+    "SOURCE",
+    "TransparencyClient",
+    "ParliamentAPIError",
+    "format_api_date",
+    "normalize_date_range",
+    "normalize_for_match",
+    "parse_api_date",
+    "HashMismatchError",
+    "SavedDocument",
+    "extract_text",
+    "safe_filename",
+    "safe_slug",
+    "save_document",
+    "ParliamentParseError",
+    "ParliamentSessionRecord",
+    "ParliamentUnavailable",
+    "PlenarySessionClient",
+    "parse_session_search_page",
+]

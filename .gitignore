@@ -43,3 +43,6 @@ graphify-out/.graphify_*
 
 # AI session notes (kept local, not part of the project)
 COMPACT_SUMMARY.md
+
+# Headless notebook runs (scripts/notebook.sh) — executed copies, never source
+.nbexec/

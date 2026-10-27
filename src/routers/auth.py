@@ -5,12 +5,23 @@ legacy CWD-relative settings path) invoked at app bootstrap.
 """
 
 import logging
+import os
+import tempfile
+import zipfile
+from pathlib import Path
 from typing import Any, Dict
 
-from fastapi import APIRouter, Body, Query
+from fastapi import APIRouter, Body, HTTPException, Query
+from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 
 from ..paths import PROJECT_ROOT
-from ..core.ingestion.service import read_sandbox_file, safe_list_dir
+from ..core.ingestion.service import (
+    SandboxPathError,
+    read_sandbox_file,
+    resolve_sandbox_path,
+    safe_list_dir,
+)
 
 logger = logging.getLogger("talos.routers.auth")
 
@@ -73,6 +84,93 @@ def api_read_file(user_id: str = Query(""), project_id: str = Query(""),
     without a manual copy-paste.
     """
     return read_sandbox_file(user_id, project_id, rel_path)
+
+
+@router.get("/api/files/download")
+def api_download_file(user_id: str = Query(""), project_id: str = Query(""),
+                      rel_path: str = Query("")):
+    """Serve one sandbox file as an attachment.
+
+    Same traversal guard as ``/api/files/read`` (``..``, absolute paths and
+    symlinks escaping the sandbox are refused), but the response is a
+    ``FileResponse`` with a ``Content-Disposition`` filename — this is what
+    lets a remote Studio user save a harvested MP3 that lives on the server,
+    where they have no filesystem access.
+    """
+    try:
+        _root, target = resolve_sandbox_path(user_id, project_id, rel_path)
+        if target.is_dir():
+            raise SandboxPathError(
+                "rel_path points to a directory, not a file.")
+        if not target.is_file():
+            raise SandboxPathError(f"No such file in the sandbox: {rel_path}")
+    except SandboxPathError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Could not read {rel_path}: {exc}") from exc
+    return FileResponse(target, filename=target.name)
+
+
+def _archivable_entries(folder: Path) -> list[Path]:
+    """Regular files directly inside ``folder``, leaving symlinks that escape.
+
+    Non-recursive by design: a playlist folder is flat, and skipping
+    subdirectories keeps the archive exactly the tracks.
+    """
+    entries = []
+    for entry in sorted(folder.iterdir(), key=lambda p: p.name):
+        try:
+            if entry.is_file() and entry.resolve().is_relative_to(folder):
+                entries.append(entry)
+        except (OSError, RuntimeError):
+            continue  # a broken or looping symlink is not an archive member
+    return entries
+
+
+@router.get("/api/files/download_zip")
+def api_download_zip(user_id: str = Query(""), project_id: str = Query(""),
+                     rel_path: str = Query("")):
+    """Pack a sandbox folder — a harvested playlist — into one ZIP download.
+
+    Entries are added in name order, so the ``01.`` numbering the playlist
+    downloader gives its tracks keeps the playlist's own order inside the
+    archive. The archive is named after the folder, which is the playlist
+    title.
+    """
+    try:
+        _root, folder = resolve_sandbox_path(user_id, project_id, rel_path)
+        if not folder.is_dir():
+            raise SandboxPathError(
+                "rel_path points to a file, not a directory."
+                if folder.exists()
+                else f"No such directory in the sandbox: {rel_path}")
+        files = _archivable_entries(folder)
+    except SandboxPathError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Could not read {rel_path}: {exc}") from exc
+    if not files:
+        raise HTTPException(status_code=404,
+                            detail="The folder holds no files to archive.")
+    fd, tmp_name = tempfile.mkstemp(prefix="talos_zip_", suffix=".zip")
+    os.close(fd)
+    try:
+        # MP3s are already compressed; storing them keeps the archive fast to
+        # build and the bytes identical to the files on disk.
+        with zipfile.ZipFile(tmp_name, "w", zipfile.ZIP_STORED) as zf:
+            for path in files:
+                zf.write(path, arcname=path.name)
+    except Exception:
+        os.unlink(tmp_name)
+        raise
+    # The temp file is removed once the response has been fully sent.
+    return FileResponse(tmp_name, filename=f"{folder.name}.zip",
+                        media_type="application/zip",
+                        background=BackgroundTask(os.unlink, tmp_name))
 
 
 @router.post("/api/keys")

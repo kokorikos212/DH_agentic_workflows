@@ -8,10 +8,12 @@ one module per domain:
 
 * ``yt_tools`` — search, download and transcribe media (yt-media-pipeline);
 * ``audio_tools`` — local audio inspection, transcription, diarization;
-* ``db_tools`` — querying the ingested-media catalogue.
+* ``db_tools`` — querying the ingested-media catalogue, and listing the
+  project sandbox or the application source tree;
+* ``files_tools`` — read-only file inspection of project artifacts and of the
+  application code/docs that implement the tools.
 
-Tools are registered at import time by decorator, so adding a capability means
-adding a module here and importing it once — no central dispatch table to
-update. See :mod:`talos_src.routers.agent` for the HTTP surface that drives
-the loop.
+Tools are registered explicitly in :mod:`.registry`, which builds the JSON
+schema projection the model is shown. See :mod:`talos_src.routers.agent` for
+the HTTP surface that drives the loop.
 """

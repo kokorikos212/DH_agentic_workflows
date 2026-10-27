@@ -14,6 +14,7 @@ from ..core.discourse_graph import (
     evaluate_presets,
     execute_query,
     health_fields,
+    reveal_user_graph,
     save_user_graph,
     ttl_to_graph_json,
 )
@@ -73,6 +74,22 @@ def api_save_graph(payload: Dict[str, Any] = Body(...)):
         payload.get("user_id", ""),
         payload.get("project_id", ""),
         payload.get("ttl", ""),
+    )
+
+
+@router.post("/api/graphs/reveal")
+def api_reveal_graph(payload: Dict[str, Any] = Body(...)):
+    """Show the folder that holds a just-saved Turtle graph.
+
+    A browser cannot navigate an ``http`` page to ``file://``, so the Studio
+    asks the backend — which runs on the user's own machine — to open the
+    directory with the desktop's file manager. Only a file directly inside
+    the caller's ``graphs/`` folder is accepted; the path is re-resolved and
+    containment-checked before the opener is spawned.
+    """
+    return reveal_user_graph(
+        payload.get("user_id", ""),
+        payload.get("rel_path", ""),
     )
 
 

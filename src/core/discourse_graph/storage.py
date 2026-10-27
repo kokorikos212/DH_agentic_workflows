@@ -16,8 +16,10 @@ from __future__ import annotations
 import logging
 import re
 import time
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Dict
+
+from ..system_open import open_folder
 
 logger = logging.getLogger("talos.core.discourse_graph.storage")
 
@@ -91,3 +93,43 @@ def save_user_graph(user_id: str, project_id: str, ttl: str) -> Dict[str, Any]:
     logger.info("[graph-save] user=%s project=%s → %s (%d B)",
                 user_id, project_id, rel_path, len(payload))
     return {"ok": True, "rel_path": rel_path, "bytes": len(payload)}
+
+
+def reveal_user_graph(user_id: str, rel_path: str) -> Dict[str, Any]:
+    """Show a saved graph's folder in the machine's file manager.
+
+    The Save button writes the file server-side, so the browser cannot point
+    at the result. This resolves the same path :func:`save_user_graph` wrote,
+    refuses anything that is not a direct child of that user's ``graphs/``,
+    and asks the host to open the folder. Returns ``{"ok": True}`` or
+    ``{"ok": False, "error": str}``; a failure here never undoes the save.
+    """
+    from src.auth import USERS_DIR  # Digital_Humanities
+
+    user_id = (user_id or "").strip()
+    if not user_id or not _SAFE_USER_RE.match(user_id) or ".." in user_id:
+        return {"ok": False, "error": "A valid user_id is required."}
+
+    graph_path = (rel_path or "").strip()
+    parts = PurePosixPath(graph_path).parts
+    if len(parts) != 2 or parts[0] != "graphs":
+        return {"ok": False,
+                "error": "Only a file directly inside graphs/ can be revealed."}
+
+    users_root = USERS_DIR.resolve()
+    user_dir = (USERS_DIR / user_id).resolve()
+    target = (user_dir / graph_path).resolve()
+    if not user_dir.is_dir() or not user_dir.is_relative_to(users_root):
+        return {"ok": False, "error": f"Unknown user folder: {user_id}"}
+    if not target.is_relative_to(user_dir):
+        return {"ok": False, "error": "The graph path leaves the user folder."}
+    if not target.is_file():
+        return {"ok": False, "error": f"No such graph: {graph_path}"}
+
+    opened, error = open_folder(target.parent)
+    if not opened:
+        logger.warning("[graph-reveal] user=%s %s: %s",
+                       user_id, graph_path, error)
+        return {"ok": False, "error": error}
+    logger.info("[graph-reveal] user=%s opened %s", user_id, target.parent)
+    return {"ok": True}

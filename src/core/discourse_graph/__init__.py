@@ -27,7 +27,9 @@ Module                  Stage
                         (DQI, Jc, R, W_hub, D_nd, floor time) as SPARQL, and
                         ``execute_query`` to run them.
 :mod:`.storage`         ``save_user_graph`` — persist a reviewed Turtle
-                        document into the user's sandbox ``graphs/`` folder.
+                        document into the user's sandbox ``graphs/`` folder,
+                        and ``reveal_user_graph`` — show that folder in the
+                        desktop file manager.
 ======================  =====================================================
 
 :data:`__all__` is the subsystem's public API. Callers import from here —
@@ -59,7 +61,7 @@ from .ontology import (
 )
 from .repair import clean_ttl, repair_ttl, ttl_parses
 from .sparql import PRESET_QUERIES, evaluate_presets, execute_query
-from .storage import save_user_graph
+from .storage import reveal_user_graph, save_user_graph
 from .triage import DiscourseGenre, coerce_genre, detect_discourse_genre
 from .visualizer import (
     build_embedded_graph_html,
@@ -75,6 +77,7 @@ __all__ = [
     "coerce_genre",
     "detect_discourse_genre",
     "repair_ttl",
+    "reveal_user_graph",
     "save_user_graph",
     "ttl_parses",
     "ttl_to_graph_json",

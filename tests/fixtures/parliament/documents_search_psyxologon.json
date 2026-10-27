@@ -1,0 +1,246 @@
+{
+  "TotalRecords": 38,
+  "TotalPages": 13,
+  "PageNo": 1,
+  "PageSize": 3,
+  "Data": [
+    {
+      "ID": "f4ce197d-17b9-4ce0-98ff-a406010aecd7",
+      "CleanUrl": "/document/0z-033z/",
+      "ADA": "0Ζ-033Ζ",
+      "ProtocolNumber": null,
+      "FekNo": null,
+      "FekIssue": null,
+      "FekDate": null,
+      "Subject": "Έκθεση στο Νσχ \"'Ιδρυση παρατηρητηρίου άνοιας, βελτίωση περιγεννητικής φροντίδας και ρυθμίσεις λοιπών θεμάτων αρμοδιότητας Υπουργείου Υγείας\"",
+      "CorrectionTo": null,
+      "RelatedDocuments": [],
+      "DocumentContent": null,
+      "PublishDate": "/Date(1418998346817+0200)/",
+      "DecisionDate": "/Date(1418940000000+0200)/",
+      "Attachment": {
+        "ID": "dba8104c-f6f2-49cc-814f-a406010aed1d",
+        "FilePath": "/api.ashx?q=fetch-file&id=f4ce197d-17b9-4ce0-98ff-a406010aecd7",
+        "OriginalFileName": "i-alzh-epist.pdf",
+        "SHA256": "83F541F5E03CB3CA90CDF244FA0C6E81A25012B77F1B6C0BE7847A00E0EDAA0E"
+      },
+      "ExpenseCategory": null,
+      "ExpenseCarrierVatNumber": "090166186",
+      "ExpenseCarrierName": "Βουλή των Ελλήνων",
+      "ExpenseSponsorVatNumber": null,
+      "ExpenseSponsorName": null,
+      "ExpenseDescription": null,
+      "ExpenseAmount": null,
+      "ExpenseCPV": null,
+      "ExpenseKAE": null,
+      "BudgetCategory": null,
+      "BudgetAmount": null,
+      "BudgetKAE": null,
+      "DonationAmount": null,
+      "DonationKAE": null,
+      "DonationReceiverName": null,
+      "DonationSupplierVatNumber": null,
+      "ContractAssignmentUser": null,
+      "ContractAssignmentVatNumber": null,
+      "ContractKnockDownUser": null,
+      "ContractKnockDownVatNumber": null,
+      "DocumentType": {
+        "ID": "f586f37f-5991-4d71-9b88-a29500aacd19",
+        "Title": "Έκθεση Επιστημονικής Υπηρεσίας της Βουλής",
+        "CleanUrl": "/type/ek8esh-episthmonikhs-yphresias-ths-boylhs/",
+        "BaseCategory": null,
+        "ParentType": "73db33f2-b6d1-4104-a4a1-a29500aa06b7",
+        "HierarchyPath": [
+          {
+            "ID": "73db33f2-b6d1-4104-a4a1-a29500aa06b7",
+            "Title": "ιε) εκθέσεις της Επιστημονικής Υπηρεσίας της Βουλής"
+          },
+          {
+            "ID": "f586f37f-5991-4d71-9b88-a29500aacd19",
+            "Title": "Έκθεση Επιστημονικής Υπηρεσίας της Βουλής"
+          }
+        ]
+      },
+      "Sector": {
+        "ID": "8c1f1f46-5a5c-4683-a1cb-a29500a05ad9",
+        "Title": "Επιστημονική Υπηρεσία",
+        "ParentSector": null,
+        "CleanUrl": "/sector/episthmonikh-yphresia/",
+        "HierarchyPath": [
+          {
+            "ID": "8c1f1f46-5a5c-4683-a1cb-a29500a05ad9",
+            "Title": "Επιστημονική Υπηρεσία"
+          }
+        ]
+      },
+      "FinalSigner": {
+        "ID": "9fdd6e4a-6cc2-492e-aab1-a2aa00c6f10b",
+        "Fullname": "ΚΑΘΗΓΗΤΗΣ ΚΩΣΤΑΣ ΜΑΥΡΙΑΣ",
+        "Info": "Ο ΠΡΟΕΔΡΟΣ ΤΟΥ ΕΠΙΣΤΗΜΟΝΙΚΟΥ ΣΥΜΒΟΥΛΙΟΥ",
+        "CleanUrl": "/signer/kwstas-mayrias/"
+      },
+      "ProtocolService": null
+    },
+    {
+      "ID": "7bf9773f-d0e0-4121-a905-a48900f71b9c",
+      "CleanUrl": "/document/03-0390/",
+      "ADA": "03-0390",
+      "ProtocolNumber": null,
+      "FekNo": null,
+      "FekIssue": null,
+      "FekDate": null,
+      "Subject": "ΤΡΙΜΗΝΙΑΙA ΕΚΘΕΣΗ ΙΑΝΟΥΑΡΙΟΣ – ΜΑΡΤΙΟΣ 2015",
+      "CorrectionTo": null,
+      "RelatedDocuments": [],
+      "DocumentContent": null,
+      "PublishDate": "/Date(1430308842557+0300)/",
+      "DecisionDate": "/Date(1430254800000+0300)/",
+      "Attachment": {
+        "ID": "21845e2f-e6e0-4ec8-810d-a48900f71bd4",
+        "FilePath": "/api.ashx?q=fetch-file&id=7bf9773f-d0e0-4121-a905-a48900f71b9c",
+        "OriginalFileName": "q1-2015-gr-DIAFANIA.pdf",
+        "SHA256": "AD2F3AB5751D97D396C5B332308D9CF49256758D2E4B92763FD5ECE3ACD80C37"
+      },
+      "ExpenseCategory": null,
+      "ExpenseCarrierVatNumber": "090166186",
+      "ExpenseCarrierName": "Βουλή των Ελλήνων",
+      "ExpenseSponsorVatNumber": null,
+      "ExpenseSponsorName": null,
+      "ExpenseDescription": null,
+      "ExpenseAmount": null,
+      "ExpenseCPV": null,
+      "ExpenseKAE": null,
+      "BudgetCategory": null,
+      "BudgetAmount": null,
+      "BudgetKAE": null,
+      "DonationAmount": null,
+      "DonationKAE": null,
+      "DonationReceiverName": null,
+      "DonationSupplierVatNumber": null,
+      "ContractAssignmentUser": null,
+      "ContractAssignmentVatNumber": null,
+      "ContractKnockDownUser": null,
+      "ContractKnockDownVatNumber": null,
+      "DocumentType": {
+        "ID": "97d2462e-8dd9-4948-b756-a29500c005c1",
+        "Title": "Εκθέσεις του Γραφείου Προϋπολογισμού του Κράτους στη Βουλή",
+        "CleanUrl": "/type/ek8eseis-toy-grafeioy-proypologismoy-toy-kratoys-sth-boylh/",
+        "BaseCategory": null,
+        "ParentType": "613a8310-d716-4e43-801f-a29500aa2bff",
+        "HierarchyPath": [
+          {
+            "ID": "613a8310-d716-4e43-801f-a29500aa2bff",
+            "Title": "ιστ) Άλλες Πράξεις"
+          },
+          {
+            "ID": "97d2462e-8dd9-4948-b756-a29500c005c1",
+            "Title": "Εκθέσεις του Γραφείου Προϋπολογισμού του Κράτους στη Βουλή"
+          }
+        ]
+      },
+      "Sector": {
+        "ID": "bd62bbc2-442b-440a-8d5f-a2ba00ea87c3",
+        "Title": "Γραφείο Προϋπολογισμού του Κράτους στη Βουλή",
+        "ParentSector": null,
+        "CleanUrl": "/sector/grafeio-proypologismoy-toy-kratoys-sth-boylh/",
+        "HierarchyPath": [
+          {
+            "ID": "bd62bbc2-442b-440a-8d5f-a2ba00ea87c3",
+            "Title": "Γραφείο Προϋπολογισμού του Κράτους στη Βουλή"
+          }
+        ]
+      },
+      "FinalSigner": {
+        "ID": "940703ea-5c98-4c49-b6e2-a2aa00c7bd81",
+        "Fullname": "ΚΑΘΗΓΗΤΗΣ ΠΑΝΑΓΙΩΤΗΣ ΛΙΑΡΓΚΟΒΑΣ",
+        "Info": "Ο ΣΥΝΤΟΝΙΣΤΗΣ ΤΟΥ ΓΡΑΦΕΙΟΥ ΠΡΟΫΠΟΛΟΓΙΣΜΟΥ ΤΟΥ ΚΡΑΤΟΥΣ ΣΤΗ ΒΟΥΛΗ",
+        "CleanUrl": "/signer/panagiwths-liargkobas/"
+      },
+      "ProtocolService": null
+    },
+    {
+      "ID": "4043f00b-0e55-4b97-b12e-a4c301004e72",
+      "CleanUrl": "/document/04-03ba/",
+      "ADA": "04-03ΒΑ",
+      "ProtocolNumber": "4",
+      "FekNo": null,
+      "FekIssue": null,
+      "FekDate": null,
+      "Subject": "Πρόσκληση προς τα μέλη της Υποεπιτροπής ΑμεΑ σε συνεδρίαση 2.7.2015",
+      "CorrectionTo": null,
+      "RelatedDocuments": [],
+      "DocumentContent": null,
+      "PublishDate": "/Date(1435322037243+0300)/",
+      "DecisionDate": "/Date(1435266000000+0300)/",
+      "Attachment": {
+        "ID": "b7c15530-bba2-4f02-87a9-a4c301004e89",
+        "FilePath": "/api.ashx?q=fetch-file&id=4043f00b-0e55-4b97-b12e-a4c301004e72",
+        "OriginalFileName": "02.07.2015 Υποεπ. ΑμεΑ.pdf",
+        "SHA256": "6E980E97137BCDAF45F28B8CEBE46690B38BA2B110234367AB66655ADBD5E874"
+      },
+      "ExpenseCategory": null,
+      "ExpenseCarrierVatNumber": "090166186",
+      "ExpenseCarrierName": "Βουλή των Ελλήνων",
+      "ExpenseSponsorVatNumber": null,
+      "ExpenseSponsorName": null,
+      "ExpenseDescription": null,
+      "ExpenseAmount": null,
+      "ExpenseCPV": null,
+      "ExpenseKAE": null,
+      "BudgetCategory": null,
+      "BudgetAmount": null,
+      "BudgetKAE": null,
+      "DonationAmount": null,
+      "DonationKAE": null,
+      "DonationReceiverName": null,
+      "DonationSupplierVatNumber": null,
+      "ContractAssignmentUser": null,
+      "ContractAssignmentVatNumber": null,
+      "ContractKnockDownUser": null,
+      "ContractKnockDownVatNumber": null,
+      "DocumentType": {
+        "ID": "d71adf75-d6bd-49ef-a8d7-a30f0144bf3f",
+        "Title": "Λοιπές Πράξεις",
+        "CleanUrl": "/type/loipes-prajeis/",
+        "BaseCategory": null,
+        "ParentType": "c16cb8d7-4173-4e33-9409-a283012444d2",
+        "HierarchyPath": [
+          {
+            "ID": "c16cb8d7-4173-4e33-9409-a283012444d2",
+            "Title": "α) Πράξεις κανονιστικού χαρακτήρα του Προέδρου ή του Γενικού Γραμματέα της Βουλής των Ελλήνων"
+          },
+          {
+            "ID": "d71adf75-d6bd-49ef-a8d7-a30f0144bf3f",
+            "Title": "Λοιπές Πράξεις"
+          }
+        ]
+      },
+      "Sector": {
+        "ID": "b61c131f-20b2-44e4-8245-a29500a405f1",
+        "Title": "Διεύθυνση Ειδικών Μόνιμων Επιτροπών",
+        "ParentSector": "592853b2-046c-4d2f-b761-a29500a08200",
+        "CleanUrl": "/sector/diey8ynsh-eidikwn-monimwn-epitropwn/",
+        "HierarchyPath": [
+          {
+            "ID": "592853b2-046c-4d2f-b761-a29500a08200",
+            "Title": "Γενική Διεύθυνση Κοινοβουλευτικού Έργου"
+          },
+          {
+            "ID": "b61c131f-20b2-44e4-8245-a29500a405f1",
+            "Title": "Διεύθυνση Ειδικών Μόνιμων Επιτροπών"
+          }
+        ]
+      },
+      "FinalSigner": {
+        "ID": "491c1184-1609-4e7a-bf9b-a46800d3bbb6",
+        "Fullname": "ΣΤΑΜΠΟΥΛΗ ΑΦΡΟΔΙΤΗ",
+        "Info": "ΠΡΟΕΔΡΟΣ ΤΗΣ ΕΙΔΙΚΗΣ ΜΟΝΙΜΗΣ ΕΠΙΤΡΟΠΗΣ ΙΣΟΤΗΤΑΣ, ΝΕΟΛΑΙΑΣ ΚΑΙ ΔΙΚΑΙΩΜΑΤΩΝ ΤΟΥ ΑΝΘΡΩΠΟΥ",
+        "CleanUrl": "/signer/stampouli/"
+      },
+      "ProtocolService": {
+        "ID": "71693f39-eeb4-480d-8178-a47b00c40301",
+        "Title": "Διεύθυνση Ειδικών Μόνιμων Επιτροπών"
+      }
+    }
+  ]
+}

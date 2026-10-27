@@ -1,0 +1,88 @@
+{
+  "TotalRecords": 1,
+  "TotalPages": 1,
+  "PageNo": 1,
+  "PageSize": 10,
+  "Data": [
+    {
+      "ID": "3864a7e1-e31e-4d3f-be36-b4e400bb8aa8",
+      "CleanUrl": "/document/01-0aib/",
+      "ADA": "01-0ΑΙΒ",
+      "ProtocolNumber": "628",
+      "FekNo": null,
+      "FekIssue": null,
+      "FekDate": null,
+      "Subject": "Πρόσκληση προς τα μέλη της ΔτΠ",
+      "CorrectionTo": null,
+      "RelatedDocuments": [],
+      "DocumentContent": null,
+      "PublishDate": "/Date(1792052608743+0300)/",
+      "DecisionDate": "/Date(1792011600000+0300)/",
+      "Attachment": {
+        "ID": "b8eb8285-93fa-403e-ba71-b4e400bb8ad6",
+        "FilePath": "/api.ashx?q=fetch-file&id=3864a7e1-e31e-4d3f-be36-b4e400bb8aa8",
+        "OriginalFileName": "Πρόσκληση προς τα μέλη της ΔτΠ.pdf",
+        "SHA256": "C100CA6C9C347E873D9ECE2C7EFC5DD17B524D6507D2706E38509B35591F82AA"
+      },
+      "ExpenseCategory": null,
+      "ExpenseCarrierVatNumber": "090166186",
+      "ExpenseCarrierName": "Βουλή των Ελλήνων",
+      "ExpenseSponsorVatNumber": null,
+      "ExpenseSponsorName": null,
+      "ExpenseDescription": null,
+      "ExpenseAmount": null,
+      "ExpenseCPV": null,
+      "ExpenseKAE": null,
+      "BudgetCategory": null,
+      "BudgetAmount": null,
+      "BudgetKAE": null,
+      "DonationAmount": null,
+      "DonationKAE": null,
+      "DonationReceiverName": null,
+      "DonationSupplierVatNumber": null,
+      "ContractAssignmentUser": null,
+      "ContractAssignmentVatNumber": null,
+      "ContractKnockDownUser": null,
+      "ContractKnockDownVatNumber": null,
+      "DocumentType": {
+        "ID": "d71adf75-d6bd-49ef-a8d7-a30f0144bf3f",
+        "Title": "Λοιπές Πράξεις",
+        "CleanUrl": "/type/loipes-prajeis/",
+        "BaseCategory": null,
+        "ParentType": "c16cb8d7-4173-4e33-9409-a283012444d2",
+        "HierarchyPath": [
+          {
+            "ID": "c16cb8d7-4173-4e33-9409-a283012444d2",
+            "Title": "α) Πράξεις κανονιστικού χαρακτήρα του Προέδρου ή του Γενικού Γραμματέα της Βουλής των Ελλήνων"
+          },
+          {
+            "ID": "d71adf75-d6bd-49ef-a8d7-a30f0144bf3f",
+            "Title": "Λοιπές Πράξεις"
+          }
+        ]
+      },
+      "Sector": {
+        "ID": "924c21f5-beca-4b0c-87a4-a62d00f51dd1",
+        "Title": "Διάσκεψη των Προέδρων",
+        "ParentSector": null,
+        "CleanUrl": "/sector/diaskepsi/",
+        "HierarchyPath": [
+          {
+            "ID": "924c21f5-beca-4b0c-87a4-a62d00f51dd1",
+            "Title": "Διάσκεψη των Προέδρων"
+          }
+        ]
+      },
+      "FinalSigner": {
+        "ID": "2db49a44-10b1-4a45-b697-b29000b027bf",
+        "Fullname": "ΝΙΚΗΤΑΣ Μ. ΚΑΚΛΑΜΑΝΗΣ",
+        "Info": " Ο ΠΡΟΕΔΡΟΣ ΤΗΣ ΒΟΥΛΗΣ ΤΩΝ ΕΛΛΗΝΩΝ",
+        "CleanUrl": "/signer/nikhtas-m-kaklamanhs/"
+      },
+      "ProtocolService": {
+        "ID": "10439fd5-46a9-4e1d-9d69-a64400f15d91",
+        "Title": "Διάσκεψη των Προέδρων"
+      }
+    }
+  ]
+}

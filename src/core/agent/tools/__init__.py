@@ -1,13 +1,31 @@
 """Studio agent tools: schema + sandboxed execution per capability."""
 
 from .audio_tools import TranscribeAudioTool
+from .collection_tools import (
+    PrepareComposerCollectionTool,
+    StartCollectionDownloadTool,
+)
 from .db_tools import ListDirectoryTool, QueryDatabaseTool
+from .files_tools import ReadFileTool
 from .discourse_tools import (
     DescribeGraphTool,
     QueryDiscourseGraphTool,
     ReadCurrentCorpusTool,
     ontology_brief,
 )
+from .parliament_tools import (
+    ParliamentGetDocumentTool,
+    ParliamentSearchDocumentsTool,
+    ParliamentSearchSessionsTool,
+    ParliamentSearchTranscriptTool,
+)
+from .research_tools import (
+    WebFetchTool,
+    WebSearchTool,
+    WikipediaPageTool,
+    WikipediaSearchTool,
+)
+from .youtube_search_tools import YouTubePlaylistInfoTool, YouTubeSearchTool
 from .yt_tools import (
     ChannelPlaylistsTool,
     DownloadVideoTool,
@@ -19,6 +37,7 @@ __all__ = [
     "TranscribeAudioTool",
     "ListDirectoryTool",
     "QueryDatabaseTool",
+    "ReadFileTool",
     "DownloadVideoTool",
     "HarvestTool",
     "VideoCommentsTool",
@@ -26,5 +45,17 @@ __all__ = [
     "ReadCurrentCorpusTool",
     "QueryDiscourseGraphTool",
     "DescribeGraphTool",
+    "WebSearchTool",
+    "WebFetchTool",
+    "WikipediaSearchTool",
+    "WikipediaPageTool",
+    "YouTubeSearchTool",
+    "YouTubePlaylistInfoTool",
+    "PrepareComposerCollectionTool",
+    "StartCollectionDownloadTool",
+    "ParliamentSearchDocumentsTool",
+    "ParliamentGetDocumentTool",
+    "ParliamentSearchSessionsTool",
+    "ParliamentSearchTranscriptTool",
     "ontology_brief",
 ]

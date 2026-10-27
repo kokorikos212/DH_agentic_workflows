@@ -16,11 +16,24 @@ from .tools import (
     DownloadVideoTool,
     HarvestTool,
     ListDirectoryTool,
+    ParliamentGetDocumentTool,
+    ParliamentSearchDocumentsTool,
+    ParliamentSearchSessionsTool,
+    ParliamentSearchTranscriptTool,
+    PrepareComposerCollectionTool,
     QueryDatabaseTool,
     QueryDiscourseGraphTool,
     ReadCurrentCorpusTool,
+    ReadFileTool,
+    StartCollectionDownloadTool,
     TranscribeAudioTool,
     VideoCommentsTool,
+    WebFetchTool,
+    WebSearchTool,
+    WikipediaPageTool,
+    WikipediaSearchTool,
+    YouTubePlaylistInfoTool,
+    YouTubeSearchTool,
 )
 
 
@@ -62,6 +75,7 @@ class ToolRegistry:
 TOOL_REGISTRY = ToolRegistry()
 TOOL_REGISTRY.register(QueryDatabaseTool())
 TOOL_REGISTRY.register(ListDirectoryTool())
+TOOL_REGISTRY.register(ReadFileTool())
 TOOL_REGISTRY.register(DownloadVideoTool())
 TOOL_REGISTRY.register(VideoCommentsTool())
 TOOL_REGISTRY.register(HarvestTool())
@@ -70,3 +84,18 @@ TOOL_REGISTRY.register(ReadCurrentCorpusTool())
 TOOL_REGISTRY.register(QueryDiscourseGraphTool())
 TOOL_REGISTRY.register(DescribeGraphTool())
 TOOL_REGISTRY.register(ChannelPlaylistsTool())
+# Web research, keyless YouTube search, and the composer-collection workflow.
+TOOL_REGISTRY.register(WebSearchTool())
+TOOL_REGISTRY.register(WebFetchTool())
+TOOL_REGISTRY.register(WikipediaSearchTool())
+TOOL_REGISTRY.register(WikipediaPageTool())
+TOOL_REGISTRY.register(YouTubeSearchTool())
+TOOL_REGISTRY.register(YouTubePlaylistInfoTool())
+TOOL_REGISTRY.register(PrepareComposerCollectionTool())
+TOOL_REGISTRY.register(StartCollectionDownloadTool())
+# Hellenic Parliament: transparency Open Data search, document download, and
+# the plenary session/transcript archive.
+TOOL_REGISTRY.register(ParliamentSearchDocumentsTool())
+TOOL_REGISTRY.register(ParliamentGetDocumentTool())
+TOOL_REGISTRY.register(ParliamentSearchSessionsTool())
+TOOL_REGISTRY.register(ParliamentSearchTranscriptTool())

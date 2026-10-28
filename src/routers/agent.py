@@ -15,9 +15,11 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Body
 from fastapi.responses import StreamingResponse
 
+from ..core.agent import artifacts as agent_artifacts
 from ..core.agent import runs as agent_runs
 from ..core.agent.context import reset_agent_context, set_agent_context
 from ..core.agent.registry import TOOL_REGISTRY
+from ..core.agent.sandbox_write import build_write_file
 from ..core.agent.telemetry import (
     TelemetryCollector,
     TelemetryType,
@@ -470,6 +472,12 @@ def _run_agent(payload: Dict[str, Any],
         tool_defs = (filter_tool_definitions(set()) or ALL_TOOL_DEFINITIONS) \
             + TOOL_REGISTRY.get_definitions()
         tool_map = _build_tool_map(set())
+        # The engine's writer is anchored to the shared output/ folder. In
+        # the Studio a run belongs to one project: keep the same tool
+        # contract but write inside the caller's sandbox, where the Files
+        # created list can report it and reveal can open its folder.
+        tool_map["write_file"] = build_write_file(
+            user_id, str(payload.get("project_id", "")).strip())
 
         if saved_messages is not None:
             messages = [dict(item) for item in saved_messages]
@@ -766,6 +774,38 @@ def api_agent_pause(payload: Dict[str, Any] = Body(...)):
     }
 
 
+def _run_agent_recording_files(
+        payload: Dict[str, Any], collector: Optional[TelemetryCollector] = None,
+        *, pause_event: Optional[threading.Event] = None,
+        resume: Optional[agent_runs.PausedRun] = None) -> Dict[str, Any]:
+    """Run the loop and attach the sandbox files this invocation wrote.
+
+    The snapshot is metadata-only (path, mtime, size), so even a large
+    sandbox costs a few hundred stats. It is taken immediately before the
+    loop and diffed immediately after, which also makes a paused segment
+    report what it produced; the continuation reports its own segment and
+    the SPA merges the two lists.
+    """
+    if resume is None and not str(payload.get("message", "")).strip():
+        # The loop rejects an empty message before it can touch the sandbox;
+        # stamping ``files`` onto that rejection would claim a run happened.
+        # A resume ignores the posted message in favour of the checkpoint's
+        # own payload, so this guard applies only to fresh runs.
+        return _run_agent(payload, collector, pause_event=pause_event,
+                          resume=resume)
+    user_id = str(payload.get("user_id", "")).strip()
+    project_id = str(payload.get("project_id", "")).strip()
+    before = agent_artifacts.snapshot_sandbox(user_id, project_id)
+    result = _run_agent(payload, collector, pause_event=pause_event,
+                        resume=resume)
+    after = agent_artifacts.snapshot_sandbox(user_id, project_id)
+    files, total = agent_artifacts.diff_sandbox(before, after)
+    result["files"] = files
+    result["files_total"] = total
+    result["files_truncated"] = total > len(files)
+    return result
+
+
 @router.post("/api/agent")
 def api_agent(payload: Dict[str, Any] = Body(...)):
     """Conversational agent backed by the real DeepSeek API, with tool-calling
@@ -773,9 +813,10 @@ def api_agent(payload: Dict[str, Any] = Body(...)):
     agentic synthesis loop uses) plus the studio ToolRegistry.
 
     The response also carries the run's telemetry cell (``cell_id`` and
-    ``events``) for clients that do not stream.
+    ``events``) for clients that do not stream, and the files the run wrote
+    into the project sandbox.
     """
-    return _run_agent(payload)
+    return _run_agent_recording_files(payload)
 
 
 def _final_only_stream(payload: Dict[str, Any]) -> StreamingResponse:
@@ -797,8 +838,8 @@ def _stream_agent(payload: Dict[str, Any], *,
 
     * ``{"type": "start", "cell_id", "agent_id", "task_description"}``
     * ``{"type": "telemetry", "cell_id", "event": {...}}``
-    * ``{"type": "final", "ok", "reply", "tool_calls", "events", "trace",
-      "status", "total_duration_ms"}``
+    * ``{"type": "final", "ok", "reply", "tool_calls", "files", "events",
+      "trace", "status", "total_duration_ms"}``
 
     The run happens in a worker thread so the response can yield each event
     as the LLM or a tool reports it; the queue is FIFO, so the final envelope
@@ -819,8 +860,8 @@ def _stream_agent(payload: Dict[str, Any], *,
 
     def _worker(pause_event: threading.Event) -> None:
         try:
-            result = _run_agent(payload, collector, pause_event=pause_event,
-                                resume=resume)
+            result = _run_agent_recording_files(
+                payload, collector, pause_event=pause_event, resume=resume)
         except BaseException as exc:  # never leave the stream waiting
             logger.exception("[agent] streamed run failed")
             collector.emit(TelemetryType.ERROR, "Agent run failed",

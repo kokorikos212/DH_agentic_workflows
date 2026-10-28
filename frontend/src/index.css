@@ -1,1 +1,43 @@
 @import "tailwindcss";
+
+/* Window ambience. A deep navy sweep with two accent lights, tinted per
+   active window through --window-glow-a / --window-glow-b (set in App.tsx).
+   It sits behind the cards, so the margins and gaps carry a soft version of
+   the same colour as the window's header and primary actions. */
+#talos-app {
+  background-color: #020617;
+  background-image:
+    radial-gradient(1400px 900px at 50% -4%, var(--window-glow-a, rgba(37, 99, 235, 0.35)), transparent 70%),
+    radial-gradient(1200px 800px at 95% 108%, var(--window-glow-b, rgba(30, 58, 138, 0.3)), transparent 65%),
+    linear-gradient(168deg, #0b1424 0%, #050a14 45%, #020617 78%);
+  background-attachment: fixed;
+}
+
+/* The ballot login hero. The wide assembly artwork is anchored near the top
+   so its TALOS masthead stays above the ballot card. On phones, cover would
+   centre-crop the wordmark into a giant fragment, so the artwork becomes a
+   shorter top band (the full wordmark still fits) that fades into the page
+   before the card's lower half. */
+.ballot-hero {
+  background-image: url('/talos-ballot-hero.jpg');
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: center 20%;
+}
+
+@media (max-width: 480px) and (orientation: portrait) {
+  .ballot-hero {
+    background-size: auto 62vh;
+    background-position: center top;
+  }
+
+  .ballot-hero::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 40vh;
+    height: 22vh;
+    background-image: linear-gradient(to bottom, transparent, #020617);
+  }
+}

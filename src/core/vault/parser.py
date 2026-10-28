@@ -73,7 +73,9 @@ class ObsidianWorkflowParser:
             # the visualizer never has to render a missing field as a blank.
             graph.add((node, RDF.type, TALOS_WF.AgentNode))
             graph.add((node, TALOS_WF.label,
-                       Literal(str(metadata.get("title") or md_file.stem))))
+                       Literal(str(metadata.get("label")
+                                   or metadata.get("title")
+                                   or md_file.stem))))
             graph.add((node, TALOS_WF.pipeline,
                        Literal(str(metadata.get("pipeline") or "default"))))
             graph.add((node, TALOS_WF.model,

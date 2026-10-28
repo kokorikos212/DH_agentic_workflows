@@ -22,6 +22,7 @@ from ..core.ingestion.service import (
     resolve_sandbox_path,
     safe_list_dir,
 )
+from ..core.system_open import open_folder
 
 logger = logging.getLogger("talos.routers.auth")
 
@@ -94,6 +95,37 @@ def api_files(user_id: str = Query(""), project_id: str = Query(""),
     """
     df = safe_list_dir(user_id, project_id, rel_path)
     return {"ok": True, "columns": list(df.columns), "rows": df.fillna("").values.tolist()}
+
+
+@router.post("/api/files/reveal")
+def api_reveal_file(payload: Dict[str, Any] = Body(...)):
+    """Show a sandbox file's folder in the host's file manager.
+
+    The agent writes artifacts server-side, so the reply can only *name* the
+    path. A browser cannot navigate an ``http`` page to ``file://``; this
+    endpoint is the bridge, and it re-resolves the path through the same
+    sandbox guard as reads and downloads before asking the desktop to open
+    the containing folder. Opening a folder is not executing the file: the
+    target is required to exist and stays inside the caller's sandbox.
+    """
+    user_id = str(payload.get("user_id", "")).strip()
+    project_id = str(payload.get("project_id", "")).strip()
+    rel_path = str(payload.get("rel_path", "")).strip()
+    try:
+        _root, target = resolve_sandbox_path(user_id, project_id, rel_path)
+    except SandboxPathError as exc:
+        return {"ok": False, "error": str(exc)}
+    if not target.exists():
+        return {"ok": False,
+                "error": f"No such file in the sandbox: {rel_path}"}
+
+    folder = target if target.is_dir() else target.parent
+    opened, error = open_folder(folder)
+    if not opened:
+        logger.warning("[files-reveal] %s: %s", rel_path, error)
+        return {"ok": False, "error": error}
+    logger.info("[files-reveal] opened %s", folder)
+    return {"ok": True, "folder": str(folder)}
 
 
 @router.get("/api/files/read")

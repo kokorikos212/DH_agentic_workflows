@@ -1,5 +1,16 @@
 import React, { useState } from 'react';
-import { Lock, User, Mail, ArrowRight, CheckCircle2, Shield, Eye, EyeOff, Sparkles } from 'lucide-react';
+import {
+  ArrowRight,
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  Mail,
+  Shield,
+  Sparkles,
+  User,
+  Vote,
+} from 'lucide-react';
 import { api } from '../api';
 
 export interface LoggingPageProps {
@@ -7,13 +18,42 @@ export interface LoggingPageProps {
   defaultUsername?: string;
 }
 
+const DEMO_USERNAME = 'researcher_alpha';
 const DEMO_PASSWORD = 'demo1234';
 
-export default function LoggingPage({ onLoginSuccess, defaultUsername = 'Panos' }: LoggingPageProps) {
+/** The local account the ballot opens pre-addressed to. Quick Demo stays on
+ *  the neutral demo researcher; this is only the form's initial value. */
+const DEFAULT_USERNAME = 'Panos';
+
+/** Ballot-paper field styling: a hairline form line that picks up the
+ *  artwork's blue circuitry when hovered or focused. The outer glow is the
+ *  point — it makes the card look like it is receiving the crowd's gesture. */
+const FIELD_INPUT =
+  'w-full rounded-xl border border-slate-700/80 bg-slate-950/60 py-2 pl-9 pr-3 font-mono text-xs text-slate-100 placeholder:text-slate-600 transition-[border-color,box-shadow,background-color] duration-300 focus:border-sky-400/70 focus:bg-slate-950/80 focus:shadow-[0_0_20px_rgba(59,130,246,0.35)] focus:outline-none hover:border-sky-500/50';
+
+const FIELD_LABEL =
+  'mb-1.5 flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.16em] text-slate-400';
+
+/** The perforated tear line of a ballot, with a punched notch at each edge. */
+function Perforation() {
+  return (
+    <div className="relative flex h-6 items-center" aria-hidden="true">
+      <span className="absolute -left-[9px] top-1/2 h-[18px] w-[18px] -translate-y-1/2 rounded-full border border-slate-600/40 bg-[#050a14]" />
+      <span className="absolute -right-[9px] top-1/2 h-[18px] w-[18px] -translate-y-1/2 rounded-full border border-slate-600/40 bg-[#050a14]" />
+      <span className="mx-6 flex-1 border-t border-dashed border-slate-600/50" />
+    </div>
+  );
+}
+
+export default function LoggingPage({ onLoginSuccess, defaultUsername = DEFAULT_USERNAME }: LoggingPageProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
 
   // Form State
-  const [username, setUsername] = useState<string>(defaultUsername);
+  // The app passes an empty default until a session exists, so fall back to
+  // the local account: the ballot always opens pre-addressed to it.
+  const [username, setUsername] = useState<string>(
+    defaultUsername?.trim() || DEFAULT_USERNAME
+  );
   const [email, setEmail] = useState<string>('analyst@talos-discourse.org');
   // The literal four-character value "****", not a display mask: the field is
   // type="password", so it renders as dots either way, and these characters
@@ -64,23 +104,24 @@ export default function LoggingPage({ onLoginSuccess, defaultUsername = 'Panos' 
   };
 
   const handleQuickDemo = async () => {
-    setUsername('Panos');
+    setUsername(DEMO_USERNAME);
     setPassword('****');
     setIsLoading(true);
     try {
-      // Seamless demo access: signs in the demo user, seeding the sandbox
-      // account on first use (register → login).
-      let res = await api.login('Panos', DEMO_PASSWORD);
+      // Seamless demo access: the dedicated demo profile is created on first
+      // use, so the shortcut never touches the owner's own Panos account or
+      // depends on that account's private password.
+      let res = await api.login(DEMO_USERNAME, DEMO_PASSWORD);
       if (!res.ok) {
-        await api.register('Panos', DEMO_PASSWORD);
-        res = await api.login('Panos', DEMO_PASSWORD);
+        await api.register(DEMO_USERNAME, DEMO_PASSWORD);
+        res = await api.login(DEMO_USERNAME, DEMO_PASSWORD);
       }
       setIsLoading(false);
       if (!res.ok) {
         setErrorMsg(res.message || 'Demo access failed.');
         return;
       }
-      onLoginSuccess('Panos');
+      onLoginSuccess(DEMO_USERNAME);
     } catch (err) {
       setIsLoading(false);
       setErrorMsg(`Backend unavailable: ${err instanceof Error ? err.message : String(err)}`);
@@ -90,202 +131,264 @@ export default function LoggingPage({ onLoginSuccess, defaultUsername = 'Panos' 
   return (
     <div
       id="logging-page"
-      className="min-h-screen w-full bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-4 sm:p-6 select-none font-sans relative"
+      className="relative min-h-screen w-full overflow-hidden bg-slate-950 text-slate-100 flex flex-col items-center select-none font-sans"
     >
-      {/* Subtle radial ambient background */}
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(30,41,59,0.5)_0%,rgba(2,6,23,1)_80%)] pointer-events-none" />
+      {/* The assembly artwork: the crowd reaches inward to the dark centre
+          where the ballot card sits. Keep the masthead ("TALOS") above the
+          card by anchoring the crop near the top and starting the card below
+          the title band. */}
+      <div
+        aria-hidden="true"
+        className="ballot-hero pointer-events-none absolute inset-0"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_30%,rgba(2,6,23,0.42)_100%)]"
+      />
 
-      {/* Centered Minimal Logging / Entry Box */}
-      <div className="relative z-10 w-full max-w-md bg-slate-900/90 border border-slate-800 rounded-2xl shadow-2xl p-6 sm:p-8 backdrop-blur-md">
+      <div className="relative z-10 flex min-h-screen w-full flex-col items-center px-4 pb-8 pt-[max(9rem,24vh)]">
+        <div className="w-full max-w-[420px]">
+          {/* Ballot card. Not clipped: the punched notches straddle the edge. */}
+          <div className="relative rounded-[20px] border border-slate-600/40 bg-[rgba(16,20,30,0.85)] shadow-[0_30px_90px_-25px_rgba(0,0,0,0.9),0_0_0_1px_rgba(148,163,184,0.06)] backdrop-blur-[8px]">
 
-        {/* Minimal Header Monogram */}
-        <div className="text-center mb-6">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-slate-800 border border-slate-700/80 shadow-md text-2xl mb-3">
-            🏛️
-          </div>
-          <h1 className="text-xl font-bold tracking-tight text-white">Talos Studio</h1>
-          <p className="text-xs text-slate-400 mt-1">Discourse Graph & In-Memory SPARQL Engine</p>
-        </div>
-
-        {/* Segmented Mode Switcher: Log In | Register */}
-        <div className="grid grid-cols-2 p-1 bg-slate-950 rounded-xl border border-slate-800 mb-6">
-          <button
-            type="button"
-            id="tab-login"
-            onClick={() => {
-              setMode('login');
-              setErrorMsg('');
-            }}
-            className={`py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-              mode === 'login'
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            Log In
-          </button>
-          <button
-            type="button"
-            id="tab-register"
-            onClick={() => {
-              setMode('register');
-              setErrorMsg('');
-            }}
-            className={`py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-              mode === 'register'
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            Register
-          </button>
-        </div>
-
-        {/* Error Notification */}
-        {errorMsg && (
-          <div className="mb-4 px-3 py-2 rounded-lg bg-red-950/60 border border-red-800/80 text-red-300 text-xs flex items-center gap-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-red-400" />
-            <span>{errorMsg}</span>
-          </div>
-        )}
-
-        {/* Form Fields */}
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">
-              Username
-            </label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
-                <User className="w-4 h-4" />
+            {/* Ballot masthead. The artwork already carries the TALOS wordmark,
+                so the card introduces only the document, not the product. */}
+            <div className="px-6 pb-4 pt-6 text-center sm:px-8">
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-sky-400/25 bg-sky-500/10 text-sky-300 shadow-[0_0_30px_rgba(56,189,248,0.18)]">
+                <Vote className="h-5 w-5" />
               </div>
-              <input
-                id="input-username"
-                type="text"
-                required
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="e.g. Panos"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-blue-500 transition-colors font-mono"
-              />
+              <p className="font-serif text-[11px] font-semibold uppercase tracking-[0.36em] text-sky-200/90">
+                Official Ballot
+              </p>
+              <p className="mt-1 text-[10px] font-mono uppercase tracking-[0.18em] text-slate-500">
+                Deliberative assembly · Session access
+              </p>
             </div>
-          </div>
 
-          {mode === 'register' && (
-            <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Email Address
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
-                  <Mail className="w-4 h-4" />
+            <Perforation />
+
+            <div className="px-6 pb-5 pt-4 sm:px-8">
+              {/* Ballot question 01: how this voter signs the roll. */}
+              <div className="mb-4">
+                <div className="mb-1.5 flex items-baseline justify-between">
+                  <span className="text-[9px] font-mono uppercase tracking-[0.22em] text-slate-500">
+                    Question 01 · Session type
+                  </span>
+                  <span className="text-[9px] font-mono text-slate-600">Select one</span>
                 </div>
-                <input
-                  id="input-email"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="analyst@domain.org"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-blue-500 transition-colors font-mono"
-                />
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    id="tab-login"
+                    aria-pressed={mode === 'login'}
+                    onClick={() => {
+                      setMode('login');
+                      setErrorMsg('');
+                    }}
+                    className={`flex items-center justify-center gap-2 rounded-lg border px-2.5 py-2 text-[11px] font-semibold transition-all duration-300 cursor-pointer ${
+                      mode === 'login'
+                        ? 'border-sky-400/60 bg-sky-500/10 text-sky-100 shadow-[0_0_18px_rgba(56,189,248,0.16)]'
+                        : 'border-slate-700/70 bg-slate-950/40 text-slate-400 hover:border-slate-500/80 hover:text-slate-200'
+                    }`}
+                  >
+                    <span
+                      className={`h-2.5 w-2.5 rounded-full border transition-colors duration-300 ${
+                        mode === 'login'
+                          ? 'border-sky-200 bg-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.8)]'
+                          : 'border-slate-600'
+                      }`}
+                    />
+                    <span>Log In</span>
+                  </button>
+                  <button
+                    type="button"
+                    id="tab-register"
+                    aria-pressed={mode === 'register'}
+                    onClick={() => {
+                      setMode('register');
+                      setErrorMsg('');
+                    }}
+                    className={`flex items-center justify-center gap-2 rounded-lg border px-2.5 py-2 text-[11px] font-semibold transition-all duration-300 cursor-pointer ${
+                      mode === 'register'
+                        ? 'border-sky-400/60 bg-sky-500/10 text-sky-100 shadow-[0_0_18px_rgba(56,189,248,0.16)]'
+                        : 'border-slate-700/70 bg-slate-950/40 text-slate-400 hover:border-slate-500/80 hover:text-slate-200'
+                    }`}
+                  >
+                    <span
+                      className={`h-2.5 w-2.5 rounded-full border transition-colors duration-300 ${
+                        mode === 'register'
+                          ? 'border-sky-200 bg-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.8)]'
+                          : 'border-slate-600'
+                      }`}
+                    />
+                    <span>Register</span>
+                  </button>
+                </div>
               </div>
-            </div>
-          )}
 
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs font-medium text-slate-300">
-                Password
-              </label>
-              <button
-                type="button"
-                onClick={() => setShowPassword(prev => !prev)}
-                className="text-[11px] text-slate-400 hover:text-slate-200 flex items-center gap-1 cursor-pointer"
-              >
-                {showPassword ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                <span>{showPassword ? 'Hide' : 'Show'}</span>
-              </button>
+              {/* Error Notification */}
+              {errorMsg && (
+                <div
+                  role="alert"
+                  className="mb-4 flex items-center gap-2 rounded-lg border border-red-800/80 bg-red-950/60 px-3 py-2 text-xs text-red-300"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-red-400" />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
+
+              {/* Write-in lines */}
+              <form onSubmit={handleSubmit} className="space-y-3.5">
+                <div>
+                  <label htmlFor="input-username" className={FIELD_LABEL}>
+                    <span className="text-sky-400/80">01</span>
+                    <span>Identity</span>
+                  </label>
+                  <div className="relative">
+                    <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-500">
+                      <User className="h-4 w-4" />
+                    </div>
+                    <input
+                      id="input-username"
+                      type="text"
+                      required
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      placeholder="e.g. Panos"
+                      className={FIELD_INPUT}
+                    />
+                  </div>
+                </div>
+
+                {mode === 'register' && (
+                  <div>
+                    <label htmlFor="input-email" className={FIELD_LABEL}>
+                      <span className="text-sky-400/80">02</span>
+                      <span>Email Address</span>
+                    </label>
+                    <div className="relative">
+                      <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-500">
+                        <Mail className="h-4 w-4" />
+                      </div>
+                      <input
+                        id="input-email"
+                        type="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="analyst@domain.org"
+                        className={FIELD_INPUT}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label htmlFor="input-password" className={`${FIELD_LABEL} mb-0`}>
+                      <span className="text-sky-400/80">
+                        {mode === 'register' ? '03' : '02'}
+                      </span>
+                      <span>Secret ballot</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(prev => !prev)}
+                      className="flex items-center gap-1 text-[10px] font-mono uppercase tracking-[0.12em] text-slate-400 transition-colors hover:text-sky-300 cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                      <span>{showPassword ? 'Hide' : 'Show'}</span>
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-500">
+                      <Lock className="h-4 w-4" />
+                    </div>
+                    <input
+                      id="input-password"
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••••••"
+                      className={FIELD_INPUT}
+                    />
+                  </div>
+                </div>
+
+                {mode === 'register' && (
+                  <div>
+                    <label htmlFor="input-confirm-password" className={FIELD_LABEL}>
+                      <span className="text-sky-400/80">04</span>
+                      <span>Confirm ballot</span>
+                    </label>
+                    <div className="relative">
+                      <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-500">
+                        <Lock className="h-4 w-4" />
+                      </div>
+                      <input
+                        id="input-confirm-password"
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        placeholder="••••••••••••"
+                        className={FIELD_INPUT}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Cast the ballot. The glow is the card answering the hands. */}
+                <button
+                  id="btn-auth-submit"
+                  type="submit"
+                  disabled={isLoading}
+                  className="group mt-1 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold tracking-wide text-white shadow-[0_10px_30px_-10px_rgba(37,99,235,0.85)] transition-all duration-300 hover:bg-blue-500 hover:shadow-[0_0_26px_rgba(59,130,246,0.45)] focus-visible:outline-none focus-visible:shadow-[0_0_28px_rgba(59,130,246,0.55)] focus-visible:ring-2 focus-visible:ring-sky-300/80 disabled:cursor-wait disabled:opacity-60 cursor-pointer"
+                >
+                  {isLoading ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>Casting ballot…</span>
+                    </>
+                  ) : (
+                    <>
+                      <Vote className="h-3.5 w-3.5" />
+                      <span>{mode === 'login' ? 'Cast ballot' : 'Register & cast ballot'}</span>
+                      <ArrowRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-0.5" />
+                    </>
+                  )}
+                </button>
+              </form>
             </div>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
-                <Lock className="w-4 h-4" />
+
+            <Perforation />
+
+            {/* The stub keeps the demo shortcut and the enclave note. */}
+            <div className="px-6 pb-5 pt-3 sm:px-8">
+              <div className="flex items-center justify-between text-[9px] font-mono uppercase tracking-[0.18em] text-slate-600">
+                <span>Ballot stub</span>
+                <span className="inline-flex items-center gap-1">
+                  <Shield className="h-3 w-3" />
+                  Secure local enclave
+                </span>
               </div>
-              <input
-                id="input-password"
-                type={showPassword ? 'text' : 'password'}
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••••••"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-blue-500 transition-colors font-mono"
-              />
+              <div className="mt-3 flex flex-col items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleQuickDemo}
+                  disabled={isLoading}
+                  className="flex items-center gap-1.5 text-[11px] font-mono text-slate-300 transition-colors hover:text-sky-300 disabled:opacity-60 cursor-pointer"
+                >
+                  <Sparkles className="h-3 w-3 text-amber-400" />
+                  <span>
+                    Quick Demo: Connect as{' '}
+                    <strong className="text-white">{DEMO_USERNAME}</strong>
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
-
-          {mode === 'register' && (
-            <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Confirm Password
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
-                  <Lock className="w-4 h-4" />
-                </div>
-                <input
-                  id="input-confirm-password"
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="••••••••••••"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-blue-500 transition-colors font-mono"
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Submit Action */}
-          <button
-            id="btn-auth-submit"
-            type="submit"
-            disabled={isLoading}
-            className="w-full mt-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-blue-600/25 transition-all cursor-pointer disabled:opacity-50"
-          >
-            {isLoading ? (
-              <span>Authenticating...</span>
-            ) : mode === 'login' ? (
-              <>
-                <span>Log In</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </>
-            ) : (
-              <>
-                <span>Create Account & Log In</span>
-                <CheckCircle2 className="w-3.5 h-3.5" />
-              </>
-            )}
-          </button>
-        </form>
-
-        {/* Quick Demo Access / Bypass */}
-        <div className="mt-5 pt-5 border-t border-slate-800/80 flex flex-col items-center gap-2">
-          <button
-            type="button"
-            onClick={handleQuickDemo}
-            className="text-[11px] font-mono text-slate-400 hover:text-blue-400 flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <Sparkles className="w-3 h-3 text-amber-400" />
-            <span>Quick Demo: Log in as <strong>Panos</strong></span>
-          </button>
-        </div>
-
-        {/* Footer Security Note */}
-        <div className="mt-4 text-center">
-          <span className="inline-flex items-center gap-1 text-[10px] font-mono text-slate-500">
-            <Shield className="w-3 h-3 text-slate-500" />
-            Secure Local Enclave Authentication
-          </span>
         </div>
       </div>
     </div>

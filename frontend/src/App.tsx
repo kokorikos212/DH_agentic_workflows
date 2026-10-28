@@ -34,6 +34,7 @@ import {
   UploadCloud,
   FileAudio,
   FileCheck,
+  FolderOpen,
   Sparkles,
   Maximize2,
   Minimize2,
@@ -63,6 +64,7 @@ import {
 
 import {
   api,
+  AgentCreatedFile,
   AgentTelemetryEntry,
   AgentTelemetryEvent,
   AgentTelemetryType,
@@ -72,32 +74,20 @@ import {
   HealthReport,
   IngestResponse,
   JobSnapshot,
-  ProcessedVideo
+  ProcessedVideo,
+  SparqlAssistantExample,
+  SparqlAssistantResponse
 } from './api';
 import LoggingPage from './components/LoggingPage';
+import WorkflowStudio from './components/WorkflowStudio';
+import {
+  TYPE_COLOR_MAP,
+  generatePyvisHtml,
+  type GraphEdgeData,
+  type GraphNodeData,
+} from './graph/vis';
 
 // ── Types ────────────────────────────────────────────────────────────────────
-interface GraphNodeData {
-  id: string;
-  label: string;
-  type: 'ibis:Issue' | 'ibis:Position' | 'schema:Person' | 'schema:Organization' | 'prov:Activity' | 'skos:Concept' | 'talos:AgentNode';
-  speaker?: string;
-  claimText?: string;
-  timestamp?: string;
-  weight?: number;
-  /** Obsidian workflow nodes: model id declared in frontmatter. */
-  model?: string;
-  /** Obsidian workflow nodes: full note body shown in the inspector HUD. */
-  systemPrompt?: string;
-}
-
-interface GraphEdgeData {
-  source: string;
-  target: string;
-  label: string;
-  type: 'ibis:rebuts' | 'ibis:respondsTo' | 'ibis:asserts' | 'schema:about' | 'aif:conflicts' | 'schema:isBasedOn' | 'ibis:endorses' | 'aif:supports' | 'talos:passesOutputTo';
-}
-
 interface BenchmarkCase {
   id: string;
   title: string;
@@ -170,6 +160,11 @@ interface AgentMessage {
   telemetry?: AgentTelemetryEntry[];
   /** Live cell events; supersedes the legacy tool cards and run trace. */
   events?: AgentTelemetryEvent[];
+  /** Files the run wrote into the project sandbox. A paused segment and its
+   *  continuation merge by `rel_path`, so one row tracks one file. */
+  files?: AgentCreatedFile[];
+  filesTotal?: number;
+  filesTruncated?: boolean;
   cellId?: string;
   cellStatus?: AgentCellStatus;
   taskDescription?: string;
@@ -178,291 +173,54 @@ interface AgentMessage {
   providerUsed?: string;
 }
 
-// ── Canonical Authentic Namespace Color Palette ──────────────────────────────
-// ibis:Issue ➔ Gold/Yellow (#F59E0B)
-// ibis:Position / aif:I-node ➔ Emerald Green (#10B981)
-// ibis:rebuts / aif:conflicts ➔ Crimson Red (#EF4444)
-// skos:Concept ➔ Purple (#8B5CF6)
-// schema:Person / prov:Activity ➔ Sky Blue (#0EA5E9)
-// schema:Organization ➔ Teal (#14B8A6)
-// aif:supports / ibis:endorses ➔ Emerald Green (#10B981)
-const TYPE_COLOR_MAP: Record<string, string> = {
-  'ibis:Issue': '#F59E0B',
-  'ibis:Position': '#10B981',
-  'schema:Person': '#0EA5E9',
-  'schema:Organization': '#14B8A6',
-  'prov:Activity': '#0EA5E9',
-  'skos:Concept': '#8B5CF6',
-  // Obsidian workflow-vault agent nodes.
-  'talos:AgentNode': '#A855F7'
-};
-
-const EDGE_COLOR_MAP: Record<string, string> = {
-  'ibis:rebuts': '#EF4444',
-  'aif:conflicts': '#EF4444',
-  'ibis:respondsTo': '#3B82F6',
-  'ibis:asserts': '#0EA5E9',
-  'schema:about': '#8B5CF6',
-  'schema:isBasedOn': '#6366F1',
-  'ibis:endorses': '#10B981',
-  'aif:supports': '#10B981',
-  // Workflow data-flow edge (agent A outputs to agent B).
-  'talos:passesOutputTo': '#38BDF8'
-};
-
 const GENRE_LABELS: Record<DiscourseGenre, string> = {
   resolution: 'Institutional Resolution',
   deliberation: 'Multi-Speaker Deliberation',
   statement: 'Single-Position Statement',
 };
 
-// ── Invariant IV: 3-7 word concise label abstraction ──────────────────────────
-function abstractLabel(text: string, maxWords: number = 7): string {
-  if (!text) return '';
-  const words = text.trim().split(/\s+/);
-  if (words.length > maxWords) {
-    return words.slice(0, maxWords).join(' ') + '…';
-  }
-  return text;
-}
+/** Per-window primary-action accents: a gradient fill plus a soft halo, so a
+ *  screen's main button carries that window's colour (gold for Discourse,
+ *  deep green for Ingestion) the way the Workflow Studio's action does. */
+const GOLD_ACTION =
+  'bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-400 '
+  + 'hover:from-amber-400 hover:via-amber-300 hover:to-yellow-300 '
+  + 'text-slate-950 shadow-[0_0_18px_-2px_rgba(245,158,11,0.55),0_0_42px_-14px_rgba(245,158,11,0.6)] '
+  + 'hover:shadow-[0_0_24px_-1px_rgba(245,158,11,0.7),0_0_56px_-12px_rgba(245,158,11,0.65)] '
+  + 'transition-all';
+const GREEN_ACTION =
+  'bg-gradient-to-r from-emerald-900 via-emerald-800 to-emerald-600 '
+  + 'hover:from-emerald-800 hover:via-emerald-700 hover:to-emerald-500 '
+  + 'text-white shadow-[0_0_18px_-2px_rgba(16,185,129,0.45),0_0_42px_-14px_rgba(6,95,70,0.8)] '
+  + 'hover:shadow-[0_0_24px_-1px_rgba(16,185,129,0.6),0_0_56px_-12px_rgba(6,95,70,0.95)] '
+  + 'transition-all';
+const BLUE_ACTION =
+  'bg-gradient-to-r from-blue-900 via-blue-800 to-blue-600 '
+  + 'hover:from-blue-800 hover:via-blue-700 hover:to-blue-500 '
+  + 'text-white shadow-[0_0_18px_-2px_rgba(37,99,235,0.5),0_0_42px_-14px_rgba(30,58,138,0.85)] '
+  + 'hover:shadow-[0_0_24px_-1px_rgba(37,99,235,0.65),0_0_56px_-12px_rgba(30,58,138,1)] '
+  + 'transition-all';
 
-// ── Generate Native PyVis / Vis.js HTML document ──────────────────────────────
-function generatePyvisHtml(nodes: GraphNodeData[], edges: GraphEdgeData[]): string {
-  const visNodes = nodes.map(n => {
-    const bg = TYPE_COLOR_MAP[n.type] || '#0EA5E9';
-    const shortLabel = abstractLabel(n.label, 7);
-    // Agent nodes read as pipeline stages, so they share the issue box.
-    const isBox = n.type === 'ibis:Issue' || n.type === 'talos:AgentNode';
-
-    return {
-      id: n.id,
-      label: shortLabel,
-      shape: isBox ? 'box' : 'dot',
-      size: isBox ? 24 : 18,
-      color: {
-        background: bg,
-        border: '#FFFFFF',
-        highlight: { background: bg, border: '#FFFFFF' }
-      },
-      font: { color: '#FFFFFF', size: 12, face: 'Inter, sans-serif' },
-      borderWidth: 2,
-      rawNode: n
-    };
-  });
-
-  const visEdges = edges.map(e => {
-    const isRebuttal = e.type === 'ibis:rebuts' || e.type === 'aif:conflicts';
-    const color = EDGE_COLOR_MAP[e.type] || '#64748B';
-    const shortPred = e.label.replace(/^.*:/, '');
-
-    return {
-      from: e.source,
-      to: e.target,
-      label: shortPred,
-      color: { color, highlight: color },
-      arrows: { to: { enabled: true, scaleFactor: 0.8 } },
-      width: isRebuttal ? 2.5 : 1.5,
-      font: { color: '#CBD5E1', size: 10, align: 'middle', strokeWidth: 0 }
-    };
-  });
-
-  const hasAgentNodes = nodes.some(n => n.type === 'talos:AgentNode');
-  const agentLegendItem = hasAgentNodes
-    ? '<div class="legend-item"><span class="dot" style="background:#A855F7"></span> talos:AgentNode</div>'
-    : '';
-
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
-  <style>
-    * { box-sizing: border-box; }
-    body, html { margin: 0; padding: 0; width: 100%; height: 100%; background: #0B0F19; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
-    #talos-controls {
-      position: absolute; top: 12px; left: 12px; z-index: 10;
-      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-      background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(8px);
-      padding: 8px 12px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px;
-    }
-    #nodeSearch {
-      background: #020617; color: #F8FAFC; border: 1px solid #334155;
-      padding: 6px 10px; border-radius: 6px; font-size: 12px; width: 180px; outline: none;
-    }
-    #nodeSearch:focus { border-color: #3B82F6; }
-    .ctrl-btn {
-      padding: 6px 12px; font-size: 12px; font-weight: 500; border: none; border-radius: 6px;
-      cursor: pointer; transition: all 0.15s ease; color: #FFF;
-    }
-    .btn-search { background: #2563EB; }
-    .btn-search:hover { background: #1D4ED8; }
-    .btn-reset { background: #475569; }
-    .btn-reset:hover { background: #334155; }
-    .btn-freeze { background: #D97706; }
-    .btn-freeze.active { background: #DC2626; }
-    .btn-delete { background: #DC2626; }
-    .btn-delete:hover { background: #B91C1C; }
-    .btn-fullscreen { background: #4F46E5; }
-    .btn-fullscreen:hover { background: #4338CA; }
-    #network-viewport { width: 100%; height: 100%; }
-    #legend {
-      position: absolute; bottom: 12px; left: 12px; z-index: 10;
-      background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(8px);
-      border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px;
-      padding: 6px 12px; display: flex; gap: 12px; font-size: 11px; color: #94A3B8; font-family: monospace;
-    }
-    .legend-item { display: flex; align-items: center; gap: 6px; }
-    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
-    /* Suppress default Vis.js hover tooltip box */
-    .vis-tooltip, div.vis-tooltip {
-      display: none !important;
-      opacity: 0 !important;
-      visibility: hidden !important;
-      pointer-events: none !important;
-    }
-  </style>
-</head>
-<body>
-  <div id="talos-controls">
-    <input type="text" id="nodeSearch" placeholder="Search node (*)..." />
-    <button class="ctrl-btn btn-search" onclick="searchNode()">Search</button>
-    <button class="ctrl-btn btn-reset" onclick="resetView()">Reset</button>
-    <button class="ctrl-btn btn-freeze" id="freezeBtn" onclick="togglePhysics()">Freeze (OFF)</button>
-    <button class="ctrl-btn btn-delete" onclick="deleteNode()">Delete Node</button>
-    <button class="ctrl-btn btn-fullscreen" id="btn-iframe-fullscreen" onclick="toggleParentFullscreen()" title="Extend RDF Canvas to Fullscreen">Fullscreen</button>
-  </div>
-
-  <div id="legend">
-    <div class="legend-item"><span class="dot" style="background:#F59E0B"></span> ibis:Issue</div>
-    <div class="legend-item"><span class="dot" style="background:#10B981"></span> ibis:Position / AIF</div>
-    <div class="legend-item"><span class="dot" style="background:#0EA5E9"></span> schema:Person</div>
-    <div class="legend-item"><span class="dot" style="background:#14B8A6"></span> schema:Organization</div>
-    <div class="legend-item"><span class="dot" style="background:#8B5CF6"></span> skos:Concept</div>
-    <div class="legend-item"><span style="color:#EF4444;font-weight:bold;">&#8594;</span> ibis:rebuts</div>
-    <div class="legend-item"><span style="color:#10B981;font-weight:bold;">&#8594;</span> aif:supports / ibis:endorses</div>
-    ${agentLegendItem}
-  </div>
-
-  <div id="network-viewport"></div>
-
-  <script>
-    const nodes = new vis.DataSet(${JSON.stringify(visNodes)});
-    const edges = new vis.DataSet(${JSON.stringify(visEdges)});
-    const container = document.getElementById('network-viewport');
-
-    const data = { nodes: nodes, edges: edges };
-    const options = {
-      physics: {
-        enabled: true,
-        solver: 'forceAtlas2Based',
-        forceAtlas2Based: {
-          gravitationalConstant: -60,
-          centralGravity: 0.015,
-          springLength: 140,
-          springConstant: 0.05,
-          damping: 0.88
-        },
-        stabilization: { iterations: 120 }
-      },
-      interaction: {
-        hover: false,
-        navigationButtons: true,
-        keyboard: true
-      },
-      nodes: {
-        shadow: { enabled: true, color: 'rgba(0,0,0,0.5)', size: 8 }
-      }
-    };
-
-    const network = new vis.Network(container, data, options);
-    let isPhysicsOn = true;
-
-    function togglePhysics() {
-      isPhysicsOn = !isPhysicsOn;
-      network.setOptions({ physics: { enabled: isPhysicsOn } });
-      const btn = document.getElementById('freezeBtn');
-      if (isPhysicsOn) {
-        btn.textContent = 'Freeze (OFF)';
-        btn.classList.remove('active');
-      } else {
-        btn.textContent = 'Freeze (ON)';
-        btn.classList.add('active');
-      }
-    }
-
-    function searchNode() {
-      const q = document.getElementById('nodeSearch').value.trim();
-      if (!q) return;
-      const regex = new RegExp(q.replace(/\\*/g, '.*'), 'i');
-      const matched = [];
-      nodes.forEach(n => {
-        if (regex.test(n.label) || regex.test(n.id)) {
-          matched.push(n.id);
-        }
-      });
-      if (matched.length > 0) {
-        network.selectNodes(matched);
-        network.fit({ nodes: matched, animation: true });
-      } else {
-        alert('No nodes matching "' + q + '" found.');
-      }
-    }
-
-    function resetView() {
-      network.fit({ animation: true });
-    }
-
-    function deleteNode() {
-      const sel = network.getSelectedNodes();
-      if (!sel || sel.length === 0) {
-        alert('Select a node on the canvas to delete.');
-        return;
-      }
-      if (confirm('Delete selected node ' + sel[0] + '?')) {
-        nodes.remove(sel[0]);
-      }
-    }
-
-    function toggleParentFullscreen() {
-      if (window.parent) {
-        window.parent.postMessage({ type: 'TALOS_TOGGLE_FULLSCREEN' }, '*');
-      }
-    }
-
-    // Node click event triggers Slide-Over HUD in parent container
-    network.on('selectNode', function(params) {
-      if (params.nodes.length > 0) {
-        const item = nodes.get(params.nodes[0]);
-        if (item && window.parent) {
-          window.parent.postMessage({
-            type: 'TALOS_NODE_SELECTED',
-            node: item.rawNode
-          }, '*');
-        }
-      }
-    });
-
-    // Listen for resize triggers from parent container (entering/exiting fullscreen)
-    window.addEventListener('message', function(e) {
-      if (e.data && (e.data.type === 'TALOS_RESIZE' || e.data.type === 'resize')) {
-        if (network) {
-          network.redraw();
-          setTimeout(function() {
-            network.fit({ animation: { duration: 300 } });
-          }, 60);
-        }
-      }
-    });
-
-    window.addEventListener('resize', function() {
-      if (network) {
-        network.redraw();
-      }
-    });
-  </script>
-</body>
-</html>`;
-}
+/** Ambient lights behind the cards, one pair per window. The layered
+ *  base gradient lives in index.css; switching screens only re-tints it. */
+const SCREEN_AMBIENCE: Record<number, React.CSSProperties> = {
+  1: {
+    '--window-glow-a': 'rgba(37, 99, 235, 0.35)',
+    '--window-glow-b': 'rgba(30, 58, 138, 0.30)',
+  } as React.CSSProperties,
+  2: {
+    '--window-glow-a': 'rgba(16, 185, 129, 0.30)',
+    '--window-glow-b': 'rgba(6, 78, 59, 0.30)',
+  } as React.CSSProperties,
+  3: {
+    '--window-glow-a': 'rgba(245, 158, 11, 0.28)',
+    '--window-glow-b': 'rgba(120, 53, 15, 0.30)',
+  } as React.CSSProperties,
+  4: {
+    '--window-glow-a': 'rgba(217, 70, 239, 0.30)',
+    '--window-glow-b': 'rgba(112, 26, 117, 0.30)',
+  } as React.CSSProperties,
+};
 
 function escapeHtml(str: string): string {
   return (str || '')
@@ -882,6 +640,32 @@ const toAgentToolCalls = (calls?: AgentToolCallResult[]): AgentToolCall[] =>
     job_id: tc.job_id
   }));
 
+/** Human size for an artifact row; the exact byte count stays in the title. */
+function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[unit]}`;
+}
+
+/** Merge a paused segment's artifacts with its continuation's. The relative
+ *  path is the identity, so a file written in both segments keeps one row and
+ *  the continuation's newer row wins. */
+function mergeAgentFiles(
+  prior: AgentCreatedFile[],
+  next: AgentCreatedFile[]
+): AgentCreatedFile[] {
+  const byPath = new Map(prior.map(file => [file.rel_path, file]));
+  for (const file of next) byPath.set(file.rel_path, file);
+  return [...byPath.values()];
+}
+
 /** The run trace the server writes as ``[agent]`` log lines, collapsed by
  *  default. A native ``<details>`` keeps the disclosure stateless. */
 function AgentTelemetryLog({ entries }: { entries: AgentTelemetryEntry[] }) {
@@ -1103,12 +887,34 @@ function AgentTelemetryCell({
   );
 }
 
-export default function App() {
-  // Screen Router (1: Gateway/Vault, 2: Ingestion, 3: Graph Studio)
-  const [activeScreen, setActiveScreen] = useState<1 | 2 | 3>(3);
+/** One bubble in the SPARQL assistant panel. `query` is set when the turn
+ *  produced a query that was loaded into the editor. */
+interface SparqlChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  query?: string;
+  fallback?: boolean;
+}
 
-  // Session & User
-  const [currentUser, setCurrentUser] = useState<string>('Panos');
+/** Chips stay short: the metric's acronym for the Habermasian entries (the
+ *  full name is in the tooltip and in the assistant's own description). */
+function sparqlExampleChipLabel(example: SparqlAssistantExample): string {
+  if (!example.habermasian) return example.name;
+  const match = example.name.match(/\(([^)]+)\)\s*$/);
+  return match ? match[1] : example.name;
+}
+
+export default function App() {
+  // Screen Router (1: Gateway/Vault, 2: Ingestion, 3: Graph Studio, 4: Workflow Studio)
+  const [activeScreen, setActiveScreen] = useState<1 | 2 | 3 | 4>(3);
+
+  // Session & User. Empty until the ballot authenticates: mounting the app
+  // must not call the sandbox API with a username, because merely listing a
+  // project's files creates that user's directory (resolve_project_dir) and
+  // a directory without credentials makes the first Quick Demo registration
+  // fail as "Username already exists." The login card supplies the demo
+  // profile itself; Quick Demo uses it.
+  const [currentUser, setCurrentUser] = useState<string>('');
   const [activeProject, setActiveProject] = useState<string>('assembly_deliberation');
   const [projectsList, setProjectsList] = useState<string[]>([
     'assembly_deliberation',
@@ -1342,7 +1148,15 @@ export default function App() {
     replyId: string;
     cellId: string;
     events: AgentTelemetryEvent[];
+    files: AgentCreatedFile[];
+    filesTotal: number;
+    filesTruncated: boolean;
   } | null>(null);
+  // Per-file reveal feedback, keyed by `${messageId}:${rel_path}`. Opening a
+  // folder is a host action, so a failure must be visible in the row.
+  const [fileReveal, setFileReveal] = useState<
+    Record<string, { status: 'opening' | 'opened' | 'error'; error?: string }>
+  >({});
   // Which agent reply was last copied, so its button can flash a confirmation.
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
   const agentMessagesEndRef = useRef<HTMLDivElement>(null);
@@ -1707,6 +1521,9 @@ export default function App() {
           ? 'paused'
           : !res.ok || res.status === 'failed' ? 'failed' : 'completed',
         totalDurationMs: res.total_duration_ms,
+        files: res.files ?? [],
+        filesTotal: res.files_total ?? res.files?.length ?? 0,
+        filesTruncated: res.files_truncated ?? false,
         ...(finalEvents ? { events: finalEvents } : {}),
       });
       if (wasPaused) {
@@ -1716,6 +1533,9 @@ export default function App() {
             replyId,
             cellId: res.cell_id,
             events: finalEvents ?? run.events,
+            files: res.files ?? [],
+            filesTotal: res.files_total ?? res.files?.length ?? 0,
+            filesTruncated: res.files_truncated ?? false,
           });
         }
         addLog('Agent run paused by user.');
@@ -1751,6 +1571,9 @@ export default function App() {
             replyId,
             cellId: run.cellId,
             events: run.events,
+            files: [],
+            filesTotal: 0,
+            filesTruncated: false,
           });
         }
         addLog('Agent run paused by user.');
@@ -1782,7 +1605,11 @@ export default function App() {
     const paused = pausedAgentRun;
     if (!paused || isAgentThinking) return;
 
-    const { replyId, cellId, events: priorEvents } = paused;
+    const {
+      replyId, cellId, events: priorEvents,
+      files: priorFiles, filesTotal: priorTotal,
+      filesTruncated: priorTruncated,
+    } = paused;
     setPausedAgentRun(null);
     setIsAgentThinking(true);
     setIsAgentPausePending(false);
@@ -1823,6 +1650,16 @@ export default function App() {
       const continuationEvents = res.events ?? res.trace?.events
         ?? run.events.slice(priorEvents.length);
       const allEvents = [...priorEvents, ...continuationEvents];
+      const nextFiles = res.files ?? [];
+      const mergedFiles = mergeAgentFiles(priorFiles, nextFiles);
+      // A file written in both segments is one artifact, not two, so subtract
+      // the overlap from the combined uncapped count.
+      const overlap = priorFiles.filter(file =>
+        nextFiles.some(next => next.rel_path === file.rel_path)).length;
+      const mergedTotal = priorTotal + (res.files_total ?? nextFiles.length)
+        - overlap;
+      const mergedTruncated = priorTruncated
+        || (res.files_truncated ?? false);
       const wasPaused = res.paused === true || res.status === 'paused';
       patchReply({
         role: res.ok || wasPaused ? 'agent' : 'system',
@@ -1839,12 +1676,18 @@ export default function App() {
           : !res.ok || res.status === 'failed' ? 'failed' : 'completed',
         totalDurationMs: res.total_duration_ms,
         events: allEvents,
+        files: mergedFiles,
+        filesTotal: Math.max(mergedFiles.length, mergedTotal),
+        filesTruncated: mergedTruncated,
       });
       if (wasPaused) {
         setPausedAgentRun({
           replyId,
           cellId: res.cell_id ?? run.cellId ?? cellId,
           events: allEvents,
+          files: mergedFiles,
+          filesTotal: Math.max(mergedFiles.length, mergedTotal),
+          filesTruncated: mergedTruncated,
         });
         addLog('Agent run paused by user.');
         return;
@@ -1873,6 +1716,9 @@ export default function App() {
             replyId,
             cellId: run.cellId,
             events: run.events,
+            files: priorFiles,
+            filesTotal: priorTotal,
+            filesTruncated: priorTruncated,
           });
         }
         addLog('Agent run paused by user.');
@@ -1892,6 +1738,111 @@ export default function App() {
         activeAgentRunRef.current = null;
       }
     }
+  };
+
+  /** Open the folder holding a file the agent reported.
+   *
+   * The path is re-validated server-side against the project sandbox; this
+   * handler only carries the row's feedback so a headless host (where no file
+   * manager can open) shows why nothing happened. */
+  const handleRevealFile = async (messageId: string,
+                                  file: AgentCreatedFile) => {
+    const key = `${messageId}:${file.rel_path}`;
+    setFileReveal(prev => ({ ...prev, [key]: { status: 'opening' } }));
+    try {
+      const res = await api.revealFile(
+        currentUser, activeProject, file.rel_path);
+      if (res.ok) {
+        setFileReveal(prev => ({ ...prev, [key]: { status: 'opened' } }));
+        addLog(`Opened ${res.folder || file.folder}`);
+        window.setTimeout(() => {
+          setFileReveal(prev => {
+            if (!prev[key] || prev[key].status !== 'opened') return prev;
+            const next = { ...prev };
+            delete next[key];
+            return next;
+          });
+        }, 2500);
+        return;
+      }
+      const error = res.error || 'Could not open the folder.';
+      setFileReveal(prev => ({ ...prev, [key]: { status: 'error', error } }));
+      addLog(`Could not open the folder: ${error}`, 'warn');
+    } catch (err) {
+      const error = err instanceof Error
+        ? err.message
+        : 'Could not reach the server.';
+      setFileReveal(prev => ({ ...prev, [key]: { status: 'error', error } }));
+      addLog(`Could not open the folder: ${error}`, 'warn');
+    }
+  };
+
+  /** Render a reply, turning each path the run reported into an action.
+   *
+   *  The run's `files` list is the authority: only a path the backend saw
+   *  written becomes a button, so ordinary prose is never turned into a
+   *  misleading link. The same handler and state as the Files created block
+   *  drive both, so feedback stays in sync.
+   */
+  const renderReplyContent = (msg: AgentMessage): React.ReactNode => {
+    const files = msg.files ?? [];
+    if (!files.length || !msg.content) return msg.content;
+    const candidates: Array<{ needle: string; file: AgentCreatedFile }> = [];
+    for (const file of files) {
+      for (const needle of [file.path, file.rel_path, file.name]) {
+        if (needle && !candidates.some(candidate => candidate.needle === needle)) {
+          candidates.push({ needle, file });
+        }
+      }
+    }
+    candidates.sort((a, b) => b.needle.length - a.needle.length);
+
+    const nodes: React.ReactNode[] = [];
+    let cursor = 0;
+    let sequence = 0;
+    while (cursor < msg.content.length) {
+      let best: { index: number; needle: string; file: AgentCreatedFile } | null = null;
+      for (const candidate of candidates) {
+        const index = msg.content.indexOf(candidate.needle, cursor);
+        if (index < 0) continue;
+        if (!best || index < best.index
+            || (index === best.index && candidate.needle.length > best.needle.length)) {
+          best = { ...candidate, index };
+        }
+      }
+      if (!best) {
+        nodes.push(msg.content.slice(cursor));
+        break;
+      }
+      if (best.index > cursor) nodes.push(msg.content.slice(cursor, best.index));
+      const file = best.file;
+      const reveal = fileReveal[`${msg.id}:${file.rel_path}`];
+      nodes.push(
+        <button
+          key={`${msg.id}:path:${sequence++}`}
+          type="button"
+          onClick={() => void handleRevealFile(msg.id, file)}
+          title={reveal?.status === 'error'
+            ? reveal.error
+            : `Open ${file.folder}`}
+          className="inline-flex max-w-full min-w-0 items-center gap-1 mx-0.5 px-1 py-0.5 align-baseline rounded border border-emerald-800/70 bg-emerald-950/40 font-mono text-[10px] leading-snug text-emerald-300 hover:bg-emerald-900/50 hover:border-emerald-600 transition-colors cursor-pointer"
+        >
+          <FolderOpen className="w-3 h-3 shrink-0" />
+          <span className="break-all">{best.needle}</span>
+          {reveal?.status === 'opening' && (
+            <span className="text-amber-300">…</span>
+          )}
+          {reveal?.status === 'opened' && (
+            <span className="text-emerald-400">✓</span>
+          )}
+          {reveal?.status === 'error' && (
+            <span className="text-rose-400">!</span>
+          )}
+        </button>
+      );
+      cursor = best.index + best.needle.length;
+    }
+    return nodes;
   };
 
   const executeTerminalCommand = async (rawCmd: string) => {
@@ -2238,6 +2189,12 @@ export default function App() {
   // Sync the sandbox file table with the backend whenever user/project changes
   useEffect(() => {
     let cancelled = false;
+    if (!currentUser) {
+      // Pre-login: a blank user must not reach the sandbox API. Beyond being
+      // pointless, the listing resolves the project directory and would
+      // create a user folder that then blocks Quick Demo's registration.
+      return;
+    }
     fetchSandbox()
       .then(({ files, docs }) => {
         if (cancelled) return;
@@ -2341,6 +2298,34 @@ export default function App() {
   const sparqlDragStartRef = useRef<{ startY: number; startHeight: number }>({ startY: 0, startHeight: 0 });
   // Restored on exit, so leaving fullscreen puts the panes back as they were.
   const preFullscreenResultsHeightRef = useRef<number>(180);
+
+  // ── SPARQL assistant: the educated chat above the query editor ───────────
+  // The panel fills the editor with a query — it never runs it. The user is
+  // the one who presses "Run Query", after reading what was generated.
+  const [sparqlChatMessages, setSparqlChatMessages] = useState<SparqlChatMessage[]>([]);
+  const [sparqlChatInput, setSparqlChatInput] = useState<string>('');
+  const [isSparqlChatBusy, setIsSparqlChatBusy] = useState<boolean>(false);
+  const [sparqlChatExamples, setSparqlChatExamples] = useState<SparqlAssistantExample[]>([]);
+  const [isSparqlChatCollapsed, setIsSparqlChatCollapsed] = useState<boolean>(false);
+  const sparqlChatLogRef = useRef<HTMLDivElement | null>(null);
+
+  // Keep the newest bubble in view; the log is short but scrolls.
+  useEffect(() => {
+    const log = sparqlChatLogRef.current;
+    if (log) log.scrollTop = log.scrollHeight;
+  }, [sparqlChatMessages, isSparqlChatBusy]);
+
+  // The chips are a convenience, not a prerequisite: a failed lookup leaves
+  // the panel fully usable through the text field.
+  useEffect(() => {
+    let cancelled = false;
+    api.sparqlAssistantExamples()
+      .then(res => {
+        if (!cancelled && res.ok) setSparqlChatExamples(res.examples || []);
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
 
   // One entry point for both the button and Escape, so the pane heights are
   // restored on every exit path rather than only the one that clicked out.
@@ -3037,6 +3022,60 @@ export default function App() {
     }
   };
 
+  // Natural language → query. The assistant answers with SPARQL that is
+  // loaded into the editor but *not* executed: the operator reviews it and
+  // presses Run Query, so a model mistake cannot silently produce numbers.
+  const handleAskSparqlAssistant = async (questionOverride?: string) => {
+    const question = (questionOverride ?? sparqlChatInput).trim();
+    if (!question || isSparqlChatBusy) return;
+
+    // Carry the generated query back into the transcript: a follow-up like
+    // "now only for Alex" is only resolvable if the model can see what it
+    // wrote last time.
+    const history = sparqlChatMessages.map(m => ({
+      role: m.role,
+      content: m.query ? `${m.content}\n\nPrevious query:\n${m.query}` : m.content,
+    }));
+    setSparqlChatMessages(prev => [...prev, { role: 'user', content: question }]);
+    setSparqlChatInput('');
+    setIsSparqlChatBusy(true);
+    addLog(`SPARQL assistant: "${question.slice(0, 140)}"`);
+
+    try {
+      const res: SparqlAssistantResponse = await api.sparqlAssistant(
+        question, currentUser, activeProject, activeTtl, history
+      );
+      if (!res.ok || !res.query) {
+        const message = res.error || 'The assistant could not build a query.';
+        setSparqlChatMessages(prev => [...prev, { role: 'assistant', content: message }]);
+        addLog(`SPARQL assistant failed: ${message}`, 'error');
+        return;
+      }
+      setSparqlQueryText(res.query);
+      // The previous results belong to the previous query; leaving them next
+      // to a freshly generated editor would invite misreading them.
+      setSparqlResults([]);
+      setSparqlChatMessages(prev => [...prev, {
+        role: 'assistant',
+        content: res.explanation || 'Query loaded into the editor.',
+        query: res.query,
+        fallback: res.fallback,
+      }]);
+      addLog(res.fallback
+        ? 'SPARQL assistant fell back to a worked example and loaded it into the editor.'
+        : 'SPARQL assistant generated a query and loaded it into the editor.');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setSparqlChatMessages(prev => [...prev, {
+        role: 'assistant',
+        content: `Assistant unavailable: ${message}`,
+      }]);
+      addLog(`SPARQL assistant request failed: ${message}`, 'error');
+    } finally {
+      setIsSparqlChatBusy(false);
+    }
+  };
+
   // Run Graph Synthesis → Digital_Humanities agentic pipeline (Invariants I–V)
   // `textOverride` carries a corpus that hasn't landed in state yet — the
   // ingest hand-off calls this in the same tick it calls setCorpusBuffer, so
@@ -3131,6 +3170,7 @@ export default function App() {
         id: node.id,
         label: node.label,
         type: 'talos:AgentNode',
+        pipeline: node.pipeline,
         model: node.model,
         systemPrompt: node.systemPrompt,
       }));
@@ -3280,7 +3320,11 @@ export default function App() {
   }
 
   return (
-    <div id="talos-app" className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-blue-600 selection:text-white">
+    <div
+      id="talos-app"
+      style={SCREEN_AMBIENCE[activeScreen] ?? SCREEN_AMBIENCE[1]}
+      className="min-h-screen text-slate-100 flex flex-col font-sans selection:bg-blue-600 selection:text-white"
+    >
       {/* Top Universal Navbar */}
       <header id="talos-header" className="h-16 border-b border-slate-800 bg-slate-900/90 backdrop-blur px-3 flex items-center justify-between sticky top-0 z-40">
         <div className="flex items-center gap-3">
@@ -3296,12 +3340,12 @@ export default function App() {
           </div>
         </div>
 
-        {/* 3-Screen Workflow Navigation Switcher */}
-        <nav id="screen-navigation" className="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800">
+        {/* 4-Screen Workflow Navigation Switcher */}
+        <nav id="screen-navigation" className="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800 min-w-0 overflow-x-auto">
           <button
             id="nav-screen-1"
             onClick={() => setActiveScreen(1)}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
+            className={`flex shrink-0 items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
               activeScreen === 1
                 ? 'bg-blue-600 text-white shadow-sm'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
@@ -3314,9 +3358,9 @@ export default function App() {
           <button
             id="nav-screen-2"
             onClick={() => setActiveScreen(2)}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
+            className={`flex shrink-0 items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
               activeScreen === 2
-                ? 'bg-blue-600 text-white shadow-sm'
+                ? 'bg-emerald-600 text-white shadow-sm'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
             }`}
           >
@@ -3327,14 +3371,27 @@ export default function App() {
           <button
             id="nav-screen-3"
             onClick={() => setActiveScreen(3)}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
+            className={`flex shrink-0 items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
               activeScreen === 3
-                ? 'bg-blue-600 text-white shadow-sm'
+                ? 'bg-amber-500 text-slate-950 shadow-sm'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
             }`}
           >
             <Activity className="w-3.5 h-3.5" />
             <span>3. Discourse Graph Studio</span>
+          </button>
+
+          <button
+            id="nav-screen-4"
+            onClick={() => setActiveScreen(4)}
+            className={`flex shrink-0 items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
+              activeScreen === 4
+                ? 'bg-fuchsia-600 text-white shadow-sm'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>4. Agentic Workflow Studio</span>
           </button>
         </nav>
 
@@ -3389,7 +3446,7 @@ export default function App() {
         {/* ========================================================================= */}
         {activeScreen === 1 && (
           <div id="screen-1-container" className="space-y-6 animate-fadeIn">
-            <div className="bg-gradient-to-r from-slate-900 via-slate-900 to-blue-950/40 p-6 rounded-2xl border border-slate-800 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div className="bg-gradient-to-r from-slate-900 via-slate-900 to-blue-800/60 p-6 rounded-2xl border border-slate-800 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
               <div>
                 <h1 className="text-2xl font-bold text-white tracking-tight flex items-center gap-2">
                   <Key className="w-6 h-6 text-blue-500" />
@@ -3420,7 +3477,7 @@ export default function App() {
                 <button
                   id="btn-gateway-to-screen2"
                   onClick={() => setActiveScreen(2)}
-                  className="bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-4 py-2.5 rounded-lg flex items-center gap-2 shadow-lg shadow-blue-600/20 transition-all"
+                  className={`${BLUE_ACTION} text-xs font-semibold px-4 py-2.5 rounded-lg flex items-center gap-2`}
                 >
                   <span>Proceed to Ingestion Deck</span>
                   <ArrowRight className="w-4 h-4" />
@@ -4340,11 +4397,11 @@ export default function App() {
         {/* ========================================================================= */}
         {activeScreen === 2 && (
           <div id="screen-2-container" className="space-y-6 animate-fadeIn">
-            <div className="bg-slate-900 p-5 rounded-2xl border border-slate-800 space-y-4">
+            <div className="bg-gradient-to-r from-slate-900 via-slate-900 to-emerald-800/60 p-5 rounded-2xl border border-slate-800 space-y-4">
               <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
                   <h1 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
-                    <Radio className="w-5 h-5 text-blue-400" />
+                    <Radio className="w-5 h-5 text-emerald-400" />
                     Multimodal Ingestion Deck
                   </h1>
                   <p className="text-xs text-slate-400 mt-0.5">
@@ -4357,7 +4414,7 @@ export default function App() {
                   <button
                     onClick={() => setIngestMode('video')}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
-                      ingestMode === 'video' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
+                      ingestMode === 'video' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
                     <Tv className="w-3.5 h-3.5" />
@@ -4367,7 +4424,7 @@ export default function App() {
                   <button
                     onClick={() => setIngestMode('audio')}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
-                      ingestMode === 'audio' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
+                      ingestMode === 'audio' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
                     <Mic className="w-3.5 h-3.5" />
@@ -4377,7 +4434,7 @@ export default function App() {
                   <button
                     onClick={() => setIngestMode('scan')}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
-                      ingestMode === 'scan' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
+                      ingestMode === 'scan' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
                     <Camera className="w-3.5 h-3.5" />
@@ -4387,7 +4444,7 @@ export default function App() {
                   <button
                     onClick={() => setIngestMode('channel')}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
-                      ingestMode === 'channel' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
+                      ingestMode === 'channel' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
                     <FolderTree className="w-3.5 h-3.5" />
@@ -4399,7 +4456,7 @@ export default function App() {
               {/* Below Mode Selector: Upload File for Transcription Toolbar */}
               <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-950/80 border border-slate-800/80 px-4 py-3 rounded-xl">
                 <div className="flex items-center gap-2.5 text-xs text-slate-300">
-                  <FileAudio className="w-4 h-4 text-indigo-400 shrink-0" />
+                  <FileAudio className="w-4 h-4 text-emerald-400 shrink-0" />
                   <div>
                     <span className="font-semibold text-white">Speech, Scan & Transcript Ingestion: </span>
                     <span className="text-slate-400">Upload audio (.mp3, .wav, .m4a) or text transcripts (.txt, .md, .vtt) for Whisper ASR, or document scans and PDFs (.png, .jpg, .pdf) for VLM OCR. The matching panel opens automatically.</span>
@@ -4432,7 +4489,7 @@ export default function App() {
                       // known — switching here would force audio on every pick.
                       setTimeout(() => audioFileInputRef.current?.click(), 50);
                     }}
-                    className="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-semibold px-4 py-2 rounded-xl flex items-center gap-2 shadow-sm transition-all hover:shadow-indigo-600/25 cursor-pointer"
+                    className={`${GREEN_ACTION} active:scale-95 text-xs font-semibold px-4 py-2 rounded-xl flex items-center gap-2 cursor-pointer`}
                     title="Upload audio, text transcript, scan or PDF for transcription"
                   >
                     <Upload className="w-4 h-4" />
@@ -4502,7 +4559,7 @@ export default function App() {
                       <button
                         onClick={handleRunIngestion}
                         disabled={isHarvesting}
-                        className="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-1.5"
+                        className={`${GREEN_ACTION} disabled:opacity-50 text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-1.5`}
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>Harvest Stream</span>
@@ -4540,7 +4597,7 @@ export default function App() {
                       <button
                         onClick={handleRunIngestion}
                         disabled={isHarvesting}
-                        className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-1.5"
+                        className={`${GREEN_ACTION} disabled:opacity-50 text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-1.5`}
                       >
                         <FolderTree className="w-3.5 h-3.5" />
                         <span>Register Channel & Run Pipeline</span>
@@ -4560,7 +4617,7 @@ export default function App() {
                       onDrop={handleDrop}
                       className={`border-2 border-dashed rounded-xl p-4 transition-all ${
                         isDraggingFile
-                          ? 'border-indigo-500 bg-indigo-950/40 text-indigo-200'
+                          ? 'border-emerald-500 bg-emerald-950/40 text-emerald-200'
                           : 'border-slate-800 hover:border-slate-700 bg-slate-950/60'
                       }`}
                     >
@@ -4620,7 +4677,7 @@ export default function App() {
                         </div>
                       ) : (
                         <div className="flex flex-col items-center justify-center py-4 text-center">
-                          <UploadCloud className="w-8 h-8 text-indigo-400 mb-2" />
+                          <UploadCloud className="w-8 h-8 text-emerald-400 mb-2" />
                           <p className="text-xs font-medium text-slate-300">
                             Drag & drop a document scan, PDF, audio recording or transcript file here
                           </p>
@@ -4630,7 +4687,7 @@ export default function App() {
                           <button
                             id="btn-upload-file-transcription"
                             onClick={() => audioFileInputRef.current?.click()}
-                            className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-2 shadow-sm transition-all hover:shadow-indigo-600/30"
+                            className={`${GREEN_ACTION} text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-2`}
                           >
                             <Upload className="w-3.5 h-3.5" />
                             <span>Upload File for Transcription</span>
@@ -4657,7 +4714,7 @@ export default function App() {
                         }}
                         className={`px-2.5 py-1 rounded-md text-[11px] border font-mono transition-all ${
                           uploadedFile?.name === 'assembly_audio_ex.mp3'
-                            ? 'bg-indigo-900/50 border-indigo-500 text-indigo-200'
+                            ? 'bg-emerald-900/50 border-emerald-500 text-emerald-200'
                             : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
                         }`}
                       >
@@ -4675,7 +4732,7 @@ export default function App() {
                         }}
                         className={`px-2.5 py-1 rounded-md text-[11px] border font-mono transition-all ${
                           uploadedFile?.name === 'parliament_debate_session_04.wav'
-                            ? 'bg-indigo-900/50 border-indigo-500 text-indigo-200'
+                            ? 'bg-emerald-900/50 border-emerald-500 text-emerald-200'
                             : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
                         }`}
                       >
@@ -4714,7 +4771,7 @@ export default function App() {
                           id="btn-run-whisper-transcribe"
                           onClick={handleRunIngestion}
                           disabled={isHarvesting}
-                          className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/20"
+                          className={`w-full ${GREEN_ACTION} disabled:opacity-50 text-xs font-semibold px-4 py-2 rounded-lg flex items-center justify-center gap-1.5`}
                         >
                           <Mic className="w-3.5 h-3.5" />
                           <span>{isHarvesting ? 'Transcribing with Whisper...' : 'Transcribe File with Whisper ASR'}</span>
@@ -4741,7 +4798,7 @@ export default function App() {
                       <button
                         onClick={handleRunIngestion}
                         disabled={isHarvesting}
-                        className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center justify-center gap-1.5"
+                        className={`w-full ${GREEN_ACTION} disabled:opacity-50 text-xs font-semibold px-4 py-2 rounded-lg flex items-center justify-center gap-1.5`}
                       >
                         <Camera className="w-3.5 h-3.5" />
                         <span>Run VLM Document OCR</span>
@@ -4760,7 +4817,7 @@ export default function App() {
                     <span className="shrink-0">{harvestProgress}%</span>
                   </div>
                   <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
-                    <div className="bg-blue-500 h-full rounded-full" style={{ width: `${harvestProgress}%` }} />
+                    <div className="bg-emerald-500 h-full rounded-full" style={{ width: `${harvestProgress}%` }} />
                   </div>
                 </div>
               )}
@@ -4783,11 +4840,11 @@ export default function App() {
                         key={d.relPath}
                         onClick={() => openInStudioAndSynthesize(d.relPath, d.label)}
                         disabled={isSynthesizing}
-                        className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-semibold px-3 py-2 rounded-lg flex items-center justify-between gap-2 shadow-lg shadow-blue-600/25"
+                        className={`w-full ${GREEN_ACTION} disabled:opacity-50 text-xs font-semibold px-3 py-2 rounded-lg flex items-center justify-between gap-2`}
                       >
                         <span className="flex items-center gap-2 min-w-0">
                           <span className="shrink-0">Open in Studio &amp; Synthesize</span>
-                          <span className="truncate font-mono text-[10px] text-blue-100/80">{d.label}</span>
+                          <span className="truncate font-mono text-[10px] text-emerald-100/80">{d.label}</span>
                         </span>
                         <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                       </button>
@@ -4810,7 +4867,7 @@ export default function App() {
                       key={d.href}
                       href={d.href}
                       download
-                      className="w-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-2 rounded-lg flex items-center justify-between gap-2 shadow-lg shadow-emerald-600/25"
+                      className={`w-full ${GREEN_ACTION} text-xs font-semibold px-3 py-2 rounded-lg flex items-center justify-between gap-2`}
                     >
                       <span className="truncate">{d.label}</span>
                       <Download className="w-3.5 h-3.5 shrink-0" />
@@ -4827,7 +4884,7 @@ export default function App() {
                 className="w-full bg-slate-900/80 px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-slate-300"
               >
                 <div className="flex items-center gap-2">
-                  <Terminal className="w-3.5 h-3.5 text-blue-400" />
+                  <Terminal className="w-3.5 h-3.5 text-emerald-400" />
                   <span>Telemetry Dock & Pipeline Logs</span>
                 </div>
                 {isTelemetryOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -4855,7 +4912,7 @@ export default function App() {
         {activeScreen === 3 && (
           <div id="screen-3-container" className="space-y-4 animate-fadeIn">
             {/* Top Action Bar */}
-            <div className="bg-slate-900 p-4 rounded-xl border border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div className="bg-gradient-to-r from-slate-900 via-slate-900 to-amber-800/40 p-4 rounded-xl border border-slate-800 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div>
                   <span className="text-[11px] text-slate-400 block uppercase font-mono tracking-wider">Discourse Genre</span>
@@ -4905,7 +4962,7 @@ export default function App() {
                     }}
                     className={`px-2 py-0.5 rounded text-[10px] transition-colors cursor-pointer ${
                       studioLayoutMode === 'split' && Math.round(studioSplitRatio) === 68
-                        ? 'bg-blue-600 text-white font-semibold shadow-sm'
+                        ? 'bg-amber-500 text-slate-950 font-semibold shadow-sm'
                         : 'text-slate-400 hover:text-white hover:bg-slate-800'
                     }`}
                     title="Standard 68% Canvas / 32% Inspector"
@@ -4921,7 +4978,7 @@ export default function App() {
                     }}
                     className={`px-2 py-0.5 rounded text-[10px] transition-colors cursor-pointer ${
                       studioLayoutMode === 'split' && Math.round(studioSplitRatio) === 50
-                        ? 'bg-blue-600 text-white font-semibold shadow-sm'
+                        ? 'bg-amber-500 text-slate-950 font-semibold shadow-sm'
                         : 'text-slate-400 hover:text-white hover:bg-slate-800'
                     }`}
                     title="Equal 50% Canvas / 50% Inspector"
@@ -4936,7 +4993,7 @@ export default function App() {
                     }}
                     className={`px-2 py-0.5 rounded text-[10px] transition-colors cursor-pointer flex items-center gap-1 ${
                       studioLayoutMode === 'canvas-max'
-                        ? 'bg-blue-600 text-white font-semibold shadow-sm'
+                        ? 'bg-amber-500 text-slate-950 font-semibold shadow-sm'
                         : 'text-slate-400 hover:text-white hover:bg-slate-800'
                     }`}
                     title="Maximize Canvas Window (Hide Inspector)"
@@ -4952,7 +5009,7 @@ export default function App() {
                     }}
                     className={`px-2 py-0.5 rounded text-[10px] transition-colors cursor-pointer flex items-center gap-1 ${
                       studioLayoutMode === 'inspector-max'
-                        ? 'bg-blue-600 text-white font-semibold shadow-sm'
+                        ? 'bg-amber-500 text-slate-950 font-semibold shadow-sm'
                         : 'text-slate-400 hover:text-white hover:bg-slate-800'
                     }`}
                     title="Maximize Inspector Window (Hide Canvas)"
@@ -4993,7 +5050,7 @@ export default function App() {
                 <button
                   onClick={() => handleRunSynthesis()}
                   disabled={isSynthesizing}
-                  className="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-1.5"
+                  className={`${GOLD_ACTION} disabled:opacity-50 text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-1.5`}
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isSynthesizing ? 'animate-spin' : ''}`} />
                   <span>{isSynthesizing ? 'Synthesizing...' : 'Run Graph Synthesis'}</span>
@@ -5111,7 +5168,7 @@ export default function App() {
                 <button
                   onClick={() => handleRunSynthesis()}
                   disabled={isSynthesizing}
-                  className="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-semibold px-5 py-2 rounded-lg flex items-center gap-2 shadow-lg shadow-blue-600/25"
+                  className={`${GOLD_ACTION} disabled:opacity-50 text-xs font-semibold px-5 py-2 rounded-lg flex items-center gap-2`}
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isSynthesizing ? 'animate-spin' : ''}`} />
                   <span>{isSynthesizing ? 'Synthesizing…' : 'Synthesize & Display in RDF Viewport'}</span>
@@ -5146,7 +5203,7 @@ export default function App() {
               >
                 <div className="flex items-center justify-between mb-3 z-10 shrink-0 gap-2 flex-wrap">
                   <div className="flex items-center gap-2">
-                    <Layers className="w-4 h-4 text-blue-400 shrink-0" />
+                    <Layers className="w-4 h-4 text-amber-400 shrink-0" />
                     <span className="text-xs sm:text-sm font-semibold text-white truncate">Authentic Talos RDF Network Canvas (Vis.js / PyVis)</span>
                     <span className="text-[10px] font-mono bg-slate-800 text-slate-300 px-2 py-0.5 rounded shrink-0">ForceAtlas2 Based</span>
                     {isCanvasFullscreen && (
@@ -5746,6 +5803,137 @@ export default function App() {
                       </select>
                     </div>
 
+                    {/* SPARQL Assistant — the educated chat between the preset
+                        picker and the editor. It writes a query into the
+                        editor and never runs it: the operator reviews the
+                        generated SPARQL and presses Run Query themselves. */}
+                    <div className="shrink-0 rounded-lg border border-slate-800 bg-slate-900/40 overflow-hidden">
+
+                      <button
+                        type="button"
+                        onClick={() => setIsSparqlChatCollapsed(v => !v)}
+                        className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-left cursor-pointer hover:bg-slate-800/40 transition-colors"
+                      >
+                        <span className="flex items-center gap-1.5 min-w-0">
+                          <Sparkles className="w-3.5 h-3.5 text-violet-400 shrink-0" />
+                          <span className="text-[11px] font-semibold text-slate-200">SPARQL Assistant</span>
+                          <span className="text-[9px] text-slate-500 truncate">natural language → query in the editor</span>
+                        </span>
+                        <span className="flex items-center gap-1.5 shrink-0">
+                          {isSparqlChatBusy && <RefreshCw className="w-3 h-3 text-violet-400 animate-spin" />}
+                          {isSparqlChatCollapsed
+                            ? <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+                            : <ChevronUp className="w-3.5 h-3.5 text-slate-500" />}
+                        </span>
+                      </button>
+
+                      {!isSparqlChatCollapsed && (
+                        <div className="px-2.5 pb-2 space-y-1.5">
+
+                          {sparqlChatMessages.length === 0 && (
+                            <p className="text-[10px] text-slate-500 leading-snug">
+                              Ask in plain language — “who spoke the longest?”, “which
+                              claims are best supported by evidence?”. The generated
+                              query lands in the editor for you to review and run.
+                            </p>
+                          )}
+
+                          {sparqlChatMessages.length > 0 && (
+                            <div
+                              id="talos-sparql-chat-log"
+                              ref={sparqlChatLogRef}
+                              className="max-h-36 overflow-y-auto space-y-1.5 pr-0.5"
+                            >
+                              {sparqlChatMessages.map((message, index) => (
+                                <div
+                                  key={index}
+                                  className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                                >
+                                  <div className={`max-w-[92%] rounded-lg px-2 py-1 text-[10px] leading-snug whitespace-pre-wrap break-words ${
+                                    message.role === 'user'
+                                      ? 'bg-blue-600/20 border border-blue-700/50 text-blue-100'
+                                      : 'bg-slate-950 border border-slate-800 text-slate-300'
+                                  }`}>
+                                    {message.content}
+                                    {message.query && (
+                                      <div className="mt-1 flex items-center gap-1 text-[9px] font-mono text-emerald-400/90">
+                                        <Code2 className="w-2.5 h-2.5" />
+                                        <span>query loaded into the editor</span>
+                                      </div>
+                                    )}
+                                    {message.fallback && (
+                                      <div className="mt-1 flex items-center gap-1 text-[9px] text-amber-400/90">
+                                        <AlertTriangle className="w-2.5 h-2.5" />
+                                        <span>worked example — model unavailable</span>
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              ))}
+                              {isSparqlChatBusy && (
+                                <div className="text-[9px] text-slate-500 pl-1 animate-pulse">writing SPARQL…</div>
+                              )}
+                            </div>
+                          )}
+
+                          {sparqlChatExamples.length > 0 && (
+                            <div className="flex flex-wrap gap-1">
+                              {sparqlChatExamples
+                                .slice()
+                                .sort((a, b) => Number(b.habermasian) - Number(a.habermasian))
+                                .slice(0, 8)
+                                .map(example => (
+                                  <button
+                                    key={example.id}
+                                    type="button"
+                                    disabled={isSparqlChatBusy}
+                                    title={`${example.name} — ${example.description}`}
+                                    onClick={() => void handleAskSparqlAssistant(example.questions[0])}
+                                    className={`text-[9px] px-1.5 py-0.5 rounded border cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                                      example.habermasian
+                                        ? 'bg-violet-950/40 border-violet-800/60 text-violet-300 hover:bg-violet-900/40'
+                                        : 'bg-slate-800/60 border-slate-700 text-slate-400 hover:text-slate-200 hover:bg-slate-700/60'
+                                    }`}
+                                  >
+                                    {sparqlExampleChipLabel(example)}
+                                  </button>
+                                ))}
+                            </div>
+                          )}
+
+                          <div className="flex items-center gap-1">
+                            <input
+                              id="talos-sparql-chat-input"
+                              value={sparqlChatInput}
+                              onChange={e => setSparqlChatInput(e.target.value)}
+                              onKeyDown={e => {
+                                if (e.key === 'Enter' && !e.shiftKey) {
+                                  e.preventDefault();
+                                  void handleAskSparqlAssistant();
+                                }
+                              }}
+                              disabled={isSparqlChatBusy}
+                              placeholder="Ask the graph a question…"
+                              className="flex-1 min-w-0 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-[10px] text-slate-200 placeholder-slate-600 focus:outline-none focus:border-violet-500 disabled:opacity-50"
+                            />
+                            <button
+                              id="talos-sparql-chat-send"
+                              type="button"
+                              onClick={() => void handleAskSparqlAssistant()}
+                              disabled={isSparqlChatBusy || !sparqlChatInput.trim()}
+                              className="bg-violet-600 hover:bg-violet-500 disabled:bg-slate-800 disabled:text-slate-600 text-white rounded-lg px-2 py-1 flex items-center gap-1 text-[10px] font-semibold cursor-pointer disabled:cursor-not-allowed transition-colors"
+                            >
+                              {isSparqlChatBusy
+                                ? <RefreshCw className="w-3 h-3 animate-spin" />
+                                : <Send className="w-3 h-3" />}
+                              <span>Ask</span>
+                            </button>
+                          </div>
+
+                        </div>
+                      )}
+                    </div>
+
                     {/* `shrink-0`, not `min-h-0`: this column's last child is the
                         editor's resize grip, and letting the column be squeezed
                         shorter than its own content pushed that grip out past its
@@ -6065,6 +6253,17 @@ export default function App() {
             </div>
           </div>
         )}
+
+        {/* ========================================================================= */}
+        {/* SCREEN 4: Agentic Workflow Studio (Obsidian pipeline recipes) */}
+        {/* ========================================================================= */}
+        {activeScreen === 4 && (
+          <WorkflowStudio
+            user={currentUser}
+            project={activeProject}
+            onLog={addLog}
+          />
+        )}
       </main>
 
       {/* Persistent Bottom Bar */}
@@ -6123,8 +6322,10 @@ export default function App() {
         </div>
       )}
 
-      {/* 2. Floating Quick Launcher when Window is Closed */}
-      {!isAgentOpen && (
+      {/* 2. Floating Quick Launcher when Window is Closed. The Workflow
+          Studio's bottom edge belongs to its canvas/inspector panels, so the
+          pill is hidden there; the header launcher still opens the terminal. */}
+      {!isAgentOpen && activeScreen !== 4 && (
         <div className="fixed bottom-5 right-5 z-40">
           <button
             id="btn-agent-floating-open"
@@ -6409,9 +6610,87 @@ export default function App() {
                     />
                   )}
 
-                  {/* Body Content */}
+                  {/* Body Content: paths the run reported become actions in
+                      place, so a path the model quotes is not dead text. */}
                   {msg.content && (
-                    <div className="whitespace-pre-wrap" data-agent-reply>{msg.content}</div>
+                    <div className="whitespace-pre-wrap" data-agent-reply>
+                      {renderReplyContent(msg)}
+                    </div>
+                  )}
+
+                  {/* Files this run wrote. The backend reports them as data,
+                      not prose; each row carries an explicit Open button that
+                      asks the host to show the containing folder. */}
+                  {msg.files && msg.files.length > 0 && (
+                    <div className="mt-2.5 pt-2 border-t border-slate-800/80" data-agent-files>
+                      <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-300">
+                        <FolderOpen className="w-3 h-3" />
+                        <span>Files created</span>
+                        <span className="text-slate-500 font-normal normal-case tracking-normal">
+                          · click a path or Open to show its folder
+                        </span>
+                      </div>
+                      <div className="space-y-1">
+                        {msg.files.map(file => {
+                          const key = `${msg.id}:${file.rel_path}`;
+                          const reveal = fileReveal[key];
+                          return (
+                            <div key={file.rel_path}>
+                              <div className="flex items-stretch gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleRevealFile(msg.id, file)}
+                                  title={`Open ${file.folder}`}
+                                  className="min-w-0 flex-1 flex items-start gap-1.5 rounded-md bg-slate-950/80 border border-slate-800 px-2 py-1.5 text-left hover:border-emerald-600 hover:bg-emerald-950/30 transition-colors cursor-pointer group"
+                                >
+                                  <FileText className="w-3.5 h-3.5 mt-0.5 shrink-0 text-slate-400 group-hover:text-emerald-300" />
+                                  <span className="min-w-0 flex-1">
+                                    <span className="block font-mono text-[10px] leading-snug text-slate-300 break-all group-hover:text-emerald-200">
+                                      {file.path}
+                                    </span>
+                                    <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[9px] text-slate-500">
+                                      <span className={file.change === 'created' ? 'text-emerald-500' : 'text-amber-400'}>
+                                        {file.change === 'created' ? 'new' : 'updated'}
+                                      </span>
+                                      <span>·</span>
+                                      <span title={`${file.size} bytes`}>{formatFileSize(file.size)}</span>
+                                      {reveal?.status === 'opening' && (
+                                        <span className="text-amber-300">· opening…</span>
+                                      )}
+                                      {reveal?.status === 'opened' && (
+                                        <span className="text-emerald-400">· folder opened</span>
+                                      )}
+                                    </span>
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  data-open-folder
+                                  onClick={() => void handleRevealFile(msg.id, file)}
+                                  disabled={reveal?.status === 'opening'}
+                                  title={`Open ${file.folder}`}
+                                  aria-label={`Open folder for ${file.name}`}
+                                  className="shrink-0 self-stretch flex items-center gap-1 rounded-md border border-emerald-800/70 bg-emerald-950/40 px-2 text-[9px] font-semibold uppercase tracking-wide text-emerald-300 hover:bg-emerald-900/50 hover:border-emerald-600 disabled:opacity-60 disabled:cursor-wait transition-colors cursor-pointer"
+                                >
+                                  <FolderOpen className="w-3 h-3" />
+                                  <span>{reveal?.status === 'opening' ? 'Opening' : 'Open'}</span>
+                                </button>
+                              </div>
+                              {reveal?.status === 'error' && (
+                                <div className="mt-0.5 px-2 text-[9px] text-rose-400 break-words">
+                                  {reveal.error}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                      {msg.filesTruncated && (
+                        <div className="mt-1 text-[9px] text-slate-500">
+                          Showing {msg.files.length} of {msg.filesTotal ?? msg.files.length} files.
+                        </div>
+                      )}
+                    </div>
                   )}
 
                   {/* Legacy run trace for replies without cell events. */}

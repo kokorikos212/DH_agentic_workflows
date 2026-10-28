@@ -109,6 +109,7 @@ def test_endpoint_returns_agent_nodes_with_model_and_system_prompt(project_vault
         "id": "synthesizer_agent_03",
         "label": "Behavioral Stance Synthesizer",
         "group": "agent_node",
+        "pipeline": "deliberative_triangulation",
         "model": "claude-3-5-haiku",
         "systemPrompt": SYNTHESIZER_BODY,
     }
@@ -165,3 +166,40 @@ def test_graph_is_scoped_to_the_requested_user_and_project(tmp_path, monkeypatch
     payload = _get(user="alice", project="thesis")
 
     assert [node["id"] for node in payload["nodes"]] == ["analyst_agent_01"]
+
+
+def test_node_without_pipeline_declaration_defaults_to_default(project_vault):
+    _write(project_vault, "polisher.md", POLISHER_NOTE)
+
+    payload = _get()
+
+    assert payload["nodes"][0]["pipeline"] == "default"
+
+
+def test_node_with_no_body_returns_an_empty_prompt(project_vault):
+    _write(project_vault, "empty.md", """---
+type: agent-workflow-node
+agent_id: empty_agent
+---
+""")
+
+    payload = _get()
+
+    assert payload["nodes"][0]["systemPrompt"] == ""
+
+
+def test_pipeline_is_per_node_when_several_recipes_share_a_vault(project_vault):
+    _write(project_vault, "analyst.md", ANALYST_NOTE)
+    _write(
+        project_vault,
+        "brief.md",
+        ANALYST_NOTE.replace("deliberative_triangulation", "policy_brief")
+        .replace("analyst_agent_01", "brief_agent"),
+    )
+
+    payload = _get()
+
+    assert {node["pipeline"] for node in payload["nodes"]} == {
+        "deliberative_triangulation",
+        "policy_brief",
+    }

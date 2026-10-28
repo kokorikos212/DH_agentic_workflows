@@ -35,4 +35,5 @@ mutagen==1.48.1                 # AudioDownloader ID3 tagging (post-download ste
 huggingface-hub==0.36.2          # <1.0.0 required: gradio 4.44 imports HfFolder
 
 # ── Whisper ASR (needs the CPU torch from step 2) ────────────────────────────
-openai-whisper
+openai-whisper                  # engine ingestion: transcribe harvested media
+transformers==4.57.6            # chat dictation: Hugging Face Whisper (local)

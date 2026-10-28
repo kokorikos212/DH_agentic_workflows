@@ -1,9 +1,11 @@
 """Discourse analytics endpoints: synthesis, SPARQL, divergence, health."""
 
 import logging
-from typing import Any, Dict
+import re
+from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Body
+from fastapi import APIRouter, Body, File, Form, Response, UploadFile
+from fastapi.responses import JSONResponse, StreamingResponse
 from rdflib.namespace import RDF
 
 from ..core.discourse_graph import (
@@ -17,6 +19,16 @@ from ..core.discourse_graph import (
     reveal_user_graph,
     save_user_graph,
     ttl_to_graph_json,
+)
+from ..core.agent.sparql_assistant import (
+    SPARQL_TOOLBASE,
+    ask_sparql_assistant,
+)
+from ..core.vault.canvas_parser import (
+    CanvasParseError,
+    ObsidianCanvasParser,
+    list_canvases,
+    resolve_canvas_file,
 )
 from ..core.vault.parser import TALOS_WF, ObsidianWorkflowParser
 
@@ -137,14 +149,57 @@ def api_presets():
     return {"ok": True, "presets": list(PRESET_QUERIES.keys())}
 
 
+@router.get("/api/sparql/assistant/examples")
+def api_sparql_assistant_examples():
+    """The sub-agent's public toolbase, as chips for the chat panel.
+
+    Six of the entries are the canonical deliberative-quality metrics; the
+    rest are the everyday graph questions. Each carries example phrasings so
+    the panel can offer a starting point without the user knowing SPARQL.
+    """
+    return {"ok": True,
+            "examples": [example.to_dict() for example in SPARQL_TOOLBASE]}
+
+
+@router.post("/api/sparql/assistant")
+def api_sparql_assistant(payload: Dict[str, Any] = Body(...)):
+    """Turn a natural-language question into a query for the editor.
+
+    The response always carries ``ok`` and ``query``; on success the Studio
+    drops ``query`` straight into ``#talos-sparql-editor``. ``fallback`` says
+    the model was unavailable and a worked example was loaded instead, so
+    the panel can label it rather than pass it off as generated.
+    """
+    message = payload.get("message", "")
+    if not isinstance(message, str) or not message.strip():
+        return {"ok": False, "query": "",
+                "error": "A non-empty 'message' string is required."}
+    ttl = payload.get("ttl", "")
+    if not isinstance(ttl, str):
+        ttl = ""
+    history = payload.get("history")
+    if not isinstance(history, list):
+        history = []
+    logger.info("[sparql-assistant] question=%r user=%s project=%s graph=%d chars",
+                message[:160], payload.get("user_id"),
+                payload.get("project_id"), len(ttl))
+    return ask_sparql_assistant(
+        message,
+        user_id=str(payload.get("user_id") or ""),
+        project_id=str(payload.get("project_id") or ""),
+        ttl=ttl[:2_000_000],
+        history=history,
+    )
+
+
 @router.get("/api/discourse/workflow-graph")
 def api_workflow_graph(user_id: str = "researcher_alpha",
                        project_id: str = "assembly_deliberation"):
     """Vis.js payload for one project's Obsidian workflow vault.
 
     Notes under ``<project>/Verse/02.research_vault`` typed
-    ``agent-workflow-node`` become agent nodes carrying their model and
-    system prompt; their ``outputs`` wikilinks become directed data-flow
+    ``agent-workflow-node`` become agent nodes carrying their pipeline, model
+    and system prompt; their ``outputs`` wikilinks become directed data-flow
     edges. A missing vault is reported as a failure rather than as an empty
     canvas, which would look like a vault with no workflows in it.
     """
@@ -164,6 +219,7 @@ def api_workflow_graph(user_id: str = "researcher_alpha",
             "id": agent_id,
             "label": str(graph.value(subject, TALOS_WF.label) or agent_id),
             "group": "agent_node",
+            "pipeline": str(graph.value(subject, TALOS_WF.pipeline) or "default"),
             "model": str(graph.value(subject, TALOS_WF.model) or "default"),
             "systemPrompt": str(
                 graph.value(subject, TALOS_WF.systemPrompt) or ""),
@@ -183,6 +239,268 @@ def api_workflow_graph(user_id: str = "researcher_alpha",
     nodes.sort(key=lambda node: node["id"])
     edges.sort(key=lambda edge: (edge["from"], edge["to"]))
     return {"ok": True, "nodes": nodes, "edges": edges}
+
+
+@router.get("/api/discourse/obsidian-canvas")
+def api_obsidian_canvas(response: Response,
+                        user_id: str = "researcher_alpha",
+                        project_id: str = "assembly_deliberation",
+                        canvas: str = ""):
+    """List the vault's ``.canvas`` layouts, or serve one spatial payload.
+
+    Without ``canvas`` the response is a picker: name, vault-relative path
+    and node/edge counts for every canvas under
+    ``<project>/Verse/02.research_vault``. A malformed canvas is one entry
+    carrying ``error`` instead of failing the whole listing.
+
+    With ``canvas`` the response is the parsed layout: positions, groups,
+    edges, and — for file nodes whose note is typed ``agent-workflow-node`` —
+    the same persona metadata the RDF workflow view exposes. A missing vault,
+    an unknown canvas, invalid JSON and a path outside the vault are reported
+    as ``ok: false`` rather than raised as 500s.
+
+    The response is uncached: an Obsidian user can save a canvas while the
+    Studio is open, and the next view switch must see the new layout.
+    """
+    from src.config import resolve_project_dir  # Digital_Humanities
+
+    response.headers["Cache-Control"] = "no-store"
+    vault_path = (resolve_project_dir(user_id, project_id)
+                  / "Verse" / "02.research_vault")
+    if not vault_path.is_dir():
+        return {"ok": False, "error": f"Vault path '{vault_path}' not found."}
+
+    if not canvas.strip():
+        return {"ok": True, "canvases": list_canvases(vault_path)}
+
+    try:
+        canvas_path = resolve_canvas_file(vault_path, canvas)
+        return ObsidianCanvasParser(canvas_path, vault_path).parse_canvas()
+    except (CanvasParseError, FileNotFoundError) as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@router.post("/api/discourse/agent-prompt")
+def api_agent_prompt(payload: Dict[str, Any] = Body(...)):
+    """Replace one vault agent's prompt body without touching its metadata.
+
+    The chat lets the user edit the persona they are talking to. The note is
+    the source of truth, so the save goes back to the note: the next turn's
+    server-side prompt read sees it immediately, and the change survives a
+    browser reload. Only a regular ``agent-workflow-node`` note inside this
+    project's research vault is writable; ambiguity and symlinks are refused.
+    """
+    from src.config import resolve_project_dir  # Digital_Humanities
+
+    from ..core.vault.prompt_writer import (
+        AgentPromptError,
+        save_agent_prompt,
+    )
+
+    user_id = str(payload.get("user_id", "")).strip()
+    project_id = str(payload.get("project_id", "")).strip()
+    if not user_id or not project_id:
+        return {"ok": False, "error": "user_id and project_id are required."}
+
+    vault_path = (resolve_project_dir(user_id, project_id)
+                  / "Verse" / "02.research_vault")
+    if not vault_path.is_dir():
+        return {"ok": False, "error": f"Vault path '{vault_path}' not found."}
+
+    try:
+        saved = save_agent_prompt(
+            vault_path,
+            payload.get("agent_id"),
+            payload.get("prompt"),
+        )
+    except AgentPromptError as exc:
+        return {"ok": False, "error": str(exc)}
+    except OSError as exc:
+        logger.warning("[agent-prompt] write failed: %s", exc)
+        return {"ok": False, "error": f"Could not save the prompt: {exc}"}
+
+    logger.info("[agent-prompt] user=%s project=%s agent=%s bytes=%d note=%s",
+                user_id, project_id, saved.agent_id, saved.byte_count,
+                saved.note_path)
+    return {
+        "ok": True,
+        "agent_id": saved.agent_id,
+        "system_prompt": saved.system_prompt,
+        "note_path": saved.note_path,
+        "bytes": saved.byte_count,
+    }
+
+
+@router.post("/api/discourse/canvas-agent-chat")
+def api_canvas_agent_chat(payload: Dict[str, Any] = Body(...)):
+    """Hold a conversation with one agent from the project's workflow vault.
+
+    The agent's persona is its note body, re-read from
+    ``Verse/02.research_vault`` on every message. The stream is
+    newline-delimited JSON (``start``, ``delta``…, ``final``), matching the
+    agent subsystem's existing transport; a rejected request is a single
+    ``final`` envelope with ``ok: false``, so failures travel over the same
+    parser as replies. ``history`` is the browser's per-agent transcript and
+    is optional.
+    """
+    from ..core.agent.persona_chat import stream_canvas_agent_response
+
+    history = payload.get("history")
+    return StreamingResponse(
+        stream_canvas_agent_response(
+            user_id=str(payload.get("user_id", "")).strip(),
+            project_id=str(payload.get("project_id", "")).strip(),
+            agent_id=str(payload.get("agent_id", "")),
+            user_message=str(payload.get("user_message", "")),
+            history=history if isinstance(history, list) else [],
+        ),
+        media_type="application/x-ndjson",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.post("/api/discourse/canvas-agent-chat/{run_id}/pause")
+def api_canvas_agent_chat_pause(run_id: str):
+    """Hold one persona stream at its next provider chunk.
+
+    The browser names the run by the ``run_id`` from the stream's ``start``
+    envelope. The stream acknowledges with a ``paused`` envelope only when it
+    has actually stopped, which keeps "pause pending" from being mistaken for
+    "paused". An unknown id — the reply finished before the click — is
+    reported, not raised, so the chat cell can settle on its final envelope.
+    """
+    from ..core.agent.persona_chat import pause_run
+
+    accepted = pause_run(run_id.strip())
+    return {
+        "ok": accepted,
+        "run_id": run_id.strip(),
+        "status": "pause-pending" if accepted else "not-running",
+    }
+
+
+@router.post("/api/discourse/canvas-agent-chat/{run_id}/continue")
+def api_canvas_agent_chat_continue(run_id: str):
+    """Release a paused persona stream from where it stopped.
+
+    Continue resumes the same provider stream, not a new turn: the reply is
+    the one already in progress. The ``resumed`` envelope confirms the
+    release, mirroring the pause acknowledgement.
+    """
+    from ..core.agent.persona_chat import continue_run
+
+    accepted = continue_run(run_id.strip())
+    return {
+        "ok": accepted,
+        "run_id": run_id.strip(),
+        "status": "running" if accepted else "not-running",
+    }
+
+
+@router.post("/api/discourse/canvas-agent-chat/{run_id}/cancel")
+def api_canvas_agent_chat_cancel(run_id: str):
+    """End a persona stream the browser is abandoning.
+
+    Aborting the fetch closes a streaming generator only once it next
+    touches the socket; a generator held at a pause checkpoint is blocked
+    and cannot notice. Cancel wakes it so the worker and the provider stream
+    are released at once.
+    """
+    from ..core.agent.persona_chat import cancel_run
+
+    accepted = cancel_run(run_id.strip())
+    return {
+        "ok": accepted,
+        "run_id": run_id.strip(),
+        "status": "cancelled" if accepted else "not-running",
+    }
+
+
+@router.post("/api/discourse/canvas-agent-chat/transcribe")
+def api_canvas_agent_chat_transcribe(
+    audio: UploadFile = File(...),
+    language: Optional[str] = Form(None),
+):
+    """Transcribe one microphone recording for the agent-chat composer.
+
+    The browser records a short webm/Opus (or mp4/AAC) clip and posts it as
+    the multipart ``audio`` field; the text comes back here and the composer
+    inserts it as a draft. Nothing is sent to the agent: the user still
+    reviews and sends the message themselves.
+
+    The model is a Hugging Face Whisper checkpoint executed locally (see
+    ``core.agent.transcription``), so success is a 200 with the transcript
+    and every expected failure carries its own status: 400 for an empty,
+    undecodable or silent clip, 413 for an oversized upload, 503 when the
+    transformers/ffmpeg stack or the model is missing, 500 when the model
+    itself fails.
+    """
+    from ..core.agent.transcription import (
+        MAX_AUDIO_BYTES,
+        AudioDecodeError,
+        AudioTooLarge,
+        EmptyAudio,
+        NoSpeechDetected,
+        TranscriptionFailed,
+        TranscriptionUnavailable,
+        model_name,
+        transcribe_audio_bytes,
+    )
+
+    lang = (language or "").strip().lower() or None
+    if lang is not None and not re.fullmatch(r"[a-z]{2,3}", lang):
+        return JSONResponse(status_code=400, content={
+            "ok": False,
+            "error": "language must be an ISO code such as 'en' or 'el'.",
+        })
+
+    raw = audio.file.read(MAX_AUDIO_BYTES + 1)
+    if not raw:
+        return JSONResponse(status_code=400, content={
+            "ok": False,
+            "error": "The recording was empty — hold the mic button and speak.",
+        })
+    if len(raw) > MAX_AUDIO_BYTES:
+        return JSONResponse(status_code=413, content={
+            "ok": False,
+            "error": "The recording is too large; keep dictation clips under 25 MB.",
+        })
+
+    try:
+        text = transcribe_audio_bytes(raw, language=lang).strip()
+    except (EmptyAudio, AudioDecodeError, NoSpeechDetected) as exc:
+        return JSONResponse(status_code=400, content={
+            "ok": False, "error": str(exc),
+        })
+    except AudioTooLarge as exc:
+        return JSONResponse(status_code=413, content={
+            "ok": False, "error": str(exc),
+        })
+    except TranscriptionUnavailable as exc:
+        logger.warning("[transcribe] ASR unavailable: %s", exc)
+        return JSONResponse(status_code=503, content={
+            "ok": False, "error": str(exc),
+        })
+    except TranscriptionFailed as exc:
+        logger.warning("[transcribe] ASR failed: %s", exc)
+        return JSONResponse(status_code=500, content={
+            "ok": False, "error": str(exc),
+        })
+    except Exception as exc:  # noqa: BLE001 — keep the stream of requests alive
+        logger.exception("[transcribe] unexpected ASR failure")
+        return JSONResponse(status_code=500, content={
+            "ok": False, "error": f"Unexpected transcription failure: {exc}",
+        })
+
+    if not text:
+        return JSONResponse(status_code=400, content={
+            "ok": False,
+            "error": "No speech detected — try again closer to the microphone.",
+        })
+
+    logger.info("[transcribe] %d bytes → %d chars with %s",
+                len(raw), len(text), model_name())
+    return {"ok": True, "text": text, "model": model_name()}
 
 
 @router.post("/api/divergence")

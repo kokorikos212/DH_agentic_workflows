@@ -87,6 +87,30 @@ def test_frontmatter_fields_become_node_metadata(tmp_path, attribute, expected):
     assert graph.value(node, TALOS_WF[attribute]) == expected
 
 
+def test_label_wins_over_title_and_stem(tmp_path):
+    note = """---
+type: agent-workflow-node
+label: "Jürgen Habermas"
+title: "Old title"
+---
+Body.
+"""
+    graph = _node(tmp_path, "Habermas.md", note)
+    assert graph.value(TALOS_WF["Habermas"], TALOS_WF.label) == \
+        Literal("Jürgen Habermas")
+
+
+def test_title_wins_when_label_is_absent(tmp_path):
+    note = """---
+type: agent-workflow-node
+title: "Old title"
+---
+Body.
+"""
+    graph = _node(tmp_path, "named.md", note)
+    assert graph.value(TALOS_WF["named"], TALOS_WF.label) == Literal("Old title")
+
+
 def test_workflow_note_is_typed_as_an_agent_node(tmp_path):
     graph = _node(tmp_path, "synthesizer_agent.md", SYNTHESIZER_NOTE)
 

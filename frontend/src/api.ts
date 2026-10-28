@@ -58,11 +58,37 @@ export interface SparqlResponse {
   error?: string;
 }
 
+/** One curated question → query use case in the SPARQL assistant's toolbase. */
+export interface SparqlAssistantExample {
+  id: string;
+  name: string;
+  description: string;
+  questions: string[];
+  query: string;
+  habermasian: boolean;
+}
+
+/** The sub-agent's answer: a query ready to drop into the editor. `fallback`
+ *  means the model was unavailable and a worked example was loaded instead. */
+export interface SparqlAssistantResponse {
+  ok: boolean;
+  query: string;
+  explanation?: string;
+  examples?: SparqlAssistantExample[];
+  fallback?: boolean;
+  error?: string;
+  model?: string;
+  provider?: string;
+  graph?: { loaded: boolean; triples: number; error?: string };
+}
+
 /** One agent node parsed from the Obsidian workflow vault. */
 export interface WorkflowGraphNode {
   id: string;
   label: string;
   group: 'agent_node';
+  /** Pipeline recipe this agent belongs to; `"default"` when undeclared. */
+  pipeline: string;
   model: string;
   /** Full note body (profile + system-prompt block) shown in the inspector. */
   systemPrompt: string;
@@ -80,6 +106,87 @@ export interface WorkflowGraphResponse {
   ok: boolean;
   nodes: WorkflowGraphNode[];
   edges: WorkflowGraphEdge[];
+  error?: string;
+}
+
+/** One native Obsidian ``.canvas`` file in a project's research vault. */
+export interface ObsidianCanvasSummary {
+  name: string;
+  /** Vault-relative path, the handle accepted by the serve endpoint. */
+  path: string;
+  node_count: number;
+  edge_count: number;
+  /** Set when the file exists but could not be read as a canvas. */
+  error?: string;
+}
+
+export type ObsidianCanvasSide = 'top' | 'right' | 'bottom' | 'left';
+
+/** One spatial node, preserving Obsidian's x/y/width/height coordinates. */
+export interface ObsidianCanvasNode {
+  id: string;
+  type: 'file' | 'group' | 'text' | 'link' | string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  label: string;
+  is_agent: boolean;
+  /** File nodes only: the path exactly as written in the canvas. */
+  file?: string;
+  /** File nodes only: the resolved vault-relative path, when it exists. */
+  note_path?: string;
+  /** File nodes only: the referenced note or asset could not be found. */
+  missing?: boolean;
+  note_error?: string;
+  /** Present for notes typed ``agent-workflow-node``. */
+  agent_id?: string;
+  model?: string;
+  pipeline?: string;
+  systemPrompt?: string;
+  /** Text nodes only. */
+  text?: string;
+  /** Link nodes only. */
+  url?: string;
+}
+
+/** An Obsidian edge, preserved as authored (sides, ends and label). */
+export interface ObsidianCanvasEdge {
+  id?: string;
+  fromNode: string;
+  toNode: string;
+  fromSide?: ObsidianCanvasSide;
+  toSide?: ObsidianCanvasSide;
+  fromEnd?: 'none' | 'arrow';
+  toEnd?: 'none' | 'arrow';
+  label?: string;
+  color?: string;
+}
+
+export interface ObsidianCanvasListResponse {
+  ok: boolean;
+  canvases?: ObsidianCanvasSummary[];
+  error?: string;
+}
+
+export interface ObsidianCanvasResponse {
+  ok: boolean;
+  canvas_name?: string;
+  path?: string;
+  nodes?: ObsidianCanvasNode[];
+  edges?: ObsidianCanvasEdge[];
+  error?: string;
+}
+
+/** Result of writing an agent's prompt back into its workflow note. */
+export interface SaveAgentPromptResponse {
+  ok: boolean;
+  agent_id?: string;
+  /** The body as persisted (line endings normalised, outer newlines trimmed). */
+  system_prompt?: string;
+  /** Vault-relative path of the note that was edited. */
+  note_path?: string;
+  bytes?: number;
   error?: string;
 }
 
@@ -203,6 +310,27 @@ export interface AgentResponse {
   /** The run was stopped by the operator rather than completing or failing.
    *  `reply` then says so; a paused run must not be rendered as an error. */
   paused?: boolean;
+  /** Files this run wrote into the project sandbox, newest first. */
+  files?: AgentCreatedFile[];
+  /** Uncapped count; `files` holds at most the server's report limit. */
+  files_total?: number;
+  files_truncated?: boolean;
+}
+
+/** One artifact a run produced in the caller's project sandbox. */
+export interface AgentCreatedFile {
+  /** Absolute path on the machine running the server. */
+  path: string;
+  /** Sandbox-relative POSIX path; the stable identity when merging a
+   *  pause segment with its continuation. */
+  rel_path: string;
+  name: string;
+  /** Absolute folder the reveal button opens. */
+  folder: string;
+  size: number;
+  /** ISO timestamp of the write that produced this row. */
+  modified: string;
+  change: 'created' | 'updated';
 }
 
 /** Reply to `POST /api/agent/pause`. */
@@ -271,6 +399,101 @@ export interface AgentStreamFinal extends AgentResponse {
 export interface AgentStreamHandlers {
   onStart?: (start: AgentStreamStart) => void;
   onEvent?: (event: AgentTelemetryEvent) => void;
+}
+
+/** One leg of a message between two agents in the same workflow.
+ *
+ * `sent` and `received` share a `message_id`, so the chat can show two
+ * halves of one consultation. `failed` keeps the attempted text and carries
+ * the reason the peer never answered. */
+export interface CanvasChatPeer {
+  message_id: string;
+  direction: 'sent' | 'received' | 'failed';
+  from_agent: string;
+  from_label: string;
+  to_agent: string;
+  to_label: string;
+  text: string;
+  error?: string;
+}
+
+export interface CanvasChatAgentMessage extends CanvasChatPeer {
+  type: 'agent_message';
+}
+
+/** One turn in a Screen 4 agent chat cell.
+ *
+ * `error` marks a failed assistant turn; `content` keeps whatever text had
+ * streamed before the failure, so a dropped connection does not erase the
+ * partial answer. `peer` marks an inter-agent message rather than a turn:
+ * it is shown in the transcript but is not sent back as conversation
+ * history, because the caller already consumed it as a tool result. */
+export interface CanvasChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  error?: string;
+  peer?: CanvasChatPeer;
+}
+
+export interface CanvasChatStart {
+  type: 'start';
+  /** Names this turn for the pause/continue routes. */
+  run_id: string;
+  agent_id: string;
+  label: string;
+  model: string;
+  temperature: number | null;
+  /** Other agents in the same vault this turn may consult. Empty means the
+   *  caller has no peer-messaging tool for this vault. */
+  peers?: Array<{ agent_id: string; label: string }>;
+}
+
+export interface CanvasChatDelta {
+  type: 'delta';
+  text: string;
+}
+
+/** The stream acknowledges that a pause actually stopped the provider
+ *  stream (not merely that the request was accepted), and that Continue
+ *  has released it. */
+export interface CanvasChatControl {
+  type: 'paused' | 'resumed';
+  run_id: string;
+}
+
+export interface CanvasChatFinal {
+  type: 'final';
+  ok: boolean;
+  agent_id?: string;
+  model?: string;
+  reply?: string;
+  error?: string;
+}
+
+/** Reply from `POST /api/discourse/canvas-agent-chat/transcribe`.
+ *
+ * `text` is draft dictation, already stripped server-side; the composer
+ * inserts it and the user decides whether to send it. The Hugging Face
+ * Whisper checkpoint that produced it travels back as `model`. */
+export interface TranscribeResponse {
+  ok: boolean;
+  text?: string;
+  model?: string;
+  error?: string;
+}
+
+export interface CanvasChatHandlers {
+  onStart?: (start: CanvasChatStart) => void;
+  onDelta?: (text: string) => void;
+  onAgentMessage?: (message: CanvasChatAgentMessage) => void;
+  onPaused?: () => void;
+  onResumed?: () => void;
+}
+
+export interface CanvasChatControlResponse {
+  ok: boolean;
+  run_id: string;
+  status: 'pause-pending' | 'running' | 'not-running';
 }
 
 export interface ChannelIngestResponse {
@@ -421,6 +644,77 @@ async function streamAgent(
   return final;
 }
 
+/** Read one persona-chat NDJSON stream: `start`, `delta`…, `final`.
+ *
+ * A rejected request (unknown agent, missing vault, no key) arrives as a
+ * single `final` envelope with `ok: false`, so errors and replies share one
+ * control path in the chat cell. */
+async function streamCanvasChat(
+  body: unknown,
+  handlers: CanvasChatHandlers,
+  signal?: AbortSignal
+): Promise<CanvasChatFinal> {
+  const path = '/api/discourse/canvas-agent-chat';
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(`API ${res.status} on ${path}`);
+  }
+  if (!res.body) {
+    throw new Error('this browser cannot read a response stream');
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let final: CanvasChatFinal | null = null;
+
+  const consume = (line: string) => {
+    const text = line.trim();
+    if (!text) return;
+    const envelope = JSON.parse(text) as
+      | CanvasChatStart
+      | CanvasChatDelta
+      | CanvasChatAgentMessage
+      | CanvasChatControl
+      | CanvasChatFinal;
+    if (envelope.type === 'start') {
+      handlers.onStart?.(envelope);
+    } else if (envelope.type === 'delta') {
+      handlers.onDelta?.(envelope.text);
+    } else if (envelope.type === 'agent_message') {
+      handlers.onAgentMessage?.(envelope);
+    } else if (envelope.type === 'paused') {
+      handlers.onPaused?.();
+    } else if (envelope.type === 'resumed') {
+      handlers.onResumed?.();
+    } else if (envelope.type === 'final') {
+      final = envelope;
+    }
+  };
+
+  for (;;) {
+    const { value, done } = await reader.read();
+    buffer += decoder.decode(value, { stream: !done });
+    let newline = buffer.indexOf('\n');
+    while (newline >= 0) {
+      consume(buffer.slice(0, newline));
+      buffer = buffer.slice(newline + 1);
+      newline = buffer.indexOf('\n');
+    }
+    if (done) break;
+  }
+  consume(buffer);
+  if (!final) {
+    throw new Error('the agent chat stream ended without a final envelope');
+  }
+  return final;
+}
+
 export const api = {
   synthesize: (text: string, userId: string, projectId: string,
                genre?: DiscourseGenre) =>
@@ -452,6 +746,141 @@ export const api = {
     return (await res.json()) as WorkflowGraphResponse;
   },
 
+  /** List the project's native Obsidian ``.canvas`` layouts.
+   *
+   *  The picker sends each entry's vault-relative `path` back to
+   *  {@link obsidianCanvas}. A malformed canvas is one entry carrying an
+   *  `error`, not a failed listing. */
+  obsidianCanvases: async (userId: string, projectId: string) => {
+    const query = new URLSearchParams({
+      user_id: userId,
+      project_id: projectId,
+    });
+    const res = await fetch(`/api/discourse/obsidian-canvas?${query}`);
+    if (!res.ok) {
+      throw new Error(`API ${res.status} on /api/discourse/obsidian-canvas`);
+    }
+    return (await res.json()) as ObsidianCanvasListResponse;
+  },
+
+  /** Serve one parsed spatial layout by its vault-relative path. */
+  obsidianCanvas: async (
+    userId: string,
+    projectId: string,
+    canvas: string
+  ) => {
+    const query = new URLSearchParams({
+      user_id: userId,
+      project_id: projectId,
+      canvas,
+    });
+    const res = await fetch(`/api/discourse/obsidian-canvas?${query}`);
+    if (!res.ok) {
+      throw new Error(`API ${res.status} on /api/discourse/obsidian-canvas`);
+    }
+    return (await res.json()) as ObsidianCanvasResponse;
+  },
+
+  /** Persist an edited persona prompt into the agent's Markdown note.
+   *
+   *  The note stays the single source of truth: the next chat turn re-reads
+   *  it server-side, and the UI replaces its local copy with the returned
+   *  `system_prompt`. Frontmatter is preserved by the backend. */
+  saveAgentPrompt: (
+    userId: string,
+    projectId: string,
+    agentId: string,
+    prompt: string
+  ) =>
+    post<SaveAgentPromptResponse>('/api/discourse/agent-prompt', {
+      user_id: userId,
+      project_id: projectId,
+      agent_id: agentId,
+      prompt,
+    }),
+
+  /** Hold a conversation with one vault agent.
+   *
+   * The agent's persona prompt is read server-side from its Obsidian note on
+   * every message; the browser owns each agent's transcript and posts the
+   * trailing turns as `history`. */
+  canvasAgentChat: (
+    userId: string,
+    projectId: string,
+    agentId: string,
+    userMessage: string,
+    history: CanvasChatMessage[],
+    handlers: CanvasChatHandlers = {},
+    signal?: AbortSignal
+  ): Promise<CanvasChatFinal> =>
+    streamCanvasChat(
+      {
+        user_id: userId,
+        project_id: projectId,
+        agent_id: agentId,
+        user_message: userMessage,
+        history: history.map(({ role, content }) => ({ role, content })),
+      },
+      handlers,
+      signal
+    ),
+
+  /** Hold a live persona reply at its next provider chunk. The reply keeps
+   *  its text and its place: Continue releases the same stream. */
+  pauseCanvasChat: (runId: string) =>
+    post<CanvasChatControlResponse>(
+      `/api/discourse/canvas-agent-chat/${encodeURIComponent(runId)}/pause`,
+      {}
+    ),
+
+  /** Release a reply paused with {@link pauseCanvasChat}. */
+  continueCanvasChat: (runId: string) =>
+    post<CanvasChatControlResponse>(
+      `/api/discourse/canvas-agent-chat/${encodeURIComponent(runId)}/continue`,
+      {}
+    ),
+
+  /** End a live persona reply. Cancel wakes a paused server generator, which
+   *  a client abort alone cannot reach. */
+  cancelCanvasChat: (runId: string) =>
+    post<CanvasChatControlResponse>(
+      `/api/discourse/canvas-agent-chat/${encodeURIComponent(runId)}/cancel`,
+      {}
+    ),
+
+  /** Dictate into the composer: the browser records a clip, the server runs
+   *  a Hugging Face Whisper checkpoint, and the transcript comes back as
+   *  draft text. Nothing is sent to the agent by this call. */
+  transcribeAudio: async (
+    audio: Blob,
+    signal?: AbortSignal
+  ): Promise<TranscribeResponse> => {
+    const form = new FormData();
+    // The router accepts any container ffmpeg can decode; the filename only
+    // keeps the multipart part legible in server logs.
+    const extension = audio.type.includes('mp4')
+      ? 'm4a'
+      : audio.type.includes('ogg')
+        ? 'ogg'
+        : 'webm';
+    form.append('audio', audio, `dictation.${extension}`);
+    const path = '/api/discourse/canvas-agent-chat/transcribe';
+    const res = await fetch(path, { method: 'POST', body: form, signal });
+    let payload: TranscribeResponse;
+    try {
+      payload = (await res.json()) as TranscribeResponse;
+    } catch {
+      throw new Error(`API ${res.status} on ${path}`);
+    }
+    if (!res.ok || !payload.ok) {
+      return {
+        ok: false,
+        error: payload.error || `Transcription failed (API ${res.status}).`,
+      };
+    }
+    return payload;
+  },
+
   /** Persist the reviewed Turtle graph in the user's sandbox `graphs/`. */
   saveGraph: (userId: string, projectId: string, ttl: string) =>
     post<SaveGraphResponse>('/api/graphs/save', {
@@ -469,8 +898,47 @@ export const api = {
       rel_path: relPath,
     }),
 
+  /** Show the folder holding an agent-produced sandbox file. The path is
+   *  re-resolved and confined to the project sandbox server-side. */
+  revealFile: (userId: string, projectId: string, relPath: string) =>
+    post<{ ok: boolean; folder?: string; error?: string }>(
+      '/api/files/reveal',
+      { user_id: userId, project_id: projectId, rel_path: relPath }
+    ),
+
   sparql: (ttl: string, query: string) =>
     post<SparqlResponse>('/api/sparql', { ttl, query }),
+
+  /** The SPARQL assistant's curated use cases (including the six
+   *  deliberative-quality metrics), used for the panel's example chips. */
+  sparqlAssistantExamples: async () => {
+    const res = await fetch('/api/sparql/assistant/examples');
+    if (!res.ok) {
+      throw new Error(`API ${res.status} on /api/sparql/assistant/examples`);
+    }
+    return (await res.json()) as {
+      ok: boolean;
+      examples: SparqlAssistantExample[];
+      error?: string;
+    };
+  },
+
+  /** Ask the sub-agent for a query. On success the returned `query` is ready
+   *  to load into the editor; the caller decides whether to replace it. */
+  sparqlAssistant: (
+    message: string,
+    userId: string,
+    projectId: string,
+    ttl: string,
+    history: { role: 'user' | 'assistant'; content: string }[] = []
+  ) =>
+    post<SparqlAssistantResponse>('/api/sparql/assistant', {
+      message,
+      user_id: userId,
+      project_id: projectId,
+      ttl,
+      history,
+    }),
 
   ingestStream: (
     url: string,

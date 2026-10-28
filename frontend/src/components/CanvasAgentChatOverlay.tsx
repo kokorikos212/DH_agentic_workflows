@@ -63,6 +63,9 @@ export interface CanvasAgentChatOverlayProps {
   /** Persist an edited system prompt into the agent's vault note. When
    *  omitted, the prompt button is hidden (read-only chat surfaces). */
   onSavePrompt?: (prompt: string) => Promise<void>;
+  /** Whether this surface is on screen. Hidden leaves stay mounted so their
+   *  streaming replies keep arriving; showing one catches the transcript up. */
+  visible?: boolean;
 }
 
 interface ChatDomIds {
@@ -151,6 +154,7 @@ export default function CanvasAgentChatOverlay({
   onToggleExpand,
   onMinimize,
   onSavePrompt,
+  visible = true,
 }: CanvasAgentChatOverlayProps) {
   const ids = chatDomIds(domPrefix);
   const [draft, setDraft] = useState('');
@@ -221,6 +225,14 @@ export default function CanvasAgentChatOverlay({
     const node = scrollRef.current;
     if (node) node.scrollTop = node.scrollHeight;
   }, [messages]);
+
+  // A hidden leaf skips the scroll above while its reply streams in; catch it
+  // up to the bottom at the moment it becomes visible.
+  useEffect(() => {
+    if (!visible) return;
+    const node = scrollRef.current;
+    if (node) node.scrollTop = node.scrollHeight;
+  }, [visible]);
 
   const replaceLastAssistant = (
     patch: Partial<CanvasChatMessage> | null

@@ -12,7 +12,6 @@ import {
   LayoutGrid,
   Layers,
   Maximize2,
-  MessageSquare,
   Minimize2,
   MousePointer2,
   Network,
@@ -31,26 +30,25 @@ import {
   type ObsidianCanvasResponse,
   type ObsidianCanvasSummary,
 } from '../api';
-import CanvasAgentChatOverlay from './CanvasAgentChatOverlay';
+import ObsidianGraphCanvas from './ObsidianGraphCanvas';
 import WorkflowAgentInspector from './WorkflowAgentInspector';
+import AgentCanvasLeaf from './AgentCanvasLeaf';
+import SpatialAgentTabs from './SpatialAgentTabs';
+import {
+  LEAF_COMPACT_HEIGHT,
+  LEAF_EXPANDED_HEIGHT,
+} from './canvasLeaf';
 import CanvasSpatialView, {
   type CanvasNodePosition,
 } from './CanvasSpatialView';
-import {
-  generatePyvisHtml,
-  type GraphEdgeData,
-  type GraphNodeData,
-} from '../graph/vis';
+import { domSafe } from './domSafe';
+import type { GraphEdgeData, GraphNodeData } from '../graph/vis';
 
 export interface WorkflowStudioProps {
   user: string;
   project: string;
   onLog?: (message: string, level?: 'info' | 'warn') => void;
 }
-
-/** Screen 4's own selection event. Keeping it distinct from Screen 3's
- *  TALOS_NODE_SELECTED means a click here cannot open the discourse HUD. */
-const WORKFLOW_NODE_MESSAGE = 'TALOS_WORKFLOW_NODE_SELECTED';
 
 /** The two studio panes are separately sized. The inspector keeps a readable
  *  minimum and the canvas always keeps room to show the graph; the stage
@@ -60,6 +58,10 @@ const INSPECTOR_MIN_WIDTH = 300;
 const CANVAS_MIN_WIDTH = 460;
 const STAGE_MIN_HEIGHT = 420;
 const STAGE_MAX_MARGIN = 140;
+
+/** Open conversations belong to the canvas: each open agent's leaf is
+ *  anchored beside its card and stays mounted; the tab strip above the canvas
+ *  switches which one is visible. */
 const EMPTY_CANVAS_POSITIONS: Record<string, CanvasNodePosition> = {};
 
 const NOTE_TEMPLATE = `---
@@ -79,10 +81,6 @@ interface LoadedGraph {
 }
 
 type CanvasViewMode = 'rdf' | 'spatial';
-
-function domSafe(value: string): string {
-  return value.replace(/[^a-zA-Z0-9_-]/g, '_');
-}
 
 /** A spatial file card becomes a chat persona only when its note was typed
  *  ``agent-workflow-node``; the canvas node id and the agent id can differ. */
@@ -157,12 +155,21 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
     useState<ObsidianCanvasResponse | null>(null);
   const [canvasError, setCanvasError] = useState<string | null>(null);
   const [isCanvasLoading, setIsCanvasLoading] = useState<boolean>(false);
-  // One chat cell per agent id, kept side by side so party replies can be
-  // compared without unmounting the canvas.
+  // One chat leaf per agent id. Every open leaf stays mounted (the inactive
+  // ones hidden) so a reply keeps streaming, a draft survives a tab switch
+  // and a pending pause can still be resumed.
   const [openAgentChats, setOpenAgentChats] = useState<string[]>([]);
-  // Expanded cells grow taller inside the dock; the canvas above the dock
-  // keeps its size, so reading a reply never hides the spatial layout.
+  // Expanded leaves grow taller; the canvas above keeps its size, so reading
+  // a reply never hides the spatial layout.
   const [expandedChats, setExpandedChats] = useState<string[]>([]);
+  // Which leaf is visible. Deliberately not ``selected``/``spatialFocusedId``:
+  // an empty-canvas click clears those and must not close a conversation.
+  const [activeLeafId, setActiveLeafId] = useState<string | null>(null);
+  // Bumping this re-runs the reveal scroll without changing the active leaf.
+  const [leafRevealSeq, setLeafRevealSeq] = useState(0);
+  // Set while the studio's broadcast recorder is armed; drives whether the
+  // tab strip is on screen even before the first leaf exists.
+  const [isBroadcasting, setIsBroadcasting] = useState(false);
   // One position map per .canvas path. Dragging rearranges the browser view
   // only; the file on disk and its authored coordinates stay untouched.
   const [canvasPositions, setCanvasPositions] = useState<
@@ -179,7 +186,6 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
   const [spatialInspectorOpen, setSpatialInspectorOpen] =
     useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
-  const pendingExpandedScrollRef = useRef<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
@@ -190,7 +196,6 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
   // px size it started from, so the stage never jumps under the cursor.
   const [stageHeight, setStageHeight] = useState<number | null>(null);
   const [resizeMode, setResizeMode] = useState<'width' | 'height' | null>(null);
-  const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const resizeRef = useRef<{
     pointerId: number;
@@ -308,15 +313,17 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
       setSpatialFocusedId(previous => (
         previous && nodeIds.has(previous) ? previous : null
       ));
-      // A reload may have removed an agent; its dock cell cannot outlive it.
-      setOpenAgentChats(previous => previous.filter(agentId => nodes.some(
-        node => node.is_agent
-          && (node.agent_id || node.id) === agentId
-      )));
-      setExpandedChats(previous => previous.filter(agentId => nodes.some(
-        node => node.is_agent
-          && (node.agent_id || node.id) === agentId
-      )));
+      // A reload may have removed an agent; its leaf cannot outlive it.
+      const agentIds = new Set(
+        nodes
+          .filter(node => node.is_agent)
+          .map(node => node.agent_id || node.id),
+      );
+      setOpenAgentChats(previous => previous.filter(id => agentIds.has(id)));
+      setExpandedChats(previous => previous.filter(id => agentIds.has(id)));
+      setActiveLeafId(previous => (
+        previous && agentIds.has(previous) ? previous : null
+      ));
       const nodeWord = nodes.length === 1 ? 'node' : 'nodes';
       const edgeWord = edges.length === 1 ? 'edge' : 'edges';
       onLogRef.current?.(
@@ -351,6 +358,8 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
     setCanvasPositions({});
     setOpenAgentChats([]);
     setExpandedChats([]);
+    setActiveLeafId(null);
+    setIsBroadcasting(false);
     setSpatialSelectionMode(false);
     setSpatialSelected([]);
     setSpatialFocusedId(null);
@@ -367,37 +376,13 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
     setIsChatMinimized(false);
   }, [view, selected?.id]);
 
-  // Only accept selections posted by this screen's own iframe. The shared
-  // renderer carries the full raw node, including its system prompt.
-  useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      const source = iframeRef.current?.contentWindow;
-      if (!source || event.source !== source || !event.data) return;
-
-      // Escape pressed while the graph has focus cannot reach this window's
-      // keydown listener; the iframe forwards it so full screen has the same
-      // exit gesture from either side of the frame boundary.
-      if (event.data.type === 'TALOS_ESCAPE') {
-        setIsFullscreen(false);
-        return;
-      }
-      if (event.data.type !== WORKFLOW_NODE_MESSAGE) return;
-
-      const node = event.data.node as GraphNodeData | undefined;
-      if (!node || typeof node.id !== 'string') return;
-      setSelected(node);
-      // A note without a body has no persona to run; keep the inspector
-      // visible instead of opening an empty chat that can only fail.
-      if (!String(node.systemPrompt ?? '').trim()) setView('prompt');
-    };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
+  // A click in the native canvas carries the full raw node, including its
+  // system prompt. A note without a body has no persona to run; keep the
+  // inspector visible instead of opening an empty chat that can only fail.
+  const handleGraphNodeSelect = useCallback((node: GraphNodeData) => {
+    setSelected(node);
+    if (!String(node.systemPrompt ?? '').trim()) setView('prompt');
   }, []);
-
-  const graphHtml = useMemo(() => {
-    if (!graph || graph.nodes.length === 0) return '';
-    return generatePyvisHtml(graph.nodes, graph.edges, WORKFLOW_NODE_MESSAGE, true);
-  }, [graph]);
 
   const pipelines = useMemo(() => {
     const names = new Set<string>();
@@ -447,6 +432,12 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
     const agent = canvasAgentFromNode(node);
     if (agent) {
       setSelected(agent);
+      // A card click whose conversation is open activates that leaf, so the
+      // canvas and the tab strip always agree about which chat is on screen.
+      if (openAgentChats.includes(agent.id)) {
+        setActiveLeafId(agent.id);
+        setLeafRevealSeq(seq => seq + 1);
+      }
       return;
     }
     // A group/text/file card has no persona: keep the inspector on the
@@ -530,70 +521,51 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
         `Agent ${agent.label} has no prompt body to send.`, 'warn');
       return;
     }
-    setSelected(agent);
+    // Interrogate focuses the card for the inspector and opens (or brings
+    // forward) its anchored leaf.
+    focusSpatialNode(node);
     setOpenAgentChats(previous => (
       previous.includes(agent.id) ? previous : [...previous, agent.id]
     ));
-    // The dock sits below the spatial stage. A node click should reveal its
-    // cell instead of appending it below the fold; the canvas stays mounted.
-    // The rail is scrolled by whole cards, not by the minimum distance that
-    // makes the new cell's edge visible: a partial scroll leaves the leftmost
-    // conversation cut in half mid-header, which reads as clipped text.
-    const cellId = `spatial-chat-${domSafe(agent.id)}`;
-    window.requestAnimationFrame(() => {
-      document
-        .getElementById('spatial-chat-dock')
-        ?.scrollIntoView({ block: 'nearest' });
-      const rail = document.getElementById('spatial-chat-scroller');
-      if (!rail) return;
-      const cards = Array.from(rail.children) as HTMLElement[];
-      const index = cards.findIndex(card => card.id === cellId);
-      if (index < 0 || cards.length === 0) return;
-      const gap = 12;
-      const pitch = cards[0].offsetWidth + gap;
-      const visible = Math.max(1, Math.floor((rail.clientWidth + gap) / pitch));
-      // Land so the opened cell is the rightmost fully visible card, then
-      // retreat to a card boundary: the clamp at the end of the rail would
-      // otherwise leave a sliver of the leftmost card, which reads as clipped
-      // text because its padding sits under the rail's overflow edge.
-      const firstVisible = Math.max(0, Math.min(index + 1 - visible, cards.length - visible));
-      const maxScroll = rail.scrollWidth - rail.clientWidth;
-      const target = Math.min(firstVisible * pitch, maxScroll);
-      rail.scrollTo({ left: Math.floor(target / pitch) * pitch });
-    });
+    setActiveLeafId(agent.id);
+    setLeafRevealSeq(seq => seq + 1);
+  };
+
+  const activateSpatialChat = (agentId: string) => {
+    const node = spatialNodes.find(candidate => (
+      candidate.is_agent && (candidate.agent_id || candidate.id) === agentId
+    ));
+    if (node) focusSpatialNode(node);
+    setActiveLeafId(agentId);
+    setLeafRevealSeq(seq => seq + 1);
   };
 
   const closeSpatialChat = (agentId: string) => {
-    setOpenAgentChats(previous => previous.filter(id => id !== agentId));
+    const remaining = openAgentChats.filter(id => id !== agentId);
+    const index = openAgentChats.indexOf(agentId);
+    setOpenAgentChats(remaining);
     setExpandedChats(previous => previous.filter(id => id !== agentId));
+    // Closing the active tab activates its neighbour on the left, the way a
+    // tab group does; the last tab leaves no leaf on screen.
+    setActiveLeafId(current => (
+      current === agentId
+        ? remaining[Math.max(0, Math.min(index, remaining.length) - 1)] ?? null
+        : current
+    ));
   };
 
   const toggleSpatialChatExpanded = (agentId: string) => {
-    const willExpand = !expandedChats.includes(agentId);
     setExpandedChats(previous => (
       previous.includes(agentId)
         ? previous.filter(id => id !== agentId)
         : [...previous, agentId]
     ));
-    if (willExpand) {
-      // Growing downward would push the composer below the viewport; the
-      // effect below scrolls only after React has resized the cell.
-      pendingExpandedScrollRef.current = agentId;
-    }
   };
-
-  useEffect(() => {
-    const pending = pendingExpandedScrollRef.current;
-    if (!pending || !expandedChats.includes(pending)) return;
-    pendingExpandedScrollRef.current = null;
-    document
-      .getElementById(`spatial-chat-${domSafe(pending)}`)
-      ?.scrollIntoView({ block: 'nearest' });
-  }, [expandedChats]);
 
   const closeAllSpatialChats = () => {
     setOpenAgentChats([]);
     setExpandedChats([]);
+    setActiveLeafId(null);
   };
 
   const chooseCanvas = (path: string) => {
@@ -620,14 +592,6 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
     }
   };
 
-  /** The pyvis canvas lives in an iframe whose viewport changes when a pane
-   *  is resized; the graph re-fits only when told, because the parent's
-   *  resize event does not cross the frame boundary. */
-  const notifyGraphResize = useCallback(() => {
-    iframeRef.current?.contentWindow?.postMessage(
-      { type: 'TALOS_RESIZE' }, '*');
-  }, []);
-
   useEffect(() => {
     if (!isFullscreen) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -641,14 +605,6 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
       document.body.style.overflow = previousOverflow;
     };
   }, [isFullscreen]);
-
-  useEffect(() => {
-    // The iframe's layout viewport changes only after the stage has painted;
-    // one post-paint resize message makes the graph re-fit on both entering
-    // and leaving full screen.
-    const timer = window.setTimeout(notifyGraphResize, 60);
-    return () => window.clearTimeout(timer);
-  }, [isFullscreen, notifyGraphResize]);
 
   const beginResize = (
     mode: 'width' | 'height',
@@ -699,17 +655,14 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
-    notifyGraphResize();
   };
 
   const resetInspectorWidth = () => {
     setInspectorWidth(INSPECTOR_DEFAULT_WIDTH);
-    window.setTimeout(notifyGraphResize, 50);
   };
 
   const resetStageHeight = () => {
     setStageHeight(null);
-    window.setTimeout(notifyGraphResize, 50);
   };
 
   const stageStyle = {
@@ -921,13 +874,11 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
                   </div>
                 </div>
                 <div className="flex-1 min-h-0">
-                  <iframe
-                    ref={iframeRef}
-                    id="workflow-vis-iframe"
-                    title="Agentic workflow graph"
-                    srcDoc={graphHtml}
-                    className="w-full h-full border-none bg-slate-950"
-                    sandbox="allow-scripts allow-modals"
+                  <ObsidianGraphCanvas
+                    nodes={graph.nodes}
+                    edges={graph.edges}
+                    selectedId={selected?.id ?? null}
+                    onSelectNode={handleGraphNodeSelect}
                   />
                 </div>
               </div>
@@ -1177,7 +1128,61 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
                             selectedIds={spatialSelected}
                             onSelectionChange={setSpatialSelected}
                             onFocusNode={focusSpatialNode}
+                            activeLeafId={activeLeafId}
+                            leafExpanded={!!activeLeafId
+                              && expandedChats.includes(activeLeafId)}
+                            leafRevealSeq={leafRevealSeq}
+                            leafTopInset={44}
+                            renderLeaf={(agentId, placement, active) => {
+                              const agent = spatialAgents.get(agentId);
+                              if (!agent) return null;
+                              const safeId = domSafe(agentId);
+                              const height = Math.min(
+                                expandedChats.includes(agentId)
+                                  ? LEAF_EXPANDED_HEIGHT
+                                  : LEAF_COMPACT_HEIGHT,
+                                placement.maxHeight,
+                              );
+                              return (
+                                <AgentCanvasLeaf
+                                  agentId={agentId}
+                                  domPrefix={`agent-canvas-chat-${safeId}`}
+                                  active={active}
+                                  height={height}
+                                  user={user}
+                                  project={project}
+                                  agent={agent}
+                                  messages={chats[agentId] ?? []}
+                                  onMessages={updater => setChats(previous => ({
+                                    ...previous,
+                                    [agentId]: updater(previous[agentId] ?? []),
+                                  }))}
+                                  onClose={() => closeSpatialChat(agentId)}
+                                  onSavePrompt={prompt => saveAgentPrompt(
+                                    agentId, prompt)}
+                                  isExpanded={expandedChats.includes(agentId)}
+                                  onToggleExpand={() => (
+                                    toggleSpatialChatExpanded(agentId))}
+                                  onLog={onLog}
+                                />
+                              );
+                            }}
                           />
+                          {spatialCanvas && (openAgentChats.length > 0
+                            || isBroadcasting) && (
+                            <SpatialAgentTabs
+                              tabs={openAgentChats.flatMap(id => {
+                                const agent = spatialAgents.get(id);
+                                return agent
+                                  ? [{ id, label: agent.label }]
+                                  : [];
+                              })}
+                              activeId={activeLeafId}
+                              onActivate={activateSpatialChat}
+                              onClose={closeSpatialChat}
+                              onCloseAll={closeAllSpatialChats}
+                            />
+                          )}
                         </div>
                       ) : isCanvasLoading ? (
                         <div
@@ -1209,7 +1214,7 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
                         selected={spatialFocusedAgent}
                         user={user}
                         project={project}
-                        view={view}
+                        view="prompt"
                         messages={spatialFocusedAgent
                           ? chats[spatialFocusedAgent.id] ?? []
                           : []}
@@ -1221,7 +1226,18 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
                               previous[spatialFocusedAgent.id] ?? []),
                           }));
                         }}
-                        onViewChange={setView}
+                        onViewChange={next => {
+                          // The canvas leaf is the one chat surface per agent
+                          // here; the inspector's chat action opens it instead
+                          // of hosting a second composer over the transcript.
+                          if (next === 'chat') {
+                            if (spatialFocusedNode) {
+                              openSpatialChat(spatialFocusedNode);
+                            }
+                            return;
+                          }
+                          setView(next);
+                        }}
                         onSavePrompt={spatialFocusedAgent
                           ? prompt => saveAgentPrompt(
                               spatialFocusedAgent.id, prompt)
@@ -1289,85 +1305,6 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
                   </div>
                 </div>
               </div>
-
-              {!isFullscreen && openAgentChats.length > 0 && (
-                <section
-                  id="spatial-chat-dock"
-                  aria-label="Open agent conversations"
-                  className="rounded-xl border border-slate-800 bg-slate-900/80 p-3"
-                >
-                  <div className="mb-2 flex items-center justify-between gap-3">
-                    <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                      <MessageSquare className="h-3.5 w-3.5 text-fuchsia-400" />
-                      Open conversations
-                      <span
-                        id="spatial-chat-count"
-                        className="rounded-full border border-fuchsia-500/30 bg-fuchsia-500/10 px-1.5 py-0.5 text-[9px] font-mono text-fuchsia-300"
-                      >
-                        {openAgentChats.length}
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      id="spatial-chat-close-all"
-                      onClick={closeAllSpatialChats}
-                      className="flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2 py-1 text-[10px] font-medium text-slate-300 transition-colors hover:bg-slate-700 hover:text-white cursor-pointer"
-                    >
-                      <X className="h-3 w-3" />
-                      Close all
-                    </button>
-                  </div>
-                  {/* Fixed-width cells in a horizontal rail. A grid with
-                      ``minmax(320px, 1fr)`` let one conversation stretch to
-                      the full width and squeezed six of them down to the
-                      floor, so the same chat reflowed on every open/close.
-                      Each cell now keeps the inspector's 380px measure:
-                      text length is stable, and extra chats scroll sideways
-                      instead of shrinking. Snap points keep a hand scroll from
-                      resting on a half-cut card; the reveal in
-                      ``openSpatialChat`` lands on a card boundary itself. */}
-                  <div
-                    id="spatial-chat-scroller"
-                    className="flex gap-3 overflow-x-auto overflow-y-hidden pb-2 snap-x snap-mandatory scroll-smooth"
-                  >
-                    {openAgentChats.map(agentId => {
-                      const agent = spatialAgents.get(agentId);
-                      if (!agent) return null;
-                      const safeId = domSafe(agentId);
-                      return (
-                        <div
-                          key={agentId}
-                          id={`spatial-chat-${safeId}`}
-                          data-agent-id={agentId}
-                          style={{
-                            height: expandedChats.includes(agentId) ? 620 : 380,
-                          }}
-                          className="w-[380px] min-w-[380px] max-w-[380px] shrink-0 snap-start rounded-xl border border-slate-800 bg-slate-900 p-3"
-                        >
-                          <CanvasAgentChatOverlay
-                            key={agentId}
-                            user={user}
-                            project={project}
-                            agent={agent}
-                            messages={chats[agentId] ?? []}
-                            onMessages={updater => setChats(previous => ({
-                              ...previous,
-                              [agentId]: updater(previous[agentId] ?? []),
-                            }))}
-                            onClose={() => closeSpatialChat(agentId)}
-                            onLog={onLog}
-                            domPrefix={`spatial-chat-${safeId}`}
-                            closeLabel="Close chat"
-                            isExpanded={expandedChats.includes(agentId)}
-                            onToggleExpand={() => toggleSpatialChatExpanded(agentId)}
-                            onSavePrompt={prompt => saveAgentPrompt(agentId, prompt)}
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-                </section>
-              )}
             </div>
           )}
         </>

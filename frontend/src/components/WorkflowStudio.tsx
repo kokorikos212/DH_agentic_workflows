@@ -30,7 +30,6 @@ import {
   type ObsidianCanvasResponse,
   type ObsidianCanvasSummary,
 } from '../api';
-import ObsidianGraphCanvas from './ObsidianGraphCanvas';
 import WorkflowAgentInspector from './WorkflowAgentInspector';
 import AgentCanvasLeaf from './AgentCanvasLeaf';
 import SpatialAgentTabs from './SpatialAgentTabs';
@@ -42,13 +41,21 @@ import CanvasSpatialView, {
   type CanvasNodePosition,
 } from './CanvasSpatialView';
 import { domSafe } from './domSafe';
-import type { GraphEdgeData, GraphNodeData } from '../graph/vis';
+import {
+  generatePyvisHtml,
+  type GraphEdgeData,
+  type GraphNodeData,
+} from '../graph/vis';
 
 export interface WorkflowStudioProps {
   user: string;
   project: string;
   onLog?: (message: string, level?: 'info' | 'warn') => void;
 }
+
+/** Posted by the Talos Vis.js iframe when a node is clicked; the studio uses
+ *  it to focus the inspector on that agent. */
+const WORKFLOW_NODE_MESSAGE = 'TALOS_WORKFLOW_NODE_SELECTED';
 
 /** The two studio panes are separately sized. The inspector keeps a readable
  *  minimum and the canvas always keeps room to show the graph; the stage
@@ -197,6 +204,7 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
   const [stageHeight, setStageHeight] = useState<number | null>(null);
   const [resizeMode, setResizeMode] = useState<'width' | 'height' | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const resizeRef = useRef<{
     pointerId: number;
     mode: 'width' | 'height';
@@ -376,13 +384,43 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
     setIsChatMinimized(false);
   }, [view, selected?.id]);
 
-  // A click in the native canvas carries the full raw node, including its
+  // A click in the Talos graph carries the full raw node, including its
   // system prompt. A note without a body has no persona to run; keep the
   // inspector visible instead of opening an empty chat that can only fail.
   const handleGraphNodeSelect = useCallback((node: GraphNodeData) => {
     setSelected(node);
     if (!String(node.systemPrompt ?? '').trim()) setView('prompt');
   }, []);
+
+  // Only accept selections posted by this screen's own iframe. The shared
+  // renderer carries the full raw node, including its system prompt.
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      const source = iframeRef.current?.contentWindow;
+      if (!source || event.source !== source || !event.data) return;
+
+      // Escape pressed while the graph has focus cannot reach this window's
+      // keydown listener; the iframe forwards it so full screen has the same
+      // exit gesture from either side of the frame boundary.
+      if (event.data.type === 'TALOS_ESCAPE') {
+        setIsFullscreen(false);
+        return;
+      }
+      if (event.data.type !== WORKFLOW_NODE_MESSAGE) return;
+
+      const node = event.data.node as GraphNodeData | undefined;
+      if (!node || typeof node.id !== 'string') return;
+      handleGraphNodeSelect(node);
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [handleGraphNodeSelect]);
+
+  const graphHtml = useMemo(() => {
+    if (!graph || graph.nodes.length === 0) return '';
+    return generatePyvisHtml(
+      graph.nodes, graph.edges, WORKFLOW_NODE_MESSAGE, true);
+  }, [graph]);
 
   const pipelines = useMemo(() => {
     const names = new Set<string>();
@@ -874,11 +912,13 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
                   </div>
                 </div>
                 <div className="flex-1 min-h-0">
-                  <ObsidianGraphCanvas
-                    nodes={graph.nodes}
-                    edges={graph.edges}
-                    selectedId={selected?.id ?? null}
-                    onSelectNode={handleGraphNodeSelect}
+                  <iframe
+                    ref={iframeRef}
+                    id="workflow-vis-iframe"
+                    title="Agentic workflow graph"
+                    srcDoc={graphHtml}
+                    className="w-full h-full border-none bg-slate-950"
+                    sandbox="allow-scripts allow-modals"
                   />
                 </div>
               </div>

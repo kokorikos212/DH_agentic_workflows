@@ -1,0 +1,421 @@
+"""Run one experiment lap: private consideration, then the public pass chain.
+
+The runner is a generator of NDJSON-ready events. It writes the same Markdown
+chunks to the log that it yields as ``append`` events, so a telemetry terminal
+can render exactly what the vault now holds. Two provider calls per agent:
+one private consideration, one public statement (plus at most one shortening
+retry). Every call is stateless and sees only the topic, the speaker's own
+private opinion, and the previous statement.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
+
+from ..vault.canvas_parser import CanvasParseError
+from .logbook import CallMetrics, Logbook, log_path
+from .overview import write_overview
+from .prompts import (
+    build_consideration_prompt,
+    build_shorten_prompt,
+    build_statement_prompt,
+)
+from .types import (
+    STATUS_CANCELLED,
+    STATUS_COMPLETE,
+    STATUS_FAILED,
+    ExperimentError,
+    ExperimentPlan,
+    SchemaAgent,
+    TurnPlan,
+)
+from .vault import prepare_plan, vault_root
+
+
+class _Cancelled(Exception):
+    """The run's control asked the loop to stop at the next boundary."""
+
+
+@dataclass
+class ExperimentControl:
+    cancel_event: threading.Event = field(default_factory=threading.Event)
+
+    def cancel(self) -> None:
+        self.cancel_event.set()
+
+    def cancelled(self) -> bool:
+        return self.cancel_event.is_set()
+
+
+class ActiveExperiments:
+    """Live runs (for cancel) and one writer per log file."""
+
+    def __init__(self, limit: int = 8) -> None:
+        self.limit = limit
+        self._controls: Dict[str, ExperimentControl] = {}
+        self._logs: Dict[str, str] = {}
+        self._lock = threading.Lock()
+
+    def __len__(self) -> int:
+        return len(self._controls)
+
+    def register(self, run_id: str, control: ExperimentControl) -> bool:
+        with self._lock:
+            if run_id in self._controls or len(self._controls) >= self.limit:
+                return False
+            self._controls[run_id] = control
+            return True
+
+    def release(self, run_id: str) -> None:
+        with self._lock:
+            self._controls.pop(run_id, None)
+
+    def cancel(self, run_id: str) -> bool:
+        with self._lock:
+            control = self._controls.get(run_id)
+        if control is None:
+            return False
+        control.cancel()
+        return True
+
+    def cancel_all(self) -> None:
+        with self._lock:
+            controls = list(self._controls.values())
+        for control in controls:
+            control.cancel()
+
+    def acquire_log(self, path: Path, run_id: str) -> bool:
+        key = str(Path(path).resolve())
+        with self._lock:
+            if key in self._logs:
+                return False
+            self._logs[key] = run_id
+            return True
+
+    def release_log(self, path: Path, run_id: str) -> None:
+        key = str(Path(path).resolve())
+        with self._lock:
+            if self._logs.get(key) == run_id:
+                del self._logs[key]
+
+
+@dataclass(frozen=True)
+class _CallResult:
+    ok: bool
+    text: str
+    ms: int
+    prompt_tokens: Optional[int]
+    completion_tokens: Optional[int]
+    total_tokens: Optional[int]
+    error: Optional[str]
+
+
+def _elapsed_ms(clock, started: float) -> int:
+    return int(round((clock() - started) * 1000))
+
+
+def _complete(client, model: str, system_prompt: str, prompt: str,
+              temperature: Optional[float], clock) -> _CallResult:
+    messages = [{"role": "system", "content": system_prompt},
+                {"role": "user", "content": prompt}]
+    kwargs: Dict[str, Any] = {"model": model, "messages": messages,
+                              "stream": False}
+    if temperature is not None:
+        kwargs["temperature"] = temperature
+    started = clock()
+    try:
+        response = client.chat.completions.create(**kwargs)
+        content = (response.choices[0].message.content or "").strip()
+    except Exception as exc:  # noqa: BLE001 — transport and SDK failures
+        return _CallResult(False, "", _elapsed_ms(clock, started),
+                           None, None, None, str(exc))
+    usage = getattr(response, "usage", None)
+    return _CallResult(
+        True, content, _elapsed_ms(clock, started),
+        getattr(usage, "prompt_tokens", None),
+        getattr(usage, "completion_tokens", None),
+        getattr(usage, "total_tokens", None), None)
+
+
+def _truncate(text: str, max_chars: int) -> str:
+    cut = text[:max_chars]
+    space = cut.rfind(" ")
+    if space > 0:
+        cut = cut[:space]
+    return cut.strip()
+
+
+def _aggregate(rows: Sequence[CallMetrics]) -> Dict[str, Any]:
+    tokens = [row.total_tokens for row in rows]
+    return {
+        "calls": len(rows),
+        "ms": sum(row.ms for row in rows),
+        "total_tokens": (None if any(value is None for value in tokens)
+                         else sum(tokens)),  # type: ignore[arg-type]
+        "chars": sum(row.completion_chars for row in rows),
+        "turns": sum(1 for row in rows if row.phase == "statement"),
+    }
+
+
+def _turns_payload(plan: ExperimentPlan) -> List[Dict[str, Any]]:
+    return [{
+        "index": turn.index,
+        "speaker": turn.speaker.agent_id,
+        "label": turn.speaker.label,
+        "target": turn.target.agent_id if turn.target else None,
+        "target_label": turn.target.label if turn.target else None,
+    } for turn in plan.turns]
+
+
+def preview_experiment(*, user_id: str, project_id: str, scenario: str,
+                       schema: str = "",
+                       max_chars: Optional[int] = None) -> Dict[str, Any]:
+    """Validate the inputs and describe the chain without calling a model."""
+    try:
+        plan = prepare_plan(user_id, project_id, scenario, schema, max_chars)
+    except (ExperimentError, CanvasParseError, FileNotFoundError, OSError,
+            ValueError) as exc:
+        return {"ok": False, "error": str(exc)}
+    return {
+        "ok": True,
+        "scenario": {"title": plan.scenario.title,
+                     "path": plan.scenario.path,
+                     "sha256": plan.scenario.sha256},
+        "schema": {"name": plan.schema.name,
+                   "path": plan.schema.path,
+                   "sha256": plan.schema.sha256},
+        "cast": [{"agent_id": agent.agent_id, "label": agent.label,
+                  "note_path": agent.note_path, "model": agent.model,
+                  "temperature": agent.temperature}
+                 for agent in plan.cast],
+        "turns": _turns_payload(plan),
+        "max_chars": plan.max_chars,
+        "closed_loop": plan.closed_loop,
+        "provider_calls": 2 * len(plan.cast),
+        "warnings": list(plan.warnings),
+    }
+
+
+def _raise_if_cancelled(control: ExperimentControl) -> None:
+    if control.cancelled():
+        raise _Cancelled()
+
+
+def _resolve_clients(user_id: str,
+                     plan: ExperimentPlan) -> Dict[str, Tuple[Any, str]]:
+    from ..agent.persona_chat import resolve_chat_client
+
+    clients: Dict[str, Tuple[Any, str]] = {}
+    for agent in plan.cast:
+        if agent.model not in clients:
+            clients[agent.model] = resolve_chat_client(user_id, agent.model)
+    return clients
+
+
+def run_experiment(*, user_id: str, project_id: str, scenario: str,
+                   schema: str = "", max_chars: Optional[int] = None,
+                   run_id: str, control: ExperimentControl,
+                   active: Optional[ActiveExperiments] = None,
+                   clock=None) -> Iterator[Dict[str, Any]]:
+    """Yield start/phase/append/turn/final envelopes for one lap."""
+    active = active if active is not None else ActiveExperiments()
+    clock = clock or time.monotonic
+
+    try:
+        plan = prepare_plan(user_id, project_id, scenario, schema, max_chars)
+        clients = _resolve_clients(user_id, plan)
+        vault = vault_root(user_id, project_id)
+        overview_file = write_overview(vault, plan)
+        log_file = log_path(vault, plan.scenario, plan.schema)
+    except Exception as exc:  # noqa: BLE001 — preflight refuses, writes nothing
+        yield {"type": "final", "ok": False, "status": STATUS_FAILED,
+               "turns_completed": 0, "error": str(exc)}
+        return
+
+    if not active.acquire_log(log_file, run_id):
+        yield {"type": "final", "ok": False, "status": STATUS_FAILED,
+               "turns_completed": 0, "error": (
+                   "an experiment is already writing this log")}
+        return
+
+    book: Optional[Logbook] = None
+    rows: List[CallMetrics] = []
+    turns_completed = 0
+    private_views: Dict[str, str] = {}
+    started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    try:
+        book, begin_chunk = Logbook.begin(
+            vault=vault, plan=plan, run_id=run_id, started_at=started_at)
+        yield {
+            "type": "start",
+            "run_id": run_id,
+            "log_path": book.relative_path,
+            "overview_path": overview_file.relative_to(vault).as_posix(),
+            "scenario": {"title": plan.scenario.title,
+                         "path": plan.scenario.path},
+            "schema": {"name": plan.schema.name, "path": plan.schema.path},
+            "cast": [{"agent_id": agent.agent_id, "label": agent.label,
+                      "note_path": agent.note_path, "model": agent.model}
+                     for agent in plan.cast],
+            "turns": _turns_payload(plan),
+            "max_chars": plan.max_chars,
+            "closed_loop": plan.closed_loop,
+            "started_at": started_at,
+        }
+        yield {"type": "append", "run_id": run_id,
+               "markdown": begin_chunk, "offset": book.start_offset}
+
+        total_cast = len(plan.cast)
+        for index, agent in enumerate(plan.cast, start=1):
+            _raise_if_cancelled(control)
+            yield {"type": "phase", "phase": "consideration",
+                   "index": index, "total": total_cast}
+            client, model = clients[agent.model]
+            prompt = build_consideration_prompt(plan.scenario)
+            result = _complete(client, model, agent.system_prompt, prompt,
+                               agent.temperature, clock)
+            if not result.ok or not result.text:
+                raise ExperimentError(
+                    f"consideration call for {agent.label} failed: "
+                    f"{result.error or 'empty reply'}")
+            private_views[agent.agent_id] = result.text
+            metrics = CallMetrics(
+                phase="consideration", index=index,
+                agent_id=agent.agent_id, label=agent.label, target=None,
+                model=model, ms=result.ms, prompt_chars=len(prompt),
+                completion_chars=len(result.text),
+                prompt_tokens=result.prompt_tokens,
+                completion_tokens=result.completion_tokens,
+                total_tokens=result.total_tokens,
+                attempts=1, truncated=False)
+            rows.append(metrics)
+            offset = book.offset
+            chunk = book.consideration(index=index, agent=agent,
+                                       text=result.text, metrics=metrics)
+            yield {"type": "append", "run_id": run_id,
+                   "markdown": chunk, "offset": offset}
+            yield {"type": "turn", "run_id": run_id,
+                   "phase": "consideration", "index": index,
+                   "agent_id": agent.agent_id, "label": agent.label,
+                   "target": None, "text": result.text,
+                   "chars": len(result.text), "metrics": asdict(metrics)}
+
+        _raise_if_cancelled(control)
+        yield {"type": "phase", "phase": "statements", "index": 0,
+               "total": len(plan.turns)}
+        offset = book.offset
+        chunk = book.phase_b()
+        yield {"type": "append", "run_id": run_id,
+               "markdown": chunk, "offset": offset}
+
+        incoming: Optional[str] = None
+        for turn in plan.turns:
+            _raise_if_cancelled(control)
+            speaker = turn.speaker
+            target = turn.target
+            client, model = clients[speaker.model]
+            prompt = build_statement_prompt(
+                scenario=plan.scenario, speaker=speaker, target=target,
+                private_view=private_views[speaker.agent_id],
+                incoming=incoming, max_chars=plan.max_chars,
+                closes_loop=turn.closes_loop)
+            result = _complete(client, model, speaker.system_prompt, prompt,
+                               speaker.temperature, clock)
+            if not result.ok or not result.text:
+                raise ExperimentError(
+                    f"statement call for {speaker.label} failed: "
+                    f"{result.error or 'empty reply'}")
+
+            text = result.text
+            attempts = 1
+            truncated = False
+            if len(text) > plan.max_chars:
+                shorten = build_shorten_prompt(text, len(text),
+                                               plan.max_chars)
+                shortened = _complete(client, model, speaker.system_prompt,
+                                      shorten, speaker.temperature, clock)
+                if not shortened.ok or not shortened.text:
+                    raise ExperimentError(
+                        f"shorten call for {speaker.label} failed: "
+                        f"{shortened.error or 'empty reply'}")
+                attempts += 1
+                text = shortened.text
+                if len(text) > plan.max_chars:
+                    text = _truncate(text, plan.max_chars)
+                    truncated = True
+
+            metrics = CallMetrics(
+                phase="statement", index=turn.index,
+                agent_id=speaker.agent_id, label=speaker.label,
+                target=target.agent_id if target else None,
+                model=model, ms=result.ms, prompt_chars=len(prompt),
+                completion_chars=len(text),
+                prompt_tokens=result.prompt_tokens,
+                completion_tokens=result.completion_tokens,
+                total_tokens=result.total_tokens,
+                attempts=attempts, truncated=truncated)
+            rows.append(metrics)
+            offset = book.offset
+            chunk = book.statement(turn=turn, text=text, metrics=metrics,
+                                   attempts=attempts)
+            yield {"type": "append", "run_id": run_id,
+                   "markdown": chunk, "offset": offset}
+            yield {"type": "turn", "run_id": run_id,
+                   "phase": "statement", "index": turn.index,
+                   "agent_id": speaker.agent_id, "label": speaker.label,
+                   "target": target.agent_id if target else None,
+                   "text": text, "chars": len(text),
+                   "metrics": asdict(metrics)}
+            incoming = text
+            turns_completed += 1
+
+        offset = book.offset
+        chunk = book.end(STATUS_COMPLETE, rows=rows)
+        yield {"type": "append", "run_id": run_id,
+               "markdown": chunk, "offset": offset}
+        yield {"type": "final", "ok": True, "status": STATUS_COMPLETE,
+               "run_id": run_id, "log_path": book.relative_path,
+               "turns_completed": turns_completed,
+               "metrics": _aggregate(rows),
+               "warnings": list(plan.warnings)}
+
+    except _Cancelled:
+        if book is not None:
+            offset = book.offset
+            chunk = book.end(STATUS_CANCELLED, rows=rows)
+            if chunk:
+                yield {"type": "append", "run_id": run_id,
+                       "markdown": chunk, "offset": offset}
+        yield {"type": "final", "ok": False, "status": STATUS_CANCELLED,
+               "run_id": run_id,
+               "log_path": book.relative_path if book else None,
+               "turns_completed": turns_completed,
+               "metrics": _aggregate(rows)}
+
+    except Exception as exc:  # noqa: BLE001 — the run is what failed
+        if book is not None:
+            offset = book.offset
+            chunk = book.end(STATUS_FAILED, error=str(exc), rows=rows)
+            if chunk:
+                yield {"type": "append", "run_id": run_id,
+                       "markdown": chunk, "offset": offset}
+        yield {"type": "final", "ok": False, "status": STATUS_FAILED,
+               "run_id": run_id,
+               "log_path": book.relative_path if book else None,
+               "turns_completed": turns_completed,
+               "error": str(exc),
+               "metrics": _aggregate(rows)}
+
+    finally:
+        if book is not None and not book.ended:
+            try:
+                book.end(STATUS_CANCELLED, rows=rows)
+            except OSError:
+                pass
+        active.release_log(log_file, run_id)

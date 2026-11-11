@@ -59,6 +59,11 @@ def _vault_root(user_id: str, project_id: str) -> Path:
             / "Verse" / "02.research_vault")
 
 
+def vault_root(user_id: str, project_id: str) -> Path:
+    """The project's research vault, resolved the same way every caller does."""
+    return _vault_root(user_id, project_id)
+
+
 def _existing_scenario_dirs(vault: Path) -> List[Path]:
     return [vault / relative for relative in SCENARIO_DIRS
             if (vault / relative).is_dir()]

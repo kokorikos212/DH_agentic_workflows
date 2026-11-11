@@ -16,6 +16,8 @@ export interface GraphNodeData {
   systemPrompt?: string;
   /** Obsidian workflow nodes: pipeline recipe declared in frontmatter. */
   pipeline?: string;
+  /** Override the type palette for this node (private-log stance colors). */
+  color?: string;
 }
 
 export interface GraphEdgeData {
@@ -23,6 +25,8 @@ export interface GraphEdgeData {
   target: string;
   label: string;
   type: 'ibis:rebuts' | 'ibis:respondsTo' | 'ibis:asserts' | 'schema:about' | 'aif:conflicts' | 'schema:isBasedOn' | 'ibis:endorses' | 'aif:supports' | 'talos:passesOutputTo';
+  /** Override the predicate palette for this edge (private-log stances). */
+  color?: string;
 }
 
 // ── Canonical Authentic Namespace Color Palette ──────────────────────────────
@@ -77,14 +81,20 @@ function inlineJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c');
 }
 
+export interface GraphLegendItem {
+  color: string;
+  label: string;
+}
+
 export function generatePyvisHtml(
   nodes: GraphNodeData[],
   edges: GraphEdgeData[],
   messageType: string = 'TALOS_NODE_SELECTED',
-  readOnly: boolean = false
+  readOnly: boolean = false,
+  legend?: GraphLegendItem[]
 ): string {
   const visNodes = nodes.map(n => {
-    const bg = TYPE_COLOR_MAP[n.type] || '#0EA5E9';
+    const bg = n.color || TYPE_COLOR_MAP[n.type] || '#0EA5E9';
     const shortLabel = abstractLabel(n.label, 7);
     // Agent nodes read as pipeline stages, so they share the issue box.
     const isBox = n.type === 'ibis:Issue' || n.type === 'talos:AgentNode';
@@ -107,7 +117,7 @@ export function generatePyvisHtml(
 
   const visEdges = edges.map(e => {
     const isRebuttal = e.type === 'ibis:rebuts' || e.type === 'aif:conflicts';
-    const color = EDGE_COLOR_MAP[e.type] || '#64748B';
+    const color = e.color || EDGE_COLOR_MAP[e.type] || '#64748B';
     const shortPred = e.label.replace(/^.*:/, '');
 
     return {
@@ -125,6 +135,33 @@ export function generatePyvisHtml(
   const agentLegendItem = hasAgentNodes
     ? '<div class="legend-item"><span class="dot" style="background:#A855F7"></span> talos:AgentNode</div>'
     : '';
+  // The private-log graph has its own stance vocabulary, so the caller may
+  // replace the ontology legend with the colors it actually draws. An empty
+  // list hides the legend entirely: the private-log filters above the frame
+  // already name every stance, and the overlay would only cover nodes.
+  let legendHtml: string;
+  if (legend) {
+    legendHtml = legend.map(item => {
+      const label = item.label.replace(/[&<>"]/g, ch => (
+        { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch] ?? ch
+      ));
+      const color = /^#[0-9a-fA-F]{3,8}$/.test(item.color)
+        ? item.color
+        : '#64748B';
+      return `<div class="legend-item"><span class="dot" style="background:${color}"></span> ${label}</div>`;
+    }).join('\n    ');
+  } else {
+    legendHtml = [
+      '<div class="legend-item"><span class="dot" style="background:#F59E0B"></span> ibis:Issue</div>',
+      '<div class="legend-item"><span class="dot" style="background:#10B981"></span> ibis:Position / AIF</div>',
+      '<div class="legend-item"><span class="dot" style="background:#0EA5E9"></span> schema:Person</div>',
+      '<div class="legend-item"><span class="dot" style="background:#14B8A6"></span> schema:Organization</div>',
+      '<div class="legend-item"><span class="dot" style="background:#8B5CF6"></span> skos:Concept</div>',
+      '<div class="legend-item"><span style="color:#EF4444;font-weight:bold;">&#8594;</span> ibis:rebuts</div>',
+      '<div class="legend-item"><span style="color:#10B981;font-weight:bold;">&#8594;</span> aif:supports / ibis:endorses</div>',
+      agentLegendItem,
+    ].filter(Boolean).join('\n    ');
+  }
   // The Workflow Studio is a read-only projection of the vault: deleting a
   // node there would only edit the local canvas, and its fullscreen event
   // belongs to Screen 3's layout. Omit both controls in read-only mode.
@@ -192,16 +229,9 @@ export function generatePyvisHtml(
     ${destructiveControls}
   </div>
 
-  <div id="legend">
-    <div class="legend-item"><span class="dot" style="background:#F59E0B"></span> ibis:Issue</div>
-    <div class="legend-item"><span class="dot" style="background:#10B981"></span> ibis:Position / AIF</div>
-    <div class="legend-item"><span class="dot" style="background:#0EA5E9"></span> schema:Person</div>
-    <div class="legend-item"><span class="dot" style="background:#14B8A6"></span> schema:Organization</div>
-    <div class="legend-item"><span class="dot" style="background:#8B5CF6"></span> skos:Concept</div>
-    <div class="legend-item"><span style="color:#EF4444;font-weight:bold;">&#8594;</span> ibis:rebuts</div>
-    <div class="legend-item"><span style="color:#10B981;font-weight:bold;">&#8594;</span> aif:supports / ibis:endorses</div>
-    ${agentLegendItem}
-  </div>
+  ${legendHtml ? `<div id="legend">
+    ${legendHtml}
+  </div>` : ''}
 
   <div id="network-viewport"></div>
 
@@ -236,6 +266,13 @@ export function generatePyvisHtml(
 
     const network = new vis.Network(container, data, options);
     let isPhysicsOn = true;
+
+    // The layout settles after the first paint; without this fit a node that
+    // drifts during stabilization can settle outside the visible frame (the
+    // private-log graph is short enough for that to happen).
+    network.once('stabilizationIterationsDone', function() {
+      network.fit({ animation: false });
+    });
 
     function togglePhysics() {
       isPhysicsOn = !isPhysicsOn;

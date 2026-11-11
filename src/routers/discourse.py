@@ -2,6 +2,7 @@
 
 import logging
 import re
+from dataclasses import asdict
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Body, File, Form, Response, UploadFile
@@ -328,6 +329,129 @@ def api_agent_prompt(payload: Dict[str, Any] = Body(...)):
         "system_prompt": saved.system_prompt,
         "note_path": saved.note_path,
         "bytes": saved.byte_count,
+    }
+
+
+_AGENT_NOTE_FIELDS = frozenset({
+    "user_id", "project_id", "agent_id", "system_prompt",
+    "model", "temperature", "stage",
+})
+
+
+@router.get("/api/discourse/agent-note")
+def api_get_agent_note(user_id: str = "", project_id: str = "",
+                       agent_id: str = ""):
+    """Read one persona note: metadata plus the editable prompt body.
+
+    The note inspector shows the same fields a run will use. The lookup is
+    the prompt writer's, so the note read here is exactly the note a save
+    would edit. A missing vault, an unknown agent, a non-persona note, a
+    duplicate id and a symlink are all reported as ``ok: false`` rather than
+    raised.
+    """
+    from src.config import resolve_project_dir  # Digital_Humanities
+
+    from ..core.vault.prompt_writer import AgentPromptError, load_agent_note
+
+    user_id = str(user_id).strip()
+    project_id = str(project_id).strip()
+    agent_id = str(agent_id).strip()
+    if not user_id or not project_id or not agent_id:
+        return {"ok": False,
+                "error": "user_id, project_id and agent_id are required."}
+
+    vault_path = (resolve_project_dir(user_id, project_id)
+                  / "Verse" / "02.research_vault")
+    if not vault_path.is_dir():
+        return {"ok": False, "error": f"Vault path '{vault_path}' not found."}
+
+    try:
+        note = load_agent_note(vault_path, agent_id)
+    except AgentPromptError as exc:
+        return {"ok": False, "error": str(exc)}
+    except OSError as exc:
+        logger.warning("[agent-note] read failed: %s", exc)
+        return {"ok": False, "error": f"Could not read the note: {exc}"}
+
+    logger.info("[agent-note] read user=%s project=%s agent=%s note=%s",
+                user_id, project_id, note.agent_id, note.note_path)
+    return {"ok": True, **asdict(note)}
+
+
+@router.post("/api/discourse/agent-note")
+def api_save_agent_note(payload: Dict[str, Any] = Body(...)):
+    """Edit a persona note's body and the three metadata keys the inspector owns.
+
+    ``system_prompt`` is required. ``model``, ``temperature`` and ``stage``
+    are optional: omitting one leaves the frontmatter key unchanged, an empty
+    ``stage`` removes it, and an explicit JSON ``null`` is refused (a present
+    field is always a string or a number). Unknown fields are refused too, so
+    a misspelled key cannot silently keep the old value. Every other
+    frontmatter key is preserved and the replacement is atomic.
+    """
+    from src.config import resolve_project_dir  # Digital_Humanities
+
+    from ..core.vault.prompt_writer import AgentPromptError, save_agent_note
+
+    unknown = sorted(set(payload) - _AGENT_NOTE_FIELDS)
+    if unknown:
+        return {"ok": False,
+                "error": f"Unknown field(s): {', '.join(unknown)}."}
+
+    for field in ("model", "temperature", "stage"):
+        if field in payload and payload[field] is None:
+            return {"ok": False,
+                    "error": f"'{field}' may not be null; omit it to leave "
+                             "the current value unchanged."}
+
+    user_id = str(payload.get("user_id") or "").strip()
+    project_id = str(payload.get("project_id") or "").strip()
+    agent_id = str(payload.get("agent_id") or "").strip()
+    if not user_id or not project_id or not agent_id:
+        return {"ok": False,
+                "error": "user_id, project_id and agent_id are required."}
+
+    vault_path = (resolve_project_dir(user_id, project_id)
+                  / "Verse" / "02.research_vault")
+    if not vault_path.is_dir():
+        return {"ok": False, "error": f"Vault path '{vault_path}' not found."}
+
+    metadata_fields = {
+        field: payload[field]
+        for field in ("model", "temperature", "stage")
+        if field in payload
+    }
+    try:
+        note = save_agent_note(
+            vault_path,
+            agent_id,
+            system_prompt=payload.get("system_prompt"),
+            **metadata_fields,
+        )
+    except AgentPromptError as exc:
+        return {"ok": False, "error": str(exc)}
+    except OSError as exc:
+        logger.warning("[agent-note] write failed: %s", exc)
+        return {"ok": False, "error": f"Could not save the note: {exc}"}
+
+    byte_count = len(note.system_prompt.encode("utf-8"))
+    logger.info(
+        "[agent-note] save user=%s project=%s agent=%s model=%s "
+        "temperature=%s stage=%s bytes=%d note=%s",
+        user_id, project_id, note.agent_id, note.model, note.temperature,
+        note.stage, byte_count, note.note_path)
+    return {
+        "ok": True,
+        "agent_id": note.agent_id,
+        "label": note.label,
+        "model": note.model,
+        "temperature": note.temperature,
+        "stage": note.stage,
+        "pipeline": note.pipeline,
+        "system_prompt": note.system_prompt,
+        "note_path": note.note_path,
+        "bytes": byte_count,
+        "applies_to": "next-run",
     }
 
 

@@ -36,6 +36,12 @@ type VoiceState = 'idle' | 'recording' | 'transcribing';
  *  the endpoint also enforces a byte ceiling. */
 const MAX_RECORD_SECONDS = 120;
 
+/** A studio-wide message delivered to every open leaf, once. */
+export interface AgentChatBroadcast {
+  id: number;
+  text: string;
+}
+
 export interface CanvasAgentChatOverlayProps {
   user: string;
   project: string;
@@ -46,9 +52,14 @@ export interface CanvasAgentChatOverlayProps {
   onMessages: (
     updater: (previous: CanvasChatMessage[]) => CanvasChatMessage[]
   ) => void;
-  /** Return to the prompt inspector for the same node. */
-  onClose: () => void;
+  /** Return to the prompt inspector for the same node. Omitted when the
+   *  overlay is embedded in a larger workspace with its own header. */
+  onClose?: () => void;
   onLog?: (message: string, level?: 'info' | 'warn') => void;
+  /** Embedded in the agent workspace: drop the back link, the agent title and
+   *  the prompt shortcut, leaving the transcript, the status pill and the
+   *  composer. The workspace's own dashboards own those affordances. */
+  embedded?: boolean;
   /** Prefix every DOM id, so several cells can be mounted side by side.
    *  Without it the inspector keeps its original ids for stable tests. */
   domPrefix?: string;
@@ -66,6 +77,9 @@ export interface CanvasAgentChatOverlayProps {
   /** Whether this surface is on screen. Hidden leaves stay mounted so their
    *  streaming replies keep arriving; showing one catches the transcript up. */
   visible?: boolean;
+  /** The latest studio-wide message. Each mounted leaf sends it once, queuing
+   *  it while that leaf is still streaming its previous turn. */
+  broadcast?: AgentChatBroadcast | null;
 }
 
 interface ChatDomIds {
@@ -148,6 +162,7 @@ export default function CanvasAgentChatOverlay({
   onMessages,
   onClose,
   onLog,
+  embedded = false,
   domPrefix,
   closeLabel = 'Prompt inspector',
   isExpanded = false,
@@ -155,6 +170,7 @@ export default function CanvasAgentChatOverlay({
   onMinimize,
   onSavePrompt,
   visible = true,
+  broadcast = null,
 }: CanvasAgentChatOverlayProps) {
   const ids = chatDomIds(domPrefix);
   const [draft, setDraft] = useState('');
@@ -187,6 +203,10 @@ export default function CanvasAgentChatOverlay({
   const recorderChunksRef = useRef<Blob[]>([]);
   const micStreamRef = useRef<MediaStream | null>(null);
   const voiceAbortRef = useRef<AbortController | null>(null);
+  // Broadcasts this leaf has already taken. Initialised to the latest id so a
+  // leaf that opens after a broadcast does not replay an old one.
+  const processedBroadcastRef = useRef(broadcast?.id ?? 0);
+  const pendingBroadcastsRef = useRef<AgentChatBroadcast[]>([]);
 
   useEffect(() => {
     if (!promptOpen) setPromptDraft(agent.systemPrompt ?? '');
@@ -276,10 +296,10 @@ export default function CanvasAgentChatOverlay({
     }
   };
 
-  const send = async () => {
-    const text = draft.trim();
+  const send = async (overrideText?: string) => {
+    const text = (overrideText ?? draft).trim();
     if (!text || isStreaming || !user || !project) return;
-    setDraft('');
+    if (overrideText === undefined) setDraft('');
 
     // History is what the user has already seen: failed turns are not sent
     // back, so an error bubble cannot become part of the persona's context.
@@ -427,6 +447,18 @@ export default function CanvasAgentChatOverlay({
       pauseRequestedRef.current = false;
     }
   };
+
+  // Take each broadcast once. A leaf still streaming queues it and sends it
+  // when its current turn settles, so a slow agent is never skipped.
+  useEffect(() => {
+    if (broadcast && broadcast.id > processedBroadcastRef.current) {
+      processedBroadcastRef.current = broadcast.id;
+      pendingBroadcastsRef.current.push(broadcast);
+    }
+    if (isStreaming) return;
+    const next = pendingBroadcastsRef.current.shift();
+    if (next) void send(next.text);
+  }, [broadcast, isStreaming]);
 
   const pause = () => {
     if (!isStreaming || pauseState !== 'running') return;
@@ -689,30 +721,41 @@ export default function CanvasAgentChatOverlay({
       className="flex flex-col h-full min-h-0"
     >
       <div className="border-b border-slate-800 pb-3 flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <button
-            type="button"
-            id={ids.prompt}
-            onClick={onClose}
-            className="flex items-center gap-1.5 text-[11px] font-medium text-slate-400 hover:text-white transition-colors cursor-pointer"
-          >
-            <ArrowLeft className="w-3 h-3" />
-            <span>{closeLabel}</span>
-          </button>
-          <h2 className="text-base font-semibold text-white truncate mt-1.5">
-            {agent.label}
-          </h2>
-          <div className="flex flex-wrap items-center gap-1.5 mt-1">
-            <code className="text-[11px] text-slate-500 font-mono break-all">
-              {agent.id}
-            </code>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/10 border border-sky-500/30 text-sky-300">
-              model: {agent.model || 'default'}
+        {embedded ? (
+          <div className="flex min-w-0 items-center gap-2">
+            <MessageSquare className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+            <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500">
+              Active statements &amp; chat
             </span>
           </div>
-        </div>
+        ) : (
+          <div className="min-w-0">
+            {onClose && (
+              <button
+                type="button"
+                id={ids.prompt}
+                onClick={onClose}
+                className="flex items-center gap-1.5 text-[11px] font-medium text-slate-400 hover:text-white transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-3 h-3" />
+                <span>{closeLabel}</span>
+              </button>
+            )}
+            <h2 className="text-base font-semibold text-white truncate mt-1.5">
+              {agent.label}
+            </h2>
+            <div className="flex flex-wrap items-center gap-1.5 mt-1">
+              <code className="text-[11px] text-slate-500 font-mono break-all">
+                {agent.id}
+              </code>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/10 border border-sky-500/30 text-sky-300">
+                model: {agent.model || 'default'}
+              </span>
+            </div>
+          </div>
+        )}
         <div className="mt-0.5 flex shrink-0 items-center gap-1.5">
-          {onSavePrompt && (
+          {!embedded && onSavePrompt && (
             <button
               type="button"
               id={ids.promptEdit}
@@ -938,6 +981,7 @@ export default function CanvasAgentChatOverlay({
               className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}
             >
               <div
+                data-message-role={message.role}
                 className={`max-w-[92%] rounded-xl px-3 py-2 text-[12px] leading-relaxed whitespace-pre-wrap break-words ${
                   isUser
                     ? 'bg-fuchsia-600/20 border border-fuchsia-500/30 text-fuchsia-50'

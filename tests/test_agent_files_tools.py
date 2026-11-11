@@ -69,7 +69,8 @@ def test_list_directory_scope_defaults_to_the_project_sandbox():
 # ── source scope: the toolset itself is legible ────────────────────────────
 
 def test_source_scope_reads_the_parliament_scraper():
-    payload = _read(path="src/core/discourse_graph/Experiment/parliament_scraper.py",
+    payload = _read(path="src/core/discourse_graph/EXPERIMENTS/"
+                         "parliamentary_connection_test/parliament_scraper.py",
                     scope="source", max_lines=12)
     assert payload["ok"] is True
     assert payload["scope"] == "source"

@@ -25,6 +25,7 @@ from .tools import (
     QueryDiscourseGraphTool,
     ReadCurrentCorpusTool,
     ReadFileTool,
+    RunDialogueExperimentTool,
     StartCollectionDownloadTool,
     TranscribeAudioTool,
     VideoCommentsTool,
@@ -99,3 +100,4 @@ TOOL_REGISTRY.register(ParliamentSearchDocumentsTool())
 TOOL_REGISTRY.register(ParliamentGetDocumentTool())
 TOOL_REGISTRY.register(ParliamentSearchSessionsTool())
 TOOL_REGISTRY.register(ParliamentSearchTranscriptTool())
+TOOL_REGISTRY.register(RunDialogueExperimentTool())

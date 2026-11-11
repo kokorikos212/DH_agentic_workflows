@@ -283,8 +283,8 @@ def test_read_file_intercepts_the_real_source_through_the_registry(fake_llm):
     through FastAPI's threadpool and the studio registry."""
     fake = fake_llm([
         _response(tool_calls=[_tool_call("c1", "read_file", {
-            "path": "src/core/discourse_graph/Experiment/"
-                    "parliament_scraper.py",
+            "path": "src/core/discourse_graph/EXPERIMENTS/"
+                    "parliamentary_connection_test/parliament_scraper.py",
             "scope": "source",
             "max_lines": 3,
         })]),

@@ -413,15 +413,16 @@ before and after. `/tmp/talos-flatten-manifest.txt` records every move.
 empty directory was removed. (The account itself was deleted by its owner later
 the same day, along with four others — see the symlink table above.)
 
-### Still open
+### Quick Demo account (resolved)
 
 The Quick Demo button in the login page (`frontend/src/components/LoggingPage.tsx`)
-posts `Panos` / `demo1234`, then falls back to `register` — which *cannot*
-succeed for an existing account (`"Username already exists."`). `demo1234` is
-also not the stored password, so the button now reports *"Invalid password."*
-(the account is found; the constant is simply wrong). Left alone deliberately:
-it is a credential question for the account's owner, not something to be reset
-from here.
+used to post the owner's `Panos` / `demo1234`, then fall back to `register` —
+which cannot succeed for an existing account (`"Username already exists."`).
+`demo1234` is not that account's stored password, so the button reported
+*"Invalid password."* It now uses the dedicated `researcher_alpha` demo
+profile, registering it on first use; the owner's account and its password are
+never involved. The demo profile starts as an empty skeleton, so seed it with
+a project if a data-backed demo is wanted.
 
 ## Known, unfixed
 

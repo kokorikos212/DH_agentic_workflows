@@ -112,7 +112,8 @@ def _build_agent_system_prompt() -> str:
         "`src/core/parliament/sessions.py`, "
         "`src/core/parliament/documents.py`, "
         "`src/core/parliament/wayback.py` and "
-        "`src/core/discourse_graph/Experiment/parliament_scraper.py`.")
+        "`src/core/discourse_graph/EXPERIMENTS/parliamentary_connection_test/"
+        "parliament_scraper.py`.")
     blocks.append(
         "## Web research & composer collections\n"
         "ONE-SHOT RULE: when the request concerns a composer's works — a "

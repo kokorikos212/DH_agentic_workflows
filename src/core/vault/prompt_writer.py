@@ -1,11 +1,12 @@
-"""Write a persona prompt back into its Obsidian workflow note.
+"""Read a persona note and write its prompt (and editable metadata) back.
 
 The Studio's chat can show a note body, but until this module existed the body
-was read-only: changing a persona meant opening Obsidian. The writer finds the
-one note whose effective agent id is the requested one, replaces the note body
-and leaves the YAML frontmatter untouched. It mirrors the parser's lookup and
-note-type rules so "the agent on the canvas" and "the note we edit" cannot
-disagree.
+was read-only: changing a persona meant opening Obsidian. The reader and the
+writer find the one note whose effective agent id is the requested one. The
+original writer replaced the body and left the YAML frontmatter untouched; the
+note API adds ``model``, ``temperature`` and ``stage`` as the only editable
+frontmatter keys. Both mirror the parser's lookup and note-type rules so "the
+agent on the canvas" and "the note we edit" cannot disagree.
 
 Writes are deliberately narrow. A request may only touch a regular Markdown
 file discovered inside the vault, never a symlink, and never a path derived
@@ -15,17 +16,20 @@ the previous prompt in place.
 
 from __future__ import annotations
 
+import math
 import os
 import stat
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 
 import frontmatter
 
 _AGENT_NODE_TYPE = "agent-workflow-node"
 MAX_PROMPT_BYTES = 200_000
+MAX_MODEL_CHARS = 200
+MAX_STAGE_CHARS = 100
 
 
 class AgentPromptError(ValueError):
@@ -42,6 +46,20 @@ class SavedPrompt:
     byte_count: int
 
 
+@dataclass(frozen=True)
+class AgentNote:
+    """One persona note: its editable metadata plus the prompt body."""
+
+    agent_id: str
+    label: str
+    model: str
+    temperature: Optional[float]
+    stage: Optional[str]
+    pipeline: str
+    system_prompt: str
+    note_path: str
+
+
 def save_agent_prompt(
     vault_path: Path,
     agent_id: str,
@@ -54,6 +72,28 @@ def save_agent_prompt(
     be typed ``agent-workflow-node`` and live directly under *vault_path*
     after resolution. Zero or multiple matches are refused rather than guessed
     at, and a symlink is never written through.
+
+    This is the prompt-only save the chat uses; it delegates to
+    :func:`save_agent_note` so both surfaces share the same validation,
+    lookup and atomic write.
+    """
+    note = save_agent_note(vault_path, agent_id, system_prompt=prompt)
+    return SavedPrompt(
+        agent_id=note.agent_id,
+        system_prompt=note.system_prompt,
+        note_path=note.note_path,
+        byte_count=len(note.system_prompt.encode("utf-8")),
+    )
+
+
+def load_agent_note(vault_path: Path, agent_id: str) -> AgentNote:
+    """Return the one persona note whose effective id is *agent_id*.
+
+    The lookup is the same one the save path uses, so the note the inspector
+    reads is the note a save would edit. ``label`` falls back from the
+    ``label`` key to ``title`` to the file stem, the parser's own preference
+    order; a quoted numeric ``temperature`` is coerced with ``float`` exactly
+    like the workflow parser does.
     """
     vault = Path(vault_path).resolve()
     if not vault.is_dir():
@@ -63,16 +103,145 @@ def save_agent_prompt(
         raise AgentPromptError("A non-empty 'agent_id' string is required.")
     agent_id = agent_id.strip()
 
-    body, byte_count = _normalise_prompt(prompt)
     note_path = _find_note(vault, agent_id)
-    _replace_body(note_path, body)
-
-    return SavedPrompt(
+    post = _load_post(note_path)
+    metadata = post.metadata or {}
+    return AgentNote(
         agent_id=agent_id,
+        label=str(metadata.get("label") or metadata.get("title")
+                  or note_path.stem),
+        model=str(metadata.get("model") or ""),
+        temperature=_coerce_temperature(metadata.get("temperature")),
+        stage=_coerce_stage(metadata.get("stage")),
+        pipeline=str(metadata.get("pipeline") or "default"),
+        system_prompt=post.content,
+        note_path=note_path.relative_to(vault).as_posix(),
+    )
+
+
+def save_agent_note(
+    vault_path: Path,
+    agent_id: str,
+    *,
+    system_prompt: str,
+    model: Optional[str] = None,
+    temperature: Optional[float] = None,
+    stage: Optional[str] = None,
+) -> AgentNote:
+    """Write *system_prompt* and the supplied metadata into one persona note.
+
+    ``None`` means "leave this metadata key unchanged" for all three fields.
+    ``stage`` that trims to the empty string removes the key. Every other
+    frontmatter key is preserved; the body is normalised and size-checked
+    exactly as :func:`save_agent_prompt` always did, and the replacement is
+    atomic.
+    """
+    vault = Path(vault_path).resolve()
+    if not vault.is_dir():
+        raise AgentPromptError(f"Vault path '{vault}' not found.")
+
+    if not isinstance(agent_id, str) or not agent_id.strip():
+        raise AgentPromptError("A non-empty 'agent_id' string is required.")
+    agent_id = agent_id.strip()
+
+    body, _ = _normalise_prompt(system_prompt)
+    clean_model = _validated_model(model)
+    clean_temperature = _validated_temperature(temperature)
+    clean_stage = _validated_stage(stage)
+
+    note_path = _find_note(vault, agent_id)
+    post = _load_post(note_path)
+    metadata = post.metadata
+    if clean_model is not None:
+        metadata["model"] = clean_model
+    if clean_temperature is not None:
+        metadata["temperature"] = clean_temperature
+    if clean_stage is not None:
+        if clean_stage:
+            metadata["stage"] = clean_stage
+        else:
+            metadata.pop("stage", None)
+    post.content = body
+    _write_post(note_path, post)
+
+    return AgentNote(
+        agent_id=agent_id,
+        label=str(metadata.get("label") or metadata.get("title")
+                  or note_path.stem),
+        model=str(metadata.get("model") or ""),
+        temperature=_coerce_temperature(metadata.get("temperature")),
+        stage=_coerce_stage(metadata.get("stage")),
+        pipeline=str(metadata.get("pipeline") or "default"),
         system_prompt=body,
         note_path=note_path.relative_to(vault).as_posix(),
-        byte_count=byte_count,
     )
+
+
+def _coerce_temperature(value: object) -> Optional[float]:
+    """Return *value* as a finite float, or ``None`` when it is not usable.
+
+    Hand-edited YAML admits values ``float`` accepts but JSON cannot carry:
+    ``.nan``/``.inf`` (non-finite) and integers too large for a float
+    (``OverflowError``). Returning ``None`` keeps a broken temperature from
+    turning a read or a post-write response into a 500.
+    """
+    if value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _coerce_stage(value: object) -> Optional[str]:
+    """Return *value* stripped, or ``None`` when absent or blank."""
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def _validated_model(model: Optional[str]) -> Optional[str]:
+    if model is None:
+        return None
+    if not isinstance(model, str) or not model.strip():
+        raise AgentPromptError("A non-empty 'model' string is required.")
+    model = model.strip()
+    if len(model) > MAX_MODEL_CHARS:
+        raise AgentPromptError(
+            f"The model is too long ({len(model)} characters; "
+            f"the limit is {MAX_MODEL_CHARS})."
+        )
+    return model
+
+
+def _validated_temperature(temperature: Optional[float]) -> Optional[float]:
+    if temperature is None:
+        return None
+    if (isinstance(temperature, bool)
+            or not isinstance(temperature, (int, float))
+            or not 0 <= temperature <= 2):
+        raise AgentPromptError(
+            f"'temperature' must be a number between 0 and 2 "
+            f"(got {temperature!r})."
+        )
+    return float(temperature)
+
+
+def _validated_stage(stage: Optional[str]) -> Optional[str]:
+    if stage is None:
+        return None
+    if not isinstance(stage, str):
+        raise AgentPromptError(
+            "'stage' must be a string of at most 100 characters.")
+    stage = stage.strip()
+    if len(stage) > MAX_STAGE_CHARS:
+        raise AgentPromptError(
+            f"The stage is too long ({len(stage)} characters; "
+            f"the limit is {MAX_STAGE_CHARS})."
+        )
+    return stage
 
 
 def _normalise_prompt(prompt: object) -> tuple[str, int]:
@@ -138,14 +307,21 @@ def _declares_agent(note_path: Path, agent_id: str) -> bool:
     return effective_id == agent_id
 
 
-def _replace_body(note_path: Path, body: str) -> None:
+def _load_post(note_path: Path) -> frontmatter.Post:
     try:
-        post = frontmatter.load(note_path)
+        return frontmatter.load(note_path)
     except Exception as exc:  # noqa: BLE001 — reported as a refused save
         raise AgentPromptError(
             f"Vault note '{note_path.name}' could not be read: {exc}") from exc
 
-    post.content = body
+
+def _write_post(note_path: Path, post: frontmatter.Post) -> None:
+    """Atomically replace *note_path* with the rendered *post*.
+
+    The temporary file lives beside the note, is fsynced, inherits the note's
+    mode and is renamed over it; on any failure the temporary file is removed
+    so a refused save leaves no residue.
+    """
     rendered = frontmatter.dumps(post)
     if not rendered.endswith("\n"):
         rendered += "\n"

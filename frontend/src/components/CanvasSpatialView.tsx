@@ -3,7 +3,6 @@ import type {
   CSSProperties,
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
-  ReactNode,
 } from 'react';
 import {
   AlertCircle,
@@ -19,13 +18,6 @@ import type {
   ObsidianCanvasResponse,
   ObsidianCanvasSide,
 } from '../api';
-import {
-  LEAF_COMPACT_HEIGHT,
-  LEAF_EXPANDED_HEIGHT,
-  LEAF_WIDTH,
-  leafPlacement,
-  type CanvasLeafPlacement,
-} from './canvasLeaf';
 import { domSafe } from './domSafe';
 
 /** Authored canvas coordinates, not screen pixels. Keeping the override in
@@ -46,6 +38,10 @@ export interface CanvasSpatialViewProps {
   onMoveNodes?: (moves: Record<string, CanvasNodePosition>) => void;
   /** Open (or focus) this agent's conversation cell. */
   onInterrogate: (node: ObsidianCanvasNode) => void;
+  /** A plain click on an agent card opens that persona's integrated
+   *  workspace. Shift/ctrl clicks stay additive selection only, and a drag
+   *  never opens anything. */
+  onOpenAgent?: (node: ObsidianCanvasNode) => void;
   /** Arm drag-select: dragging empty space draws a marquee. Clicking a card
    *  always selects it; shift/ctrl adds or removes one card. */
   selectionMode?: boolean;
@@ -56,21 +52,6 @@ export interface CanvasSpatialViewProps {
   /** The card the inspector should describe (last clicked or first marquee
    *  hit). ``null`` when the selection is empty. */
   onFocusNode?: (node: ObsidianCanvasNode | null) => void;
-  /** The agent whose anchored chat leaf is visible; every open leaf stays
-   *  mounted and only this one is shown. */
-  activeLeafId?: string | null;
-  /** Draw the active leaf at its expanded height, so the reveal reserves it. */
-  leafExpanded?: boolean;
-  /** Bump to re-run the reveal without changing which leaf is active. */
-  leafRevealSeq?: number;
-  /** Height of any overlay (the tab strip) that must not cover the leaf. */
-  leafTopInset?: number;
-  /** Render one leaf body per open agent inside the canvas content box. */
-  renderLeaf?: (
-    agentId: string,
-    placement: CanvasLeafPlacement,
-    active: boolean,
-  ) => ReactNode;
 }
 
 interface Rect {
@@ -522,15 +503,11 @@ export default function CanvasSpatialView({
   openChatIds = [],
   onMoveNodes,
   onInterrogate,
+  onOpenAgent,
   selectionMode = false,
   selectedIds = EMPTY_IDS,
   onSelectionChange,
   onFocusNode,
-  activeLeafId = null,
-  leafExpanded = false,
-  leafRevealSeq = 0,
-  leafTopInset = 0,
-  renderLeaf,
 }: CanvasSpatialViewProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -572,61 +549,6 @@ export default function CanvasSpatialView({
     () => nodeRects(nodes, viewport.width, viewport.height, positions),
     [nodes, positions, viewport.width, viewport.height]
   );
-  const leafPlacements = useMemo(() => {
-    const map = new Map<string, CanvasLeafPlacement>();
-    for (const node of nodes) {
-      if (!node.is_agent) continue;
-      const agentId = agentIdOf(node);
-      if (!openChatIds.includes(agentId)) continue;
-      const rect = geometry.rects.get(node.id);
-      if (rect) {
-        map.set(
-          agentId,
-          leafPlacement(rect, geometry.contentWidth, geometry.contentHeight),
-        );
-      }
-    }
-    return map;
-  }, [nodes, openChatIds, geometry]);
-
-  // Reveal the active leaf with the smallest scroll that shows all of it,
-  // leaving room for the floating tab strip. Dragging a node does not scroll;
-  // the leaf just follows its card.
-  useEffect(() => {
-    if (!activeLeafId) return;
-    const placement = leafPlacements.get(activeLeafId);
-    const viewport = viewportRef.current;
-    if (!placement || !viewport) return;
-    const height = Math.min(
-      leafExpanded ? LEAF_EXPANDED_HEIGHT : LEAF_COMPACT_HEIGHT,
-      placement.maxHeight,
-    );
-    const inset = (leafTopInset ?? 0) + 8;
-    const right = placement.left + LEAF_WIDTH;
-    const bottom = placement.top + height;
-    let left = viewport.scrollLeft;
-    let top = viewport.scrollTop;
-    if (placement.left < left) left = placement.left;
-    else if (right > left + viewport.clientWidth) {
-      left = right - viewport.clientWidth + 8;
-    }
-    if (placement.top < top + inset) top = placement.top - inset;
-    else if (bottom > top + viewport.clientHeight) {
-      top = bottom - viewport.clientHeight + 8;
-    }
-    if (left === viewport.scrollLeft && top === viewport.scrollTop) return;
-    viewport.scrollTo({
-      left: Math.max(0, left),
-      top: Math.max(0, top),
-      behavior: 'smooth',
-    });
-  }, [
-    activeLeafId,
-    leafExpanded,
-    leafRevealSeq,
-    leafTopInset,
-    leafPlacements,
-  ]);
   const edgePaths = useMemo(
     () => buildEdgeGeometry(edges, geometry.rects),
     [edges, geometry.rects]
@@ -983,10 +905,13 @@ export default function CanvasSpatialView({
                 if (suppressClickRef.current || marqueeHandledClickRef.current) {
                   return;
                 }
-                selectCard(
-                  node,
-                  event.shiftKey || event.metaKey || event.ctrlKey,
-                );
+                const additive = event.shiftKey
+                  || event.metaKey
+                  || event.ctrlKey;
+                selectCard(node, additive);
+                // A plain click on a persona card opens its integrated
+                // workspace; a modifier click only extends the selection.
+                if (!additive && node.is_agent) onOpenAgent?.(node);
               }}
               onInterrogate={() => onInterrogate(node)}
               onPointerDown={event => startDrag(event, node)}
@@ -994,31 +919,6 @@ export default function CanvasSpatialView({
               onPointerUp={endDrag}
               onPointerCancel={endDrag}
             />
-          );
-        })}
-
-        {openChatIds.map(agentId => {
-          const placement = leafPlacements.get(agentId);
-          if (!placement || !renderLeaf) return null;
-          const active = agentId === activeLeafId;
-          return (
-            <div
-              key={agentId}
-              id={`agent-canvas-leaf-${domSafe(agentId)}`}
-              data-leaf-agent={agentId}
-              data-active={active ? 'true' : 'false'}
-              hidden={!active}
-              className="absolute"
-              style={{
-                left: placement.left,
-                top: placement.top,
-                width: LEAF_WIDTH,
-                maxHeight: placement.maxHeight,
-                zIndex: 8,
-              }}
-            >
-              {renderLeaf(agentId, placement, active)}
-            </div>
           );
         })}
 

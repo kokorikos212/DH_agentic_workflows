@@ -82,8 +82,8 @@ CORE SYSTEM CAPABILITIES & FUNCTIONS:
      Pearson's Chi-Square (χ²) independence tests, and Vector Cosine Similarity.
 
 6. Interactive Visualization & SPARQL Analytics
-   • Talos RDF Viewer: PyVis/Vis.js interactive network with physics freeze,
-     node filtering, wildcard searches, and live node deletion.
+   • Talos RDF Viewer: native Obsidian-style SVG canvas with a hand-rolled
+     force layout, physics freeze, node filtering and wildcard searches.
    • Thesis SPARQL Suite: Executes queries for Node Divergence (D_nd), Hub-Node
      Centrality (W_hub), and Discourse Quality Index (DQI) benchmarks.
    • Obsidian PKM Vault Exporter: Generates atomic MindPixel notes with YAML frontmatter

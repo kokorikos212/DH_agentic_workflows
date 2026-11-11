@@ -6,6 +6,7 @@ from .collection_tools import (
     StartCollectionDownloadTool,
 )
 from .db_tools import ListDirectoryTool, QueryDatabaseTool
+from .dialogue_tools import RunDialogueExperimentTool
 from .files_tools import ReadFileTool
 from .discourse_tools import (
     DescribeGraphTool,
@@ -53,6 +54,7 @@ __all__ = [
     "YouTubePlaylistInfoTool",
     "PrepareComposerCollectionTool",
     "StartCollectionDownloadTool",
+    "RunDialogueExperimentTool",
     "ParliamentSearchDocumentsTool",
     "ParliamentGetDocumentTool",
     "ParliamentSearchSessionsTool",

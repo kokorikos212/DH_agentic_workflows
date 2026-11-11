@@ -11,6 +11,7 @@ terminal and the file never disagree.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -72,8 +73,16 @@ def resolve_log_path(vault: Path, requested: str) -> Path:
         return resolved
 
     if "/" not in raw and "\\" not in raw:
-        matches = [path.resolve() for path in sorted(base.glob("*.md"))
-                   if path.name == raw]
+        matches: List[Path] = []
+        for path in sorted(base.glob("*.md")):
+            if path.name != raw:
+                continue
+            try:
+                resolved = path.resolve()
+            except (OSError, ValueError):
+                continue
+            if resolved.is_relative_to(base):
+                matches.append(resolved)
         if len(matches) == 1:
             return matches[0]
         if len(matches) > 1:
@@ -81,6 +90,11 @@ def resolve_log_path(vault: Path, requested: str) -> Path:
                 f"Log '{raw}' is ambiguous: "
                 + ", ".join(str(path) for path in matches))
     raise ExperimentError(f"Log '{raw}' not found in {base}.")
+
+
+def _yaml_scalar(value: str) -> str:
+    """A double-quoted YAML scalar; JSON escaping is valid YAML."""
+    return json.dumps(str(value), ensure_ascii=False)
 
 
 def _quote(text: str) -> str:
@@ -200,9 +214,9 @@ class Logbook:
         return (
             "---\n"
             f"type: {LOG_TYPE}\n"
-            f'title: "{log_filename(scenario, schema)[:-3]}"\n'
-            f'scenario: "[[{scenario.title}]]"\n'
-            f'schema: "[[{schema.name}.canvas]]"\n'
+            f"title: {_yaml_scalar(log_filename(scenario, schema)[:-3])}\n"
+            f"scenario: {_yaml_scalar(f'[[{scenario.title}]]')}\n"
+            f"schema: {_yaml_scalar(f'[[{schema.name}.canvas]]')}\n"
             f"created: {self.started_at[:10]}\n"
             "---\n\n"
             f"# Deliberation log · {scenario.title} × {schema.name}\n\n"

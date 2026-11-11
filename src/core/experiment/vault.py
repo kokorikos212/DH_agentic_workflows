@@ -93,9 +93,16 @@ def _resolve_scenario_file(vault: Path, requested: str) -> Path:
     if "/" not in raw and "\\" not in raw:
         matches: List[Path] = []
         for base in dirs:
+            base_resolved = base.resolve()
             for path in sorted(base.glob("*.md")):
-                if path.stem == raw:
-                    matches.append(path.resolve())
+                if path.stem != raw:
+                    continue
+                try:
+                    resolved = path.resolve()
+                except (OSError, ValueError):
+                    continue
+                if resolved.is_relative_to(base_resolved):
+                    matches.append(resolved)
         if len(matches) == 1:
             return matches[0]
         if len(matches) > 1:
@@ -154,8 +161,18 @@ def list_scenarios(vault: Path) -> List[Dict[str, Any]]:
     vault = Path(vault).resolve()
     rows: List[Dict[str, Any]] = []
     for base in _existing_scenario_dirs(vault):
+        base_resolved = base.resolve()
         for path in sorted(base.glob("*.md")):
-            relative = _relative(path, vault)
+            try:
+                resolved = path.resolve()
+                relative = _relative(path, vault)
+            except (OSError, ValueError):
+                continue
+            if not resolved.is_relative_to(base_resolved):
+                # A symlink that resolves outside the scenario folder (or the
+                # vault) is not a scenario; one bad link must not fail the
+                # whole picker.
+                continue
             try:
                 note = frontmatter.load(path)
             except Exception as exc:  # noqa: BLE001 — a broken note is data
@@ -251,8 +268,16 @@ def _resolve_schema_file(vault: Path, requested: str) -> Path:
         return resolved
 
     if "/" not in raw and "\\" not in raw:
-        matches = [path.resolve() for path in sorted(base.glob("*.canvas"))
-                   if path.stem == raw]
+        matches: List[Path] = []
+        for path in sorted(base.glob("*.canvas")):
+            if path.stem != raw:
+                continue
+            try:
+                resolved = path.resolve()
+            except (OSError, ValueError):
+                continue
+            if resolved.is_relative_to(base):
+                matches.append(resolved)
         if len(matches) == 1:
             return matches[0]
         if len(matches) > 1:
@@ -309,6 +334,18 @@ def load_schema(vault: Path, requested: str) -> SchemaPlan:
         if node.get("type") == "text":
             text_nodes[node["id"]] = node
             continue
+        # A markdown file node whose note is missing or unreadable would
+        # silently shrink the cast; refuse instead, naming the reference.
+        file_ref = str(node.get("file") or "")
+        if file_ref.lower().endswith((".md", ".markdown")):
+            if node.get("missing"):
+                raise ExperimentError(
+                    f"schema note '{file_ref}' is missing from the vault; "
+                    "restore it or remove the node.")
+            if node.get("note_error"):
+                raise ExperimentError(
+                    f"schema note '{file_ref}' could not be read; "
+                    "fix it or remove the node.")
         if not node.get("is_agent"):
             continue
         agent_id = str(node["agent_id"])

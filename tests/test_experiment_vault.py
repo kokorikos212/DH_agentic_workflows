@@ -219,3 +219,55 @@ def test_scenario_path_outside_the_senarios_folder_is_refused(vault):
     outside = vault / "04_Workflows" / "cast" / "alpha.md"
     with pytest.raises(ExperimentError, match="not found"):
         load_scenario(vault, str(outside))
+
+
+def test_scenario_symlink_outside_the_vault_is_refused(vault, tmp_path):
+    outside = tmp_path / "outside.md"
+    outside.write_text(
+        "---\ntype: experiment-topic\ntitle: Escape\n"
+        "schema: EXPERIMENTS/Schemas/triad.canvas\n---\n\n"
+        "## Experiment topic\n\nThe vault is not a cage.\n",
+        encoding="utf-8",
+    )
+    (vault / "EXPERIMENTS" / "Senarios" / "Escape.md").symlink_to(outside)
+    with pytest.raises(ExperimentError, match="not found"):
+        load_scenario(vault, "Escape")
+
+
+def test_list_scenarios_skips_a_symlink_outside_the_vault(vault, tmp_path):
+    outside = tmp_path / "outside.md"
+    outside.write_text(
+        "---\ntype: experiment-topic\ntitle: Escape\n---\n\n"
+        "## Experiment topic\n\nThe vault is not a cage.\n",
+        encoding="utf-8",
+    )
+    (vault / "EXPERIMENTS" / "Senarios" / "Escape.md").symlink_to(outside)
+    rows = list_scenarios(vault)
+    assert [row["path"] for row in rows] == [
+        "EXPERIMENTS/Senarios/Harbour.md"]
+
+
+def test_schema_symlink_outside_the_schemas_folder_is_refused(vault, tmp_path):
+    outside = tmp_path / "escape.canvas"
+    _canvas(
+        outside,
+        [("n1", "04_Workflows/cast/alpha.md"),
+         ("n2", "04_Workflows/cast/beta.md"),
+         ("n3", "04_Workflows/cast/gamma.md")],
+        [("n1", "n2"), ("n2", "n3"), ("n3", "n1")],
+    )
+    (vault / "EXPERIMENTS" / "Schemas" / "escape.canvas").symlink_to(outside)
+    with pytest.raises(ExperimentError, match="not found"):
+        load_schema(vault, "escape")
+
+
+def test_schema_node_with_a_missing_persona_note_is_refused(vault):
+    _canvas(
+        vault / "EXPERIMENTS" / "Schemas" / "ghost.canvas",
+        [("n1", "04_Workflows/cast/alpha.md"),
+         ("n2", "04_Workflows/cast/ghost.md"),
+         ("n3", "04_Workflows/cast/beta.md")],
+        [("n1", "n2"), ("n2", "n3")],
+    )
+    with pytest.raises(ExperimentError, match="ghost.md"):
+        load_schema(vault, "EXPERIMENTS/Schemas/ghost.canvas")

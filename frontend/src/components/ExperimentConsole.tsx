@@ -264,7 +264,16 @@ export default function ExperimentConsole({
         controller.signal
       )
       .catch((exc: unknown) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) {
+          // Closing the console aborts the client stream, so no final
+          // envelope arrives. Leaving the phase at "running" would keep the
+          // launcher locked on reopen; the run itself was cancelled.
+          setPhase(current =>
+            current === 'running' ? 'cancelled' : current
+          );
+          setProgress('');
+          return;
+        }
         const message = exc instanceof Error ? exc.message : String(exc);
         setPhase('failed');
         setProgress('');

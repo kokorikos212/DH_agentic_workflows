@@ -203,3 +203,27 @@ def test_list_logs_newest_first(tmp_path):
 def test_log_path_resolution_refuses_traversal(tmp_path):
     with pytest.raises(ExperimentError):
         resolve_log_path(tmp_path, "../secret.md")
+
+
+def test_log_path_resolution_refuses_a_symlink_outside_the_logs_folder(tmp_path):
+    outside = tmp_path / "outside.md"
+    outside.write_text("not a log", encoding="utf-8")
+    logs = tmp_path / "EXPERIMENTS" / "Logs"
+    logs.mkdir(parents=True)
+    (logs / "log(escape).md").symlink_to(outside)
+    with pytest.raises(ExperimentError, match="not found"):
+        resolve_log_path(tmp_path, "log(escape).md")
+
+
+def test_quoted_scenario_title_keeps_the_log_readable(tmp_path):
+    plan = _plan()
+    quoted = replace(plan.scenario, title='The "Harbour" Debate')
+    plan = replace(plan, scenario=quoted)
+    book, _ = Logbook.begin(
+        vault=tmp_path, plan=plan, run_id="run1", started_at=STARTED)
+    book.end("complete")
+
+    summary = parse_log(book.path, tmp_path)
+    assert summary.scenario == 'The "Harbour" Debate'
+    assert summary.runs[0].status == "complete"
+    assert [row.path for row in list_logs(tmp_path)] == [summary.path]

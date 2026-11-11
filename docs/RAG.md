@@ -225,8 +225,10 @@ via `resolve_chat_client`. The seams for the next phase:
 - **Server Qdrant**: `PersonaMemoryStore` takes a path; swapping the
   embedded client for an HTTP client is confined to `_ensure_open` and
   removes the single-writer constraint.
-- **Real stance extraction**: ingestion accepts any file that validates as
-  `MemoryChunk`; the extractor that produces those files from transcripts
-  is a separate Phase B task.
+- **Real stance extraction**: `src/core/rag/transcript_stances.py` parses
+  numbered parliamentary speeches and distils validated `MemoryChunk`s
+  through the configured chat provider; `scripts/rag_extract_stances.py`
+  is the CLI. The first branching run built on it is written up in
+  [BRANCHING_EXPERIMENT.md](BRANCHING_EXPERIMENT.md).
 - **Reranking**: `search` returns scored chunks in one place; a reranker
   slots between retrieval and `RetrievalContext`.

@@ -37,6 +37,16 @@ from talos_src import paths  # noqa: E402
 
 paths.bind_engine_paths()
 
+# Mirrors app.py: the engine's .env carries DEEPSEEK_KEY/HF_TOKEN, and the
+# provider resolution falls back to config.llm_api_key when the user's
+# enclave has no saved key.
+try:
+    from src.config import config as engine_config  # noqa: E402
+
+    engine_config.load_env()
+except Exception:  # noqa: BLE001 — a missing .env leaves the environment
+    pass
+
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(

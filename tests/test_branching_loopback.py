@@ -138,6 +138,29 @@ def test_a_branching_run_completes_over_real_http(env):
     assert report["divergence"]["steps"]
 
 
+def test_the_token_capital_gate_can_refuse_retrieval(env):
+    stub = env
+    agents = {agent.agent_id: agent
+              for agent in load_agents(vault_root("alice", "thesis"))}
+    model = get_embedding_model(RagSettings().embedding_model)
+
+    report = run_experiment(
+        user_id="alice", project_id="thesis",
+        topic="Education funding",
+        agents=[agents["alpha"], agents["beta"]],
+        event_a=EVENT_A, event_b=EVENT_B,
+        turns_per_agent=1, branch_steps=1,
+        temperature=0.0, settings=RagSettings(min_token_capital=6000),
+        complete_for=_complete_for(stub),
+        consult_memory=consult,
+        embed=lambda text: model.get_text_embedding(text))
+
+    first = report["baseline"]["turns"][0]
+    assert first["mode_used"] == SYSTEM_1
+    assert first["rag_reason"] == "low-token-capital"
+    assert first["rag_chunks_retrieved"] == []
+
+
 def test_the_branching_cli_help_bootstraps():
     import subprocess
 

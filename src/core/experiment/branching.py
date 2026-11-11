@@ -188,9 +188,18 @@ def run_turn(
     query_parts = [state.topic, state.event,
                    _last_incoming(state, speaker)]
     query = "\n\n".join(part for part in query_parts if part)
+    draft_chars = max(400, max_context_tokens * 4
+                      - len(agent.system_prompt) - 600)
+    draft_prompt = build_turn_prompt(
+        state=state, speaker=speaker, agent_label=agent.label,
+        max_chars=draft_chars)
+    capital_before = remaining_token_capital(
+        system_prompt=agent.system_prompt, message=draft_prompt,
+        history=_history_for_capital(state.history_for(speaker)),
+        settings=settings)
     context = consult_memory(
         user_id=user_id, project_id=project_id, agent_id=speaker,
-        query=query, settings=settings)
+        query=query, settings=settings, token_capital=capital_before)
     system_prompt = augment_system_prompt(
         agent.system_prompt, context,
         max_chunk_chars=settings.max_chunk_chars)
@@ -396,6 +405,7 @@ def run_experiment(
             "max_context_tokens": max_context_tokens,
             "event_a": event_a,
             "event_b": event_b,
+            "rag": asdict(settings),
         },
         "freeze": {"step": frozen.step,
                    "history_digest": frozen_digest},

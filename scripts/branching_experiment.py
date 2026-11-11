@@ -39,6 +39,16 @@ from talos_src import paths  # noqa: E402
 
 paths.bind_engine_paths()
 
+# Mirrors app.py: the engine's .env carries DEEPSEEK_KEY/HF_TOKEN, and the
+# provider resolution falls back to config.llm_api_key when the user's
+# enclave has no saved key.
+try:
+    from src.config import config as engine_config  # noqa: E402
+
+    engine_config.load_env()
+except Exception:  # noqa: BLE001 — a missing .env leaves the environment
+    pass
+
 DEFAULT_TOPIC = "Public resource allocation, with education funding as the test case."
 DEFAULT_EVENT_A = ("Sudden 15% reduction in the national education "
                    "allocation budget.")
@@ -127,6 +137,12 @@ def main(argv=None) -> int:
     except Exception as exc:  # noqa: BLE001 — the CLI reports, never traces
         print(json.dumps({"ok": False, "error": str(exc)}))
         return 2
+    finally:
+        # Close the embedded client before interpreter teardown; otherwise
+        # qdrant's finalizer prints an ImportError traceback on exit.
+        from talos_src.core.rag.vector_store import reset_stores
+
+        reset_stores()
 
     report["run_id"] = run_id
     report["generated_at"] = generated_at

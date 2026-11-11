@@ -7,6 +7,7 @@ event scoping, deep-copied isolation, and the report's per-turn contract.
 
 import copy
 import sys
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
@@ -203,6 +204,17 @@ def test_the_report_carries_the_required_turn_fields():
             assert required.issubset(turn)
     assert report["divergence"]["steps"]
     assert report["config"]["temperature"] == 0.0
+
+
+def test_the_report_records_the_retrieval_settings_it_ran_under():
+    provider = FakeProvider()
+    consult = _consult({})
+    settings = RagSettings(top_k=2, min_score=0.25)
+
+    report = _run(provider, consult, settings=settings)
+
+    assert report["config"]["rag"] == asdict(settings)
+    assert report["config"]["rag"]["top_k"] == 2
 
 
 def test_the_retrieval_query_carries_the_event_and_the_incoming_turn():

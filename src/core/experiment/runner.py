@@ -10,6 +10,7 @@ private opinion, and the previous statement.
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from dataclasses import asdict, dataclass, field
@@ -35,6 +36,8 @@ from .types import (
     TurnPlan,
 )
 from .vault import prepare_plan, vault_root
+
+logger = logging.getLogger("talos.core.experiment.runner")
 
 
 class _Cancelled(Exception):
@@ -217,6 +220,41 @@ def _resolve_clients(user_id: str,
     return clients
 
 
+def _memory_system_prompt(*, user_id: str, project_id: str,
+                          agent: SchemaAgent, query: str,
+                          ) -> Tuple[str, Dict[str, Any]]:
+    """Retrieve the speaker's stored positions for this call.
+
+    Returns ``(system_prompt, rag_info)``; never raises. A persona with no
+    memory gets its note's prompt back byte-for-byte, so an experiment
+    without ingested memory is unchanged.
+    """
+    from ..rag.prompts import augment_system_prompt
+    from ..rag.service import consult
+    from ..rag.settings import RagSettings
+
+    try:
+        settings = RagSettings.from_env()
+        context = consult(
+            user_id=user_id, project_id=project_id,
+            agent_id=agent.agent_id, query=query, settings=settings)
+        info = {
+            "used": context.used,
+            "reason": context.reason,
+            "chunk_ids": context.chunk_ids,
+            "error": context.error,
+        }
+        return (augment_system_prompt(agent.system_prompt, context,
+                                      max_chunk_chars=settings.max_chunk_chars),
+                info)
+    except Exception as exc:  # noqa: BLE001 — memory must not fail a run
+        logger.warning("[rag] gate failed for %s: %s", agent.agent_id, exc)
+        return agent.system_prompt, {
+            "used": False, "reason": "error", "chunk_ids": [],
+            "error": str(exc),
+        }
+
+
 def run_experiment(*, user_id: str, project_id: str, scenario: str,
                    schema: str = "", max_chars: Optional[int] = None,
                    run_id: str, control: ExperimentControl,
@@ -278,7 +316,10 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
                    "index": index, "total": total_cast}
             client, model = clients[agent.model]
             prompt = build_consideration_prompt(plan.scenario)
-            result = _complete(client, model, agent.system_prompt, prompt,
+            system_prompt, rag_info = _memory_system_prompt(
+                user_id=user_id, project_id=project_id, agent=agent,
+                query=plan.scenario.topic)
+            result = _complete(client, model, system_prompt, prompt,
                                agent.temperature, clock)
             if not result.ok or not result.text:
                 raise ExperimentError(
@@ -304,7 +345,8 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
                    "phase": "consideration", "index": index,
                    "agent_id": agent.agent_id, "label": agent.label,
                    "target": None, "text": result.text,
-                   "chars": len(result.text), "metrics": asdict(metrics)}
+                   "chars": len(result.text), "metrics": asdict(metrics),
+                   "rag": rag_info}
 
         _raise_if_cancelled(control)
         yield {"type": "phase", "phase": "statements", "index": 0,
@@ -325,7 +367,13 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
                 private_view=private_views[speaker.agent_id],
                 incoming=incoming, max_chars=plan.max_chars,
                 closes_loop=turn.closes_loop)
-            result = _complete(client, model, speaker.system_prompt, prompt,
+            query = plan.scenario.topic
+            if incoming:
+                query = f"{query}\n\n{incoming}"
+            system_prompt, rag_info = _memory_system_prompt(
+                user_id=user_id, project_id=project_id, agent=speaker,
+                query=query)
+            result = _complete(client, model, system_prompt, prompt,
                                speaker.temperature, clock)
             if not result.ok or not result.text:
                 raise ExperimentError(
@@ -338,7 +386,7 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
             if len(text) > plan.max_chars:
                 shorten = build_shorten_prompt(text, len(text),
                                                plan.max_chars)
-                shortened = _complete(client, model, speaker.system_prompt,
+                shortened = _complete(client, model, system_prompt,
                                       shorten, speaker.temperature, clock)
                 if not shortened.ok or not shortened.text:
                     raise ExperimentError(
@@ -371,7 +419,7 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
                    "agent_id": speaker.agent_id, "label": speaker.label,
                    "target": target.agent_id if target else None,
                    "text": text, "chars": len(text),
-                   "metrics": asdict(metrics)}
+                   "metrics": asdict(metrics), "rag": rag_info}
             incoming = text
             turns_completed += 1
 

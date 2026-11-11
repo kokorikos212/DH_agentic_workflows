@@ -1,0 +1,150 @@
+"""Branching over a real socket, real Qdrant, and the real embedder.
+
+Only the provider is a loopback stand-in, and it is a real HTTP server the
+SDK talks to — the requests asserted here are the ones a provider received.
+"""
+
+import sys
+from pathlib import Path
+
+import openai
+import pytest
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
+
+import app  # noqa: E402,F401 — binds talos_src
+
+from src.config import config as dh_config  # noqa: E402
+from talos_src.core.experiment.branching import (  # noqa: E402
+    SYSTEM_1,
+    SYSTEM_2,
+    Completion,
+    run_experiment,
+)
+from talos_src.core.experiment.vault import vault_root  # noqa: E402
+from talos_src.core.rag.embeddings import get_embedding_model  # noqa: E402
+from talos_src.core.rag.schemas import MemoryChunk  # noqa: E402
+from talos_src.core.rag.service import consult, rag_store_path  # noqa: E402
+from talos_src.core.rag.settings import RagSettings  # noqa: E402
+from talos_src.core.rag.vector_store import get_store, reset_stores  # noqa: E402
+from talos_src.core.vault.agents import load_agents  # noqa: E402
+from tests.deliberation_stub import LoopbackServer  # noqa: E402
+
+EVENT_A = "EVENT-A: Sudden 15% reduction in the national education budget."
+EVENT_B = "EVENT-B: Unforeseen 50M European grant allocated to education."
+
+
+def _note(agent_id: str, prompt: str) -> str:
+    return (f"---\ntype: agent-workflow-node\nagent_id: {agent_id}\n"
+            "pipeline: dialogue_experiment\ntitle: "
+            f"{agent_id.title()}\nmodel: test-model\ntemperature: 0.3\n---\n\n"
+            f"{prompt}\n")
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    monkeypatch.setattr(dh_config, "project_root", tmp_path)
+    monkeypatch.setattr(dh_config, "llm_provider", "deepseek")
+    monkeypatch.setattr(dh_config, "llm_model", "deepseek-chat")
+
+    vault = (tmp_path / "data" / "users" / "alice" / "projects" / "thesis"
+             / "Verse" / "02.research_vault")
+    vault.mkdir(parents=True)
+    (vault / "alpha.md").write_text(
+        _note("alpha", "You are Alpha, a fiscal hawk."), encoding="utf-8")
+    (vault / "beta.md").write_text(
+        _note("beta", "You are Beta, an education advocate."),
+        encoding="utf-8")
+
+    get_store(rag_store_path("alice", "thesis")).replace_agent(
+        "alpha", [MemoryChunk(
+            chunk_id="alpha-edu-01", agent_id="alpha",
+            topic="Education funding", stance="for",
+            text="Education funding must restore per-pupil support to 2019 "
+                 "levels.",
+            metadata={"political_party": "test", "sitting_date": "2026-03-12"})])
+
+    with LoopbackServer() as stub:
+        monkeypatch.setattr(dh_config, "llm_api_key", "loopback-key")
+        monkeypatch.setattr(dh_config, "llm_base_url", stub.base_url)
+        yield stub
+    reset_stores()
+
+
+def _complete_for(stub):
+    client = openai.OpenAI(api_key="loopback-key", base_url=stub.base_url)
+
+    def factory(agent):
+        def complete(system_prompt, prompt, temperature):
+            response = client.chat.completions.create(
+                model=agent.model,
+                messages=[{"role": "system", "content": system_prompt},
+                          {"role": "user", "content": prompt}],
+                temperature=temperature, stream=False)
+            usage = getattr(response, "usage", None)
+            return Completion(
+                text=response.choices[0].message.content or "",
+                prompt_tokens=getattr(usage, "prompt_tokens", None),
+                completion_tokens=getattr(usage, "completion_tokens", None))
+        return complete
+    return factory
+
+
+def test_a_branching_run_completes_over_real_http(env):
+    stub = env
+    agents = {agent.agent_id: agent
+              for agent in load_agents(vault_root("alice", "thesis"))}
+    model = get_embedding_model(RagSettings().embedding_model)
+
+    report = run_experiment(
+        user_id="alice", project_id="thesis",
+        topic="Education funding",
+        agents=[agents["alpha"], agents["beta"]],
+        event_a=EVENT_A, event_b=EVENT_B,
+        turns_per_agent=1, branch_steps=1,
+        temperature=0.0, settings=RagSettings(),
+        complete_for=_complete_for(stub),
+        consult_memory=consult,
+        embed=lambda text: model.get_text_embedding(text))
+
+    turn_prompts = [
+        payload["messages"][-1]["content"]
+        for payload in stub.state.requests
+        if "[TOPIC]" in payload["messages"][-1]["content"]]
+    assert len(turn_prompts) == 4
+
+    branch_a = [prompt for prompt in turn_prompts if EVENT_A in prompt]
+    branch_b = [prompt for prompt in turn_prompts if EVENT_B in prompt]
+    assert len(branch_a) == 1 and len(branch_b) == 1
+    assert EVENT_B not in branch_a[0]
+    assert EVENT_A not in branch_b[0]
+
+    alpha_systems = [
+        payload["messages"][0]["content"]
+        for payload in stub.state.requests
+        if "education funding must restore" in
+        payload["messages"][0]["content"].lower()]
+    assert alpha_systems
+    assert all("[SYSTEM CONTEXT - RETRIEVED PERSONA BELIEFS]:" in system
+               for system in alpha_systems)
+
+    baseline = report["baseline"]["turns"]
+    assert baseline[0]["mode_used"] == SYSTEM_2
+    assert baseline[0]["rag_chunks_retrieved"] == ["alpha-edu-01"]
+    assert baseline[1]["mode_used"] == SYSTEM_1
+    assert baseline[1]["rag_reason"] == "no-memory"
+    assert report["isolation"]["isolation_verified"] is True
+    assert report["divergence"]["steps"]
+
+
+def test_the_branching_cli_help_bootstraps():
+    import subprocess
+
+    result = subprocess.run(
+        [sys.executable, "scripts/branching_experiment.py", "--help"],
+        cwd=PROJECT_ROOT, capture_output=True, text=True, timeout=60)
+
+    assert result.returncode == 0, result.stderr
+    assert "--agent-a" in result.stdout
+    assert "--branch-steps" in result.stdout

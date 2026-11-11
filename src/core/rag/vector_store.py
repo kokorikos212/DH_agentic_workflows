@@ -234,6 +234,18 @@ _STORES: Dict[str, PersonaMemoryStore] = {}
 _STORES_LOCK = threading.Lock()
 
 
+def rag_store_path(user_id: str, project_id: str) -> Path:
+    """The embedded store root for one user project.
+
+    Living under ``resolve_project_dir`` means every test that redirects
+    ``config.project_root`` redirects the store too — a test can never
+    touch the checkout's ``data/users``.
+    """
+    from src.config import resolve_project_dir
+
+    return resolve_project_dir(user_id, project_id) / "rag" / "qdrant"
+
+
 def get_store(path: Path | str) -> PersonaMemoryStore:
     """Process-wide store per resolved path (Qdrant local is single-writer)."""
     key = str(Path(path).resolve())

@@ -255,6 +255,51 @@ def build_messages(system_prompt: str, history: Sequence[Any],
     return messages
 
 
+def _consult_memory(*, user_id: str, project_id: str, agent: Any,
+                    message: str, history: Sequence[Any],
+                    ) -> tuple[str, Dict[str, Any]]:
+    """Run the System-2 gate and return (system_prompt, envelope info).
+
+    ``consult`` never raises by design; this wrapper also absorbs settings
+    failures (a malformed ``TALOS_RAG_*`` value) so a retrieval problem can
+    never end a chat turn. The original prompt comes back unchanged when the
+    gate does not retrieve.
+    """
+    from ..rag.prompts import augment_system_prompt
+    from ..rag.service import consult, remaining_token_capital
+    from ..rag.settings import RagSettings
+
+    try:
+        settings = RagSettings.from_env()
+        context = consult(
+            user_id=user_id,
+            project_id=project_id,
+            agent_id=agent.agent_id,
+            query=message,
+            token_capital=remaining_token_capital(
+                system_prompt=agent.system_prompt, message=message,
+                history=history, settings=settings),
+            settings=settings,
+        )
+        system_prompt = augment_system_prompt(
+            agent.system_prompt, context,
+            max_chunk_chars=settings.max_chunk_chars)
+        info = {
+            "used": context.used,
+            "reason": context.reason,
+            "chunk_ids": context.chunk_ids,
+            "elapsed_ms": context.elapsed_ms,
+            "error": context.error,
+        }
+        return system_prompt, info
+    except Exception as exc:  # noqa: BLE001 — a turn must answer regardless
+        logger.warning("[rag] gate failed for %s: %s", agent.agent_id, exc)
+        return agent.system_prompt, {
+            "used": False, "reason": "error", "chunk_ids": [],
+            "elapsed_ms": 0, "error": str(exc),
+        }
+
+
 def resolve_chat_model(requested_model: str, *, user_id: str = "") -> str:
     """Resolve the model id for a persona turn.
 
@@ -374,7 +419,20 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
         yield _error(agent_id, str(exc))
         return
 
-    messages = build_messages(caller.system_prompt, history or [], message)
+    # System 2: retrieve this persona's stored positions before answering.
+    # A persona with no memory keeps its prompt byte-for-byte.
+    system_prompt, rag_info = _consult_memory(
+        user_id=user_id, project_id=project_id, agent=caller,
+        message=message, history=history or [])
+    if rag_info["used"]:
+        logger.info("[rag] agent=%s used=%s reason=%s chunks=%s elapsed_ms=%s",
+                    caller.agent_id, rag_info["used"], rag_info["reason"],
+                    ",".join(rag_info["chunk_ids"]), rag_info["elapsed_ms"])
+    else:
+        logger.debug("[rag] agent=%s used=False reason=%s",
+                     caller.agent_id, rag_info["reason"])
+
+    messages = build_messages(system_prompt, history or [], message)
     run_id = uuid.uuid4().hex
     gate = register_run(run_id)
 
@@ -617,6 +675,7 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
             "agent_id": caller.agent_id,
             "model": model,
             "reply": "".join(parts),
+            "rag": rag_info,
         })
     finally:
         # Releasing wakes a stream that is being torn down while paused, and

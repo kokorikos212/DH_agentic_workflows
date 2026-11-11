@@ -20,6 +20,7 @@ from .parliament_tools import (
     ParliamentSearchSessionsTool,
     ParliamentSearchTranscriptTool,
 )
+from .rag_tools import SearchPersonaMemoryTool
 from .research_tools import (
     WebFetchTool,
     WebSearchTool,
@@ -44,6 +45,7 @@ __all__ = [
     "VideoCommentsTool",
     "ChannelPlaylistsTool",
     "ReadCurrentCorpusTool",
+    "SearchPersonaMemoryTool",
     "QueryDiscourseGraphTool",
     "DescribeGraphTool",
     "WebSearchTool",

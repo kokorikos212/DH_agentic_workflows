@@ -26,6 +26,7 @@ from .tools import (
     ReadCurrentCorpusTool,
     ReadFileTool,
     RunDialogueExperimentTool,
+    SearchPersonaMemoryTool,
     StartCollectionDownloadTool,
     TranscribeAudioTool,
     VideoCommentsTool,
@@ -101,3 +102,5 @@ TOOL_REGISTRY.register(ParliamentGetDocumentTool())
 TOOL_REGISTRY.register(ParliamentSearchSessionsTool())
 TOOL_REGISTRY.register(ParliamentSearchTranscriptTool())
 TOOL_REGISTRY.register(RunDialogueExperimentTool())
+# Local persona memory: scoped retrieval over the project's embedded Qdrant.
+TOOL_REGISTRY.register(SearchPersonaMemoryTool())

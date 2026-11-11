@@ -496,6 +496,319 @@ export interface CanvasChatControlResponse {
   status: 'pause-pending' | 'running' | 'not-running';
 }
 
+// ── Multi-agent deliberation ────────────────────────────────────────────────
+
+/** Which agents observe every turn: the scheme's speakers or the whole vault. */
+export type ObserverRoster = 'scheme' | 'vault';
+
+/** Whether losing the reader stops the run at its next checkpoint. */
+export type OnDisconnect = 'stop' | 'continue';
+
+/** How the run reports tokens once a provider call omits usage. */
+export type TokenAccounting = 'strict' | 'partial';
+
+/** The role one roster agent plays in a run. */
+export type DeliberationRole = 'speaker' | 'observer';
+
+/** The exact run/preview body, without the identity the client adds. */
+export interface DeliberationRequest {
+  topic: string;
+  scheme: string;
+  max_chars: number;
+  observer_roster: ObserverRoster;
+  on_disconnect: OnDisconnect;
+  token_accounting: TokenAccounting;
+}
+
+/** One tab-ready agent row, shared by the `start` event and a preview.
+ *
+ * `note_path` is the vault-relative persona note; `log_path` is the
+ * run-relative private log, present only once a run folder exists. Components
+ * render these paths rather than deriving their own. */
+export interface DeliberationRosterAgent {
+  agent_id: string;
+  label: string;
+  role: DeliberationRole;
+  model: string;
+  temperature: number | null;
+  stage: string | null;
+  note_path: string;
+  log_path: string | null;
+}
+
+/** One committed turn's public payload from the `turn` event. */
+export interface DeliberationTurn {
+  index: number;
+  id: string;
+  speaker: string;
+  agent_id: string;
+  label: string;
+  move: string;
+  target_concept: string;
+  ontology_hint: string;
+  reply: string;
+  responds_to: string[];
+  relation: string;
+  char_count: number;
+  max_chars: number;
+  truncated: boolean;
+}
+
+/** The compact per-turn timing block from the `turn` event.
+ *
+ * Per-call detail stays in `timings.json`; the token fields are the active
+ * speaker's call only and may be `null` when the provider omitted usage. */
+export interface DeliberationTurnTiming {
+  active_ms: number;
+  validation_ms: number;
+  commit_ms: number;
+  self_observation_ms: number;
+  observer_wall_ms: number;
+  turn_total_ms: number;
+  unaccounted_ms: number;
+  active_attempt_count: number;
+  observer_call_count: number;
+  prompt_tokens: number | null;
+  completion_tokens: number | null;
+  total_tokens: number | null;
+}
+
+/** One committed turn and its timing: the workspace's turn-list entry.
+ *
+ * `timing` is optional so a server that reports none still parses; the UI
+ * renders the absence as "timing not reported", never as zero. */
+export interface DeliberationTurnRecord {
+  turn: DeliberationTurn;
+  timing?: Partial<DeliberationTurnTiming>;
+}
+
+/** First event of a deliberation stream: the resolved configuration and the
+ *  authoritative roster the workspace builds its spaces from. */
+export interface DeliberationStart {
+  type: 'start';
+  run_id: string;
+  /** Vault-relative run folder; the personal-log read resolves this. */
+  run_dir: string;
+  /** Vault-relative path of the run canvas. */
+  canvas_path: string;
+  topic: string;
+  max_chars: number;
+  scheme: string;
+  options: {
+    observer_roster: ObserverRoster;
+    on_disconnect: OnDisconnect;
+    token_accounting: TokenAccounting;
+  };
+  roster: {
+    participants: string[];
+    observers: string[];
+    /** Tab-ready rows, in the same order as `run.json`. */
+    agents: DeliberationRosterAgent[];
+    skipped: Array<{ agent_id: string; reason: string }>;
+  };
+  started_at: string;
+  turn_plan: Array<{
+    index: number;
+    speaker: string;
+    label: string;
+    move: string;
+    target_concept: string;
+  }>;
+  warnings?: string[];
+}
+
+/** One turn is about to run; the monitor shows progress from it. */
+export interface DeliberationTurnStart {
+  type: 'turn_start';
+  run_id: string;
+  turn: number;
+  speaker: string;
+  label: string;
+  move: string;
+  target_concept: string;
+  /** Run wall time so far; absent on a server without timing. */
+  elapsed_ms?: number;
+}
+
+/** One observer's private-log entry for a turn. */
+export interface DeliberationObservationEntry {
+  agent_id: string;
+  label: string;
+  stance: string;
+  fallback: boolean;
+  ms: number;
+  /** `null` when the observer's provider call omitted usage. */
+  total_tokens: number | null;
+}
+
+/** Observer results joined after a turn committed. */
+export interface DeliberationObservations {
+  type: 'observations';
+  run_id: string;
+  turn: number;
+  /** Joined wall time and summed observer call time; both optional so a
+   *  server without timing still parses. */
+  timing?: {
+    observer_wall_ms?: number;
+    observer_compute_ms?: number;
+  };
+  observers: DeliberationObservationEntry[];
+}
+
+/** The run-level timing block from the `final` event.
+ *
+ * Read through `Partial` on the envelope, so a server that reports only some
+ * of these fields (or none) still parses. */
+export interface DeliberationRunTiming {
+  duration_ms: number;
+  setup_ms: number;
+  turns_ms: number;
+  teardown_ms: number;
+  active_ms: number;
+  observer_wall_ms: number;
+  observer_compute_ms: number;
+  model_ms: number;
+  provider_calls: number;
+  retries: number;
+  total_tokens: number | null;
+  tokens_complete: boolean;
+  token_reported_calls: number;
+  token_missing_calls: number;
+  turns_per_minute: number;
+  observer_parallelism: number;
+}
+
+/** Last event of a stream: the outcome, artifacts and authoritative timing.
+ *
+ * A pre-run validation failure arrives the same way with `ok: false` and no
+ * `run_id`, `artifacts` or `timing`; `status` is `stopped` after a cancel and
+ * `failed` when the run broke. */
+export interface DeliberationFinal {
+  type: 'final';
+  ok: boolean;
+  status: 'completed' | 'stopped' | 'failed';
+  /** Absent when the request was refused before a run was created. */
+  run_id?: string;
+  error?: string;
+  turns_completed: number;
+  /** Vault-relative artifact paths, one per run artifact. */
+  artifacts?: {
+    canvas?: string;
+    transcript?: string;
+    graph?: string;
+    timings?: string;
+    agents?: string;
+  };
+  /** `Partial` so a server without timing still parses; an absent block is
+   *  rendered as "timing not reported", never as zero. */
+  timing?: Partial<DeliberationRunTiming>;
+  warnings?: string[];
+}
+
+/** Callbacks fired as each event arrives, in stream order. The terminal
+ *  `final` is delivered here and also resolved by the start call. */
+export interface DeliberationHandlers {
+  onStart?: (start: DeliberationStart) => void;
+  onTurnStart?: (event: DeliberationTurnStart) => void;
+  onTurn?: (record: DeliberationTurnRecord) => void;
+  onObservations?: (event: DeliberationObservations) => void;
+  onFinal?: (final: DeliberationFinal) => void;
+}
+
+/** A roster and turn plan resolved before any run exists.
+ *
+ * `topic` may have been empty in the request; `ok: false` carries the server's
+ * reason and no roster. `agents` uses the same row type as a run's roster. */
+export interface DeliberationPreview {
+  ok: boolean;
+  error?: string;
+  scheme_path?: string;
+  turns?: Array<{ index: number; speaker: string; label: string;
+                  move: string; target_concept: string }>;
+  participants?: string[];
+  observers?: string[];
+  agents?: DeliberationRosterAgent[];
+  skipped?: Array<{ agent_id: string; reason: string }>;
+  provider_calls?: number;
+  warnings?: string[];
+}
+
+/** One persona note: metadata plus the editable system prompt body. */
+export interface AgentNoteResponse {
+  ok: boolean;
+  error?: string;
+  agent_id?: string;
+  label?: string;
+  model?: string;
+  temperature?: number | null;
+  stage?: string | null;
+  pipeline?: string;
+  system_prompt?: string;
+  note_path?: string;
+  bytes?: number;
+  applies_to?: string;
+}
+
+/** The editable fields of a persona note. `stage: ''` removes the key.
+ *  An omitted metadata field leaves the note's current value unchanged. */
+export interface AgentNoteSaveRequest {
+  agent_id: string;
+  system_prompt: string;
+  model?: string;
+  temperature?: number;
+  stage?: string;
+}
+
+/** One run folder whose roster includes this agent (workspace discovery). */
+export interface DeliberationRunSummary {
+  run_dir: string;
+  run_id: string;
+  status: string;
+  started_at: string;
+  topic: string;
+  canvas_path: string | null;
+  label: string;
+  log_path: string | null;
+}
+
+export interface DeliberationRunsResponse {
+  ok: boolean;
+  error?: string;
+  runs?: DeliberationRunSummary[];
+}
+
+/** One private observation parsed from `personal_obsidian_logs.md`. */
+export interface PersonalLogEntry {
+  turn: number;
+  speaker_label: string;
+  public_claim: string;
+  relation: string;
+  targets: string[];
+  stance: 'support' | 'conflict' | 'reframe' | 'neutral' | 'self';
+  note: string;
+  fallback: boolean;
+}
+
+/** One agent's private log for a run folder.
+ *
+ * While a live run has logged nothing yet the body is `ok: true` with
+ * `pending: true` and empty `entries`/`rdf`; a refused read is `ok: false`
+ * data rather than an exception. */
+export interface PersonalLogResponse {
+  ok: boolean;
+  error?: string;
+  run_id?: string;
+  agent_id?: string;
+  label?: string;
+  role?: DeliberationRole;
+  log_path?: string;
+  turns_observed?: number;
+  updated?: string;
+  pending?: boolean;
+  entries?: PersonalLogEntry[];
+  rdf?: string;
+}
+
 export interface ChannelIngestResponse {
   ok: boolean;
   error?: string;
@@ -715,6 +1028,329 @@ async function streamCanvasChat(
   return final;
 }
 
+/** One scenario note under `EXPERIMENTS/Senarios` for the experiment picker.
+ *  A malformed note is one entry carrying `error`, not a failed listing. */
+export interface ExperimentScenarioSummary {
+  title: string;
+  path: string;
+  schema: string;
+  cast: string[];
+  max_chars: number;
+  error?: string;
+}
+
+/** One schema canvas under `EXPERIMENTS/Schemas`. */
+export interface ExperimentSchemaSummary {
+  name: string;
+  path: string;
+  node_count: number;
+  edge_count: number;
+  error?: string;
+}
+
+export interface ExperimentOptionsResponse {
+  ok: boolean;
+  error?: string;
+  scenarios: ExperimentScenarioSummary[];
+  schemas: ExperimentSchemaSummary[];
+}
+
+export interface ExperimentTurnPlan {
+  index: number;
+  speaker: string;
+  label: string;
+  target: string | null;
+  target_label: string | null;
+}
+
+/** The validated chain, produced without calling a model. */
+export interface ExperimentPreview {
+  ok: boolean;
+  error?: string;
+  scenario?: { title: string; path: string; sha256: string };
+  schema?: { name: string; path: string; sha256: string };
+  cast?: Array<{
+    agent_id: string;
+    label: string;
+    note_path: string;
+    model: string;
+    temperature: number | null;
+  }>;
+  turns?: ExperimentTurnPlan[];
+  max_chars?: number;
+  closed_loop?: boolean;
+  provider_calls?: number;
+  warnings?: string[];
+}
+
+export interface ExperimentCallMetrics {
+  model: string;
+  ms: number;
+  prompt_chars: number;
+  completion_chars: number;
+  prompt_tokens: number | null;
+  completion_tokens: number | null;
+  total_tokens: number | null;
+  attempts: number;
+  truncated: boolean;
+}
+
+export interface ExperimentStart {
+  type: 'start';
+  run_id: string;
+  log_path: string;
+  overview_path: string;
+  scenario: { title: string; path: string };
+  schema: { name: string; path: string };
+  cast: Array<{
+    agent_id: string;
+    label: string;
+    note_path: string;
+    model: string;
+  }>;
+  turns: ExperimentTurnPlan[];
+  max_chars: number;
+  closed_loop: boolean;
+  started_at: string;
+}
+
+export interface ExperimentAppend {
+  type: 'append';
+  run_id: string;
+  markdown: string;
+  offset: number;
+}
+
+export interface ExperimentTurnEvent {
+  type: 'turn';
+  run_id: string;
+  phase: 'consideration' | 'statement';
+  index: number;
+  agent_id: string;
+  label: string;
+  target: string | null;
+  text: string;
+  chars: number;
+  metrics: ExperimentCallMetrics;
+}
+
+export interface ExperimentFinal {
+  type: 'final';
+  ok: boolean;
+  status: 'complete' | 'cancelled' | 'failed';
+  run_id?: string;
+  log_path?: string;
+  turns_completed: number;
+  error?: string;
+  metrics?: {
+    calls: number;
+    ms: number;
+    total_tokens: number | null;
+    chars: number;
+    turns: number;
+  };
+  warnings?: string[];
+}
+
+export type ExperimentEvent =
+  | ExperimentStart
+  | ExperimentAppend
+  | ExperimentTurnEvent
+  | ExperimentFinal
+  | {
+      type: 'phase';
+      phase: 'consideration' | 'statements';
+      index: number;
+      total: number;
+    };
+
+export interface ExperimentHandlers {
+  onEvent?: (event: ExperimentEvent) => void;
+  onStart?: (event: ExperimentStart) => void;
+  onAppend?: (event: ExperimentAppend) => void;
+  onPhase?: (event: { phase: string; index: number; total: number }) => void;
+  onTurn?: (event: ExperimentTurnEvent) => void;
+  onFinal?: (event: ExperimentFinal) => void;
+}
+
+export interface ExperimentLogRun {
+  run_id: string;
+  started_at: string;
+  status: string;
+  turns: Array<{
+    phase: string;
+    index: number;
+    agent_id: string;
+    label: string;
+    target: string | null;
+    chars: number;
+    ms: number;
+  }>;
+  error?: string;
+}
+
+export interface ExperimentLogSummary {
+  path: string;
+  title: string;
+  scenario: string;
+  schema: string;
+  run_count: number;
+  last_run_at: string;
+  last_status: string;
+  runs: ExperimentLogRun[];
+}
+
+export interface ExperimentLogDetail {
+  ok: boolean;
+  error?: string;
+  path?: string;
+  raw?: string;
+  runs?: ExperimentLogRun[];
+}
+
+/** Read one deliberation NDJSON stream: `start`, `turn_start`, then one
+ *  `turn`/`observations` pair per scheme turn, ending with one `final`.
+ *
+ * Uses the same incremental reader as `streamCanvasChat`: decode UTF-8
+ * chunk-wise, split on newlines, JSON-parse each non-empty line. A request
+ * the server refuses before a run exists is a single `final` envelope with
+ * `ok: false`, so progress and rejection share one parser. The final envelope
+ * is retained and returned; a stream that ends without one is a transport
+ * failure, not a completed run, so it throws instead of resolving. */
+async function streamDeliberation(
+  body: unknown,
+  handlers: DeliberationHandlers,
+  signal?: AbortSignal
+): Promise<DeliberationFinal> {
+  const path = '/api/discourse/deliberation/run';
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(`API ${res.status} on ${path}`);
+  }
+  if (!res.body) {
+    throw new Error('this browser cannot read a response stream');
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let final: DeliberationFinal | null = null;
+
+  const consume = (line: string) => {
+    const text = line.trim();
+    if (!text) return;
+    const envelope = JSON.parse(text) as
+      | DeliberationStart
+      | DeliberationTurnStart
+      | (DeliberationTurnRecord & { type: 'turn'; run_id: string })
+      | DeliberationObservations
+      | DeliberationFinal;
+    if (envelope.type === 'start') {
+      handlers.onStart?.(envelope);
+    } else if (envelope.type === 'turn_start') {
+      handlers.onTurnStart?.(envelope);
+    } else if (envelope.type === 'turn') {
+      handlers.onTurn?.(envelope);
+    } else if (envelope.type === 'observations') {
+      handlers.onObservations?.(envelope);
+    } else if (envelope.type === 'final') {
+      final = envelope;
+      handlers.onFinal?.(envelope);
+    }
+  };
+
+  for (;;) {
+    const { value, done } = await reader.read();
+    buffer += decoder.decode(value, { stream: !done });
+    let newline = buffer.indexOf('\n');
+    while (newline >= 0) {
+      consume(buffer.slice(0, newline));
+      buffer = buffer.slice(newline + 1);
+      newline = buffer.indexOf('\n');
+    }
+    if (done) break;
+  }
+  consume(buffer);
+  if (!final) {
+    throw new Error('the deliberation stream ended without a final envelope');
+  }
+  return final;
+}
+
+/** Read one experiment NDJSON stream: `start`, `append` per log chunk,
+ *  `phase`/`turn` progress, ending with one `final`.
+ *
+ * Same incremental reader as `streamDeliberation`: decode UTF-8 chunk-wise,
+ * split on newlines, JSON-parse each non-empty line. A refused request is a
+ * single `final` envelope with `ok: false`, so rejection and progress share
+ * one parser. A stream that ends without a final envelope is a transport
+ * failure, not a completed run, so it throws instead of resolving. */
+async function streamExperiment(
+  body: Record<string, unknown>,
+  handlers: ExperimentHandlers,
+  signal?: AbortSignal
+): Promise<ExperimentFinal> {
+  const path = '/api/discourse/experiments/run';
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(`API ${res.status} on ${path}`);
+  }
+  if (!res.body) {
+    throw new Error('this browser cannot read a response stream');
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let final: ExperimentFinal | null = null;
+
+  const consume = (line: string) => {
+    const text = line.trim();
+    if (!text) return;
+    const envelope = JSON.parse(text) as ExperimentEvent;
+    handlers.onEvent?.(envelope);
+    if (envelope.type === 'start') {
+      handlers.onStart?.(envelope);
+    } else if (envelope.type === 'append') {
+      handlers.onAppend?.(envelope);
+    } else if (envelope.type === 'phase') {
+      handlers.onPhase?.(envelope);
+    } else if (envelope.type === 'turn') {
+      handlers.onTurn?.(envelope);
+    } else if (envelope.type === 'final') {
+      final = envelope;
+      handlers.onFinal?.(envelope);
+    }
+  };
+
+  for (;;) {
+    const { value, done } = await reader.read();
+    buffer += decoder.decode(value, { stream: !done });
+    let newline = buffer.indexOf('\n');
+    while (newline >= 0) {
+      consume(buffer.slice(0, newline));
+      buffer = buffer.slice(newline + 1);
+      newline = buffer.indexOf('\n');
+    }
+    if (done) break;
+  }
+  consume(buffer);
+  if (!final) {
+    throw new Error('the experiment stream ended without a final envelope');
+  }
+  return final;
+}
+
 export const api = {
   synthesize: (text: string, userId: string, projectId: string,
                genre?: DiscourseGenre) =>
@@ -847,6 +1483,138 @@ export const api = {
       `/api/discourse/canvas-agent-chat/${encodeURIComponent(runId)}/cancel`,
       {}
     ),
+
+  /** Start a deliberation and read its §11.1 events as they commit.
+   *
+   * The response is newline-delimited JSON: `start`, `turn_start`, one `turn`
+   * and `observations` pair per scheme turn, then exactly one `final`
+   * envelope, which is retained and returned. A request refused before a run
+   * exists arrives the same way with `ok: false`, so the monitor has one
+   * parser and one error path. Aborting `signal` detaches the reader; the
+   * server then applies the run's `on_disconnect` policy. */
+  startDeliberation: (
+    userId: string,
+    projectId: string,
+    request: DeliberationRequest,
+    handlers: DeliberationHandlers,
+    signal?: AbortSignal
+  ): Promise<DeliberationFinal> =>
+    streamDeliberation(
+      { user_id: userId, project_id: projectId, ...request },
+      handlers,
+      signal
+    ),
+
+  /** Ask a live run to stop at its next checkpoint.
+   *
+   * The engine emits its `stopped` final envelope while the client is still
+   * reading; an unknown or already finished run answers `ok: false` with
+   * `status: "not-running"`. */
+  cancelDeliberation: (runId: string) =>
+    post<{ ok: boolean; run_id: string; status: string }>(
+      `/api/discourse/deliberation/${encodeURIComponent(runId)}/cancel`,
+      {}
+    ),
+
+  /** Resolve the roster and turn plan before a run exists.
+   *
+   * The body carries the same fields as a run; `topic` may be empty because a
+   * preview writes nothing. A refusal is `ok: false` with the server's error,
+   * not an HTTP failure, so Start stays available. */
+  previewDeliberation: (
+    userId: string,
+    projectId: string,
+    request: DeliberationRequest
+  ) =>
+    post<DeliberationPreview>('/api/discourse/deliberation/preview', {
+      user_id: userId,
+      project_id: projectId,
+      ...request,
+    }),
+
+  /** Read one persona note: metadata plus the editable system prompt. */
+  getAgentNote: async (
+    userId: string,
+    projectId: string,
+    agentId: string
+  ) => {
+    const query = new URLSearchParams({
+      user_id: userId,
+      project_id: projectId,
+      agent_id: agentId,
+    });
+    const res = await fetch(`/api/discourse/agent-note?${query}`);
+    if (!res.ok) {
+      throw new Error(`API ${res.status} on /api/discourse/agent-note`);
+    }
+    return (await res.json()) as AgentNoteResponse;
+  },
+
+  /** Save the persona note's body and the three metadata keys the editor
+   *  owns.
+   *
+   * The note stays the source of truth and the save applies to the next run;
+   * a refusal is `ok: false` data with the previous note left intact. */
+  saveAgentNote: (
+    userId: string,
+    projectId: string,
+    request: AgentNoteSaveRequest
+  ) =>
+    post<AgentNoteResponse>('/api/discourse/agent-note', {
+      user_id: userId,
+      project_id: projectId,
+      ...request,
+    }),
+
+  /** List the runs whose roster includes this agent, newest first.
+   *
+   * The private-log dashboard uses this to find a real run folder without
+   * asking the user to type one; an empty list means the agent has never
+   * taken part in a saved run in this project. */
+  listDeliberationRuns: async (
+    userId: string,
+    projectId: string,
+    agentId: string
+  ) => {
+    const query = new URLSearchParams({
+      user_id: userId,
+      project_id: projectId,
+      agent_id: agentId,
+    });
+    const res = await fetch(`/api/discourse/deliberation/runs?${query}`);
+    if (!res.ok) {
+      throw new Error(`API ${res.status} on /api/discourse/deliberation/runs`);
+    }
+    return (await res.json()) as DeliberationRunsResponse;
+  },
+
+  /** Read one agent's private log for a run folder from the `start` event.
+   *
+   * `runDir` is the vault-relative handle, never a host path. While a live
+   * run has logged nothing yet the body is `ok: true` with `pending: true`;
+   * a refused read is `ok: false` data, not an exception. */
+  getPersonalLog: async (
+    userId: string,
+    projectId: string,
+    runDir: string,
+    agentId: string
+  ) => {
+    const query = new URLSearchParams({
+      user_id: userId,
+      project_id: projectId,
+      run_dir: runDir,
+      agent_id: agentId,
+    });
+    const res = await fetch(
+      `/api/discourse/deliberation/personal-log?${query}`
+    );
+    if (!res.ok) {
+      throw new Error(
+        `API ${res.status} on /api/discourse/deliberation/personal-log`
+      );
+    }
+    return (await res.json()) as PersonalLogResponse;
+  },
 
   /** Dictate into the composer: the browser records a clip, the server runs
    *  a Hugging Face Whisper checkpoint, and the transcript comes back as
@@ -1197,6 +1965,70 @@ export const api = {
       handlers,
       signal
     ),
+
+  /** List the experiment scenarios and schema canvases in the vault. */
+  getExperimentOptions: (userId: string, projectId: string) =>
+    fetch(
+      `/api/discourse/experiments/options?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}`
+    ).then(r => r.json()) as Promise<ExperimentOptionsResponse>,
+
+  /** Validate the scenario/schema pair and describe the pass chain. */
+  previewExperiment: (
+    userId: string,
+    projectId: string,
+    request: { scenario: string; schema?: string; max_chars?: number }
+  ) =>
+    fetch(
+      `/api/discourse/experiments/preview?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}&scenario=${encodeURIComponent(request.scenario)}&schema=${encodeURIComponent(request.schema ?? '')}&max_chars=${request.max_chars ?? 0}`
+    ).then(r => r.json()) as Promise<ExperimentPreview>,
+
+  /** Write the derived overview canvas for the selected pair. */
+  createExperimentOverview: (
+    userId: string,
+    projectId: string,
+    request: { scenario: string; schema?: string; max_chars?: number }
+  ) =>
+    post<{ ok: boolean; error?: string; path?: string }>(
+      '/api/discourse/experiments/overview',
+      { user_id: userId, project_id: projectId, ...request }
+    ),
+
+  /** Start one lap and read its events as they commit. */
+  startExperiment: (
+    userId: string,
+    projectId: string,
+    request: { scenario: string; schema?: string; max_chars?: number },
+    handlers: ExperimentHandlers = {},
+    signal?: AbortSignal
+  ): Promise<ExperimentFinal> =>
+    streamExperiment(
+      { user_id: userId, project_id: projectId, ...request },
+      handlers,
+      signal
+    ),
+
+  /** Ask a live experiment to stop at its next boundary. */
+  cancelExperiment: (runId: string) =>
+    post<{ ok: boolean; run_id: string; status: string }>(
+      `/api/discourse/experiments/${encodeURIComponent(runId)}/cancel`,
+      {}
+    ),
+
+  /** Every experiment log, newest run first. */
+  listExperimentLogs: (userId: string, projectId: string) =>
+    fetch(
+      `/api/discourse/experiments/logs?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}`
+    ).then(r => r.json()) as Promise<{
+    ok: boolean;
+    error?: string;
+    logs: ExperimentLogSummary[];
+  }>,
+
+  /** One experiment log's raw Markdown plus its parsed runs. */
+  getExperimentLog: (userId: string, projectId: string, path: string) =>
+    fetch(
+      `/api/discourse/experiments/log?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}&path=${encodeURIComponent(path)}`
+    ).then(r => r.json()) as Promise<ExperimentLogDetail>,
 
   agentTools: () =>
     fetch('/api/agent/tools').then(r => r.json()) as Promise<{

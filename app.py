@@ -100,7 +100,9 @@ except Exception as _exc:  # noqa: BLE001 — a missing .env is not fatal
 from talos_src.routers import (  # noqa: E402
     agent as agent_router,
     auth as auth_router,
+    deliberation as deliberation_router,
     discourse as discourse_router,
+    experiment as experiment_router,
     ingest as ingest_router,
     terminal as terminal_router,
 )
@@ -113,6 +115,14 @@ app.include_router(ingest_router.router)
 app.include_router(discourse_router.router)
 app.include_router(terminal_router.router)
 app.include_router(agent_router.router)
+app.include_router(deliberation_router.router)
+app.include_router(experiment_router.router)
+
+# Shutdown: cancel every live deliberation and join its worker on one budget.
+app.add_event_handler(
+    "shutdown", deliberation_router.shutdown_deliberation_runs)
+# Shutdown: ask every live experiment to stop at its next boundary.
+app.add_event_handler("shutdown", experiment_router.shutdown_experiment_runs)
 
 # One-time user-data migrations (idempotent).
 auth_router.ensure_all_user_skeletons()

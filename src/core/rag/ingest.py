@@ -19,7 +19,7 @@ from pydantic import ValidationError
 
 from .schemas import MemoryChunk
 from .settings import RagSettings
-from .vector_store import get_store, rag_store_path
+from .vector_store import get_store, rag_store_path, reset_stores
 
 
 class IngestError(ValueError):
@@ -88,6 +88,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     except Exception as exc:  # noqa: BLE001 — the CLI reports, never traces
         print(json.dumps({"ok": False, "error": str(exc)}))
         return 2
+    finally:
+        # Close the embedded client before interpreter teardown; otherwise
+        # qdrant's finalizer prints an ImportError traceback on exit.
+        reset_stores()
 
     print(json.dumps({
         "ok": True,

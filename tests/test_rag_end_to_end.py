@@ -176,6 +176,8 @@ def test_the_cli_ingests_into_a_real_project_root_on_disk(tmp_path):
         env=env)
 
     assert result.returncode == 0, result.stderr
+    assert "Traceback" not in result.stderr
+    assert "Exception ignored" not in result.stderr
     payload = json.loads(result.stdout)
     assert payload["ok"] is True
     assert payload["total"] == 8

@@ -7,6 +7,7 @@ import {
   Check,
   Copy,
   FolderTree,
+  FlaskConical,
   GripHorizontal,
   GripVertical,
   LayoutGrid,
@@ -31,12 +32,12 @@ import {
   type ObsidianCanvasSummary,
 } from '../api';
 import WorkflowAgentInspector from './WorkflowAgentInspector';
-import AgentCanvasLeaf from './AgentCanvasLeaf';
-import SpatialAgentTabs from './SpatialAgentTabs';
-import {
-  LEAF_COMPACT_HEIGHT,
-  LEAF_EXPANDED_HEIGHT,
-} from './canvasLeaf';
+import AgentWorkspace from './AgentWorkspace';
+import ExperimentConsole from './ExperimentConsole';
+import AgentWorkspaceTabs from './AgentWorkspaceTabs';
+import SpatialBroadcastControls from './SpatialBroadcastControls';
+import type { AgentChatBroadcast } from './CanvasAgentChatOverlay';
+import type { AgentPromptSaved } from './AgentPromptEditor';
 import CanvasSpatialView, {
   type CanvasNodePosition,
 } from './CanvasSpatialView';
@@ -66,9 +67,9 @@ const CANVAS_MIN_WIDTH = 460;
 const STAGE_MIN_HEIGHT = 420;
 const STAGE_MAX_MARGIN = 140;
 
-/** Open conversations belong to the canvas: each open agent's leaf is
- *  anchored beside its card and stays mounted; the tab strip above the canvas
- *  switches which one is visible. */
+/** Open conversations belong to the workspace tabs: each opened persona's
+ *  integrated workspace stays mounted, and the strip above the stage switches
+ *  which one is visible. ``null`` means the spatial canvas. */
 const EMPTY_CANVAS_POSITIONS: Record<string, CanvasNodePosition> = {};
 
 const NOTE_TEMPLATE = `---
@@ -156,27 +157,27 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
   const [isChatMinimized, setIsChatMinimized] = useState<boolean>(false);
   const [chats, setChats] = useState<Record<string, CanvasChatMessage[]>>({});
   const [canvasView, setCanvasView] = useState<CanvasViewMode>('rdf');
+  const [experimentOpen, setExperimentOpen] = useState(false);
   const [canvases, setCanvases] = useState<ObsidianCanvasSummary[]>([]);
   const [canvasPath, setCanvasPath] = useState<string>('');
   const [spatialCanvas, setSpatialCanvas] =
     useState<ObsidianCanvasResponse | null>(null);
   const [canvasError, setCanvasError] = useState<string | null>(null);
   const [isCanvasLoading, setIsCanvasLoading] = useState<boolean>(false);
-  // One chat leaf per agent id. Every open leaf stays mounted (the inactive
-  // ones hidden) so a reply keeps streaming, a draft survives a tab switch
-  // and a pending pause can still be resumed.
-  const [openAgentChats, setOpenAgentChats] = useState<string[]>([]);
-  // Expanded leaves grow taller; the canvas above keeps its size, so reading
-  // a reply never hides the spatial layout.
-  const [expandedChats, setExpandedChats] = useState<string[]>([]);
-  // Which leaf is visible. Deliberately not ``selected``/``spatialFocusedId``:
-  // an empty-canvas click clears those and must not close a conversation.
-  const [activeLeafId, setActiveLeafId] = useState<string | null>(null);
-  // Bumping this re-runs the reveal scroll without changing the active leaf.
-  const [leafRevealSeq, setLeafRevealSeq] = useState(0);
-  // Set while the studio's broadcast recorder is armed; drives whether the
-  // tab strip is on screen even before the first leaf exists.
-  const [isBroadcasting, setIsBroadcasting] = useState(false);
+  // One integrated workspace per agent id. Every opened workspace stays
+  // mounted (the inactive ones hidden) so a reply keeps streaming, a draft
+  // survives a tab switch and a pending pause can still be resumed.
+  const [openWorkspaces, setOpenWorkspaces] = useState<string[]>([]);
+  // Which persona's workspace is visible; ``null`` shows the spatial canvas.
+  // Deliberately not ``selected``/``spatialFocusedId``: an empty-canvas
+  // click clears those and must not close a workspace.
+  const [workspaceAgentId, setWorkspaceAgentId] = useState<string | null>(null);
+  // Bumped by Reload vault so every private-log dashboard re-reads its runs.
+  const [privateRefreshSeq, setPrivateRefreshSeq] = useState(0);
+  // The last recorded message, fanned out to every open workspace. The id
+  // makes one recording exactly one send per workspace, even across renders.
+  const [broadcast, setBroadcast] = useState<AgentChatBroadcast | null>(null);
+  const broadcastSeqRef = useRef(0);
   // One position map per .canvas path. Dragging rearranges the browser view
   // only; the file on disk and its authored coordinates stay untouched.
   const [canvasPositions, setCanvasPositions] = useState<
@@ -321,15 +322,14 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
       setSpatialFocusedId(previous => (
         previous && nodeIds.has(previous) ? previous : null
       ));
-      // A reload may have removed an agent; its leaf cannot outlive it.
+      // A reload may have removed an agent; its workspace cannot outlive it.
       const agentIds = new Set(
         nodes
           .filter(node => node.is_agent)
           .map(node => node.agent_id || node.id),
       );
-      setOpenAgentChats(previous => previous.filter(id => agentIds.has(id)));
-      setExpandedChats(previous => previous.filter(id => agentIds.has(id)));
-      setActiveLeafId(previous => (
+      setOpenWorkspaces(previous => previous.filter(id => agentIds.has(id)));
+      setWorkspaceAgentId(previous => (
         previous && agentIds.has(previous) ? previous : null
       ));
       const nodeWord = nodes.length === 1 ? 'node' : 'nodes';
@@ -364,10 +364,8 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
     setSpatialCanvas(null);
     setCanvasError(null);
     setCanvasPositions({});
-    setOpenAgentChats([]);
-    setExpandedChats([]);
-    setActiveLeafId(null);
-    setIsBroadcasting(false);
+    setOpenWorkspaces([]);
+    setWorkspaceAgentId(null);
     setSpatialSelectionMode(false);
     setSpatialSelected([]);
     setSpatialFocusedId(null);
@@ -470,12 +468,6 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
     const agent = canvasAgentFromNode(node);
     if (agent) {
       setSelected(agent);
-      // A card click whose conversation is open activates that leaf, so the
-      // canvas and the tab strip always agree about which chat is on screen.
-      if (openAgentChats.includes(agent.id)) {
-        setActiveLeafId(agent.id);
-        setLeafRevealSeq(seq => seq + 1);
-      }
       return;
     }
     // A group/text/file card has no persona: keep the inspector on the
@@ -551,59 +543,83 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
     });
   };
 
-  const openSpatialChat = (node: ObsidianCanvasNode) => {
+  /** A saved persona note replaces the local copies the card, the workspace
+   *  header and the next message read. The server re-reads the note for every
+   *  turn, so the prompt itself needs no push into the chat cell. */
+  const applyAgentNote = useCallback((agentId: string, note: AgentPromptSaved) => {
+    const patch = <T extends { systemPrompt?: string; model?: string }>(
+      node: T,
+    ): T => ({
+      ...node,
+      systemPrompt: note.systemPrompt,
+      ...(note.model ? { model: note.model } : {}),
+    });
+    setGraph(previous => previous && {
+      ...previous,
+      nodes: previous.nodes.map(node => (
+        node.id === agentId ? patch(node) : node
+      )),
+    });
+    setSelected(previous => (
+      previous && previous.id === agentId ? patch(previous) : previous
+    ));
+    setSpatialCanvas(previous => previous && {
+      ...previous,
+      nodes: (previous.nodes ?? []).map(node => (
+        node.is_agent && (node.agent_id || node.id) === agentId
+          ? patch(node)
+          : node
+      )),
+    });
+  }, []);
+
+  /** Interrogate and a plain agent-card click both land here: open (or bring
+   *  forward) the persona's integrated workspace. No floating modal, and no
+   *  navigation away from the tabbed workspace model. */
+  const openAgentWorkspace = (node: ObsidianCanvasNode) => {
     const agent = canvasAgentFromNode(node);
     if (!agent) return;
-    if (!String(node.systemPrompt || '').trim()) {
-      onLogRef.current?.(
-        `Agent ${agent.label} has no prompt body to send.`, 'warn');
-      return;
-    }
-    // Interrogate focuses the card for the inspector and opens (or brings
-    // forward) its anchored leaf.
     focusSpatialNode(node);
-    setOpenAgentChats(previous => (
+    setOpenWorkspaces(previous => (
       previous.includes(agent.id) ? previous : [...previous, agent.id]
     ));
-    setActiveLeafId(agent.id);
-    setLeafRevealSeq(seq => seq + 1);
+    setWorkspaceAgentId(agent.id);
   };
 
-  const activateSpatialChat = (agentId: string) => {
+  /** Persona-tab selection. ``null`` is the Canvas tab; any other id opens the
+   *  workspace if it has never been opened, so its chat mounts once and then
+   *  stays mounted while other tabs are visible. */
+  const selectAgentWorkspace = (agentId: string | null) => {
+    if (!agentId) {
+      setWorkspaceAgentId(null);
+      return;
+    }
     const node = spatialNodes.find(candidate => (
       candidate.is_agent && (candidate.agent_id || candidate.id) === agentId
     ));
     if (node) focusSpatialNode(node);
-    setActiveLeafId(agentId);
-    setLeafRevealSeq(seq => seq + 1);
-  };
-
-  const closeSpatialChat = (agentId: string) => {
-    const remaining = openAgentChats.filter(id => id !== agentId);
-    const index = openAgentChats.indexOf(agentId);
-    setOpenAgentChats(remaining);
-    setExpandedChats(previous => previous.filter(id => id !== agentId));
-    // Closing the active tab activates its neighbour on the left, the way a
-    // tab group does; the last tab leaves no leaf on screen.
-    setActiveLeafId(current => (
-      current === agentId
-        ? remaining[Math.max(0, Math.min(index, remaining.length) - 1)] ?? null
-        : current
+    setOpenWorkspaces(previous => (
+      previous.includes(agentId) ? previous : [...previous, agentId]
     ));
+    setWorkspaceAgentId(agentId);
   };
 
-  const toggleSpatialChatExpanded = (agentId: string) => {
-    setExpandedChats(previous => (
-      previous.includes(agentId)
-        ? previous.filter(id => id !== agentId)
-        : [...previous, agentId]
-    ));
-  };
-
-  const closeAllSpatialChats = () => {
-    setOpenAgentChats([]);
-    setExpandedChats([]);
-    setActiveLeafId(null);
+  /** One recording, one turn per open workspace: every mounted overlay takes
+   *  the same `{id, text}` exactly once and queues it if it is still
+   *  streaming. */
+  const broadcastToOpenWorkspaces = (text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    if (openWorkspaces.length === 0) {
+      onLogRef.current?.(
+        'Broadcast dropped: no open agent workspaces.', 'warn');
+      return;
+    }
+    broadcastSeqRef.current += 1;
+    setBroadcast({ id: broadcastSeqRef.current, text: trimmed });
+    onLogRef.current?.(
+      `Broadcast to ${openWorkspaces.length} active agent(s): ${trimmed.slice(0, 80)}`,
+    );
   };
 
   const chooseCanvas = (path: string) => {
@@ -802,6 +818,7 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
             onClick={() => {
               void load();
               void loadSpatialCanvas(canvasPath);
+              setPrivateRefreshSeq(seq => seq + 1);
             }}
             disabled={isBusy}
             title="Re-read the project's Verse/02.research_vault folder and canvases"
@@ -1008,6 +1025,19 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
             )
           ) : (
             <div className="flex flex-col gap-2">
+              <AgentWorkspaceTabs
+                agents={Array.from(spatialAgents.values())}
+                activeId={workspaceAgentId}
+                openIds={openWorkspaces}
+                onSelect={selectAgentWorkspace}
+              >
+                <SpatialBroadcastControls
+                  canRecord={openWorkspaces.length > 0}
+                  onBroadcast={broadcastToOpenWorkspaces}
+                  onLog={onLog}
+                />
+              </AgentWorkspaceTabs>
+
               <div
                 id="workflow-spatial-stage"
                 style={stageStyle}
@@ -1017,6 +1047,36 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
                     : 'min-h-[560px] xl:min-h-0 xl:h-[var(--stage-height)]'
                 }`}
               >
+                {workspaceAgentId ? (
+                  <div className="flex min-h-0 flex-1 flex-col">
+                    {openWorkspaces.map(agentId => {
+                      const agent = spatialAgents.get(agentId);
+                      if (!agent) return null;
+                      return (
+                        <AgentWorkspace
+                          key={agentId}
+                          user={user}
+                          project={project}
+                          agent={agent}
+                          active={agentId === workspaceAgentId}
+                          messages={chats[agentId] ?? []}
+                          onMessages={updater => setChats(previous => ({
+                            ...previous,
+                            [agentId]: updater(previous[agentId] ?? []),
+                          }))}
+                          broadcast={broadcast}
+                          domSuffix={domSafe(agentId)}
+                          privateRefreshSeq={privateRefreshSeq}
+                          isFullscreen={isFullscreen}
+                          onExitFullscreen={() => setIsFullscreen(false)}
+                          onSavedPrompt={applyAgentNote}
+                          onLog={onLog}
+                        />
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <>
                 <div className="px-4 py-2.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
                   <span className="text-xs font-semibold text-slate-200 flex items-center gap-2">
                     <LayoutGrid className="w-3.5 h-3.5 text-fuchsia-400" />
@@ -1054,6 +1114,16 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
                       {spatialNodes.length} nodes · {spatialEdges.length}{' '}
                       {spatialEdges.length === 1 ? 'edge' : 'edges'}
                     </span>
+                    <button
+                      type="button"
+                      id="experiment-open"
+                      onClick={() => setExperimentOpen(true)}
+                      title="Run the selected scenario's cast along its canvas pass chain"
+                      className="flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[10px] font-semibold text-amber-200 transition-colors hover:bg-amber-500/20 cursor-pointer"
+                    >
+                      <FlaskConical className="h-3 w-3" />
+                      <span>Initiate deliberation experiment</span>
+                    </button>
                     <button
                       type="button"
                       id="spatial-select-toggle"
@@ -1161,68 +1231,15 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
                           <CanvasSpatialView
                             canvas={spatialCanvas}
                             positions={activeCanvasPositions}
-                            openChatIds={openAgentChats}
+                            openChatIds={openWorkspaces}
                             onMoveNodes={moveSpatialNodes}
-                            onInterrogate={openSpatialChat}
+                            onInterrogate={openAgentWorkspace}
+                            onOpenAgent={openAgentWorkspace}
                             selectionMode={spatialSelectionMode}
                             selectedIds={spatialSelected}
                             onSelectionChange={setSpatialSelected}
                             onFocusNode={focusSpatialNode}
-                            activeLeafId={activeLeafId}
-                            leafExpanded={!!activeLeafId
-                              && expandedChats.includes(activeLeafId)}
-                            leafRevealSeq={leafRevealSeq}
-                            leafTopInset={44}
-                            renderLeaf={(agentId, placement, active) => {
-                              const agent = spatialAgents.get(agentId);
-                              if (!agent) return null;
-                              const safeId = domSafe(agentId);
-                              const height = Math.min(
-                                expandedChats.includes(agentId)
-                                  ? LEAF_EXPANDED_HEIGHT
-                                  : LEAF_COMPACT_HEIGHT,
-                                placement.maxHeight,
-                              );
-                              return (
-                                <AgentCanvasLeaf
-                                  agentId={agentId}
-                                  domPrefix={`agent-canvas-chat-${safeId}`}
-                                  active={active}
-                                  height={height}
-                                  user={user}
-                                  project={project}
-                                  agent={agent}
-                                  messages={chats[agentId] ?? []}
-                                  onMessages={updater => setChats(previous => ({
-                                    ...previous,
-                                    [agentId]: updater(previous[agentId] ?? []),
-                                  }))}
-                                  onClose={() => closeSpatialChat(agentId)}
-                                  onSavePrompt={prompt => saveAgentPrompt(
-                                    agentId, prompt)}
-                                  isExpanded={expandedChats.includes(agentId)}
-                                  onToggleExpand={() => (
-                                    toggleSpatialChatExpanded(agentId))}
-                                  onLog={onLog}
-                                />
-                              );
-                            }}
                           />
-                          {spatialCanvas && (openAgentChats.length > 0
-                            || isBroadcasting) && (
-                            <SpatialAgentTabs
-                              tabs={openAgentChats.flatMap(id => {
-                                const agent = spatialAgents.get(id);
-                                return agent
-                                  ? [{ id, label: agent.label }]
-                                  : [];
-                              })}
-                              activeId={activeLeafId}
-                              onActivate={activateSpatialChat}
-                              onClose={closeSpatialChat}
-                              onCloseAll={closeAllSpatialChats}
-                            />
-                          )}
                         </div>
                       ) : isCanvasLoading ? (
                         <div
@@ -1267,12 +1284,13 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
                           }));
                         }}
                         onViewChange={next => {
-                          // The canvas leaf is the one chat surface per agent
-                          // here; the inspector's chat action opens it instead
-                          // of hosting a second composer over the transcript.
+                          // The integrated workspace is the one chat surface
+                          // per agent; the inspector's chat action opens that
+                          // persona's tab instead of hosting a second composer
+                          // over the transcript.
                           if (next === 'chat') {
                             if (spatialFocusedNode) {
-                              openSpatialChat(spatialFocusedNode);
+                              openAgentWorkspace(spatialFocusedNode);
                             }
                             return;
                           }
@@ -1344,10 +1362,21 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
                     )}
                   </div>
                 </div>
+                </>
+                )}
               </div>
             </div>
           )}
         </>
+      )}
+      {canvasView === 'spatial' && (
+        <ExperimentConsole
+          open={experimentOpen}
+          user={user}
+          project={project}
+          onClose={() => setExperimentOpen(false)}
+          onLog={onLog}
+        />
       )}
     </div>
   );

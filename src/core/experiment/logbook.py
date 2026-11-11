@@ -46,13 +46,14 @@ def slug(text: str) -> str:
     return hashlib.sha1(str(text).encode("utf-8")).hexdigest()[:8]
 
 
-def log_filename(scenario: Scenario, schema: SchemaPlan) -> str:
+def log_filename(scenario: Scenario, schema: SchemaPlan, run_id: str) -> str:
     return (f"log({slug(Path(scenario.path).stem)}-"
-            f"{slug(Path(schema.path).stem)}).md")
+            f"{slug(Path(schema.path).stem)}-{run_id}).md")
 
 
-def log_path(vault: Path, scenario: Scenario, schema: SchemaPlan) -> Path:
-    return Path(vault) / LOG_DIR / log_filename(scenario, schema)
+def log_path(vault: Path, scenario: Scenario, schema: SchemaPlan,
+             run_id: str) -> Path:
+    return Path(vault) / LOG_DIR / log_filename(scenario, schema, run_id)
 
 
 def resolve_log_path(vault: Path, requested: str) -> Path:
@@ -195,7 +196,7 @@ class Logbook:
     @classmethod
     def begin(cls, vault: Path, plan: ExperimentPlan, run_id: str,
               started_at: str) -> Tuple["Logbook", str]:
-        path = log_path(vault, plan.scenario, plan.schema)
+        path = log_path(vault, plan.scenario, plan.schema, run_id)
         path.parent.mkdir(parents=True, exist_ok=True)
         existed = path.is_file()
         start_offset = path.stat().st_size if existed else 0
@@ -214,7 +215,7 @@ class Logbook:
         return (
             "---\n"
             f"type: {LOG_TYPE}\n"
-            f"title: {_yaml_scalar(log_filename(scenario, schema)[:-3])}\n"
+            f"title: {_yaml_scalar(self.path.stem)}\n"
             f"scenario: {_yaml_scalar(f'[[{scenario.title}]]')}\n"
             f"schema: {_yaml_scalar(f'[[{schema.name}.canvas]]')}\n"
             f"created: {self.started_at[:10]}\n"

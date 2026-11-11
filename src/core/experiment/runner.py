@@ -231,7 +231,7 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
         clients = _resolve_clients(user_id, plan)
         vault = vault_root(user_id, project_id)
         overview_file = write_overview(vault, plan)
-        log_file = log_path(vault, plan.scenario, plan.schema)
+        log_file = log_path(vault, plan.scenario, plan.schema, run_id)
     except Exception as exc:  # noqa: BLE001 — preflight refuses, writes nothing
         yield {"type": "final", "ok": False, "status": STATUS_FAILED,
                "turns_completed": 0, "error": str(exc)}

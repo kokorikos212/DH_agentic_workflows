@@ -73,10 +73,10 @@ def _metrics(phase="consideration", index=1, agent="alpha", target=None):
     )
 
 
-def test_log_filename_comes_from_file_stems():
+def test_log_filename_comes_from_file_stems_and_the_run_id():
     plan = _plan()
-    assert log_filename(plan.scenario, plan.schema) == (
-        "log(theater-deliberation-circle).md")
+    assert log_filename(plan.scenario, plan.schema, "run1") == (
+        "log(theater-deliberation-circle-run1).md")
 
 
 def test_shared_title_still_gets_distinct_logs_from_file_stems():
@@ -84,29 +84,35 @@ def test_shared_title_still_gets_distinct_logs_from_file_stems():
     other = replace(plan.scenario,
                     path="EXPERIMENTS/Senarios/Archive/Theater Two.md")
     assert other.title == plan.scenario.title == "Theater Deliberation"
-    assert log_filename(other, plan.schema) == "log(theater-two-circle).md"
-    assert log_filename(other, plan.schema) != log_filename(
-        plan.scenario, plan.schema)
+    assert log_filename(other, plan.schema, "run1") == (
+        "log(theater-two-circle-run1).md")
+    assert log_filename(other, plan.schema, "run1") != log_filename(
+        plan.scenario, plan.schema, "run1")
 
 
 def test_slug_keeps_unicode_letters_and_hyphenates_the_rest():
     assert slug("Θέατρο — Act 1") == "θέατρο-act-1"
 
 
-def test_begin_writes_frontmatter_once_and_appends_runs(tmp_path):
+def test_each_run_writes_its_own_log_file(tmp_path):
     plan = _plan()
-    book, first = Logbook.begin(
+    first, first_chunk = Logbook.begin(
         vault=tmp_path, plan=plan, run_id="run1", started_at=STARTED)
-    assert first.startswith("---\ntype: experiment-log")
-    assert "[[Theater Deliberation]]" in first
-    book.end("complete", rows=[_metrics()])
-
-    book2, second = Logbook.begin(
+    first.end("complete", rows=[_metrics()])
+    second, second_chunk = Logbook.begin(
         vault=tmp_path, plan=plan, run_id="run2", started_at=STARTED)
-    text = book.path.read_text(encoding="utf-8")
-    assert text.count("type: experiment-log") == 1
-    assert text.count("## Run ·") == 2
-    assert second.startswith("## Run ·")
+    second.end("complete", rows=[_metrics()])
+
+    assert first.path != second.path
+    assert first.path.name == "log(theater-deliberation-circle-run1).md"
+    assert second.path.name == "log(theater-deliberation-circle-run2).md"
+    # Each file gets its own frontmatter and exactly its own run.
+    assert first_chunk.startswith("---\ntype: experiment-log")
+    assert second_chunk.startswith("---\ntype: experiment-log")
+    for path in (first.path, second.path):
+        text = path.read_text(encoding="utf-8")
+        assert text.count("type: experiment-log") == 1
+        assert text.count("## Run ·") == 1
 
 
 def test_callout_keeps_every_line_quoted(tmp_path):
@@ -151,8 +157,8 @@ def test_parse_log_recovers_runs_turns_and_status(tmp_path):
         _metrics(), _metrics("statement", 1, "alpha", "beta")])
     summary = parse_log(book.path)
     assert summary.path.endswith(
-        "EXPERIMENTS/Logs/log(theater-deliberation-circle).md")
-    assert summary.title == "log(theater-deliberation-circle)"
+        "EXPERIMENTS/Logs/log(theater-deliberation-circle-run1).md")
+    assert summary.title == "log(theater-deliberation-circle-run1)"
     assert summary.scenario == "Theater Deliberation"
     assert summary.runs[0].status == "complete"
     statement = summary.runs[0].turns[1]
@@ -163,11 +169,9 @@ def test_parse_log_recovers_runs_turns_and_status(tmp_path):
 
 def test_parse_log_marks_a_missing_end_marker_interrupted(tmp_path):
     plan = _plan()
-    Logbook.begin(vault=tmp_path, plan=plan, run_id="run1",
-                  started_at=STARTED)
-    summary = parse_log(
-        tmp_path / "EXPERIMENTS" / "Logs" / log_filename(plan.scenario,
-                                                         plan.schema))
+    book, _ = Logbook.begin(vault=tmp_path, plan=plan, run_id="run1",
+                            started_at=STARTED)
+    summary = parse_log(book.path)
     assert summary.runs[0].status == "interrupted"
 
 

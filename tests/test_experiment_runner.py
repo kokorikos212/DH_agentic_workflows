@@ -212,26 +212,35 @@ def test_closing_the_generator_writes_the_cancelled_marker(env):
     next(generator)          # start, then the begin append
     generator.close()
     log_file = vault / "EXPERIMENTS" / "Logs" / (
-        "log(harbour-triad).md")
+        "log(harbour-triad-run1).md")
     text = log_file.read_text(encoding="utf-8")
     assert "<!-- run:end run1 · cancelled -->" in text
 
 
-def test_two_runs_share_one_log_and_append_sections(env):
-    events = []
-    _run(events, run_id="run1")
-    _run(events, run_id="run2")
+def test_two_runs_of_one_experiment_write_separate_files(env):
+    first_events = []
+    second_events = []
+    _run(first_events, run_id="run1")
+    _run(second_events, run_id="run2")
     _, vault = env
-    text = (vault / events[-1]["log_path"]).read_text(encoding="utf-8")
-    assert text.count("## Run ·") == 2
-    assert text.count("type: experiment-log") == 1
+    first = next(event for event in first_events
+                 if event["type"] == "start")["log_path"]
+    second = next(event for event in second_events
+                  if event["type"] == "start")["log_path"]
+    assert first != second
+    assert first.endswith("log(harbour-triad-run1).md")
+    assert second.endswith("log(harbour-triad-run2).md")
+    for relative in (first, second):
+        text = (vault / relative).read_text(encoding="utf-8")
+        assert text.count("## Run ·") == 1
+        assert text.count("type: experiment-log") == 1
 
 
-def test_second_run_on_the_same_log_is_refused(env):
+def test_second_writer_of_the_same_run_file_is_refused(env):
     stub, vault = env
     active = ActiveExperiments()
     plan = prepare_plan("alice", "thesis", "Harbour")
-    file = log_path(vault, plan.scenario, plan.schema)
+    file = log_path(vault, plan.scenario, plan.schema, "run1")
     assert active.acquire_log(file, "holder") is True
     try:
         events = []

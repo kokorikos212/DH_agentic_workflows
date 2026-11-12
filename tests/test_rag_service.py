@@ -24,6 +24,7 @@ from talos_src.core.rag.service import consult  # noqa: E402
 from talos_src.core.rag.settings import RagSettings  # noqa: E402
 from talos_src.core.rag.vector_store import (  # noqa: E402
     agent_store_path,
+    get_store,
     reset_stores,
 )
 
@@ -110,6 +111,25 @@ def test_a_broken_store_is_reported_not_raised():
     assert context.reason == "error"
     assert context.memory_count is None
     assert "rag" in context.error
+
+
+def test_a_search_failure_after_the_count_still_reports_the_count(monkeypatch):
+    """A readable archive whose search breaks is connected, not unknown."""
+    _seed()
+    store = get_store(agent_store_path("alice", "dr_eleanor_vance"))
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("index corrupt")
+
+    monkeypatch.setattr(store, "search", broken)
+
+    context = consult(user_id="alice", agent_id="dr_eleanor_vance",
+                      query="education budget")
+
+    assert context.used is False
+    assert context.reason == "error"
+    assert context.memory_count == 4
+    assert "index corrupt" in context.error
 
 
 def test_disabled_settings_skip_everything():

@@ -53,7 +53,9 @@ from ..agent.persona_chat import (
     resolve_chat_client,
     resolve_chat_model,
 )
-from ..vault.agents import load_agent
+from ..agent.identity import AgentIdError, agent_library_dir, validate_agent_id
+from ..vault.agents import VaultAgent, load_agent, resolve_agent_note
+from ..vault.prompt_writer import AgentPromptError
 from .artifacts import ArtifactStore, create_run_directory
 from .prompts import (
     build_active_prompt,
@@ -1473,6 +1475,26 @@ def _resolve_speaker(
     return agent_id, _chosen_note(scanned[agent_id])
 
 
+def _load_persona(vault_root: Path, agent_id: str,
+                  user_id: str) -> Optional[VaultAgent]:
+    """The canonical record when one exists, else the scanner-chosen note.
+
+    The scheme scanner has already resolved duplicate vault declarations to
+    one deterministic note (``_chosen_note``); ``resolve_agent_note``'s vault
+    fallback would instead refuse that ambiguity, so the fallback here reads
+    the chosen note directly. A canonical record still wins, and a symlinked
+    canonical record is still refused.
+    """
+    try:
+        validated = validate_agent_id(agent_id)
+    except AgentIdError:
+        return load_agent(vault_root, agent_id)
+    canonical = agent_library_dir(user_id) / validated / "agent.md"
+    if canonical.exists() or canonical.is_symlink():
+        return resolve_agent_note(user_id, validated)
+    return load_agent(vault_root, agent_id)
+
+
 def _build_participant(
         vault_root: Path,
         speaker: str,
@@ -1487,7 +1509,11 @@ def _build_participant(
     if not note.model:
         raise DeliberationError(
             f"scheme speaker {speaker!r} note has no model")
-    agent = load_agent(vault_root, agent_id)
+    try:
+        agent = _load_persona(vault_root, agent_id, user_id)
+    except AgentPromptError as exc:
+        raise DeliberationError(
+            f"scheme speaker {speaker!r} note is unreadable: {exc}") from exc
     if agent is None:
         raise DeliberationError(
             f"scheme speaker {speaker!r} note is unreadable")
@@ -1518,7 +1544,10 @@ def _build_observer_profile(
         return None, _REASON_UNREADABLE
     if not note.model:
         return None, _REASON_NO_MODEL
-    agent = load_agent(vault_root, agent_id)
+    try:
+        agent = _load_persona(vault_root, agent_id, user_id)
+    except AgentPromptError:
+        return None, _REASON_UNREADABLE
     if agent is None:
         return None, _REASON_UNREADABLE
     prompt = strip_citation_markers(agent.system_prompt).strip()

@@ -175,3 +175,54 @@ def test_the_branching_cli_help_bootstraps():
     assert result.returncode == 0, result.stderr
     assert "--agent-a" in result.stdout
     assert "--branch-steps" in result.stdout
+
+
+def test_the_cli_reads_canonical_prompts_after_a_binding_rewrite(
+        tmp_path, monkeypatch):
+    """Regression: the CLI used to load the vault projection without the
+    user, so a binding note's pointer body became the system prompt."""
+    import os
+    import subprocess
+
+    from talos_src.core.agent.identity import agent_library_dir
+    from talos_src.core.vault.agents import ensure_binding_note
+
+    monkeypatch.setattr(dh_config, "project_root", tmp_path)
+    vault = (tmp_path / "data" / "users" / "alice" / "projects" / "thesis"
+             / "Verse" / "02.research_vault")
+    vault.mkdir(parents=True)
+    library = agent_library_dir("alice")
+    for agent_id, prompt in (("alpha", "CANONICAL ALPHA PROMPT."),
+                             ("beta", "CANONICAL BETA PROMPT.")):
+        canonical = library / agent_id / "agent.md"
+        canonical.parent.mkdir(parents=True)
+        canonical.write_text(_note(agent_id, prompt), encoding="utf-8")
+        ensure_binding_note("alice", "thesis", agent_id)
+
+    with LoopbackServer() as stub:
+        env = {
+            **os.environ,
+            "TALOS_PROJECT_ROOT": str(tmp_path),
+            "LLM_PROVIDER": "deepseek",
+            "DEEPSEEK_KEY": "loopback-key",
+            "LLM_BASE_URL": stub.base_url,
+            "LLM_MODEL": "test-model",
+        }
+        output = tmp_path / "report.json"
+        result = subprocess.run(
+            [sys.executable, "scripts/branching_experiment.py",
+             "--user", "alice", "--project", "thesis",
+             "--agent-a", "alpha", "--agent-b", "beta",
+             "--turns-per-agent", "1", "--branch-steps", "1",
+             "--output", str(output)],
+            cwd=PROJECT_ROOT, capture_output=True, text=True, env=env,
+            timeout=300)
+
+    assert result.returncode == 0, result.stderr
+    assert output.is_file()
+    systems = [payload["messages"][0]["content"]
+               for payload in stub.state.requests]
+    assert systems
+    assert any("CANONICAL ALPHA PROMPT." in system for system in systems)
+    assert any("CANONICAL BETA PROMPT." in system for system in systems)
+    assert not any("Canonical record:" in system for system in systems)

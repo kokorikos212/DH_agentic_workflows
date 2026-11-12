@@ -19,9 +19,10 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import frontmatter
 
-from ..vault.agents import VaultAgent, load_agent
+from ..vault.agents import VaultAgent, resolve_agent_note
 from ..vault.canvas_parser import ObsidianCanvasParser, resolve_canvas_file
 from ..vault.parser import ObsidianWorkflowParser
+from ..vault.prompt_writer import AgentPromptError
 from .persona_chat import resolve_chat_client
 
 _SCHEME_TYPE = "deliberation-scheme"
@@ -136,7 +137,8 @@ def _parse_turns(metadata: Dict[str, Any]) -> Tuple[SchemeTurn, ...]:
     return tuple(turns)
 
 
-def _load_cast(vault_path: Path, raw_reference: Any) -> Tuple[str, Dict[str, VaultAgent]]:
+def _load_cast(vault_path: Path, raw_reference: Any,
+               user_id: str) -> Tuple[str, Dict[str, VaultAgent]]:
     targets = ObsidianWorkflowParser._extract_wikilinks(raw_reference)
     if not targets:
         raise DialogueExperimentError(
@@ -154,10 +156,14 @@ def _load_cast(vault_path: Path, raw_reference: Any) -> Tuple[str, Dict[str, Vau
         if not node.get("is_agent"):
             continue
         agent_id = str(node.get("agent_id") or node["id"])
-        agent = load_agent(vault_path, agent_id)
-        if agent is None:
+        try:
+            # Library-first: a project note may be a binding whose body is a
+            # pointer, not the prompt.
+            agent = resolve_agent_note(user_id, agent_id, vault_path)
+        except AgentPromptError as exc:
             raise DialogueExperimentError(
-                f"Cast node '{agent_id}' has no readable persona note.")
+                f"Cast node '{agent_id}' has no readable persona note: "
+                f"{exc}") from exc
         cast[agent_id] = agent
     if not cast:
         raise DialogueExperimentError(
@@ -189,7 +195,8 @@ def build_plan(user_id: str, project_id: str, scheme: str, topic: str,
     scheme_path = _find_scheme_note(vault_path, scheme)
     metadata = frontmatter.load(scheme_path).metadata or {}
     turns = _parse_turns(metadata)
-    canvas_name, cast = _load_cast(vault_path, metadata.get("cast_canvas"))
+    canvas_name, cast = _load_cast(vault_path, metadata.get("cast_canvas"),
+                                   user_id)
 
     missing = [turn.agent_id for turn in turns if turn.agent_id not in cast]
     if missing:
@@ -388,10 +395,13 @@ def run_dialogue_experiment(plan: DialoguePlan, *,
                 "transcript": str(transcript_path),
             }
 
-        agent = load_agent(plan.vault_path, turn.agent_id)
-        if agent is None:
+        try:
+            agent = resolve_agent_note(plan.user_id, turn.agent_id,
+                                       plan.vault_path)
+        except AgentPromptError as exc:
             raise DialogueExperimentError(
-                f"Turn {turn.number}: persona '{turn.agent_id}' is missing.")
+                f"Turn {turn.number}: persona '{turn.agent_id}' is "
+                f"missing: {exc}") from exc
         if state is not None:
             state.update(
                 status="running",

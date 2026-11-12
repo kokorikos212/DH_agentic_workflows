@@ -29,6 +29,7 @@ from ..rag.settings import RagSettings
 from ..rag.turn import prepare_turn
 from ..rag.vector_store import memory_count_for
 from ..vault.agents import resolve_agent_note
+from .vault import vault_root
 
 SYSTEM_1 = "SYSTEM_1"
 SYSTEM_2 = "SYSTEM_2"
@@ -313,15 +314,17 @@ def _agent_map(agents: Sequence[Any]) -> Dict[str, Any]:
     return {agent.agent_id: agent for agent in agents}
 
 
-def _agent_report(user_id: str, agent: Any) -> Dict[str, Any]:
+def _agent_report(user_id: str, agent: Any,
+                  vault_path: Optional[Path] = None) -> Dict[str, Any]:
     """The report's agent block: who spoke, from which note, with how much memory.
 
     Both lookups are fail-soft. A report still has to be written when an
-    agent is vault-only or a store is unreadable; an empty note and a zero
-    count are the honest answers there.
+    agent's note or store is unreadable; an empty note and an unknown count
+    are the honest answers there.
     """
     try:
-        note = resolve_agent_note(user_id, agent.agent_id).note_path
+        note = resolve_agent_note(user_id, agent.agent_id,
+                                  vault_path).note_path
         note_text = Path(note).as_posix()
     except Exception:  # noqa: BLE001 — a missing note must not fail a report
         note_text = ""
@@ -434,8 +437,10 @@ def run_experiment(
         "schema": "branching_deliberation/v1",
         "topic": topic,
         "agents": {
-            agent_a.agent_id: _agent_report(user_id, agent_a),
-            agent_b.agent_id: _agent_report(user_id, agent_b),
+            agent_a.agent_id: _agent_report(
+                user_id, agent_a, vault_root(user_id, project_id)),
+            agent_b.agent_id: _agent_report(
+                user_id, agent_b, vault_root(user_id, project_id)),
         },
         "config": {
             "turns_per_agent": turns_per_agent,

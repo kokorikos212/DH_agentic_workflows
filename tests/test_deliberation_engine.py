@@ -498,6 +498,39 @@ def test_injected_client_maps_every_effective_model(vault):
         "deepseek-chat": injected, "deepseek-reasoner": injected}
 
 
+def test_a_binding_note_resolves_to_the_canonical_prompt(
+        tmp_path, monkeypatch):
+    """After --rewrite-bindings the vault body is a pointer, not a prompt."""
+    from talos_src.core.agent.identity import agent_library_dir
+
+    _configure_engine(tmp_path, monkeypatch)
+    vault = _seed_vault(tmp_path, turns=1)
+    canonical = agent_library_dir("alice") / "Habermas" / "agent.md"
+    canonical.parent.mkdir(parents=True)
+    canonical.write_text(
+        _note_text(agent_id="Habermas", label="Jürgen Habermas",
+                   temperature=0.7, body="CANONICAL HABERMAS PROMPT."),
+        encoding="utf-8")
+    _write_note(vault / SCHEME_DIR / "Habermas.md", label="Jürgen Habermas",
+                temperature='"0.7"', stage='"speaker"',
+                body="Canonical record: agents/Habermas/agent.md")
+
+    with LoopbackServer() as stub:
+        client = openai.OpenAI(api_key="loopback", base_url=stub.base_url)
+        events = list(run_deliberation(
+            user_id="alice", project_id="thesis", topic="Legitimacy?",
+            scheme=SCHEME_REL, max_chars=100, client=client,
+        ))
+
+    assert events[-1]["ok"] is True
+    active = [request for request in stub.state.requests
+              if "MODE: ACTIVE SPEAKER"
+              in request["messages"][-1]["content"]]
+    assert active
+    assert active[0]["messages"][0]["content"].startswith(
+        "CANONICAL HABERMAS PROMPT.")
+
+
 def test_vault_roster_builds_a_client_for_every_observer(vault, monkeypatch):
     from src.config import config as dh_config
 

@@ -57,6 +57,10 @@ data/users/<user_id>/agents/<agent_id>/
     └── stances/<source>.json   # archived stance files, one per ingest source
 ```
 
+An archive's file name is the source label with anything outside
+`[A-Za-z0-9._-]` replaced and a short digest appended, so two distinct
+labels can never share one file (`a/b` and `a_b` stay separate).
+
 `agent.md` is the only system prompt the agent has. A project's vault note
 may point at it (section 4), but never holds a second copy that could drift.
 `rag/qdrant` is reserved for the store; never point `--file` at it.
@@ -154,13 +158,20 @@ venv/bin/python scripts/rag_ingest.py --user Panos \
 ```
 
 - **Merge is the default.** Re-ingesting a source updates its records in
-  place and leaves every other source intact.
+  place and leaves every other source intact. The archive is unioned by
+  `chunk_id` with what that source already archived, so a batch never drops
+  records another batch contributed.
 - **`--replace-agent`** deletes that agent's records and inserts the file's
-  records for that agent in one call.
+  records for that agent in one call. It also clears the agent's other
+  source archives, because those records no longer exist in the store.
 - **Removals are explicit and addressed.** `--remove-source` and
   `--remove-chunk` require `--agent-id`; a target that matches zero records
-  refuses with exit `2` instead of reporting a quiet success. Use them
+  refuses with exit `2` instead of reporting a quiet success. A successful
+  removal also prunes the archived copies (deleting a file left empty), so
+  a later recovery re-ingest cannot resurrect the deleted records. Use them
   instead of deleting `rag/qdrant` while the app is running.
+  `--replace-agent` beside a removal is refused rather than silently
+  performing only the removal.
 - **Validation is complete before a store is touched.** A malformed entry,
   a duplicate `chunk_id` in one file, a blank routing field, or a
   `chunk_id` that could never be cited aborts the whole import.

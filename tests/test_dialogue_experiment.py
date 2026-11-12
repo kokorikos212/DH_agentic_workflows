@@ -217,6 +217,34 @@ def test_each_turn_receives_the_previous_turn_output(project_root, vault,
         0.3, 0.55, 0.4]
 
 
+def test_a_binding_note_still_sends_the_canonical_prompt(
+        project_root, vault, model_server):
+    from talos_src.core.agent.dialogue_experiment import (
+        build_plan,
+        run_dialogue_experiment,
+    )
+    from talos_src.core.agent.identity import agent_library_dir
+
+    canonical = agent_library_dir(USER) / "habermas_agent" / "agent.md"
+    canonical.parent.mkdir(parents=True)
+    canonical.write_text(
+        _note("habermas_agent", "Jürgen Habermas",
+              "CANONICAL HABERMAS PROMPT.", "h-model", 0.3),
+        encoding="utf-8")
+    (vault / "04_Workflows" / "dialogue" / "habermas_agent.md").write_text(
+        _note("habermas_agent", "Jürgen Habermas",
+              "Canonical record: agents/habermas_agent/agent.md",
+              "h-model", 0.3),
+        encoding="utf-8")
+
+    plan = build_plan(USER, PROJECT, "test_scheme", TOPIC, "run1")
+    result = run_dialogue_experiment(plan)
+
+    assert result["ok"] is True
+    assert model_server.calls[0]["messages"][0]["content"].startswith(
+        "CANONICAL HABERMAS PROMPT.")
+
+
 def test_the_run_is_recorded_on_a_canvas_and_a_transcript(
         project_root, vault, model_server):
     from talos_src.core.agent.dialogue_experiment import (

@@ -14,13 +14,14 @@ zero records refuses instead of reporting a quiet success.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from pydantic import ValidationError
 
@@ -121,7 +122,7 @@ def ingest_file(
                 f"the file has no records for agent '{agent_id}'.")
         store = _store_for(user_id, agent_id, settings)
         written = store.replace_agent(agent_id, owned)
-        stance = _write_stance(user_id, agent_id, stamp, owned)
+        stance = _replace_stance(user_id, agent_id, stamp, owned)
         return _result("replace", written, {agent_id: written},
                        {agent_id: store.untargeted_count(agent_id)},
                        {agent_id: str(stance)})
@@ -156,18 +157,29 @@ def _remove(user_id: str, mode: str, agent_id: str, value: str,
     agent_id = agent_id.strip()
     if not agent_id:
         raise IngestError(f"{mode} requires an agent_id.")
-    if not value.strip():
+    value = value.strip()
+    if not value:
         raise IngestError(f"{mode} requires a value.")
     store = _store_for(user_id, agent_id, settings)
     if mode == "remove_source":
-        removed = store.remove_source(agent_id, value)
+        def matches(chunk: MemoryChunk) -> bool:
+            return str(chunk.metadata.get("source") or "") == value
         what = f"source '{value}'"
     else:
-        removed = store.remove_chunk(agent_id, value)
+        def matches(chunk: MemoryChunk) -> bool:
+            return chunk.chunk_id == value
         what = f"chunk '{value}'"
+    # Read every archive before the store changes: an unreadable archive
+    # refuses the removal instead of staying behind to resurrect the record.
+    planned = _pruned_archives(user_id, agent_id, matches)
+    if mode == "remove_source":
+        removed = store.remove_source(agent_id, value)
+    else:
+        removed = store.remove_chunk(agent_id, value)
     if removed == 0:
         raise IngestError(
             f"{what} matched 0 records for agent '{agent_id}'.")
+    _apply_archives(planned)
     return _result(mode, 0, {}, {agent_id: store.untargeted_count(agent_id)},
                    {}, removed=removed)
 
@@ -187,16 +199,51 @@ def _result(mode: str, chunks: int, agents: Dict[str, int],
 
 
 def _safe_source(value: str) -> str:
-    cleaned = _UNSAFE_FILENAME.sub("_", value.strip()).strip("._")
-    return cleaned or "stance"
+    """A filename that is also collision-free for distinct source labels.
+
+    Sanitising alone maps ``a/b`` and ``a_b`` to the same file, which would
+    merge two sources' recovery archives. When sanitising changed the label,
+    the file name carries a short digest of the original, so two distinct
+    labels can never share one archive.
+    """
+    name = value.strip()
+    cleaned = _UNSAFE_FILENAME.sub("_", name).strip("._") or "stance"
+    if cleaned != name:
+        digest = hashlib.sha1(name.encode("utf-8")).hexdigest()[:8]
+        cleaned = f"{cleaned}-{digest}"
+    return cleaned
 
 
-def _write_stance(user_id: str, agent_id: str, source: str,
-                  chunks: List[MemoryChunk]) -> Path:
-    """Archive the ingested records beside the agent's store, atomically."""
-    folder = agent_stances_path(user_id, agent_id)
+def _read_stance_records(path: Path) -> List[MemoryChunk]:
+    """The archived records of one source; refuses an unusable archive.
+
+    The archive is the recovery copy for a model change, so a malformed file
+    is reported instead of being silently replaced by the next ingest.
+    """
+    if not path.is_file():
+        return []
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise IngestError(
+            f"stance archive {path} could not be read: {exc}") from exc
+    if not isinstance(payload, list):
+        raise IngestError(f"stance archive {path} is not a JSON array")
+    records: List[MemoryChunk] = []
+    for index, item in enumerate(payload, start=1):
+        try:
+            records.append(MemoryChunk.model_validate(item))
+        except ValidationError as exc:
+            raise IngestError(
+                f"record {index} of stance archive {path} is invalid: "
+                f"{exc}") from exc
+    return records
+
+
+def _write_records(target: Path, chunks: List[MemoryChunk]) -> None:
+    """Write one archive atomically."""
+    folder = target.parent
     folder.mkdir(parents=True, exist_ok=True)
-    target = folder / f"{_safe_source(source)}.json"
     rendered = json.dumps([chunk.model_dump() for chunk in chunks],
                           ensure_ascii=False, indent=2) + "\n"
     descriptor, temporary = tempfile.mkstemp(
@@ -213,7 +260,70 @@ def _write_stance(user_id: str, agent_id: str, source: str,
         except OSError:
             pass
         raise
+
+
+def _write_stance(user_id: str, agent_id: str, source: str,
+                  chunks: List[MemoryChunk], *, merge: bool = True) -> Path:
+    """Archive the ingested records beside the agent's store.
+
+    Merge unions by ``chunk_id`` with the records already archived for this
+    source, so re-ingesting a batch never drops records another batch
+    contributed. Replace starts from an empty folder (the store was replaced
+    too), and a removal prunes its archives separately.
+    """
+    target = (agent_stances_path(user_id, agent_id)
+              / f"{_safe_source(source)}.json")
+    records = list(chunks)
+    if merge:
+        by_id = {chunk.chunk_id: chunk
+                 for chunk in _read_stance_records(target)}
+        for chunk in records:
+            by_id[chunk.chunk_id] = chunk
+        records = list(by_id.values())
+    _write_records(target, records)
     return target
+
+
+def _replace_stance(user_id: str, agent_id: str, source: str,
+                    chunks: List[MemoryChunk]) -> Path:
+    """Archive a replacement and drop every stale source file for that agent.
+
+    ``replace_agent`` deleted the agent's other records from the store, so an
+    archive left behind would resurrect them on the next recovery re-ingest.
+    """
+    folder = agent_stances_path(user_id, agent_id)
+    if folder.is_dir():
+        for stale in folder.glob("*.json"):
+            stale.unlink()
+    return _write_stance(user_id, agent_id, source, chunks, merge=False)
+
+
+def _pruned_archives(
+        user_id: str, agent_id: str, matches) -> List[Tuple[Path, List[MemoryChunk]]]:
+    """Plan the archive rewrite a targeted removal implies.
+
+    Every archive is read before the store changes, so an unreadable archive
+    aborts the removal instead of leaving a stale file that a recovery would
+    re-ingest.
+    """
+    folder = agent_stances_path(user_id, agent_id)
+    if not folder.is_dir():
+        return []
+    planned: List[Tuple[Path, List[MemoryChunk]]] = []
+    for path in sorted(folder.glob("*.json")):
+        records = _read_stance_records(path)
+        kept = [chunk for chunk in records if not matches(chunk)]
+        if len(kept) != len(records):
+            planned.append((path, kept))
+    return planned
+
+
+def _apply_archives(planned: List[Tuple[Path, List[MemoryChunk]]]) -> None:
+    for path, records in planned:
+        if records:
+            _write_records(path, records)
+        else:
+            path.unlink(missing_ok=True)
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -248,6 +358,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     try:
         if sum(removals) > 1:
             raise IngestError("use one removal mode at a time.")
+        if args.replace_agent and any(removals):
+            raise IngestError(
+                "--replace-agent cannot be combined with a removal; "
+                "run the replacement and the removal separately.")
         if any(removals) and not args.agent_id.strip():
             raise IngestError("an agent_id is required for a removal.")
         if args.remove_source:

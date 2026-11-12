@@ -237,3 +237,106 @@ def test_main_refuses_two_removal_modes(tmp_path, monkeypatch, capsys):
 
     assert code == 2
     assert "one removal" in json.loads(capsys.readouterr().out)["error"]
+
+
+def test_merge_keeps_archived_records_outside_the_submitted_batch(
+        tmp_path, monkeypatch):
+    """The archive is the recovery source: merging must not drop earlier records."""
+    _project_root(tmp_path, monkeypatch)
+    first = _write_json(tmp_path / "first.json", [_item("alpha-01")])
+    second = _write_json(tmp_path / "second.json", [_item("alpha-02")])
+    ingest_file(user_id="alice", path=first, source="a")
+    ingest_file(user_id="alice", path=second, source="a")
+
+    stance = json.loads(
+        (agent_stances_path("alice", "alpha") / "a.json")
+        .read_text(encoding="utf-8"))
+    assert [record["chunk_id"] for record in stance] == [
+        "alpha-01", "alpha-02"]
+    assert len(_store("alice", "alpha").list_chunks("alpha")) == 2
+
+
+def test_remove_source_prunes_the_archived_records(tmp_path, monkeypatch,
+                                                   capsys):
+    """A removed source must not come back when the archive is re-ingested."""
+    _project_root(tmp_path, monkeypatch)
+    a = _write_json(tmp_path / "a.json",
+                    [_item("alpha-01"), _item("alpha-02")])
+    b = _write_json(tmp_path / "b.json", [_item("alpha-03")])
+    ingest_file(user_id="alice", path=a, source="a")
+    ingest_file(user_id="alice", path=b, source="b")
+    capsys.readouterr()
+
+    code = main(["--user", "alice", "--agent-id", "alpha",
+                 "--remove-source", "a"])
+
+    assert code == 0
+    folder = agent_stances_path("alice", "alpha")
+    assert not (folder / "a.json").exists()
+    kept = json.loads((folder / "b.json").read_text(encoding="utf-8"))
+    assert [record["chunk_id"] for record in kept] == ["alpha-03"]
+
+
+def test_remove_chunk_prunes_the_archived_record(tmp_path, monkeypatch,
+                                                 capsys):
+    _project_root(tmp_path, monkeypatch)
+    path = _write_json(tmp_path / "a.json",
+                       [_item("alpha-01"), _item("alpha-02")])
+    ingest_file(user_id="alice", path=path, source="a")
+    capsys.readouterr()
+
+    code = main(["--user", "alice", "--agent-id", "alpha",
+                 "--remove-chunk", "alpha-01"])
+
+    assert code == 0
+    stance = json.loads(
+        (agent_stances_path("alice", "alpha") / "a.json")
+        .read_text(encoding="utf-8"))
+    assert [record["chunk_id"] for record in stance] == ["alpha-02"]
+
+
+def test_replace_clears_the_agents_other_source_archives(tmp_path, monkeypatch):
+    """A replaced store no longer holds the other sources, so neither does its folder."""
+    _project_root(tmp_path, monkeypatch)
+    a = _write_json(tmp_path / "a.json", [_item("alpha-01")])
+    b = _write_json(tmp_path / "b.json", [_item("alpha-02")])
+    ingest_file(user_id="alice", path=a, source="a")
+    ingest_file(user_id="alice", path=b, source="b")
+    replacement = _write_json(tmp_path / "new.json", [_item("alpha-09")])
+
+    ingest_file(user_id="alice", path=replacement, mode="replace",
+                replace_agent_id="alpha", source="new")
+
+    folder = agent_stances_path("alice", "alpha")
+    assert sorted(path.name for path in folder.glob("*.json")) == ["new.json"]
+
+
+def test_distinct_sources_never_share_one_archive_file(tmp_path, monkeypatch):
+    _project_root(tmp_path, monkeypatch)
+    slash = _write_json(tmp_path / "slash.json", [_item("alpha-01")])
+    underscore = _write_json(tmp_path / "underscore.json", [_item("alpha-02")])
+
+    ingest_file(user_id="alice", path=slash, source="a/b")
+    ingest_file(user_id="alice", path=underscore, source="a_b")
+
+    folder = agent_stances_path("alice", "alpha")
+    assert len(list(folder.glob("*.json"))) == 2
+    assert {chunk.chunk_id
+            for chunk in _store("alice", "alpha").list_chunks("alpha")} == {
+        "alpha-01", "alpha-02"}
+
+
+def test_main_refuses_replace_beside_a_removal(tmp_path, monkeypatch, capsys):
+    _project_root(tmp_path, monkeypatch)
+    path = _write_json(tmp_path / "a.json", [_item("alpha-01")])
+    ingest_file(user_id="alice", path=path, source="a")
+    capsys.readouterr()
+
+    code = main(["--user", "alice", "--agent-id", "alpha",
+                 "--remove-source", "a", "--replace-agent", "alpha"])
+
+    assert code == 2
+    assert "replace" in json.loads(capsys.readouterr().out)["error"]
+    assert [chunk.chunk_id
+            for chunk in _store("alice", "alpha").list_chunks("alpha")] == [
+        "alpha-01"]

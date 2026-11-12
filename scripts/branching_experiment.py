@@ -96,7 +96,8 @@ def main(argv=None) -> int:
 
         settings = RagSettings.from_env()
         by_id = {agent.agent_id: agent
-                 for agent in load_agents(vault_root(args.user, args.project))}
+                 for agent in load_agents(vault_root(args.user, args.project),
+                                          user_id=args.user)}
         missing = [agent_id for agent_id in (args.agent_a, args.agent_b)
                    if agent_id not in by_id]
         if missing:

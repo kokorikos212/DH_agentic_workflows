@@ -155,6 +155,24 @@ def test_report_agents_carry_note_and_count(tmp_path, monkeypatch):
         reset_stores()
 
 
+def test_a_vault_only_agent_reports_the_note_its_prompt_came_from(
+        tmp_path, monkeypatch):
+    monkeypatch.setattr(dh_config, "project_root", tmp_path)
+    vault = (tmp_path / "data" / "users" / "alice" / "projects" / "thesis"
+             / "Verse" / "02.research_vault")
+    vault.mkdir(parents=True)
+    (vault / "alpha.md").write_text(NOTE.format(agent_id="alpha"),
+                                    encoding="utf-8")
+    try:
+        report = _run(FakeProvider(), _consult({}))
+
+        note = report["agents"]["alpha"]["note"]
+        assert note.endswith("alpha.md")
+        assert str(vault) in note
+    finally:
+        reset_stores()
+
+
 def test_an_unreadable_store_reports_an_unknown_count(tmp_path, monkeypatch):
     monkeypatch.setattr(dh_config, "project_root", tmp_path)
     path = agent_store_path("alice", "alpha")

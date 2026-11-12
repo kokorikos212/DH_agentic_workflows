@@ -122,6 +122,7 @@ def consult(*, user_id: str, agent_id: str, query: str,
         return decision(False, REASON_NO_QUERY)
 
     path = None
+    count: Optional[int] = None
     try:
         path = agent_store_path(user_id, agent_id)
         store = get_store(path)
@@ -147,4 +148,5 @@ def consult(*, user_id: str, agent_id: str, query: str,
         logger.warning("[rag] retrieval failed for agent=%s path=%s: %s",
                        agent_id, path, exc)
         return decision(False, REASON_ERROR,
-                        error=f"rag retrieval failed: {exc}")
+                        error=f"rag retrieval failed: {exc}",
+                        memory_count=count)

@@ -112,10 +112,14 @@ One JSON object on stdout; exit `0` on success, `2` on any failure:
 **Merge is the default.** Records are upserted by `(agent_id, chunk_id)` —
 point ids are UUIDv5 derivatives, so re-running the same file updates its
 records in place and leaves every other source (and every other agent)
-untouched. `--replace-agent` replaces one agent's whole archive;
-`--remove-source` and `--remove-chunk` remove addressed records and require
-`--agent-id`; a removal that matches zero records refuses. Each ingest also
-archives the submitted records under the agent's `rag/stances/`. The full
+untouched. Each ingest also archives the submitted records under the
+agent's `rag/stances/`, unioned by `chunk_id` with what that source already
+archived, so a recovery re-ingest never drops an earlier batch.
+`--replace-agent` replaces one agent's whole archive and clears the other
+source files in that folder; `--remove-source` and `--remove-chunk` remove
+addressed records, require `--agent-id`, and prune the archived copies so a
+later recovery cannot resurrect them; a removal that matches zero records
+refuses, and `--replace-agent` cannot be combined with a removal. The full
 mode matrix is in [AGENT_MEMORY.md §6](AGENT_MEMORY.md#6-ingesting-and-removing-beliefs).
 Duplicate `chunk_id`s abort the whole file *before* the store is opened.
 `--project` is accepted for old commands and ignored with a warning: the
@@ -137,7 +141,9 @@ expensive step (embedding the query) last:
 | 7 | anything above the floor | `retrieved` | one query embed + search |
 
 Any exception becomes `reason="error"` with the message in `error` — the
-turn still answers, from the persona's note alone. This is the System-2
+turn still answers, from the persona's note alone. When the count succeeded
+before the failure, `memory_count` still reports it: a readable archive
+whose search broke is connected, not unknown. This is the System-2
 path: when the turn has room to think, it validates against the record;
 when memory is missing, irrelevant, or broken, it degrades visibly rather
 than silently fabricating provenance.
@@ -206,12 +212,14 @@ report keeps the legacy `rag_chunks_retrieved` id list beside `rag_chunks`
 so older report consumers keep working.
 
 The registry tool is available to any tool-calling agent and requires an
-explicit `agent_id`. The bound tool is offered inside a persona chat or
-experiment turn only when the agent is known to have records; it refuses an
-`agent_id` field outright, so a model cannot cross the persona boundary. A
-chat turn may make at most `max_tool_calls` memory searches (default 4),
-shared with peer-message rounds (`_MAX_TOOL_ROUNDS`); every call is streamed
-as a `via="tool"` trace before its tool result.
+explicit `agent_id`. The bound tool is offered inside a persona chat only;
+experiment turns pass `allow_tool=False` and use the automatic path. It
+refuses an `agent_id` field outright, so a model cannot cross the persona
+boundary. A chat turn may make at most `max_tool_calls` memory searches
+(default 4), shared with peer-message rounds (`_MAX_TOOL_ROUNDS`); an
+executed search is streamed as a `via="tool"` trace before its tool result.
+A malformed call or one refused by the budget returns an error tool result
+and emits no trace, because no retrieval decision was taken.
 
 ## 7. Configuration
 

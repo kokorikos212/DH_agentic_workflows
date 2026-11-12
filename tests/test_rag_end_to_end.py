@@ -136,9 +136,9 @@ def test_dummy_ingestion_reaches_the_persona_prompt_end_to_end(
     assert "[SYSTEM CONTEXT - RETRIEVED PERSONA BELIEFS]:" in system
     rag = lines[-1]["rag"]
     assert rag["used"] is True
-    assert len(rag["chunk_ids"]) == 2
+    assert len(rag["chunks"]) == 2
     # Similarity put the education stances first for an education question.
-    assert rag["chunk_ids"][0].startswith("vance-edu")
+    assert rag["chunks"][0]["chunk_id"].startswith("vance-edu")
 
 
 def test_the_same_request_as_another_persona_never_sees_her_memory(
@@ -153,8 +153,8 @@ def test_the_same_request_as_another_persona_never_sees_her_memory(
 
     system = fake.requests[0]["messages"][0]["content"]
     assert "restores per-pupil funding" not in system
-    assert all(chunk_id.startswith("agentb-")
-               for chunk_id in lines[-1]["rag"]["chunk_ids"])
+    assert all(chunk["chunk_id"].startswith("agentb-")
+               for chunk in lines[-1]["rag"]["chunks"])
 
 
 def test_the_cli_help_bootstraps_without_importing_the_server():

@@ -6,9 +6,13 @@ the canvas. The transport is newline-delimited JSON, the same framing the
 agent subsystem already streams:
 
 * ``{"type": "start", "run_id", "agent_id", "label", "model", "temperature"}``
+* ``{"type": "memory_search", "agent_id", "trace": {...}}`` — once for the
+  automatic retrieval before the first token, then once per tool call
 * ``{"type": "paused" | "resumed", "run_id": "..."}`` around a held stream
 * ``{"type": "delta", "text": "..."}``
-* ``{"type": "final", "ok": true, "reply": "...", "agent_id", "model"}``
+* ``{"type": "agent_message", ...}`` for each leg of a peer consultation
+* ``{"type": "final", "ok": true, "reply": "...", "rag": {...},
+  "memory": [...]}``
 * ``{"type": "final", "ok": false, "error": "..."}``
 
 Every rejection before the model call is a single ``final`` envelope on the
@@ -37,10 +41,11 @@ _HISTORY_TURNS = 12
 _HISTORY_CHARS = 4000
 _USER_MESSAGE_CHARS = 8000
 
-#: A caller may take this many tool-calling rounds. The next request is made
-#: without tools, so a model that keeps wanting to consult peers still has to
-#: answer with what it already knows.
-_MAX_TOOL_ROUNDS = 3
+#: A caller may take this many tool-calling rounds (peer messages and
+#: archive searches share the rounds). The next request is made without
+#: tools, so a model that keeps wanting to consult still has to answer with
+#: what it already knows.
+_MAX_TOOL_ROUNDS = 4
 
 #: The longest a paused stream may hold its worker. Nobody can keep a
 #: generation slot forever: after this budget the stream is released and the
@@ -175,12 +180,15 @@ def _error(agent_id: str, error: str) -> str:
 
 def _agent_message(message_id: str, direction: str, *, from_agent: str,
                    from_label: str, to_agent: str, to_label: str,
-                   text: str, error: str = "") -> str:
+                   text: str, error: str = "",
+                   memory: Optional[List[Dict[str, Any]]] = None) -> str:
     """One leg of an inter-agent exchange.
 
     ``sent`` and ``received`` share a ``message_id`` so a chat cell can
     render them as two halves of one consultation. A ``failed`` leg keeps
-    the attempted text but adds the reason the peer never answered.
+    the attempted text but adds the reason the peer never answered. A
+    ``memory`` list carries the peer's own retrieval traces when the peer
+    consulted its archive to answer.
     """
     payload: Dict[str, Any] = {
         "type": "agent_message",
@@ -194,6 +202,8 @@ def _agent_message(message_id: str, direction: str, *, from_agent: str,
     }
     if error:
         payload["error"] = error
+    if memory is not None:
+        payload["memory"] = memory
     return _envelope(payload)
 
 
@@ -255,48 +265,52 @@ def build_messages(system_prompt: str, history: Sequence[Any],
     return messages
 
 
-def _consult_memory(*, user_id: str, project_id: str, agent: Any,
-                    message: str, history: Sequence[Any],
-                    ) -> tuple[str, Dict[str, Any]]:
-    """Run the System-2 gate and return (system_prompt, envelope info).
+def _prepare_memory(*, user_id: str, agent: Any, message: str,
+                    history: Sequence[Any],
+                    ) -> tuple[Any, Any]:
+    """Compose the memory-aware prompt and the trace for one turn.
 
-    ``consult`` never raises by design; this wrapper also absorbs settings
-    failures (a malformed ``TALOS_RAG_*`` value) so a retrieval problem can
-    never end a chat turn. The original prompt comes back unchanged when the
-    gate does not retrieve.
+    ``prepare_turn`` already absorbs retrieval failures. This wrapper also
+    absorbs a malformed ``TALOS_RAG_*`` value, so no settings problem can
+    end a chat turn: the persona answers with its own prompt and an error
+    trace that says the archive could not be checked.
     """
-    from ..rag.prompts import augment_system_prompt
-    from ..rag.service import consult, remaining_token_capital
-    from ..rag.settings import RagSettings
+    from ..rag.schemas import RetrievalContext
+    from ..rag.settings import REASON_ERROR, RagSettings
+    from ..rag.trace import trace_for
+    from ..rag.turn import MemoryTurn, prepare_turn
 
     try:
         settings = RagSettings.from_env()
-        context = consult(
+        turn = prepare_turn(
             user_id=user_id,
             agent_id=agent.agent_id,
+            system_prompt=agent.system_prompt,
             query=message,
-            token_capital=remaining_token_capital(
-                system_prompt=agent.system_prompt, message=message,
-                history=history, settings=settings),
+            message=message,
+            history=history,
+            allow_tool=True,
             settings=settings,
         )
-        system_prompt = augment_system_prompt(
-            agent.system_prompt, context,
-            max_chunk_chars=settings.max_chunk_chars)
-        info = {
-            "used": context.used,
-            "reason": context.reason,
-            "chunk_ids": context.chunk_ids,
-            "elapsed_ms": context.elapsed_ms,
-            "error": context.error,
-        }
-        return system_prompt, info
+        return turn, settings
     except Exception as exc:  # noqa: BLE001 — a turn must answer regardless
-        logger.warning("[rag] gate failed for %s: %s", agent.agent_id, exc)
-        return agent.system_prompt, {
-            "used": False, "reason": "error", "chunk_ids": [],
-            "elapsed_ms": 0, "error": str(exc),
-        }
+        logger.warning("[rag] memory preparation failed for %s: %s",
+                       agent.agent_id, exc)
+        settings = RagSettings()
+        context = RetrievalContext(
+            agent_id=agent.agent_id,
+            query=message,
+            used=False,
+            reason=REASON_ERROR,
+            memory_count=None,
+            error=f"rag settings failed: {exc}",
+        )
+        return MemoryTurn(
+            prompt=agent.system_prompt,
+            trace=trace_for(context, via="automatic", settings=settings),
+            tool_available=False,
+            context=context,
+        ), settings
 
 
 def resolve_chat_model(requested_model: str, *, user_id: str = "") -> str:
@@ -362,9 +376,18 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
     ``send_message_to_agent`` tool: the caller can ask a peer for its view,
     the peer answers from its own note with its own model, and both legs are
     streamed as ``agent_message`` envelopes before the caller continues.
+
+    Memory is part of the turn, not an extra: the automatic retrieval trace
+    is streamed right after ``start``, and an agent with stored records may
+    call the bound ``search_persona_memory`` tool for more. Every search,
+    automatic or tool, lands in ``final["memory"]`` in order.
     """
     from src.config import resolve_project_dir
 
+    from ..rag.schemas import RetrievalContext
+    from ..rag.service import search_memory
+    from ..rag.settings import REASON_ERROR
+    from ..rag.trace import trace_for
     from ..vault.agents import load_agents
     from .peer_messages import (
         MAX_PEER_CALLS,
@@ -374,6 +397,12 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
         find_peer,
         parse_peer_call,
         peer_reply,
+    )
+    from .tools.rag_tools import (
+        MEMORY_TOOL_NAME,
+        MemoryToolError,
+        build_bound_memory_tool,
+        parse_memory_call,
     )
 
     agent_id = str(agent_id or "").strip()
@@ -393,7 +422,7 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
 
     # One parse answers both questions: who is speaking, and whom may they
     # message. A peer without a persona cannot answer, so it is not offered.
-    agents = load_agents(vault_path)
+    agents = load_agents(vault_path, user_id=user_id)
     caller = next((agent for agent in agents
                    if agent.agent_id == agent_id), None)
     if caller is None:
@@ -410,7 +439,6 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
     peers = [agent for agent in agents
              if agent.agent_id != caller.agent_id
              and agent.system_prompt.strip()]
-    tools = [build_peer_tool(peers)] if peers else None
 
     try:
         client, model = resolve_chat_client(user_id, caller.model)
@@ -419,24 +447,35 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
         return
 
     # System 2: retrieve this persona's stored positions before answering.
-    # A persona with no memory keeps its prompt byte-for-byte.
-    system_prompt, rag_info = _consult_memory(
-        user_id=user_id, project_id=project_id, agent=caller,
-        message=message, history=history or [])
-    if rag_info["used"]:
-        logger.info("[rag] agent=%s used=%s reason=%s chunks=%s elapsed_ms=%s",
-                    caller.agent_id, rag_info["used"], rag_info["reason"],
-                    ",".join(rag_info["chunk_ids"]), rag_info["elapsed_ms"])
+    # The same turn decides whether the archive tool is worth offering.
+    memory_turn, settings = _prepare_memory(
+        user_id=user_id, agent=caller, message=message,
+        history=history or [])
+    trace = memory_turn.trace
+    if trace["used"]:
+        logger.info("[rag] agent=%s used=True reason=%s chunks=%s "
+                    "elapsed_ms=%s", caller.agent_id, trace["reason"],
+                    ",".join(chunk["chunk_id"] for chunk in trace["chunks"]),
+                    trace["elapsed_ms"])
     else:
         logger.debug("[rag] agent=%s used=False reason=%s",
-                     caller.agent_id, rag_info["reason"])
+                     caller.agent_id, trace["reason"])
 
-    messages = build_messages(system_prompt, history or [], message)
+    tool_schemas: List[Dict[str, Any]] = []
+    if peers:
+        tool_schemas.append(build_peer_tool(peers))
+    if memory_turn.tool_available:
+        tool_schemas.append(build_bound_memory_tool())
+    tools = tool_schemas or None
+
+    messages = build_messages(memory_turn.prompt, history or [], message)
     run_id = uuid.uuid4().hex
     gate = register_run(run_id)
 
     parts: List[str] = []
     peer_calls = 0
+    memory_calls = 0
+    memory_traces: List[Dict[str, Any]] = [trace]
     round_index = 0
     try:
         yield _envelope({
@@ -450,6 +489,14 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
                 {"agent_id": peer.agent_id, "label": peer.label}
                 for peer in peers
             ],
+        })
+
+        # The automatic search is telemetry the browser can show before the
+        # first token: the agent consulted its archive, here is what it did.
+        yield _envelope({
+            "type": "memory_search",
+            "agent_id": caller.agent_id,
+            "trace": trace,
         })
 
         while True:
@@ -567,13 +614,65 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
                 if gate.is_cancelled():
                     return
 
+                name = entry["function"]["name"]
+                if name == MEMORY_TOOL_NAME and memory_turn.tool_available:
+                    if memory_calls >= settings.max_tool_calls:
+                        messages.append(_tool_result(call_id, {
+                            "ok": False,
+                            "error": (
+                                "Memory search limit reached "
+                                f"({settings.max_tool_calls} per turn); "
+                                "answer with what you already have."),
+                        }))
+                        continue
+                    memory_calls += 1
+                    try:
+                        call = parse_memory_call(
+                            entry["function"]["arguments"])
+                    except MemoryToolError as exc:
+                        messages.append(_tool_result(
+                            call_id, {"ok": False, "error": str(exc)}))
+                        continue
+                    try:
+                        context = search_memory(
+                            user_id=user_id, agent_id=caller.agent_id,
+                            **call)
+                    except Exception as exc:  # noqa: BLE001 — tool errors answer
+                        context = RetrievalContext(
+                            agent_id=caller.agent_id,
+                            query=call["query"],
+                            used=False,
+                            reason=REASON_ERROR,
+                            error=f"memory search failed: {exc}")
+                    tool_trace = trace_for(
+                        context, via="tool", query=call["query"],
+                        token_capital=trace.get("token_capital"),
+                        settings=settings)
+                    memory_traces.append(tool_trace)
+                    yield _envelope({
+                        "type": "memory_search",
+                        "agent_id": caller.agent_id,
+                        "trace": tool_trace,
+                    })
+                    if context.error:
+                        result = {"ok": False, "error": context.error}
+                    else:
+                        result = {
+                            "ok": True,
+                            "agent_id": caller.agent_id,
+                            "count": len(context.chunks),
+                            "chunks": [chunk.model_dump()
+                                       for chunk in context.chunks],
+                        }
+                    messages.append(_tool_result(call_id, result))
+                    continue
+
                 target_id = ""
                 text = ""
                 error = ""
                 try:
-                    if entry["function"]["name"] != TOOL_NAME:
-                        raise PeerMessageError(
-                            f"Unknown tool '{entry['function']['name']}'.")
+                    if name != TOOL_NAME:
+                        raise PeerMessageError(f"Unknown tool '{name}'.")
                     target_id, text = parse_peer_call(
                         entry["function"]["arguments"])
                 except PeerMessageError as exc:
@@ -674,7 +773,8 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
             "agent_id": caller.agent_id,
             "model": model,
             "reply": "".join(parts),
-            "rag": rag_info,
+            "rag": trace,
+            "memory": memory_traces,
         })
     finally:
         # Releasing wakes a stream that is being torn down while paused, and

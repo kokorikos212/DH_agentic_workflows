@@ -1,11 +1,12 @@
 """Persona chat with retrieved memory.
 
-The endpoint runs the real vault loader, the real gate and the real store;
-only the LLM is the scripted SDK stand-in (the transport is streaming, which
-the loopback server does not serve). These tests pin the three behaviours
-that matter: a persona with memory gets its beliefs in the system prompt, a
-persona without memory gets a byte-identical prompt, and a broken store is
-reported in the final envelope while the turn still answers.
+The endpoint runs the real vault loader, the real gate, the real store and
+the real trace serializer; only the LLM is the scripted SDK stand-in (the
+transport is streaming, which the loopback server does not serve). These
+tests pin the behaviours that matter: a persona with memory gets its beliefs
+in the system prompt and an automatic trace, a persona without memory is
+told so and keeps its own prompt intact, and a broken store is reported in
+the final envelope while the turn still answers.
 """
 
 import json
@@ -168,20 +169,24 @@ def test_a_counterargument_turn_carries_the_personas_beliefs(
     assert final["ok"] is True
     assert final["rag"]["used"] is True
     assert final["rag"]["reason"] == "retrieved"
-    assert final["rag"]["chunk_ids"]
+    assert [chunk["chunk_id"] for chunk in final["rag"]["chunks"]]
+    assert final["memory"][0] == final["rag"]
 
 
-def test_a_persona_without_memory_keeps_the_original_prompt(
+def test_a_persona_without_memory_is_told_it_has_none(
         vault, project_root, fake_llm):
     fake = fake_llm([_stream_text("Hello.")])
 
     lines = _post("Who are you?", agent_id="nd_party_agent")
 
-    assert fake.requests[0]["messages"][0]["content"] == ND_PROMPT
+    system = fake.requests[0]["messages"][0]["content"]
+    assert system.startswith(ND_PROMPT)
+    assert "[MEMORY STATUS]:" in system
+    assert "No personal archive is connected to you" in system
     rag = lines[-1]["rag"]
     assert rag["used"] is False
     assert rag["reason"] == "no-memory"
-    assert rag["chunk_ids"] == []
+    assert rag["chunks"] == []
     assert rag["error"] == ""
 
 
@@ -200,8 +205,11 @@ def test_a_broken_store_is_reported_and_the_turn_still_answers(
     assert final["rag"]["used"] is False
     assert final["rag"]["reason"] == "error"
     assert final["rag"]["error"]
-    assert "[SYSTEM CONTEXT" not in (
-        fake.requests[0]["messages"][0]["content"])
+    assert final["rag"]["memory_count"] is None
+    system = fake.requests[0]["messages"][0]["content"]
+    assert system.startswith(VANCE_PROMPT)
+    assert "could not be checked" in system
+    assert "[SYSTEM CONTEXT" not in system
 
 
 def test_one_personas_memory_never_reaches_another(
@@ -214,7 +222,7 @@ def test_one_personas_memory_never_reaches_another(
 
     final = lines[-1]
     assert final["rag"]["used"] is True
-    assert all(chunk_id.startswith("agentb-")
-               for chunk_id in final["rag"]["chunk_ids"])
+    assert all(chunk["chunk_id"].startswith("agentb-")
+               for chunk in final["rag"]["chunks"])
     system = fake.requests[0]["messages"][0]["content"]
     assert "restores per-pupil funding" not in system

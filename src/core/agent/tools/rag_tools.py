@@ -15,6 +15,17 @@ from pydantic import BaseModel, Field
 
 from ..base_tool import BaseAgentTool
 
+#: The function name a bound chat agent sees. Unlike the registry tool it
+#: carries no ``agent_id``: the caller's own archive is the only one reachable.
+MEMORY_TOOL_NAME = "search_persona_memory"
+
+_MEMORY_FIELDS = frozenset({"query", "top_k", "topic", "political_party",
+                            "sitting_date"})
+
+
+class MemoryToolError(ValueError):
+    """A bound memory call that cannot be parsed or is out of bounds."""
+
 
 class SearchPersonaMemoryArgs(BaseModel):
     query: str = Field(
@@ -67,3 +78,100 @@ class SearchPersonaMemoryTool(BaseAgentTool):
             "count": len(context.chunks),
             "chunks": [chunk.model_dump() for chunk in context.chunks],
         })
+
+
+def build_bound_memory_tool() -> dict[str, Any]:
+    """The function schema offered to an agent inside its own chat turn.
+
+    The agent is already bound to its own archive, so the schema has no
+    ``agent_id``: a model cannot search another persona even if it tries.
+    """
+    return {
+        "type": "function",
+        "function": {
+            "name": MEMORY_TOOL_NAME,
+            "description": (
+                "Search your own stored archive of past positions, speeches "
+                "and interventions. Use it when you are asked about your "
+                "record or when a claim needs evidence. Returns matching "
+                "records with their ids; cite those ids in square brackets."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000,
+                        "description": "The argument, question or topic to "
+                                       "match against your stored record.",
+                    },
+                    "top_k": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 10,
+                        "description": "How many records to return.",
+                    },
+                    "topic": {"type": "string",
+                              "description": "Optional topic filter."},
+                    "political_party": {
+                        "type": "string",
+                        "description": "Optional party filter."},
+                    "sitting_date": {
+                        "type": "string",
+                        "description": "Optional sitting-date filter "
+                                       "(YYYY-MM-DD)."},
+                },
+                "required": ["query"],
+                "additionalProperties": False,
+            },
+        },
+    }
+
+
+def parse_memory_call(arguments: str) -> dict[str, Any]:
+    """Validate one bound ``search_persona_memory`` argument string.
+
+    Every failure is a :class:`MemoryToolError` that becomes an error tool
+    result, so a malformed call never ends the turn. Unknown fields and a
+    foreign ``agent_id`` are refused outright — the binding is not advisory.
+    """
+    try:
+        payload = json.loads(arguments or "{}")
+    except (TypeError, json.JSONDecodeError) as exc:
+        raise MemoryToolError(
+            f"The {MEMORY_TOOL_NAME} arguments were not valid JSON: {exc}"
+        ) from exc
+    if not isinstance(payload, dict):
+        raise MemoryToolError(
+            f"The {MEMORY_TOOL_NAME} arguments must be a JSON object.")
+
+    unknown = sorted(set(payload) - _MEMORY_FIELDS)
+    if unknown:
+        raise MemoryToolError(
+            f"Unknown {MEMORY_TOOL_NAME} field(s): {', '.join(unknown)}. "
+            "The tool already searches your own archive; agent_id is not "
+            "accepted.")
+
+    query = payload.get("query")
+    if not isinstance(query, str) or not query.strip():
+        raise MemoryToolError("A non-empty 'query' is required.")
+    query = query.strip()
+    if len(query) > 2000:
+        raise MemoryToolError("The query is too long; keep it under 2000 "
+                              "characters.")
+
+    top_k = payload.get("top_k", 4)
+    if isinstance(top_k, bool) or not isinstance(top_k, int) \
+            or not 1 <= top_k <= 10:
+        raise MemoryToolError("'top_k' must be an integer between 1 and 10.")
+
+    call: dict[str, Any] = {"query": query, "top_k": top_k}
+    for field in ("topic", "political_party", "sitting_date"):
+        value = payload.get(field, "")
+        if value is None:
+            value = ""
+        if not isinstance(value, str):
+            raise MemoryToolError(f"'{field}' must be a string.")
+        call[field] = value.strip()
+    return call

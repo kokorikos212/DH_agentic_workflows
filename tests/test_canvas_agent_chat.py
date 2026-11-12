@@ -69,6 +69,15 @@ PROMPTS = {
 }
 
 
+def _expected_system(prompt: str) -> str:
+    """The prompt these tests' agents actually receive: no stored records,
+    so the memory status block says exactly that."""
+    return (prompt.rstrip() + "\n\n[MEMORY STATUS]:\n"
+            "No personal archive is connected to you. If asked whether you "
+            "can consult a database, say no. Answer from your persona note "
+            "and the conversation.")
+
+
 def _write(vault: Path, name: str, text: str) -> None:
     note = vault / name
     note.parent.mkdir(parents=True, exist_ok=True)
@@ -219,7 +228,7 @@ def test_streams_the_selected_agent_persona(fake_llm, party_vault):
     lines = _post(agent_id="nd_party_agent", user_message="Who are you?")
 
     assert [line["type"] for line in lines] == [
-        "start", "delta", "delta", "final",
+        "start", "memory_search", "delta", "delta", "final",
     ]
     start = lines[0]
     assert start["agent_id"] == "nd_party_agent"
@@ -241,7 +250,7 @@ def test_streams_the_selected_agent_persona(fake_llm, party_vault):
     tool = request["tools"][0]
     assert tool["function"]["name"] == "send_message_to_agent"
     assert request["messages"] == [
-        {"role": "system", "content": ND_PROMPT},
+        {"role": "system", "content": _expected_system(ND_PROMPT)},
         {"role": "user", "content": "Who are you?"},
     ]
 
@@ -257,7 +266,8 @@ def test_each_party_agent_reads_its_own_vault_prompt(fake_llm, party_vault):
 
     system_prompts = [request["messages"][0]["content"]
                       for request in fake.requests]
-    assert system_prompts == [PROMPTS[agent_id] for agent_id in (
+    assert system_prompts == [_expected_system(PROMPTS[agent_id])
+                              for agent_id in (
         "nd_party_agent", "syriza_party_agent", "pasok_party_agent")]
     assert len(set(system_prompts)) == 3
     assert [request["model"] for request in fake.requests] == [
@@ -284,7 +294,7 @@ def test_prompt_lookup_uses_the_exact_agent_id(fake_llm, project_root):
 
     assert final["ok"] is True
     assert fake.requests[0]["messages"][0]["content"] == (
-        "You are the short-name party.")
+        _expected_system("You are the short-name party."))
 
 
 def test_chat_history_is_sent_between_the_persona_and_the_new_message(
@@ -298,7 +308,7 @@ def test_chat_history_is_sent_between_the_persona_and_the_new_message(
           ])
 
     assert fake.requests[0]["messages"] == [
-        {"role": "system", "content": SYRIZA_PROMPT},
+        {"role": "system", "content": _expected_system(SYRIZA_PROMPT)},
         {"role": "user", "content": "What is your position?"},
         {"role": "assistant", "content": "Growth with fairness."},
         {"role": "user", "content": "And on taxation?"},
@@ -430,7 +440,9 @@ def test_provider_error_becomes_a_failed_final_envelope(fake_llm, party_vault):
     final = _final(lines)
     assert final["ok"] is False
     assert "upstream 502" in final["error"]
-    assert [line["type"] for line in lines] == ["start", "final"]
+    assert [line["type"] for line in lines] == [
+        "start", "memory_search", "final",
+    ]
 
 
 def test_error_during_streaming_keeps_the_partial_text(fake_llm, party_vault):
@@ -450,8 +462,10 @@ def test_error_during_streaming_keeps_the_partial_text(fake_llm, party_vault):
 
     lines = _post()
 
-    assert [line["type"] for line in lines] == ["start", "delta", "final"]
-    assert lines[1]["text"] == "Partial "
+    assert [line["type"] for line in lines] == [
+        "start", "memory_search", "delta", "final",
+    ]
+    assert lines[2]["text"] == "Partial "
     assert _final(lines)["ok"] is False
     assert "connection dropped" in _final(lines)["error"]
 
@@ -489,6 +503,7 @@ def test_pause_holds_the_stream_and_continue_releases_the_same_turn(
     fake = fake_llm([_stream_text(["one ", "two ", "three"])])
     gen = _persona_gen()
     run_id = _start_run(gen)
+    assert json.loads(next(gen))["type"] == "memory_search"
 
     try:
         paused = CLIENT.post(f"{URL}/{run_id}/pause").json()
@@ -534,6 +549,7 @@ def test_pausing_between_turns_keeps_the_partial_reply_intact(
     fake_llm([_stream_text(["A ", "B ", "C"])])
     gen = _persona_gen()
     run_id = _start_run(gen)
+    assert json.loads(next(gen))["type"] == "memory_search"
 
     try:
         first = json.loads(next(gen))
@@ -581,6 +597,7 @@ def test_stopping_a_paused_turn_releases_its_worker(
     fake = fake_llm([_stream_text(["one ", "two"])])
     gen = _persona_gen()
     run_id = _start_run(gen)
+    assert json.loads(next(gen))["type"] == "memory_search"
 
     CLIENT.post(f"{URL}/{run_id}/pause")
     assert json.loads(next(gen))["type"] == "paused"
@@ -655,7 +672,8 @@ def test_an_agent_messages_a_peer_and_answers_with_its_reply(
                   user_message="Ask SYRIZA about the budget.")
 
     assert [line["type"] for line in lines] == [
-        "start", "agent_message", "agent_message", "delta", "delta", "final",
+        "start", "memory_search", "agent_message", "agent_message",
+        "delta", "delta", "final",
     ]
     start = lines[0]
     assert start["peers"] == [
@@ -663,7 +681,7 @@ def test_an_agent_messages_a_peer_and_answers_with_its_reply(
         {"agent_id": "syriza_party_agent", "label": "SYRIZA"},
     ]
 
-    sent, received = lines[1], lines[2]
+    sent, received = lines[2], lines[3]
     assert sent["message_id"] == received["message_id"]
     assert sent["direction"] == "sent"
     assert sent["from_agent"] == "nd_party_agent"
@@ -745,7 +763,9 @@ def test_a_solo_agent_is_not_offered_peer_messaging(fake_llm, project_root):
 
     assert lines[0]["peers"] == []
     assert "tools" not in fake.requests[0]
-    assert [line["type"] for line in lines] == ["start", "delta", "final"]
+    assert [line["type"] for line in lines] == [
+        "start", "memory_search", "delta", "final",
+    ]
 
 
 def test_an_unknown_peer_is_a_failed_agent_message_not_a_crash(
@@ -759,9 +779,9 @@ def test_an_unknown_peer_is_a_failed_agent_message_not_a_crash(
                   user_message="Ask the missing agent.")
 
     assert [line["type"] for line in lines] == [
-        "start", "agent_message", "delta", "final",
+        "start", "memory_search", "agent_message", "delta", "final",
     ]
-    failed = lines[1]
+    failed = lines[2]
     assert failed["direction"] == "failed"
     assert failed["to_agent"] == "missing_agent"
     assert failed["text"] == "Are you there?"
@@ -893,17 +913,23 @@ def test_tool_rounds_are_capped_and_the_last_call_cannot_ask_again(
         fake_llm, party_vault):
     fake = fake_llm([
         _tool_stream(), _completion("Reply one."),
-        _tool_stream(), _completion("Reply two."),
+        _tool_stream(agent_id="pasok_party_agent"),
+        _completion("Reply two."),
         _tool_stream(), _completion("Reply three."),
+        # The fourth round is still allowed tools; this call is refused as an
+        # unknown peer, so it costs no peer request. The fifth request must be
+        # made without tools, whatever the model wants.
+        _tool_stream(agent_id="missing_agent"),
         _stream_text(["Final answer."]),
     ])
 
     lines = _post(agent_id="nd_party_agent")
 
-    assert len(fake.requests) == 7
+    assert len(fake.requests) == 8
     main_requests = [request for request in fake.requests
-                     if request["messages"][0]["content"] == ND_PROMPT]
-    assert len(main_requests) == 4
-    assert all("tools" in request for request in main_requests[:3])
+                     if request["messages"][0]["content"]
+                     == _expected_system(ND_PROMPT)]
+    assert len(main_requests) == 5
+    assert all("tools" in request for request in main_requests[:4])
     assert "tools" not in main_requests[-1]
     assert _final(lines)["reply"] == "Final answer."

@@ -236,7 +236,7 @@ def _memory_system_prompt(*, user_id: str, project_id: str,
     try:
         settings = RagSettings.from_env()
         context = consult(
-            user_id=user_id, project_id=project_id,
+            user_id=user_id,
             agent_id=agent.agent_id, query=query, settings=settings)
         info = {
             "used": context.used,

@@ -198,7 +198,7 @@ def run_turn(
         history=_history_for_capital(state.history_for(speaker)),
         settings=settings)
     context = consult_memory(
-        user_id=user_id, project_id=project_id, agent_id=speaker,
+        user_id=user_id, agent_id=speaker,
         query=query, settings=settings, token_capital=capital_before)
     system_prompt = augment_system_prompt(
         agent.system_prompt, context,

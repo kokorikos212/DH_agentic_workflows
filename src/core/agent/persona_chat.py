@@ -273,7 +273,6 @@ def _consult_memory(*, user_id: str, project_id: str, agent: Any,
         settings = RagSettings.from_env()
         context = consult(
             user_id=user_id,
-            project_id=project_id,
             agent_id=agent.agent_id,
             query=message,
             token_capital=remaining_token_capital(

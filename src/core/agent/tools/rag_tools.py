@@ -52,7 +52,6 @@ class SearchPersonaMemoryTool(BaseAgentTool):
         try:
             context = search_memory(
                 user_id=user,
-                project_id=project,
                 agent_id=kwargs["agent_id"],
                 query=kwargs["query"],
                 top_k=kwargs.get("top_k", 4),

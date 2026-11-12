@@ -123,7 +123,7 @@ def _post(user_message, agent_id):
 
 def test_dummy_ingestion_reaches_the_persona_prompt_end_to_end(
         vault, project_root, fake_llm, monkeypatch):
-    ingest_file(user_id="alice", project_id="thesis", path=DATA)
+    ingest_file(user_id="alice", path=DATA)
     monkeypatch.setenv("TALOS_RAG_TOP_K", "2")
     fake = fake_llm([_ScriptedStream([
         _delta("The budget restores per-pupil funding.")])])
@@ -143,7 +143,7 @@ def test_dummy_ingestion_reaches_the_persona_prompt_end_to_end(
 
 def test_the_same_request_as_another_persona_never_sees_her_memory(
         vault, project_root, fake_llm):
-    ingest_file(user_id="alice", project_id="thesis", path=DATA)
+    ingest_file(user_id="alice", path=DATA)
     fake = fake_llm([_ScriptedStream([_delta("I will abstain.")])])
 
     lines = _post(
@@ -180,8 +180,10 @@ def test_the_cli_ingests_into_a_real_project_root_on_disk(tmp_path):
     assert "Exception ignored" not in result.stderr
     payload = json.loads(result.stdout)
     assert payload["ok"] is True
-    assert payload["total"] == 8
-    store_dir = (tmp_path / "data" / "users" / "alice" / "projects"
-                 / "thesis" / "rag" / "qdrant")
-    assert store_dir.is_dir()
-    assert any(store_dir.iterdir()), "the embedded store wrote nothing"
+    assert payload["chunks"] == 8
+    assert "ignored" in payload["warning"]
+    for agent_id in ("dr_eleanor_vance", "test_agent_b"):
+        store_dir = (tmp_path / "data" / "users" / "alice" / "agents"
+                     / agent_id / "rag" / "qdrant")
+        assert store_dir.is_dir()
+        assert any(store_dir.iterdir()), "the embedded store wrote nothing"

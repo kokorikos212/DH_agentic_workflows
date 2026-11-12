@@ -22,8 +22,8 @@ from talos_src.core.experiment.runner import (  # noqa: E402
     run_experiment,
 )
 from talos_src.core.rag.schemas import MemoryChunk  # noqa: E402
-from talos_src.core.rag.service import rag_store_path  # noqa: E402
 from talos_src.core.rag.vector_store import (  # noqa: E402
+    agent_store_path,
     get_store,
     reset_stores,
 )
@@ -56,7 +56,7 @@ def env(tmp_path, monkeypatch):
 def _run(events_out, **overrides):
     kwargs = dict(
         user_id="alice", project_id="thesis", scenario="Harbour",
-        run_id="run1", control=ExperimentControl(),
+        schema="triad", run_id="run1", control=ExperimentControl(),
         active=ActiveExperiments(),
     )
     kwargs.update(overrides)
@@ -66,7 +66,7 @@ def _run(events_out, **overrides):
 
 def _seed_memory(agent_id="alpha",
                  text="Alpha defends the harbour levy as fair."):
-    store = get_store(rag_store_path("alice", "thesis"))
+    store = get_store(agent_store_path("alice", agent_id))
     return store.replace_agent(agent_id, [MemoryChunk(
         chunk_id=f"{agent_id}-01", agent_id=agent_id, topic="Harbour",
         stance="for", text=text,
@@ -126,9 +126,10 @@ def test_a_run_without_memory_uses_the_persona_notes_verbatim(env):
 
 def test_a_retrieval_error_does_not_fail_the_run(env):
     stub, _ = env
-    path = rag_store_path("alice", "thesis")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("not a directory", encoding="utf-8")
+    for agent_id in ("alpha", "beta", "gamma"):
+        path = agent_store_path("alice", agent_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("not a directory", encoding="utf-8")
 
     events = []
     _run(events)

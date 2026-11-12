@@ -19,8 +19,10 @@ import app  # noqa: E402,F401 — binds talos_src
 from src.config import config as dh_config  # noqa: E402
 from talos_src.core.agent.registry import TOOL_REGISTRY  # noqa: E402
 from talos_src.core.rag.ingest import ingest_file  # noqa: E402
-from talos_src.core.rag.service import rag_store_path  # noqa: E402
-from talos_src.core.rag.vector_store import reset_stores  # noqa: E402
+from talos_src.core.rag.vector_store import (  # noqa: E402
+    agent_store_path,
+    reset_stores,
+)
 
 DATA = Path(__file__).parent / "data" / "dummy_persona_stances.json"
 
@@ -47,7 +49,7 @@ def test_tool_is_registered_with_required_query_and_agent_id():
 
 
 def test_dispatch_returns_real_chunks_for_that_agent():
-    ingest_file(user_id="alice", project_id="thesis", path=DATA)
+    ingest_file(user_id="alice", path=DATA)
 
     payload = json.loads(_dispatch(query="education budget",
                                    agent_id="dr_eleanor_vance"))
@@ -68,7 +70,7 @@ def test_invalid_arguments_return_an_error_string_not_an_exception():
 
 
 def test_a_store_error_is_reported_as_json():
-    path = rag_store_path("alice", "thesis")
+    path = agent_store_path("alice", "dr_eleanor_vance")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("not a directory", encoding="utf-8")
 

@@ -76,6 +76,8 @@ class RagSettings:
     top_k: int = 4
     min_score: float = 0.30
     max_chunk_chars: int = 1200
+    trace_max_chunk_chars: int = 4000
+    max_tool_calls: int = 4
     min_token_capital: int = 1024
     token_capital: int = 6000
 
@@ -93,6 +95,11 @@ class RagSettings:
                                  minimum=0.0, maximum=1.0),
             max_chunk_chars=_env_int("TALOS_RAG_MAX_CHUNK_CHARS", 1200,
                                      minimum=100, maximum=8000),
+            trace_max_chunk_chars=_env_int(
+                "TALOS_RAG_TRACE_MAX_CHUNK_CHARS", 4000,
+                minimum=100, maximum=20_000),
+            max_tool_calls=_env_int("TALOS_RAG_MAX_TOOL_CALLS", 4,
+                                    minimum=0, maximum=20),
             min_token_capital=_env_int("TALOS_RAG_MIN_TOKEN_CAPITAL", 1024,
                                        minimum=0, maximum=100_000),
             token_capital=_env_int("TALOS_RAG_TOKEN_CAPITAL", 6000,

@@ -25,9 +25,13 @@ from talos_src.core.experiment.branching import (  # noqa: E402
 from talos_src.core.experiment.vault import vault_root  # noqa: E402
 from talos_src.core.rag.embeddings import get_embedding_model  # noqa: E402
 from talos_src.core.rag.schemas import MemoryChunk  # noqa: E402
-from talos_src.core.rag.service import consult, rag_store_path  # noqa: E402
+from talos_src.core.rag.service import consult  # noqa: E402
 from talos_src.core.rag.settings import RagSettings  # noqa: E402
-from talos_src.core.rag.vector_store import get_store, reset_stores  # noqa: E402
+from talos_src.core.rag.vector_store import (  # noqa: E402
+    agent_store_path,
+    get_store,
+    reset_stores,
+)
 from talos_src.core.vault.agents import load_agents  # noqa: E402
 from tests.deliberation_stub import LoopbackServer  # noqa: E402
 
@@ -57,7 +61,7 @@ def env(tmp_path, monkeypatch):
         _note("beta", "You are Beta, an education advocate."),
         encoding="utf-8")
 
-    get_store(rag_store_path("alice", "thesis")).replace_agent(
+    get_store(agent_store_path("alice", "alpha")).replace_agent(
         "alpha", [MemoryChunk(
             chunk_id="alpha-edu-01", agent_id="alpha",
             topic="Education funding", stance="for",

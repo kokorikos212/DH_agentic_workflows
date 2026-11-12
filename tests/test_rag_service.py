@@ -3,7 +3,8 @@
 Order matters and is asserted here: disabled, empty query, no memory, low
 token capital, relevance floor. The no-memory check must short-circuit
 before the embedding model is loaded, and a broken store must surface as a
-reported error — never as a failed chat turn.
+reported error — never as a failed chat turn. Every decision taken after the
+count reports the count, so the UI can say what the agent could have drawn on.
 """
 
 import sys
@@ -19,12 +20,12 @@ import app  # noqa: E402,F401 — binds talos_src
 
 from src.config import config as dh_config  # noqa: E402
 from talos_src.core.rag.ingest import ingest_file  # noqa: E402
-from talos_src.core.rag.service import (  # noqa: E402
-    consult,
-    rag_store_path,
-)
+from talos_src.core.rag.service import consult  # noqa: E402
 from talos_src.core.rag.settings import RagSettings  # noqa: E402
-from talos_src.core.rag.vector_store import reset_stores  # noqa: E402
+from talos_src.core.rag.vector_store import (  # noqa: E402
+    agent_store_path,
+    reset_stores,
+)
 
 DATA = Path(__file__).parent / "data" / "dummy_persona_stances.json"
 
@@ -36,6 +37,10 @@ def _clean(tmp_path, monkeypatch):
     reset_stores()
 
 
+def _seed():
+    return ingest_file(user_id="alice", path=DATA)
+
+
 def test_no_store_returns_no_memory_without_loading_the_model(monkeypatch):
     def _model_loaded_anyway(name):
         raise AssertionError("the embedding model must not load")
@@ -44,42 +49,42 @@ def test_no_store_returns_no_memory_without_loading_the_model(monkeypatch):
         "talos_src.core.rag.vector_store.get_embedding_model",
         _model_loaded_anyway)
 
-    context = consult(user_id="alice", project_id="thesis",
-                      agent_id="ghost", query="budget")
+    context = consult(user_id="alice", agent_id="ghost", query="budget")
 
     assert context.used is False
     assert context.reason == "no-memory"
+    assert context.memory_count == 0
 
 
 def test_low_token_capital_skips_a_persona_that_has_memory():
-    ingest_file(user_id="alice", project_id="thesis", path=DATA)
+    _seed()
 
-    context = consult(user_id="alice", project_id="thesis",
-                      agent_id="dr_eleanor_vance", query="education budget",
-                      token_capital=10)
+    context = consult(user_id="alice", agent_id="dr_eleanor_vance",
+                      query="education budget", token_capital=10)
 
     assert context.used is False
     assert context.reason == "low-token-capital"
+    assert context.memory_count == 4
 
 
 def test_relevance_floor_drops_weak_matches():
-    ingest_file(user_id="alice", project_id="thesis", path=DATA)
+    _seed()
     settings = replace(RagSettings.from_env(), min_score=0.99)
 
-    context = consult(user_id="alice", project_id="thesis",
-                      agent_id="dr_eleanor_vance", query="education budget",
-                      settings=settings)
+    context = consult(user_id="alice", agent_id="dr_eleanor_vance",
+                      query="education budget", settings=settings)
 
     assert context.used is False
     assert context.reason == "low-relevance"
     assert context.chunks  # the chunks existed; the floor rejected them
+    assert context.memory_count == 4
 
 
 def test_consult_returns_ranked_chunks_for_the_named_agent():
-    ingest_file(user_id="alice", project_id="thesis", path=DATA)
+    _seed()
 
     context = consult(
-        user_id="alice", project_id="thesis", agent_id="dr_eleanor_vance",
+        user_id="alice", agent_id="dr_eleanor_vance",
         query="How will you vote on the education budget?")
 
     assert context.used is True
@@ -90,36 +95,39 @@ def test_consult_returns_ranked_chunks_for_the_named_agent():
     scores = [chunk.score for chunk in context.chunks]
     assert scores == sorted(scores, reverse=True)
     assert context.elapsed_ms >= 0
+    assert context.memory_count == 4
 
 
 def test_a_broken_store_is_reported_not_raised():
-    path = rag_store_path("alice", "thesis")
+    path = agent_store_path("alice", "dr_eleanor_vance")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("not a directory", encoding="utf-8")
 
-    context = consult(user_id="alice", project_id="thesis",
-                      agent_id="dr_eleanor_vance", query="budget")
+    context = consult(user_id="alice", agent_id="dr_eleanor_vance",
+                      query="budget")
 
     assert context.used is False
     assert context.reason == "error"
+    assert context.memory_count is None
     assert "rag" in context.error
 
 
 def test_disabled_settings_skip_everything():
-    ingest_file(user_id="alice", project_id="thesis", path=DATA)
+    _seed()
     settings = replace(RagSettings.from_env(), enabled=False)
 
-    context = consult(user_id="alice", project_id="thesis",
-                      agent_id="dr_eleanor_vance", query="education budget",
-                      settings=settings)
+    context = consult(user_id="alice", agent_id="dr_eleanor_vance",
+                      query="education budget", settings=settings)
 
     assert context.used is False
     assert context.reason == "disabled"
+    assert context.memory_count is None
 
 
 def test_a_blank_query_is_not_sent_to_the_store():
-    context = consult(user_id="alice", project_id="thesis",
-                      agent_id="dr_eleanor_vance", query="   ")
+    context = consult(user_id="alice", agent_id="dr_eleanor_vance",
+                      query="   ")
 
     assert context.used is False
     assert context.reason == "no-query"
+    assert context.memory_count is None

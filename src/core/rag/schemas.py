@@ -11,7 +11,7 @@ defeat the cross-persona isolation filter.
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -84,6 +84,9 @@ class RetrievalContext(BaseModel):
     chunks: List[RetrievedChunk] = Field(default_factory=list)
     used: bool = False
     reason: str = ""
+    # ``None`` means the gate never counted (disabled, blank query, error);
+    # ``0`` means it counted and the agent has no stored records.
+    memory_count: Optional[int] = None
     elapsed_ms: int = 0
     error: str = ""
 

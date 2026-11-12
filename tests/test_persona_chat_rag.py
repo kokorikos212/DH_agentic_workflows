@@ -25,8 +25,10 @@ import src.auth_keys  # noqa: E402,F401 — the patched lookup target
 import src.config  # noqa: E402,F401 — the patched project root
 
 from talos_src.core.rag.ingest import ingest_file  # noqa: E402
-from talos_src.core.rag.service import rag_store_path  # noqa: E402
-from talos_src.core.rag.vector_store import reset_stores  # noqa: E402
+from talos_src.core.rag.vector_store import (  # noqa: E402
+    agent_store_path,
+    reset_stores,
+)
 
 CLIENT = TestClient(app)
 URL = "/api/discourse/canvas-agent-chat"
@@ -152,7 +154,7 @@ def _post(user_message, agent_id):
 
 def test_a_counterargument_turn_carries_the_personas_beliefs(
         vault, project_root, fake_llm):
-    ingest_file(user_id="alice", project_id="thesis", path=DATA)
+    ingest_file(user_id="alice", path=DATA)
     fake = fake_llm([_stream_text("The budget restores per-pupil funding.")])
 
     lines = _post("The budget is reckless — defend your vote.",
@@ -185,7 +187,7 @@ def test_a_persona_without_memory_keeps_the_original_prompt(
 
 def test_a_broken_store_is_reported_and_the_turn_still_answers(
         vault, project_root, fake_llm):
-    path = rag_store_path("alice", "thesis")
+    path = agent_store_path("alice", "dr_eleanor_vance")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("not a directory", encoding="utf-8")
     fake = fake_llm([_stream_text("Still answering.")])
@@ -204,7 +206,7 @@ def test_a_broken_store_is_reported_and_the_turn_still_answers(
 
 def test_one_personas_memory_never_reaches_another(
         vault, project_root, fake_llm):
-    ingest_file(user_id="alice", project_id="thesis", path=DATA)
+    ingest_file(user_id="alice", path=DATA)
     fake = fake_llm([_stream_text("I will abstain.")])
 
     lines = _post("Defend the education budget.",

@@ -29,6 +29,8 @@ def test_settings_defaults_are_local_and_enabled():
     assert settings.max_chunk_chars >= 100
     assert settings.min_token_capital > 0
     assert settings.token_capital > settings.min_token_capital
+    assert settings.trace_max_chunk_chars == 4000
+    assert settings.max_tool_calls == 4
 
 
 def test_settings_read_env_overrides(monkeypatch):
@@ -37,6 +39,8 @@ def test_settings_read_env_overrides(monkeypatch):
     monkeypatch.setenv("TALOS_RAG_MIN_SCORE", "0.5")
     monkeypatch.setenv("TALOS_RAG_EMBEDDING_MODEL", "BAAI/bge-m3")
     monkeypatch.setenv("TALOS_RAG_COLLECTION", "other_memory")
+    monkeypatch.setenv("TALOS_RAG_TRACE_MAX_CHUNK_CHARS", "2000")
+    monkeypatch.setenv("TALOS_RAG_MAX_TOOL_CALLS", "2")
 
     settings = RagSettings.from_env()
 
@@ -45,6 +49,8 @@ def test_settings_read_env_overrides(monkeypatch):
     assert settings.min_score == 0.5
     assert settings.embedding_model == "BAAI/bge-m3"
     assert settings.collection == "other_memory"
+    assert settings.trace_max_chunk_chars == 2000
+    assert settings.max_tool_calls == 2
 
 
 def test_settings_refuse_a_non_numeric_override(monkeypatch):

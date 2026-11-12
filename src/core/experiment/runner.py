@@ -220,39 +220,51 @@ def _resolve_clients(user_id: str,
     return clients
 
 
-def _memory_system_prompt(*, user_id: str, project_id: str,
-                          agent: SchemaAgent, query: str,
-                          ) -> Tuple[str, Dict[str, Any]]:
-    """Retrieve the speaker's stored positions for this call.
+def _memory_for_turn(*, user_id: str, agent: SchemaAgent, query: str,
+                     prompt: str):
+    """Compose the speaker's memory-aware prompt and its trace.
 
-    Returns ``(system_prompt, rag_info)``; never raises. A persona with no
-    memory gets its note's prompt back byte-for-byte, so an experiment
-    without ingested memory is unchanged.
+    The token capital is estimated from the prompt this call is actually
+    about to send, with the status block's size reserved, so a statement
+    that would crowd out the reply does not pay for retrieval. Never raises:
+    a memory failure becomes an error trace and the note's own prompt.
     """
-    from ..rag.prompts import augment_system_prompt
-    from ..rag.service import consult
-    from ..rag.settings import RagSettings
+    from ..rag.prompts import MEMORY_STATUS_RESERVE_CHARS
+    from ..rag.schemas import RetrievalContext
+    from ..rag.service import remaining_token_capital
+    from ..rag.settings import REASON_ERROR, RagSettings
+    from ..rag.trace import trace_for
+    from ..rag.turn import MemoryTurn, prepare_turn
 
     try:
         settings = RagSettings.from_env()
-        context = consult(
+        capital = remaining_token_capital(
+            system_prompt=agent.system_prompt, message=prompt,
+            history=None, settings=settings,
+            reserve_chars=MEMORY_STATUS_RESERVE_CHARS)
+        return prepare_turn(
             user_id=user_id,
-            agent_id=agent.agent_id, query=query, settings=settings)
-        info = {
-            "used": context.used,
-            "reason": context.reason,
-            "chunk_ids": context.chunk_ids,
-            "error": context.error,
-        }
-        return (augment_system_prompt(agent.system_prompt, context,
-                                      max_chunk_chars=settings.max_chunk_chars),
-                info)
+            agent_id=agent.agent_id,
+            system_prompt=agent.system_prompt,
+            query=query,
+            message=prompt,
+            token_capital=capital,
+            allow_tool=False,
+            settings=settings,
+        )
     except Exception as exc:  # noqa: BLE001 — memory must not fail a run
         logger.warning("[rag] gate failed for %s: %s", agent.agent_id, exc)
-        return agent.system_prompt, {
-            "used": False, "reason": "error", "chunk_ids": [],
-            "error": str(exc),
-        }
+        settings = RagSettings()
+        context = RetrievalContext(
+            agent_id=agent.agent_id, query=query, used=False,
+            reason=REASON_ERROR, memory_count=None,
+            error=f"rag settings failed: {exc}")
+        return MemoryTurn(
+            prompt=agent.system_prompt,
+            trace=trace_for(context, via="automatic", settings=settings),
+            tool_available=False,
+            context=context,
+        )
 
 
 def run_experiment(*, user_id: str, project_id: str, scenario: str,
@@ -316,10 +328,10 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
                    "index": index, "total": total_cast}
             client, model = clients[agent.model]
             prompt = build_consideration_prompt(plan.scenario)
-            system_prompt, rag_info = _memory_system_prompt(
-                user_id=user_id, project_id=project_id, agent=agent,
-                query=plan.scenario.topic)
-            result = _complete(client, model, system_prompt, prompt,
+            memory_turn = _memory_for_turn(
+                user_id=user_id, agent=agent,
+                query=plan.scenario.topic, prompt=prompt)
+            result = _complete(client, model, memory_turn.prompt, prompt,
                                agent.temperature, clock)
             if not result.ok or not result.text:
                 raise ExperimentError(
@@ -346,7 +358,8 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
                    "agent_id": agent.agent_id, "label": agent.label,
                    "target": None, "text": result.text,
                    "chars": len(result.text), "metrics": asdict(metrics),
-                   "rag": rag_info}
+                   "rag": memory_turn.trace,
+                   "memory": [memory_turn.trace]}
 
         _raise_if_cancelled(control)
         yield {"type": "phase", "phase": "statements", "index": 0,
@@ -370,10 +383,9 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
             query = plan.scenario.topic
             if incoming:
                 query = f"{query}\n\n{incoming}"
-            system_prompt, rag_info = _memory_system_prompt(
-                user_id=user_id, project_id=project_id, agent=speaker,
-                query=query)
-            result = _complete(client, model, system_prompt, prompt,
+            memory_turn = _memory_for_turn(
+                user_id=user_id, agent=speaker, query=query, prompt=prompt)
+            result = _complete(client, model, memory_turn.prompt, prompt,
                                speaker.temperature, clock)
             if not result.ok or not result.text:
                 raise ExperimentError(
@@ -386,7 +398,7 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
             if len(text) > plan.max_chars:
                 shorten = build_shorten_prompt(text, len(text),
                                                plan.max_chars)
-                shortened = _complete(client, model, system_prompt,
+                shortened = _complete(client, model, memory_turn.prompt,
                                       shorten, speaker.temperature, clock)
                 if not shortened.ok or not shortened.text:
                     raise ExperimentError(
@@ -419,7 +431,8 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
                    "agent_id": speaker.agent_id, "label": speaker.label,
                    "target": target.agent_id if target else None,
                    "text": text, "chars": len(text),
-                   "metrics": asdict(metrics), "rag": rag_info}
+                   "metrics": asdict(metrics), "rag": memory_turn.trace,
+                   "memory": [memory_turn.trace]}
             incoming = text
             turns_completed += 1
 

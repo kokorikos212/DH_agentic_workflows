@@ -104,13 +104,41 @@ def test_the_runner_injects_a_personas_memory_before_its_call(env):
 
     alpha = _turn(second, "consideration", "alpha")
     assert alpha["rag"]["used"] is True
-    assert alpha["rag"]["chunk_ids"] == ["alpha-01"]
+    assert [chunk["chunk_id"] for chunk in alpha["rag"]["chunks"]] == [
+        "alpha-01"]
+    assert alpha["memory"] == [alpha["rag"]]
     system = _system_prompt(stub.state.requests[before:], PRIVATE_MARKER)
     assert "[SYSTEM CONTEXT - RETRIEVED PERSONA BELIEFS]:" in system
     assert "Alpha defends the harbour levy as fair." in system
 
     statement = _turn(second, "statement", "alpha")
     assert statement["rag"]["used"] is True
+
+
+def test_a_turn_event_carries_full_chunk_records(env):
+    _seed_memory()
+    events = []
+    _run(events)
+
+    turn = _turn(events, "consideration", "alpha")
+    chunk = turn["rag"]["chunks"][0]
+    assert chunk["chunk_id"] == "alpha-01"
+    assert "Alpha defends the harbour levy" in chunk["text"]
+    assert turn["rag"]["memory_count"] == 1
+    assert turn["memory"] == [turn["rag"]]
+
+
+def test_a_statement_gate_sees_the_token_capital(env, monkeypatch):
+    _seed_memory()
+    monkeypatch.setenv("TALOS_RAG_MIN_TOKEN_CAPITAL", str(10 ** 9))
+
+    events = []
+    _run(events)
+
+    statement = _turn(events, "statement", "alpha")
+    assert statement["rag"]["reason"] == "low-token-capital"
+    assert statement["memory"] == [statement["rag"]]
+    assert statement["rag"]["chunks"] == []
 
 
 def test_a_run_without_memory_uses_the_persona_notes_verbatim(env):

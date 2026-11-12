@@ -19,12 +19,16 @@ import json
 import math
 import time
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from ..rag.prompts import augment_system_prompt
+from ..rag.prompts import MEMORY_STATUS_RESERVE_CHARS
 from ..rag.schemas import RetrievalContext
 from ..rag.service import remaining_token_capital
 from ..rag.settings import RagSettings
+from ..rag.turn import prepare_turn
+from ..rag.vector_store import memory_count_for
+from ..vault.agents import resolve_agent_note
 
 SYSTEM_1 = "SYSTEM_1"
 SYSTEM_2 = "SYSTEM_2"
@@ -104,6 +108,11 @@ class TurnRecord:
     rag_chunks_retrieved: List[str]
     rag_reason: str
     token_capital_remaining: int
+    memory: Dict[str, Any]
+    rag_query: str
+    rag_used: bool
+    memory_count: Optional[int]
+    rag_chunks: List[Dict[str, Any]]
     prompt_tokens: Optional[int] = None
     completion_tokens: Optional[int] = None
     elapsed_ms: int = 0
@@ -188,6 +197,7 @@ def run_turn(
     query_parts = [state.topic, state.event,
                    _last_incoming(state, speaker)]
     query = "\n\n".join(part for part in query_parts if part)
+    history = state.history_for(speaker)
     draft_chars = max(400, max_context_tokens * 4
                       - len(agent.system_prompt) - 600)
     draft_prompt = build_turn_prompt(
@@ -195,14 +205,16 @@ def run_turn(
         max_chars=draft_chars)
     capital_before = remaining_token_capital(
         system_prompt=agent.system_prompt, message=draft_prompt,
-        history=_history_for_capital(state.history_for(speaker)),
-        settings=settings)
-    context = consult_memory(
+        history=_history_for_capital(history),
+        settings=settings, reserve_chars=MEMORY_STATUS_RESERVE_CHARS)
+    memory_turn = prepare_turn(
         user_id=user_id, agent_id=speaker,
-        query=query, settings=settings, token_capital=capital_before)
-    system_prompt = augment_system_prompt(
-        agent.system_prompt, context,
-        max_chunk_chars=settings.max_chunk_chars)
+        system_prompt=agent.system_prompt, query=query,
+        message=draft_prompt, history=_history_for_capital(history),
+        token_capital=capital_before, allow_tool=False,
+        settings=settings, consult_fn=consult_memory)
+    trace = memory_turn.trace
+    system_prompt = memory_turn.prompt
 
     max_chars = max(400, max_context_tokens * 4 - len(system_prompt) - 600)
     prompt = build_turn_prompt(
@@ -210,8 +222,7 @@ def run_turn(
         max_chars=max_chars)
     capital = remaining_token_capital(
         system_prompt=system_prompt, message=prompt,
-        history=_history_for_capital(state.history_for(speaker)),
-        settings=settings)
+        history=_history_for_capital(history), settings=settings)
 
     started = clock()
     completion = complete(system_prompt, prompt, temperature)
@@ -223,10 +234,16 @@ def run_turn(
     record = TurnRecord(
         branch_id=branch_id, step=state.step + 1, speaker=speaker,
         utterance_text=text,
-        mode_used=SYSTEM_2 if context.used else SYSTEM_1,
-        rag_chunks_retrieved=context.chunk_ids,
-        rag_reason=context.reason,
+        mode_used=SYSTEM_2 if trace["used"] else SYSTEM_1,
+        rag_chunks_retrieved=[chunk["chunk_id"]
+                              for chunk in trace["chunks"]],
+        rag_reason=trace["reason"],
         token_capital_remaining=capital,
+        memory=trace,
+        rag_query=trace["query"],
+        rag_used=trace["used"],
+        memory_count=trace["memory_count"],
+        rag_chunks=trace["chunks"],
         prompt_tokens=completion.prompt_tokens,
         completion_tokens=completion.completion_tokens,
         elapsed_ms=elapsed_ms)
@@ -294,6 +311,31 @@ def _agent_map(agents: Sequence[Any]) -> Dict[str, Any]:
     if len(agents) != 2:
         raise BranchingError("exactly two agents are required")
     return {agent.agent_id: agent for agent in agents}
+
+
+def _agent_report(user_id: str, agent: Any) -> Dict[str, Any]:
+    """The report's agent block: who spoke, from which note, with how much memory.
+
+    Both lookups are fail-soft. A report still has to be written when an
+    agent is vault-only or a store is unreadable; an empty note and a zero
+    count are the honest answers there.
+    """
+    try:
+        note = resolve_agent_note(user_id, agent.agent_id).note_path
+        note_text = Path(note).as_posix()
+    except Exception:  # noqa: BLE001 — a missing note must not fail a report
+        note_text = ""
+    try:
+        count = memory_count_for(user_id, agent.agent_id)
+    except Exception:  # noqa: BLE001 — an unreadable store is not zero records
+        count = 0
+    return {
+        "label": agent.label,
+        "model": agent.model,
+        "agent_id": agent.agent_id,
+        "note": note_text,
+        "memory_count": count,
+    }
 
 
 def run_experiment(
@@ -392,10 +434,8 @@ def run_experiment(
         "schema": "branching_deliberation/v1",
         "topic": topic,
         "agents": {
-            agent_a.agent_id: {"label": agent_a.label,
-                               "model": agent_a.model},
-            agent_b.agent_id: {"label": agent_b.label,
-                               "model": agent_b.model},
+            agent_a.agent_id: _agent_report(user_id, agent_a),
+            agent_b.agent_id: _agent_report(user_id, agent_b),
         },
         "config": {
             "turns_per_agent": turns_per_agent,

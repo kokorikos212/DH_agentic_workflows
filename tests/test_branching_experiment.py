@@ -197,7 +197,9 @@ def test_the_report_carries_the_required_turn_fields():
     report = _run(provider, consult)
 
     required = {"branch_id", "mode_used", "rag_chunks_retrieved",
-                "token_capital_remaining", "utterance_text"}
+                "token_capital_remaining", "utterance_text",
+                "memory", "rag_query", "rag_used", "memory_count",
+                "rag_chunks"}
     for section in [report["baseline"]["turns"]] + [
             branch["turns"] for branch in report["branches"].values()]:
         for turn in section:

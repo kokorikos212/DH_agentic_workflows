@@ -6,8 +6,9 @@ the canvas. The transport is newline-delimited JSON, the same framing the
 agent subsystem already streams:
 
 * ``{"type": "start", "run_id", "agent_id", "label", "model", "temperature"}``
-* ``{"type": "memory_search", "agent_id", "trace": {...}}`` — once for the
-  automatic retrieval before the first token, then once per tool call
+* ``{"type": "memory_search", "run_id", "agent_id", "trace": {...}}`` —
+  once for the automatic retrieval before the first token, then once per
+  tool call
 * ``{"type": "paused" | "resumed", "run_id": "..."}`` around a held stream
 * ``{"type": "delta", "text": "..."}``
 * ``{"type": "agent_message", ...}`` for each leg of a peer consultation
@@ -495,6 +496,7 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
         # first token: the agent consulted its archive, here is what it did.
         yield _envelope({
             "type": "memory_search",
+            "run_id": run_id,
             "agent_id": caller.agent_id,
             "trace": trace,
         })
@@ -651,6 +653,7 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
                     memory_traces.append(tool_trace)
                     yield _envelope({
                         "type": "memory_search",
+                        "run_id": run_id,
                         "agent_id": caller.agent_id,
                         "trace": tool_trace,
                     })

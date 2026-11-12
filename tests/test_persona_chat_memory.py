@@ -147,6 +147,21 @@ def test_the_automatic_trace_arrives_between_start_and_first_delta(env):
     assert trace["memory_count"] == 2
 
 
+def test_memory_search_envelopes_carry_the_run_id(env):
+    """The dock groups traces by turn; the turn id is the run id."""
+    events = _stream(
+        env, "What is your record on education?",
+        script=[_tool_stream(json.dumps({"query": "education"})),
+                _text_stream("As the record shows.")])
+
+    start = next(event for event in events if event["type"] == "start")
+    searches = [event for event in events
+                if event["type"] == "memory_search"]
+    assert [event["trace"]["via"] for event in searches] == [
+        "automatic", "tool"]
+    assert [event["run_id"] for event in searches] == [start["run_id"]] * 2
+
+
 def test_final_carries_rag_and_every_trace(env):
     final = _stream(env, "education", script=[_text_stream("Yes.")])[-1]
 

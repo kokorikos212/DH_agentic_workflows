@@ -95,6 +95,16 @@ class _LoopbackHandler(BaseHTTPRequestHandler):
         if response is None:  # the requested call closes the connection
             return
         status, body = response
+        if payload.get("stream"):
+            # The persona chat always streams. Serve the same content as an
+            # SSE chat-completion stream, so a browser-surface test can point
+            # a real SDK at this server the way a deliberation test does.
+            if status != 200:
+                self._send_json(status, body)
+                return
+            content = body["choices"][0]["message"]["content"]
+            self._send_stream(payload, content)
+            return
         self._send_json(status, body)
 
     # ── request plumbing ────────────────────────────────────────────────────
@@ -195,6 +205,38 @@ class _LoopbackHandler(BaseHTTPRequestHandler):
         # No status line and no body: the client sees the socket close and the
         # SDK reports ``APIConnectionError``.
         self.close_connection = True
+
+    def _send_stream(self, payload: Dict[str, Any], content: str) -> None:
+        """Write one OpenAI `chat.completion.chunk` SSE stream."""
+        model = str(payload.get("model") or "loopback")
+        base = {
+            "id": f"chatcmpl-loopback-{time.monotonic_ns()}",
+            "object": "chat.completion.chunk",
+            "created": int(time.time()),
+            "model": model,
+        }
+
+        def frame(delta: Dict[str, Any],
+                  finish: Optional[str] = None) -> bytes:
+            body = {**base, "choices": [{
+                "index": 0, "delta": delta, "finish_reason": finish}]}
+            return f"data: {json.dumps(body)}\n\n".encode("utf-8")
+
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(frame({"role": "assistant", "content": ""}))
+            self.wfile.write(frame({"content": content}))
+            self.wfile.write(frame({}, "stop"))
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        finally:
+            self.close_connection = True
 
     def _send_json(self, status: int, body: Dict[str, Any]) -> None:
         data = json.dumps(body).encode("utf-8")

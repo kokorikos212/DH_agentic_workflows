@@ -16,6 +16,8 @@ export default function MemoryTelemetryDock({
   isStreaming?: boolean;
 }) {
   const { searches, records } = memoryTraceCounts(traces);
+  const searchWord = searches === 1 ? 'search' : 'searches';
+  const recordWord = records === 1 ? 'record' : 'records';
   return (
     <details data-memory-dock className="group border-t border-slate-800/80">
       <summary className="flex cursor-pointer select-none list-none items-center gap-1.5 px-3 py-1.5 font-mono text-[10px] text-slate-500 hover:text-slate-300">
@@ -27,9 +29,9 @@ export default function MemoryTelemetryDock({
           <span>no searches yet</span>
         ) : (
           <>
-            <span>{searches} searches</span>
+            <span>{searches} {searchWord}</span>
             <span className="text-slate-600">·</span>
-            <span>{records} records</span>
+            <span>{records} {recordWord}</span>
             {isStreaming ? (
               <span className="animate-pulse text-sky-400">searching…</span>
             ) : null}

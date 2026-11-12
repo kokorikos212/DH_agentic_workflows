@@ -23,6 +23,7 @@ prompt composition and the trace shape, see [RAG.md](RAG.md).
 6. [Ingesting and removing beliefs](#6-ingesting-and-removing-beliefs)
 7. [Isolation and locking](#7-isolation-and-locking)
 8. [Operating rules](#8-operating-rules)
+9. [Reading the chat: citations and telemetry](#9-reading-the-chat-citations-and-telemetry)
 
 ---
 
@@ -219,3 +220,45 @@ ingest.
   binding body is a pointer; the canonical record is the prompt.
 - **Ids are refused, not repaired.** A rejected `agent_id` is a caller bug;
   fix the caller rather than loosening the validator.
+
+## 9. Reading the chat: citations and telemetry
+
+The interrogation panel shows memory rather than describing it. Both
+surfaces read the same `memory_search` traces the turn already streamed;
+nothing is re-queried for display.
+
+- **Citations.** An agent may cite a record as `[chunk_id]`. The reply
+  renders an id as a chip only when that turn's trace actually returned
+  the chunk; the chip opens the stored record (topic, stance, metadata,
+  full text, score) on hover or focus. An id the trace never returned
+  stays literal text and is counted under the reply as "N citations not
+  found in this turn's records" — a fabricated citation is never dressed
+  as a verified one.
+- **Per-reply cell.** A collapsed `Memory · N searches · M records`
+  summary expands to one row per search: `AUTOMATIC` or `TOOL`, the
+  query, the decision (`retrieved`, `low-relevance`, `no-relevant-memory`,
+  `low-token-capital`, `no-archive`, `error`), records available,
+  elapsed ms, token capital, and the returned chunks with their scores.
+  A retrieval failure is a visible line, not a silent empty cell.
+- **Session dock.** The panel's `Memory telemetry` dock aggregates every
+  trace in the conversation — including a peer agent's card — so the
+  agent's searches are inspectable after the turn, not only while it
+  streams.
+
+The decision vocabulary and the trace shape are defined in
+[RAG.md](RAG.md). `memory_count=None` reads as "not counted"; `0` means a
+counted, empty archive.
+
+### Verifying the surface
+
+`scripts/prove_memory_ui.py` is the end-to-end proof. It seeds a temp
+project root with a `zoe_proof` vault note, ingests two stance files
+through `scripts/rag_ingest.py`, starts the real app against a loopback
+OpenAI-compatible server, and drives the built proof page
+(`frontend/proof/memory-proof.html`) in headless Chrome over CDP. The
+scripted reply cites a real record and one invented id, so the run
+asserts both the positive path (chip, popover, trace rows, dock) and the
+negative one (literal text, "not found" count). It writes three
+screenshots under `artifacts/memory-proof/` and prints
+`{"ok": true, "checks": [...]}`; a failed check exits non-zero. Build
+the frontend first (`cd frontend && npm run build`).

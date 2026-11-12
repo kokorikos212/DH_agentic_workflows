@@ -13,6 +13,15 @@ export default defineConfig(() => {
       // told to — without emptyOutDir a stale bundle would survive a rebuild.
       outDir: path.resolve(__dirname, '..', 'dist'),
       emptyOutDir: true,
+      rollupOptions: {
+        // The memory proof surface is a separate page served from dist/;
+        // building it beside the app keeps the proof real (same overlay,
+        // same API client) without adding a dev-only route to the studio.
+        input: {
+          main: path.resolve(__dirname, 'index.html'),
+          proof: path.resolve(__dirname, 'proof', 'memory-proof.html'),
+        },
+      },
     },
     plugins: [react(), tailwindcss()],
     resolve: {

@@ -10,12 +10,19 @@ defeat the cross-persona isolation filter.
 
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 RESERVED_METADATA_KEYS = frozenset(
     {"chunk_id", "agent_id", "topic", "stance", "text"})
+
+# The same grammar the chat UI uses to turn ``[id]`` into a source chip.
+# A record whose id could never be cited is a data error: it would be
+# retrievable and quotable but invisible as a link, so refuse it at ingest.
+CITATION_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._:-]{1,79}$"
+_CITATION_ID_RE = re.compile(CITATION_ID_PATTERN)
 
 
 class MemoryChunk(BaseModel):
@@ -30,7 +37,20 @@ class MemoryChunk(BaseModel):
     text: str
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
-    @field_validator("chunk_id", "agent_id", "topic", "stance", "text")
+    @field_validator("chunk_id")
+    @classmethod
+    def _citable_chunk_id(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("chunk_id must not be blank")
+        if not _CITATION_ID_RE.fullmatch(stripped):
+            raise ValueError(
+                "chunk_id must be citable: 2-80 characters of letters, "
+                "digits, '.', '_', ':' or '-', starting with a letter or "
+                "digit")
+        return stripped
+
+    @field_validator("agent_id", "topic", "stance", "text")
     @classmethod
     def _not_blank(cls, value: str) -> str:
         stripped = value.strip()

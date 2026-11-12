@@ -37,13 +37,13 @@ def test_memory_chunk_accepts_the_phase_a_shape():
 
 def test_memory_chunk_refuses_reserved_metadata_keys():
     with pytest.raises(ValidationError, match="reserved"):
-        MemoryChunk(chunk_id="c", agent_id="a", topic="t", stance="for",
+        MemoryChunk(chunk_id="c1", agent_id="a", topic="t", stance="for",
                     text="x", metadata={"agent_id": "someone-else"})
 
 
 def test_memory_chunk_refuses_blank_fields():
     for field in ("chunk_id", "agent_id", "topic", "stance", "text"):
-        payload = dict(chunk_id="c", agent_id="a", topic="t",
+        payload = dict(chunk_id="c1", agent_id="a", topic="t",
                        stance="for", text="x")
         payload[field] = "   "
         with pytest.raises(ValidationError):
@@ -51,14 +51,28 @@ def test_memory_chunk_refuses_blank_fields():
 
 
 def test_memory_chunk_strips_surrounding_whitespace():
-    chunk = MemoryChunk(chunk_id=" c ", agent_id=" a ", topic=" t ",
+    chunk = MemoryChunk(chunk_id=" c1 ", agent_id=" a ", topic=" t ",
                         stance=" for ", text=" x ")
     assert (chunk.chunk_id, chunk.agent_id, chunk.topic, chunk.stance,
-            chunk.text) == ("c", "a", "t", "for", "x")
+            chunk.text) == ("c1", "a", "t", "for", "x")
+
+
+@pytest.mark.parametrize("bad", ["c", "", "a" * 81, "../x", "has space",
+                                 "[brackets]", "a/b"])
+def test_chunk_id_must_be_citable(bad):
+    with pytest.raises(ValidationError, match="chunk_id"):
+        MemoryChunk(chunk_id=bad, agent_id="a", topic="t", stance="for",
+                    text="x")
+
+
+def test_chunk_id_accepts_dots_colons_and_hyphens():
+    chunk = MemoryChunk(chunk_id="zoe-07-04.v2:final", agent_id="a",
+                        topic="t", stance="for", text="x")
+    assert chunk.chunk_id == "zoe-07-04.v2:final"
 
 
 def test_retrieved_chunk_carries_a_similarity_score():
-    chunk = RetrievedChunk(chunk_id="c", agent_id="a", topic="t",
+    chunk = RetrievedChunk(chunk_id="c1", agent_id="a", topic="t",
                            stance="for", text="x", score=0.75)
     assert chunk.score == 0.75
 

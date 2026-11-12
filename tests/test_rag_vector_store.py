@@ -10,6 +10,7 @@ personas.
 import json
 import sys
 from pathlib import Path
+from typing import Optional
 
 import pytest
 
@@ -96,3 +97,81 @@ def test_a_missing_store_reports_no_memory_and_creates_nothing(tmp_path):
 
     assert store.has_memory("dr_eleanor_vance") is False
     assert not (tmp_path / "nobody").exists()
+
+
+# ── merge, source targeting and deterministic point ids ────────────────────
+
+
+def _chunk(chunk_id: str, *, text: str = "x",
+           source: Optional[str] = None,
+           agent_id: str = "zoe") -> MemoryChunk:
+    metadata = {} if source is None else {"source": source}
+    return MemoryChunk(chunk_id=chunk_id, agent_id=agent_id, topic="Topic",
+                       stance="for", text=text, metadata=metadata)
+
+
+@pytest.fixture
+def store(tmp_path):
+    opened = PersonaMemoryStore(tmp_path / "rag" / "qdrant")
+    yield opened
+    opened.close()
+
+
+def test_reingesting_one_source_preserves_another(store):
+    store.merge_agent("zoe", [_chunk("zoe-01", source="a")])
+    store.merge_agent("zoe", [_chunk("zoe-02", source="b")])
+    store.merge_agent("zoe", [_chunk("zoe-01", text="updated", source="a")])
+
+    ids = {item.chunk_id: item.text for item in store.list_chunks("zoe")}
+
+    assert ids == {"zoe-01": "updated", "zoe-02": "x"}
+    assert store.count("zoe") == 2
+
+
+def test_list_chunks_is_sorted_and_keeps_metadata(store):
+    store.merge_agent("zoe", [_chunk("zoe-02", source="b"),
+                              _chunk("zoe-01", source="a")])
+
+    chunks = store.list_chunks("zoe")
+
+    assert [item.chunk_id for item in chunks] == ["zoe-01", "zoe-02"]
+    assert [item.metadata["source"] for item in chunks] == ["a", "b"]
+
+
+def test_remove_source_returns_the_count_and_never_raises(store):
+    store.merge_agent("zoe", [_chunk("zoe-01", source="a")])
+
+    assert store.remove_source("zoe", "missing") == 0
+    assert store.remove_source("zoe", "a") == 1
+    assert store.list_chunks("zoe") == []
+
+
+def test_remove_chunk_targets_one_record(store):
+    store.merge_agent("zoe", [_chunk("zoe-01", source="a"),
+                              _chunk("zoe-02", source="a")])
+
+    assert store.remove_chunk("zoe", "zoe-01") == 1
+    assert store.remove_chunk("zoe", "zoe-01") == 0
+    assert [item.chunk_id for item in store.list_chunks("zoe")] == ["zoe-02"]
+
+
+def test_untargeted_count_counts_records_without_source(store):
+    store.replace_agent("zoe", [_chunk("zoe-01")])
+
+    assert store.untargeted_count("zoe") == 1
+
+
+def test_merge_refuses_a_chunk_owned_by_another_agent(store):
+    with pytest.raises(ValueError):
+        store.merge_agent("zoe", [_chunk("zoe-01", agent_id="someone")])
+
+
+def test_point_id_is_deterministic_per_agent_and_chunk():
+    node = PersonaMemoryStore._to_node(_chunk("zoe-01"))
+    again = PersonaMemoryStore._to_node(_chunk("zoe-01"))
+    other_agent = PersonaMemoryStore._to_node(_chunk("zoe-01",
+                                                     agent_id="vance"))
+
+    assert node.node_id == again.node_id
+    assert node.node_id != other_agent.node_id
+    assert node.metadata["chunk_id"] == "zoe-01"

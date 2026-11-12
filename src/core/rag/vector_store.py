@@ -10,14 +10,18 @@ persistence, and an exclusive lock per directory. Opening the same path from
 two client instances in one process is an error, which is why callers go
 through ``get_store`` and tests close what they open.
 
-Point IDs are LlamaIndex's generated node UUIDs, not ``chunk_id`` values:
-Qdrant only accepts numeric or UUID point IDs. Re-ingestion is therefore
-delete-then-insert, keyed on the ``agent_id`` metadata filter.
+Point IDs are deterministic UUIDv5 values derived from
+``(agent_id, chunk_id)``: Qdrant only accepts numeric or UUID point IDs, and
+a stable id is what makes merge ingestion an upsert rather than a duplicate.
+``replace_agent`` still deletes by the ``agent_id`` filter first; the stable
+ids also make source- and chunk-targeted removals exact.
 """
 
 from __future__ import annotations
 
+import json
 import threading
+import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
@@ -29,6 +33,11 @@ from .settings import RagSettings
 _ROUTING_KEYS = frozenset({"chunk_id", "agent_id", "topic", "stance"})
 _INTERNAL_KEYS = frozenset(
     {"_node_content", "_node_type", "document_id", "doc_id", "ref_doc_id"})
+
+# Stable namespace for point ids. The name is arbitrary but must never
+# change: it is what turns (agent_id, chunk_id) into the same Qdrant point
+# on every re-ingest, so a merge updates a record instead of duplicating it.
+_POINT_NAMESPACE = uuid.UUID("6f1d7d9c-3c1e-5f6a-9a0b-2f0e4f9d8c71")
 
 
 def _is_internal(key: str) -> bool:
@@ -87,15 +96,7 @@ class PersonaMemoryStore:
     def replace_agent(self, agent_id: str,
                       chunks: Sequence[MemoryChunk]) -> int:
         """Replace every chunk stored for ``agent_id`` with ``chunks``."""
-        agent_id = agent_id.strip()
-        if not agent_id:
-            raise ValueError("agent_id must not be blank")
-        chunks = list(chunks)
-        for chunk in chunks:
-            if chunk.agent_id != agent_id:
-                raise ValueError(
-                    f"chunk {chunk.chunk_id!r} belongs to "
-                    f"{chunk.agent_id!r}, not {agent_id!r}")
+        agent_id, chunks = self._validated(agent_id, chunks)
 
         with self._lock:
             from llama_index.core.vector_stores import (
@@ -115,6 +116,38 @@ class PersonaMemoryStore:
             self._index = index
             return len(chunks)
 
+    def merge_agent(self, agent_id: str,
+                    chunks: Sequence[MemoryChunk]) -> int:
+        """Upsert ``chunks`` for ``agent_id`` and return how many were written.
+
+        Point ids are derived from ``(agent_id, chunk_id)``, so re-ingesting
+        a source updates its records in place and leaves every other source
+        untouched. This is the default ingestion path.
+        """
+        agent_id, chunks = self._validated(agent_id, chunks)
+        if not chunks:
+            return 0
+        with self._lock:
+            self._ensure_open()
+            index = self._get_index()
+            index.insert_nodes([self._to_node(chunk) for chunk in chunks])
+            self._index = index
+            return len(chunks)
+
+    @staticmethod
+    def _validated(agent_id: str,
+                   chunks: Sequence[MemoryChunk]) -> tuple[str, List[MemoryChunk]]:
+        agent_id = agent_id.strip()
+        if not agent_id:
+            raise ValueError("agent_id must not be blank")
+        chunks = list(chunks)
+        for chunk in chunks:
+            if chunk.agent_id != agent_id:
+                raise ValueError(
+                    f"chunk {chunk.chunk_id!r} belongs to "
+                    f"{chunk.agent_id!r}, not {agent_id!r}")
+        return agent_id, chunks
+
     @staticmethod
     def _to_node(chunk: MemoryChunk) -> Any:
         from llama_index.core.schema import TextNode
@@ -126,7 +159,9 @@ class PersonaMemoryStore:
             "stance": chunk.stance,
             **chunk.metadata,
         }
-        return TextNode(text=chunk.text, metadata=metadata)
+        point_id = uuid.uuid5(
+            _POINT_NAMESPACE, f"{chunk.agent_id}\x00{chunk.chunk_id}")
+        return TextNode(text=chunk.text, metadata=metadata, id_=str(point_id))
 
     # ── read path ────────────────────────────────────────────────────────
 
@@ -199,6 +234,130 @@ class PersonaMemoryStore:
                 score=float(result.score or 0.0),
             ))
         return chunks
+
+    # ── record-level management ─────────────────────────────────────────
+
+    def list_chunks(self, agent_id: str) -> List[MemoryChunk]:
+        """Every stored record of ``agent_id``, sorted by ``chunk_id``."""
+        agent_id = agent_id.strip()
+        if not agent_id:
+            return []
+        with self._lock:
+            if not self.path.exists() or not self._collection_exists():
+                return []
+            points, _ = self._client.scroll(
+                collection_name=self.settings.collection,
+                scroll_filter=self._agent_filter(agent_id),
+                limit=10_000,
+                with_payload=True,
+                with_vectors=False,
+            )
+
+        chunks: List[MemoryChunk] = []
+        for point in points:
+            payload = dict(point.payload or {})
+            node_data: Dict[str, Any] = {}
+            try:
+                node_data = json.loads(payload.get("_node_content") or "{}")
+            except (TypeError, ValueError):
+                node_data = {}
+            chunks.append(MemoryChunk(
+                chunk_id=str(payload.get("chunk_id", "")),
+                agent_id=str(payload.get("agent_id", agent_id)),
+                topic=str(payload.get("topic", "")),
+                stance=str(payload.get("stance", "")),
+                text=str(node_data.get("text") or ""),
+                metadata={key: value for key, value in payload.items()
+                          if key not in _ROUTING_KEYS and not _is_internal(key)},
+            ))
+        return sorted(chunks, key=lambda item: item.chunk_id)
+
+    def remove_source(self, agent_id: str, source: str) -> int:
+        """Delete every record of ``agent_id`` stamped with ``source``."""
+        source = source.strip()
+        if not source:
+            return 0
+        return self._remove_matching(self._source_filter(agent_id, source))
+
+    def remove_chunk(self, agent_id: str, chunk_id: str) -> int:
+        """Delete one record of ``agent_id`` by ``chunk_id``."""
+        chunk_id = chunk_id.strip()
+        if not chunk_id:
+            return 0
+        return self._remove_matching(self._chunk_filter(agent_id, chunk_id))
+
+    def untargeted_count(self, agent_id: str) -> int:
+        """Records of ``agent_id`` with no ``source`` (pre-stamp legacy)."""
+        agent_id = agent_id.strip()
+        if not agent_id:
+            return 0
+        with self._lock:
+            if not self.path.exists() or not self._collection_exists():
+                return 0
+            from qdrant_client import models
+
+            query_filter = models.Filter(must=[
+                models.FieldCondition(
+                    key="agent_id", match=models.MatchValue(value=agent_id)),
+                models.IsEmptyCondition(
+                    is_empty=models.PayloadField(key="source")),
+            ])
+            result = self._client.count(
+                collection_name=self.settings.collection,
+                count_filter=query_filter,
+                exact=True,
+            )
+            return int(result.count)
+
+    def _remove_matching(self, query_filter: Any) -> int:
+        with self._lock:
+            if not self.path.exists() or not self._collection_exists():
+                return 0
+            from qdrant_client import models
+
+            result = self._client.count(
+                collection_name=self.settings.collection,
+                count_filter=query_filter,
+                exact=True,
+            )
+            matched = int(result.count)
+            if matched == 0:
+                return 0
+            self._client.delete(
+                collection_name=self.settings.collection,
+                points_selector=models.FilterSelector(filter=query_filter),
+                wait=True,
+            )
+            return matched
+
+    @staticmethod
+    def _agent_filter(agent_id: str) -> Any:
+        from qdrant_client import models
+
+        return models.Filter(must=[models.FieldCondition(
+            key="agent_id", match=models.MatchValue(value=agent_id))])
+
+    @staticmethod
+    def _source_filter(agent_id: str, source: str) -> Any:
+        from qdrant_client import models
+
+        return models.Filter(must=[
+            models.FieldCondition(
+                key="agent_id", match=models.MatchValue(value=agent_id)),
+            models.FieldCondition(
+                key="source", match=models.MatchValue(value=source)),
+        ])
+
+    @staticmethod
+    def _chunk_filter(agent_id: str, chunk_id: str) -> Any:
+        from qdrant_client import models
+
+        return models.Filter(must=[
+            models.FieldCondition(
+                key="agent_id", match=models.MatchValue(value=agent_id)),
+            models.FieldCondition(
+                key="chunk_id", match=models.MatchValue(value=chunk_id)),
+        ])
 
     # ── introspection / lifecycle ────────────────────────────────────────
 

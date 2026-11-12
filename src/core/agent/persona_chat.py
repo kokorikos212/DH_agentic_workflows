@@ -730,9 +730,10 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
                 try:
                     peer_model = resolve_chat_model(
                         peer.model, user_id=user_id)
-                    reply = peer_reply(
+                    peer_result = peer_reply(
                         client, peer=peer, model=peer_model,
-                        sender=caller, message=text)
+                        sender=caller, message=text,
+                        user_id=user_id, history=history or [])
                 except Exception as exc:  # noqa: BLE001 — one peer's failure
                     logger.warning("[peer] %s -> %s failed: %s",
                                    caller.agent_id, peer.agent_id, exc)
@@ -758,13 +759,14 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
                     from_label=peer.label,
                     to_agent=caller.agent_id,
                     to_label=caller.label,
-                    text=reply,
+                    text=peer_result.text,
+                    memory=peer_result.memory,
                 )
                 messages.append(_tool_result(call_id, {
                     "ok": True,
                     "agent_id": peer.agent_id,
                     "label": peer.label,
-                    "reply": reply,
+                    "reply": peer_result.text,
                 }))
 
         yield _envelope({

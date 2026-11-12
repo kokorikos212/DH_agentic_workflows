@@ -719,7 +719,7 @@ def test_an_agent_messages_a_peer_and_answers_with_its_reply(
     assert peer_call["stream"] is False
     assert "tools" not in peer_call
     assert peer_call["messages"][0] == {
-        "role": "system", "content": SYRIZA_PROMPT,
+        "role": "system", "content": _expected_system(SYRIZA_PROMPT),
     }
     assert peer_call["messages"][1]["role"] == "user"
     assert peer_call["messages"][1]["content"].startswith(
@@ -901,7 +901,8 @@ def test_peer_call_budget_stops_a_runaway_consultation(fake_llm, party_vault):
     # ND + three peers + ND's continuation: the fourth call never leaves.
     assert len(fake.requests) == 5
     assert sum(1 for request in fake.requests
-               if request["messages"][0]["content"] == SYRIZA_PROMPT) == 3
+               if request["messages"][0]["content"]
+               == _expected_system(SYRIZA_PROMPT)) == 3
     results = [json.loads(message["content"])
                for message in fake.requests[-1]["messages"]
                if message["role"] == "tool"]

@@ -15,7 +15,8 @@ exposes, and the agent id — not the display label — is the exact key.
 from __future__ import annotations
 
 import json
-from typing import Any, Optional, Sequence
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional, Sequence
 
 from ..vault.agents import VaultAgent
 
@@ -46,6 +47,14 @@ class PeerMessageError(ValueError):
     def __init__(self, message: str, *, agent_id: str = "") -> None:
         super().__init__(message)
         self.agent_id = agent_id
+
+
+@dataclass(frozen=True)
+class PeerReply:
+    """A peer's answer and the trace of its own memory turn."""
+
+    text: str
+    memory: List[Dict[str, Any]]
 
 
 def build_peer_tool(peers: Sequence[VaultAgent]) -> dict[str, Any]:
@@ -149,22 +158,51 @@ def peer_prompt(sender: VaultAgent, message: str) -> str:
     )
 
 
+def _peer_query(message: str, history: Optional[Sequence[Any]]) -> str:
+    """What the peer's gate searches: the message plus its recent context.
+
+    Two trailing turns are enough to disambiguate a follow-up ("and on
+    taxation?") without letting the caller's transcript dominate the query.
+    """
+    parts = [message]
+    for item in list(history or [])[-2:]:
+        content = (item.get("content") if isinstance(item, dict)
+                   else getattr(item, "content", ""))
+        if isinstance(content, str) and content.strip():
+            parts.append(content.strip())
+    return "\n".join(parts)
+
+
 def peer_reply(client: Any, *, peer: VaultAgent, model: str,
-               sender: VaultAgent, message: str) -> str:
-    """Ask one peer for its reply and return the trimmed text.
+               sender: VaultAgent, message: str, user_id: str = "",
+               history: Optional[Sequence[Any]] = None) -> PeerReply:
+    """Ask one peer for its reply, with the peer's own memory in its prompt.
 
     This deliberately uses a non-streamed call: the caller's UI shows the
     peer's answer as one agent-message card, and the caller cannot continue
-    its own reply until the tool result exists.
+    its own reply until the tool result exists. The peer's gate runs against
+    the peer's own archive — the caller's memory is never involved.
     """
+    from ..rag.turn import prepare_turn
+
     if not peer.system_prompt.strip():
         raise PeerMessageError(
             f"Agent '{peer.agent_id}' has no persona to answer with.")
 
+    memory_turn = prepare_turn(
+        user_id=user_id,
+        agent_id=peer.agent_id,
+        system_prompt=peer.system_prompt,
+        query=_peer_query(message, history),
+        message=message,
+        history=history,
+        allow_tool=False,
+    )
+
     kwargs: dict[str, Any] = {
         "model": model,
         "messages": [
-            {"role": "system", "content": peer.system_prompt},
+            {"role": "system", "content": memory_turn.prompt},
             {"role": "user", "content": peer_prompt(sender, message)},
         ],
         "stream": False,
@@ -183,4 +221,4 @@ def peer_reply(client: Any, *, peer: VaultAgent, model: str,
     reply = raw.strip()
     if len(reply) > MAX_PEER_REPLY_CHARS:
         reply = reply[:MAX_PEER_REPLY_CHARS].rstrip() + " …[truncated]"
-    return reply
+    return PeerReply(text=reply, memory=[memory_turn.trace])

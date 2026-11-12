@@ -1,33 +1,54 @@
-"""Ingest validated persona stances from a JSON file.
+"""Ingest validated persona stances into per-agent archives.
 
 The file is a JSON array of ``MemoryChunk`` objects. Validation is complete
-before the store is touched: a malformed entry or a duplicate ``chunk_id``
+before any store is touched: a malformed entry or a duplicate ``chunk_id``
 aborts the whole import, so a partial run can never leave one persona half
-replaced. Re-running the same file is a no-op in effect — ``replace_agent``
-deletes the agent's chunks first.
+written.
+
+Merge is the default: records are upserted by ``(agent_id, chunk_id)`` and
+every other source stays intact. ``replace``, ``remove_source`` and
+``remove_chunk`` are explicit modes, and a targeted removal that matches
+zero records refuses instead of reporting a quiet success.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
+import re
 import sys
+import tempfile
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from pydantic import ValidationError
 
 from .schemas import MemoryChunk
 from .settings import RagSettings
-from .vector_store import get_store, rag_store_path, reset_stores
+from .vector_store import (
+    agent_stances_path,
+    agent_store_path,
+    get_store,
+    reset_stores,
+)
+
+MODES = frozenset({"merge", "replace", "remove_source", "remove_chunk"})
+_UNSAFE_FILENAME = re.compile(r"[^A-Za-z0-9._-]+")
 
 
 class IngestError(ValueError):
     """The ingestion input is not usable."""
 
 
-def load_chunks(path: Path | str) -> List[MemoryChunk]:
-    """Read and validate a stance file; raises ``IngestError`` when unusable."""
+def load_chunks(path: Path | str,
+                source: str = "") -> List[MemoryChunk]:
+    """Read and validate a stance file; raises ``IngestError`` when unusable.
+
+    ``metadata.source`` is stamped from *source* (or the file stem) unless
+    the record already carries one: provenance already recorded on disk is
+    never silently rewritten.
+    """
     file_path = Path(path)
     if not file_path.is_file():
         raise IngestError(f"stance file not found: {file_path}")
@@ -38,9 +59,15 @@ def load_chunks(path: Path | str) -> List[MemoryChunk]:
     if not isinstance(payload, list) or not payload:
         raise IngestError(f"{file_path} must be a non-empty JSON array")
 
+    stamp = source.strip() or file_path.stem
     chunks: List[MemoryChunk] = []
     seen = set()
     for index, item in enumerate(payload, start=1):
+        if isinstance(item, dict):
+            metadata = dict(item.get("metadata") or {})
+            if not str(metadata.get("source") or "").strip():
+                metadata["source"] = stamp
+            item = {**item, "metadata": metadata}
         try:
             chunk = MemoryChunk.model_validate(item)
         except ValidationError as exc:
@@ -54,37 +81,193 @@ def load_chunks(path: Path | str) -> List[MemoryChunk]:
     return chunks
 
 
-def ingest_file(*, user_id: str, project_id: str, path: Path | str,
-                settings: Optional[RagSettings] = None) -> Dict[str, int]:
-    """Replace each persona named in ``path``; returns ``{agent_id: count}``."""
-    chunks = load_chunks(path)
+def ingest_file(
+    *,
+    user_id: str,
+    path: Optional[Path | str] = None,
+    source: str = "",
+    mode: str = "merge",
+    agent_id: str = "",
+    replace_agent_id: str = "",
+    remove_source_slug: str = "",
+    remove_chunk_id: str = "",
+    settings: Optional[RagSettings] = None,
+) -> Dict[str, Any]:
+    """Write, replace or remove records; returns one JSON-ready result.
+
+    ``path`` is required by ``merge`` and ``replace``; a removal addresses an
+    existing archive and needs only ``agent_id`` plus the source or chunk id.
+    """
+    if mode not in MODES:
+        raise IngestError(f"unknown ingest mode: {mode!r}")
+
+    if mode == "remove_source":
+        return _remove(user_id, mode, agent_id, remove_source_slug, settings)
+    if mode == "remove_chunk":
+        return _remove(user_id, mode, agent_id, remove_chunk_id, settings)
+
+    if path is None:
+        raise IngestError(f"--file is required for mode '{mode}'.")
+    chunks = load_chunks(path, source)
+    stamp = source.strip() or Path(path).stem
+
+    if mode == "replace":
+        agent_id = replace_agent_id.strip()
+        if not agent_id:
+            raise IngestError("replace requires an agent_id.")
+        owned = [chunk for chunk in chunks if chunk.agent_id == agent_id]
+        if not owned:
+            raise IngestError(
+                f"the file has no records for agent '{agent_id}'.")
+        store = _store_for(user_id, agent_id, settings)
+        written = store.replace_agent(agent_id, owned)
+        stance = _write_stance(user_id, agent_id, stamp, owned)
+        return _result("replace", written, {agent_id: written},
+                       {agent_id: store.untargeted_count(agent_id)},
+                       {agent_id: str(stance)})
+
     by_agent: Dict[str, List[MemoryChunk]] = {}
     for chunk in chunks:
         by_agent.setdefault(chunk.agent_id, []).append(chunk)
 
-    store = get_store(rag_store_path(user_id, project_id))
+    counts: Dict[str, int] = {}
+    untargeted: Dict[str, int] = {}
+    stances: Dict[str, str] = {}
+    for agent_id, owned in sorted(by_agent.items()):
+        store = _store_for(user_id, agent_id, settings)
+        counts[agent_id] = store.merge_agent(agent_id, owned)
+        untargeted[agent_id] = store.untargeted_count(agent_id)
+        stances[agent_id] = str(
+            _write_stance(user_id, agent_id, stamp, owned))
+    return _result("merge", sum(counts.values()), counts, untargeted,
+                   stances)
+
+
+def _store_for(user_id: str, agent_id: str,
+               settings: Optional[RagSettings]):
+    store = get_store(agent_store_path(user_id, agent_id))
     if settings is not None:
         store.settings = settings
-    return {agent_id: store.replace_agent(agent_id, items)
-            for agent_id, items in by_agent.items()}
+    return store
+
+
+def _remove(user_id: str, mode: str, agent_id: str, value: str,
+            settings: Optional[RagSettings]) -> Dict[str, Any]:
+    agent_id = agent_id.strip()
+    if not agent_id:
+        raise IngestError(f"{mode} requires an agent_id.")
+    if not value.strip():
+        raise IngestError(f"{mode} requires a value.")
+    store = _store_for(user_id, agent_id, settings)
+    if mode == "remove_source":
+        removed = store.remove_source(agent_id, value)
+        what = f"source '{value}'"
+    else:
+        removed = store.remove_chunk(agent_id, value)
+        what = f"chunk '{value}'"
+    if removed == 0:
+        raise IngestError(
+            f"{what} matched 0 records for agent '{agent_id}'.")
+    return _result(mode, 0, {}, {agent_id: store.untargeted_count(agent_id)},
+                   {}, removed=removed)
+
+
+def _result(mode: str, chunks: int, agents: Dict[str, int],
+            untargeted: Dict[str, int], stances: Dict[str, str],
+            *, removed: int = 0) -> Dict[str, Any]:
+    return {
+        "ok": True,
+        "mode": mode,
+        "chunks": chunks,
+        "agents": agents,
+        "removed": removed,
+        "untargeted": untargeted,
+        "stances": stances,
+    }
+
+
+def _safe_source(value: str) -> str:
+    cleaned = _UNSAFE_FILENAME.sub("_", value.strip()).strip("._")
+    return cleaned or "stance"
+
+
+def _write_stance(user_id: str, agent_id: str, source: str,
+                  chunks: List[MemoryChunk]) -> Path:
+    """Archive the ingested records beside the agent's store, atomically."""
+    folder = agent_stances_path(user_id, agent_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / f"{_safe_source(source)}.json"
+    rendered = json.dumps([chunk.model_dump() for chunk in chunks],
+                          ensure_ascii=False, indent=2) + "\n"
+    descriptor, temporary = tempfile.mkstemp(
+        dir=str(folder), prefix=f".{target.name}.", suffix=".tmp", text=True)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(rendered)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, target)
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+    return target
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    """CLI: ingest one file, print one JSON object, exit 0 (ok) or 2 (error)."""
+    """CLI: one ingest or removal, one JSON object, exit 0 (ok) or 2 (error)."""
     parser = argparse.ArgumentParser(
         prog="rag_ingest",
-        description="Ingest persona stance chunks into the project's "
-                    "embedded Qdrant store.",
+        description="Ingest persona stance chunks into per-agent embedded "
+                    "Qdrant stores. Merge is the default mode.",
     )
     parser.add_argument("--user", required=True, help="user id")
-    parser.add_argument("--project", required=True, help="project id")
-    parser.add_argument("--file", required=True,
+    parser.add_argument("--project", default="",
+                        help="deprecated and ignored; archives are per agent")
+    parser.add_argument("--file", default="",
                         help="JSON array of MemoryChunk objects")
+    parser.add_argument("--source", default="",
+                        help="provenance stamped on the records (default: file stem)")
+    parser.add_argument("--replace-agent", default="",
+                        help="replace this agent's archive from --file")
+    parser.add_argument("--remove-source", default="",
+                        help="delete every record stamped with this source")
+    parser.add_argument("--remove-chunk", default="",
+                        help="delete one record by chunk id")
+    parser.add_argument("--agent-id", default="",
+                        help="the agent a replace/remove addresses")
     args = parser.parse_args(argv)
 
+    removals = [bool(args.remove_source), bool(args.remove_chunk)]
+    warning = ""
+    if args.project:
+        warning = ("--project is ignored; an agent archive is user-scoped "
+                   "and shared by every project.")
     try:
-        counts = ingest_file(user_id=args.user, project_id=args.project,
-                             path=args.file)
+        if sum(removals) > 1:
+            raise IngestError("use one removal mode at a time.")
+        if any(removals) and not args.agent_id.strip():
+            raise IngestError("an agent_id is required for a removal.")
+        if args.remove_source:
+            result = ingest_file(
+                user_id=args.user, mode="remove_source",
+                agent_id=args.agent_id,
+                remove_source_slug=args.remove_source)
+        elif args.remove_chunk:
+            result = ingest_file(
+                user_id=args.user, mode="remove_chunk",
+                agent_id=args.agent_id,
+                remove_chunk_id=args.remove_chunk)
+        elif args.replace_agent:
+            result = ingest_file(
+                user_id=args.user, path=args.file or None, source=args.source,
+                mode="replace", replace_agent_id=args.replace_agent)
+        else:
+            result = ingest_file(
+                user_id=args.user, path=args.file or None,
+                source=args.source, mode="merge")
     except Exception as exc:  # noqa: BLE001 — the CLI reports, never traces
         print(json.dumps({"ok": False, "error": str(exc)}))
         return 2
@@ -93,11 +276,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         # qdrant's finalizer prints an ImportError traceback on exit.
         reset_stores()
 
-    print(json.dumps({
-        "ok": True,
-        "total": sum(counts.values()),
-        "agents": counts,
-    }))
+    if warning:
+        result["warning"] = warning
+    print(json.dumps(result))
     return 0
 
 

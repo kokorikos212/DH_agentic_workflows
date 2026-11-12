@@ -7,8 +7,11 @@ is a CLI, and it must stay usable while the server is stopped, because
 embedded Qdrant takes an exclusive lock on its directory.
 
 Usage:
-    venv/bin/python scripts/rag_ingest.py --user alice --project thesis \\
-        --file tests/data/dummy_persona_stances.json
+    venv/bin/python scripts/rag_ingest.py --user alice \\
+        --file tests/data/dummy_persona_stances.json --source bootstrap
+
+    venv/bin/python scripts/rag_ingest.py --user alice --agent-id zoe \\
+        --remove-source bootstrap
 """
 
 from __future__ import annotations

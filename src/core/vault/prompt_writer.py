@@ -22,7 +22,7 @@ import stat
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional
+from typing import Any, List, Mapping, Optional
 
 import frontmatter
 
@@ -84,6 +84,82 @@ def save_agent_prompt(
         note_path=note.note_path,
         byte_count=len(note.system_prompt.encode("utf-8")),
     )
+
+
+def find_agent_note(vault_path: Path, agent_id: str) -> Optional[Path]:
+    """Return the one note whose effective id is *agent_id*, else ``None``.
+
+    The lookup is shared by the readers, the writer and canonical resolution
+    so all of them agree on which note is the persona. A duplicate id or a
+    symlink that declares the id is still refused: ambiguity must never be
+    resolved by picking one file.
+    """
+    vault = Path(vault_path).resolve()
+    if not vault.is_dir():
+        return None
+
+    if not isinstance(agent_id, str) or not agent_id.strip():
+        raise AgentPromptError("A non-empty 'agent_id' string is required.")
+    agent_id = agent_id.strip()
+
+    matches: List[Path] = []
+    for candidate in sorted(vault.glob("**/*.md")):
+        # A symlinked note that resolves outside the vault would let a save
+        # write beyond the project. Refuse the matching note by name instead
+        # of following it; the user can see which path is the problem.
+        if candidate.is_symlink():
+            if _declares_agent(candidate, agent_id):
+                raise AgentPromptError(
+                    f"Vault note '{candidate.relative_to(vault).as_posix()}' "
+                    "is a symlink; refusing to write through it."
+                )
+            continue
+
+        try:
+            resolved = candidate.resolve()
+        except (OSError, ValueError):
+            continue
+        if not resolved.is_relative_to(vault) or not resolved.is_file():
+            continue
+        if _declares_agent(resolved, agent_id):
+            matches.append(resolved)
+
+    if not matches:
+        return None
+    if len(matches) > 1:
+        names = ", ".join(path.relative_to(vault).as_posix()
+                          for path in matches)
+        raise AgentPromptError(
+            f"Agent '{agent_id}' is declared by more than one vault note "
+            f"({names}); refusing to choose one."
+        )
+    return matches[0]
+
+
+def write_agent_note(
+    note_path: Path,
+    *,
+    metadata: Mapping[str, Any],
+    system_prompt: str,
+) -> Path:
+    """Create or replace *note_path* with *metadata* and the prompt body.
+
+    Used for canonical records and binding notes, which do not exist before
+    the write. The body is normalised exactly like an inspector save, the
+    parent folder is created, and a symlink is refused so a write can never
+    escape the library or the vault.
+    """
+    path = Path(note_path)
+    if path.is_symlink():
+        raise AgentPromptError(
+            f"Note '{path.name}' is a symlink; refusing to write through it.")
+    body, _ = _normalise_prompt(system_prompt)
+    if not isinstance(metadata, Mapping):
+        raise AgentPromptError("Note metadata must be a mapping.")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    post = frontmatter.Post(body, **dict(metadata))
+    _write_post(path, post)
+    return path
 
 
 def load_agent_note(vault_path: Path, agent_id: str) -> AgentNote:
@@ -260,39 +336,11 @@ def _normalise_prompt(prompt: object) -> tuple[str, int]:
 
 
 def _find_note(vault: Path, agent_id: str) -> Path:
-    matches: List[Path] = []
-    for candidate in sorted(vault.glob("**/*.md")):
-        # A symlinked note that resolves outside the vault would let a save
-        # write beyond the project. Refuse the matching note by name instead
-        # of following it; the user can see which path is the problem.
-        if candidate.is_symlink():
-            if _declares_agent(candidate, agent_id):
-                raise AgentPromptError(
-                    f"Vault note '{candidate.relative_to(vault).as_posix()}' "
-                    "is a symlink; refusing to write through it."
-                )
-            continue
-
-        try:
-            resolved = candidate.resolve()
-        except (OSError, ValueError):
-            continue
-        if not resolved.is_relative_to(vault) or not resolved.is_file():
-            continue
-        if _declares_agent(resolved, agent_id):
-            matches.append(resolved)
-
-    if not matches:
+    note_path = find_agent_note(vault, agent_id)
+    if note_path is None:
         raise AgentPromptError(
-            f"Agent '{agent_id}' was not found in the vault.")
-    if len(matches) > 1:
-        names = ", ".join(path.relative_to(vault).as_posix()
-                          for path in matches)
-        raise AgentPromptError(
-            f"Agent '{agent_id}' is declared by more than one vault note "
-            f"({names}); refusing to choose one."
-        )
-    return matches[0]
+            f"Agent '{agent_id.strip()}' was not found in the vault.")
+    return note_path
 
 
 def _declares_agent(note_path: Path, agent_id: str) -> bool:

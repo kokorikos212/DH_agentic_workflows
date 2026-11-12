@@ -3,6 +3,7 @@
 import logging
 import re
 from dataclasses import asdict
+from pathlib import Path
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Body, File, Form, Response, UploadFile
@@ -281,6 +282,21 @@ def api_obsidian_canvas(response: Response,
         return {"ok": False, "error": str(exc)}
 
 
+def _prompt_target(vault_path: Path, user_id: str, agent_id: str) -> Path:
+    """Where a persona read or save must land: canonical first, else vault.
+
+    The canonical record lives at ``data/users/<user>/agents/<id>/agent.md``
+    and is shared by every project; a legacy project note is the fallback.
+    """
+    from ..core.agent.identity import agent_library_dir
+    from ..core.vault.agents import resolve_agent_note
+
+    resolved = resolve_agent_note(user_id, agent_id, vault_path)
+    if resolved.source == "library":
+        return agent_library_dir(user_id) / resolved.agent_id
+    return vault_path
+
+
 @router.post("/api/discourse/agent-prompt")
 def api_agent_prompt(payload: Dict[str, Any] = Body(...)):
     """Replace one vault agent's prompt body without touching its metadata.
@@ -309,8 +325,9 @@ def api_agent_prompt(payload: Dict[str, Any] = Body(...)):
         return {"ok": False, "error": f"Vault path '{vault_path}' not found."}
 
     try:
+        target = _prompt_target(vault_path, user_id, payload.get("agent_id"))
         saved = save_agent_prompt(
-            vault_path,
+            target,
             payload.get("agent_id"),
             payload.get("prompt"),
         )
@@ -366,7 +383,8 @@ def api_get_agent_note(user_id: str = "", project_id: str = "",
         return {"ok": False, "error": f"Vault path '{vault_path}' not found."}
 
     try:
-        note = load_agent_note(vault_path, agent_id)
+        target = _prompt_target(vault_path, user_id, agent_id)
+        note = load_agent_note(target, agent_id)
     except AgentPromptError as exc:
         return {"ok": False, "error": str(exc)}
     except OSError as exc:
@@ -422,8 +440,9 @@ def api_save_agent_note(payload: Dict[str, Any] = Body(...)):
         if field in payload
     }
     try:
+        target = _prompt_target(vault_path, user_id, agent_id)
         note = save_agent_note(
-            vault_path,
+            target,
             agent_id,
             system_prompt=payload.get("system_prompt"),
             **metadata_fields,

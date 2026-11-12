@@ -7,13 +7,23 @@ the canvas and in a conversation.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Optional
 
+import frontmatter
 from rdflib.namespace import RDF
 
+from ..agent.identity import (
+    AgentIdError,
+    agent_library_dir,
+    validate_agent_id,
+)
 from .parser import TALOS_WF, ObsidianWorkflowParser
+from .prompt_writer import AgentPromptError, find_agent_note, write_agent_note
+
+_AGENT_NODE_TYPE = "agent-workflow-node"
 
 
 @dataclass(frozen=True)
@@ -26,6 +36,18 @@ class VaultAgent:
     temperature: Optional[float]
     system_prompt: str
     pipeline: str
+
+
+@dataclass(frozen=True)
+class ResolvedAgent(VaultAgent):
+    """A persona plus the note it came from and which library held it.
+
+    ``source`` is ``"library"`` for the canonical record at
+    ``agents/<agent_id>/agent.md`` and ``"vault"`` for a legacy project note.
+    """
+
+    note_path: Path = Path(".")
+    source: str = "vault"
 
 
 def _build_agent(graph, agent_id: str) -> VaultAgent:
@@ -67,14 +89,20 @@ def load_agent(vault_path: Path, agent_id: str) -> Optional[VaultAgent]:
     return _build_agent(graph, agent_id)
 
 
-def load_agents(vault_path: Path) -> List[VaultAgent]:
-    """Return every ``agent-workflow-node`` in the vault, sorted by label.
+def load_agents(vault_path: Path,
+                user_id: Optional[str] = None) -> List[VaultAgent]:
+    """Return every persona visible from a project vault, sorted by label.
 
     A persona chat asks one vault question twice: which note is the caller,
     and which other notes may it message. Parsing once and projecting the
     whole graph keeps those two answers from disagreeing when a note changes
     between reads. Labels are only a display name; the agent id remains the
     exact routing key.
+
+    When *user_id* is supplied, the user's agent library is overlaid on the
+    vault: a canonical ``agents/<id>/agent.md`` wins over a same-id vault
+    note, and an agent that exists only in the library is still addressable
+    from every project.
     """
     graph = ObsidianWorkflowParser(vault_path).parse_workflow_graph()
     prefix = str(TALOS_WF)
@@ -90,4 +118,189 @@ def load_agents(vault_path: Path) -> List[VaultAgent]:
         seen.add(agent_id)
         agents.append(_build_agent(graph, agent_id))
     agents.sort(key=lambda agent: (agent.label.casefold(), agent.agent_id))
-    return agents
+    if user_id is None:
+        return agents
+    return _overlay_library(agents, user_id)
+
+
+def _overlay_library(agents: List[VaultAgent],
+                     user_id: str) -> List[VaultAgent]:
+    """Merge canonical records into the vault projection, canonical wins."""
+    try:
+        library = agent_library_dir(user_id)
+    except AgentIdError as exc:
+        raise AgentPromptError(str(exc)) from exc
+
+    by_id = {agent.agent_id: agent for agent in agents}
+    if library.is_dir():
+        for note in sorted(library.glob("*/agent.md")):
+            if note.is_symlink():
+                continue
+            canonical = load_agent(note.parent, note.parent.name)
+            if canonical is not None:
+                by_id[canonical.agent_id] = canonical
+    return sorted(by_id.values(),
+                  key=lambda agent: (agent.label.casefold(), agent.agent_id))
+
+
+def resolve_agent_note(
+    user_id: str,
+    agent_id: str,
+    vault_path: Optional[Path] = None,
+) -> ResolvedAgent:
+    """Resolve one persona: the canonical library record, else the vault note.
+
+    The library wins even when a project note shares the id, so editing one
+    prompt edits every project that uses that agent. The returned note path
+    is the file a prompt editor must write.
+    """
+    try:
+        validated = validate_agent_id(agent_id)
+        library = agent_library_dir(user_id)
+    except AgentIdError as exc:
+        raise AgentPromptError(str(exc)) from exc
+
+    canonical_note = library / validated / "agent.md"
+    if canonical_note.is_symlink():
+        raise AgentPromptError(
+            f"Canonical record '{canonical_note}' is a symlink; refusing "
+            "to read through it.")
+    if canonical_note.is_file():
+        canonical = load_agent(canonical_note.parent, validated)
+        if canonical is not None:
+            return ResolvedAgent(
+                agent_id=canonical.agent_id,
+                label=canonical.label,
+                model=canonical.model,
+                temperature=canonical.temperature,
+                system_prompt=canonical.system_prompt,
+                pipeline=canonical.pipeline,
+                note_path=canonical_note,
+                source="library",
+            )
+
+    if vault_path is not None:
+        vault_note = find_agent_note(vault_path, validated)
+        if vault_note is not None:
+            vault = Path(vault_path)
+            legacy = load_agent(vault, validated)
+            if legacy is not None:
+                return ResolvedAgent(
+                    agent_id=legacy.agent_id,
+                    label=legacy.label,
+                    model=legacy.model,
+                    temperature=legacy.temperature,
+                    system_prompt=legacy.system_prompt,
+                    pipeline=legacy.pipeline,
+                    note_path=vault_note,
+                    source="vault",
+                )
+
+    where = (f"vault note '{Path(vault_path) / f'{validated}.md'}'"
+             if vault_path is not None else "no vault note (no vault given)")
+    raise AgentPromptError(
+        f"Agent '{validated}' was not found: checked canonical record "
+        f"'{canonical_note}' and {where}.")
+
+
+def ensure_binding_note(
+    user_id: str,
+    project_id: str,
+    agent_id: str,
+    *,
+    note_path: Optional[Path] = None,
+) -> Path:
+    """Point a project at one canonical agent record.
+
+    The binding note carries the canonical frontmatter, so the vault looks
+    like it always did, and a body that names the record instead of copying
+    it. The note is idempotent: an existing binding with the same id is
+    returned untouched, a same-name note for a different agent is refused.
+    """
+    from src.config import resolve_project_dir  # Digital_Humanities
+
+    try:
+        validated = validate_agent_id(agent_id)
+        library = agent_library_dir(user_id)
+    except AgentIdError as exc:
+        raise AgentPromptError(str(exc)) from exc
+
+    vault = (resolve_project_dir(user_id, project_id)
+             / "Verse" / "02.research_vault")
+    if not vault.is_dir():
+        raise AgentPromptError(f"Vault path '{vault}' not found.")
+
+    canonical_note = library / validated / "agent.md"
+    if not canonical_note.is_file():
+        raise AgentPromptError(
+            f"Agent '{validated}' has no canonical record at "
+            f"'{canonical_note}'.")
+
+    if note_path is None:
+        target = _binding_folder(vault) / f"{validated}.md"
+    else:
+        target = Path(note_path)
+        try:
+            resolved = target.resolve()
+        except (OSError, ValueError) as exc:
+            raise AgentPromptError(
+                f"Binding note path '{target}' is not usable: {exc}") from exc
+        if not resolved.is_relative_to(vault.resolve()):
+            raise AgentPromptError(
+                f"Binding note path '{target}' is outside the project vault.")
+        target = resolved
+
+    if target.is_symlink():
+        raise AgentPromptError(
+            f"Binding note '{target.name}' is a symlink; refusing to write "
+            "through it.")
+    if target.exists():
+        try:
+            post = frontmatter.load(target)
+        except Exception as exc:  # noqa: BLE001 — reported as a refusal
+            raise AgentPromptError(
+                f"Binding note '{target.name}' could not be read: "
+                f"{exc}") from exc
+        metadata = post.metadata or {}
+        declared = str(metadata.get("agent_id") or target.stem)
+        if declared != validated:
+            raise AgentPromptError(
+                f"Vault note '{target.name}' declares a different agent_id "
+                f"({declared!r}); refusing to rebind it to {validated!r}.")
+        return target
+
+    canonical = frontmatter.load(canonical_note)
+    metadata = dict(canonical.metadata or {})
+    metadata["type"] = _AGENT_NODE_TYPE
+    metadata["agent_id"] = validated
+    return write_agent_note(
+        target,
+        metadata=metadata,
+        system_prompt=f"Canonical record: agents/{validated}/agent.md",
+    )
+
+
+def _binding_folder(vault: Path) -> Path:
+    """The vault folder where most persona notes live, as a binding home.
+
+    Counting declared notes (never filenames) keeps the choice close to
+    where the project already keeps its cast. Ties resolve to the
+    lexicographically first POSIX path, and an empty vault falls back to the
+    conventional ``04_Workflows/personas``.
+    """
+    counts: Counter[str] = Counter()
+    for candidate in sorted(vault.glob("**/*.md")):
+        if candidate.is_symlink():
+            continue
+        try:
+            post = frontmatter.load(candidate)
+        except Exception:  # noqa: BLE001 — one unreadable note is skipped
+            continue
+        metadata = post.metadata or {}
+        if metadata.get("type") != _AGENT_NODE_TYPE:
+            continue
+        counts[candidate.parent.relative_to(vault).as_posix()] += 1
+    if not counts:
+        return vault / "04_Workflows" / "personas"
+    folder = sorted(counts, key=lambda name: (-counts[name], name))[0]
+    return vault if folder == "." else vault / folder

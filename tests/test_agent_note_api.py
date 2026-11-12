@@ -233,6 +233,73 @@ def test_agent_prompt_endpoint_still_saves_only_the_body(project_vault):
     assert saved.metadata == before
 
 
+# ── canonical records ───────────────────────────────────────────────────────
+
+
+def _canonical(tmp_path: Path, agent_id: str = "Habermas",
+               prompt: str = "CANONICAL PROMPT",
+               model: str = "canonical-model") -> Path:
+    note = (tmp_path / "data" / "users" / "alice" / "agents" / agent_id
+            / "agent.md")
+    _write(note, _note(agent_id=agent_id, prompt=prompt, model=model))
+    return note
+
+
+def _binding(project_vault: Path, agent_id: str = "Habermas") -> Path:
+    note = project_vault / "04_Workflows" / f"{agent_id}.md"
+    _write(note, _note(agent_id=agent_id, prompt="BINDING POINTER",
+                       model="stale-model"))
+    return note
+
+
+def test_get_reads_the_canonical_record_over_a_binding_note(
+        project_vault, tmp_path):
+    canonical = _canonical(tmp_path)
+    _binding(project_vault)
+
+    payload = _get()
+
+    assert payload["ok"] is True
+    assert payload["system_prompt"] == "CANONICAL PROMPT"
+    assert payload["model"] == "canonical-model"
+    assert payload["note_path"] == "agent.md"
+    assert canonical.is_file()
+
+
+def test_post_edits_the_canonical_record_and_leaves_the_binding_untouched(
+        project_vault, tmp_path):
+    canonical = _canonical(tmp_path)
+    binding = _binding(project_vault)
+    before = binding.read_bytes()
+
+    payload = _post(system_prompt="UPDATED CANONICAL",
+                    model="canonical-model-2")
+
+    assert payload["ok"] is True
+    assert payload["note_path"] == "agent.md"
+    saved = frontmatter.load(canonical)
+    assert saved.content == "UPDATED CANONICAL"
+    assert saved.metadata["model"] == "canonical-model-2"
+    assert binding.read_bytes() == before
+
+
+def test_agent_prompt_endpoint_writes_the_canonical_record(
+        project_vault, tmp_path):
+    canonical = _canonical(tmp_path)
+    binding = _binding(project_vault)
+    before = binding.read_bytes()
+
+    payload = CLIENT.post("/api/discourse/agent-prompt", json={
+        "user_id": "alice", "project_id": "thesis", "agent_id": "Habermas",
+        "prompt": "Canonical body only.",
+    }).json()
+
+    assert payload["ok"] is True
+    assert payload["note_path"] == "agent.md"
+    assert frontmatter.load(canonical).content == "Canonical body only."
+    assert binding.read_bytes() == before
+
+
 # ── non-finite frontmatter temperatures ─────────────────────────────────────
 
 

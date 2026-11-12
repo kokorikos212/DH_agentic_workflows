@@ -1,10 +1,11 @@
 """Read experiment scenarios and canvas schemas from an Obsidian vault.
 
-A scenario is a Markdown note under ``EXPERIMENTS/Senarios`` typed
-``experiment-topic``: its ``## Experiment topic`` section is the only text an
-agent ever sees, and its frontmatter names the schema canvas and optionally
-an ordered cast. A schema is a ``.canvas`` whose file nodes are persona notes
-and whose edges are the pass chain.
+The two inputs are independent. A scenario is a Markdown note under
+``EXPERIMENTS/Senarios`` typed ``experiment-topic``: its
+``## Experiment topic`` section is the only text an agent ever sees, and its
+frontmatter may set ``max_chars``. A schema is a ``.canvas`` whose file nodes
+are persona notes and whose edges are the pass chain; it owns the cast and
+the turn order. Any scenario can be paired with any schema at run time.
 
 Nothing here writes to the vault. The planner refuses a schema it cannot
 follow — a missing pass edge, a branch, a duplicate persona — instead of
@@ -123,18 +124,6 @@ def _extract_topic(body: str) -> str:
     return remainder.strip()
 
 
-def _scenario_cast(metadata: Dict[str, Any]) -> Tuple[str, ...]:
-    raw = metadata.get("cast")
-    if raw is None:
-        return ()
-    if not isinstance(raw, (list, tuple)):
-        raise ExperimentError("cast must be a list of agent ids")
-    cast = tuple(str(item).strip() for item in raw if str(item).strip())
-    if len(set(cast)) != len(cast):
-        raise ExperimentError("cast contains a duplicate agent id")
-    return cast
-
-
 def _scenario_max_chars(metadata: Dict[str, Any]) -> int:
     raw = metadata.get("max_chars")
     if raw is None or str(raw).strip() == "":
@@ -177,14 +166,12 @@ def list_scenarios(vault: Path) -> List[Dict[str, Any]]:
                 note = frontmatter.load(path)
             except Exception as exc:  # noqa: BLE001 — a broken note is data
                 rows.append({"title": path.stem, "path": relative,
-                             "schema": "", "cast": [],
                              "max_chars": DEFAULT_STATEMENT_CHARS,
                              "error": str(exc)})
                 continue
             if note.metadata.get("type") != SCENARIO_TYPE:
                 continue
             try:
-                cast = _scenario_cast(note.metadata)
                 max_chars = _scenario_max_chars(note.metadata)
                 topic = _extract_topic(note.content)
                 if not topic:
@@ -195,16 +182,12 @@ def list_scenarios(vault: Path) -> List[Dict[str, Any]]:
                 rows.append({
                     "title": str(note.metadata.get("title") or path.stem),
                     "path": relative,
-                    "schema": str(note.metadata.get("schema") or "").strip(),
-                    "cast": list(cast),
                     "max_chars": max_chars,
                 })
             except ExperimentError as exc:
                 rows.append({"title": str(
                     note.metadata.get("title") or path.stem),
-                    "path": relative,
-                    "schema": str(note.metadata.get("schema") or "").strip(),
-                    "cast": [], "max_chars": DEFAULT_STATEMENT_CHARS,
+                    "path": relative, "max_chars": DEFAULT_STATEMENT_CHARS,
                     "error": str(exc)})
     rows.sort(key=lambda row: row["path"])
     return rows
@@ -226,12 +209,6 @@ def load_scenario(vault: Path, requested: str) -> Scenario:
             f"type: {SCENARIO_TYPE}.")
 
     title = str(note.metadata.get("title") or path.stem)
-    schema = str(note.metadata.get("schema") or "").strip()
-    if not schema:
-        raise ExperimentError(
-            f"Scenario '{_relative(path, vault)}' has no schema.")
-
-    cast = _scenario_cast(note.metadata)
     max_chars = _scenario_max_chars(note.metadata)
     topic = _extract_topic(note.content)
     if not topic:
@@ -244,8 +221,6 @@ def load_scenario(vault: Path, requested: str) -> Scenario:
     return Scenario(
         title=title,
         path=_relative(path, vault),
-        schema=schema,
-        cast=cast,
         max_chars=max_chars,
         topic=topic,
         sha256=_sha256(path),
@@ -318,13 +293,15 @@ def _relay_target(node_id: str,
         f"text relay '{node_id}' points at '{next_id}', which is not an agent.")
 
 
-def load_schema(vault: Path, requested: str) -> SchemaPlan:
+def load_schema(vault: Path, requested: str = "",
+                user_id: Optional[str] = None) -> SchemaPlan:
     """Parse a schema canvas into agents (canvas order) and pass edges."""
     vault = Path(vault).resolve()
     path = _resolve_schema_file(vault, requested)
     parsed = ObsidianCanvasParser(path, vault).parse_canvas()
 
-    people = {agent.agent_id: agent for agent in load_agents(vault)}
+    people = {agent.agent_id: agent
+              for agent in load_agents(vault, user_id=user_id)}
     agent_ids: Dict[str, str] = {}
     seen_agents: Dict[str, str] = {}
     agents: List[SchemaAgent] = []
@@ -420,7 +397,8 @@ def _derive_cast(schema: SchemaPlan) -> Tuple[SchemaAgent, ...]:
         targets = adjacency.get(current, [])
         if len(targets) > 1:
             raise ExperimentError(
-                f"schema branches at {current}; declare cast in the scenario")
+                f"schema branches at {current}; a schema must have one "
+                "pass edge per speaker")
         if not targets:
             break
         current = targets[0]
@@ -437,31 +415,14 @@ def _derive_cast(schema: SchemaPlan) -> Tuple[SchemaAgent, ...]:
 
 def build_plan(scenario: Scenario, schema: SchemaPlan,
                max_chars: Optional[int] = None) -> ExperimentPlan:
-    """Validate the scenario against its schema and produce the turn plan."""
+    """Pair a scenario with any schema and produce the turn plan."""
     effective = scenario.max_chars if max_chars is None else int(max_chars)
     if not MIN_STATEMENT_CHARS <= effective <= MAX_STATEMENT_CHARS:
         raise ExperimentError(
             f"max_chars must be between {MIN_STATEMENT_CHARS} and "
             f"{MAX_STATEMENT_CHARS}.")
 
-    by_id = {agent.agent_id: agent for agent in schema.agents}
-    schema_ids = set(by_id)
-
-    if scenario.cast:
-        declared = tuple(scenario.cast)
-        if len(set(declared)) != len(declared):
-            raise ExperimentError("cast contains a duplicate agent id")
-        missing = sorted(schema_ids - set(declared))
-        extra = sorted(set(declared) - schema_ids)
-        if missing:
-            raise ExperimentError(
-                "scenario omits schema agent(s): " + ", ".join(missing))
-        if extra:
-            raise ExperimentError(
-                "scenario names unknown agent(s): " + ", ".join(extra))
-        cast = tuple(by_id[agent_id] for agent_id in declared)
-    else:
-        cast = _derive_cast(schema)
+    cast = _derive_cast(schema)
 
     for agent in cast:
         if not agent.system_prompt.strip():
@@ -502,10 +463,15 @@ def build_plan(scenario: Scenario, schema: SchemaPlan,
 def prepare_plan(user_id: str, project_id: str, scenario: str,
                  schema: str = "",
                  max_chars: Optional[int] = None) -> ExperimentPlan:
-    """Resolve the project vault, load both inputs, and plan one lap."""
+    """Resolve the project vault, load both independent inputs, and plan one lap."""
     vault = _vault_root(user_id, project_id)
     if not vault.is_dir():
         raise ExperimentError(f"Vault path '{vault}' not found.")
     loaded = load_scenario(vault, scenario)
-    effective = str(schema or "").strip() or loaded.schema
-    return build_plan(loaded, load_schema(vault, effective), max_chars)
+    effective = str(schema or "").strip()
+    if not effective:
+        raise ExperimentError(
+            "schema is required: choose a schema canvas to pair with this "
+            "scenario.")
+    return build_plan(loaded, load_schema(vault, effective,
+                                          user_id=user_id), max_chars)

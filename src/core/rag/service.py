@@ -45,11 +45,13 @@ logger = logging.getLogger("talos.rag")
 
 def remaining_token_capital(*, system_prompt: str, message: str,
                             history: Optional[List[Any]],
-                            settings: RagSettings) -> int:
+                            settings: RagSettings,
+                            reserve_chars: int = 0) -> int:
     """Rough token budget left after prompt, history and the new message.
 
     Four characters per token is the usual English approximation; the gate
-    only needs a floor, not a tokenizer.
+    only needs a floor, not a tokenizer. ``reserve_chars`` is held back for
+    the memory status block the caller is about to append.
     """
     chars = len(system_prompt or "") + len(message or "")
     for item in history or ():
@@ -57,6 +59,7 @@ def remaining_token_capital(*, system_prompt: str, message: str,
                    else getattr(item, "content", ""))
         if isinstance(content, str):
             chars += len(content)
+    chars += max(0, reserve_chars)
     return max(0, settings.token_capital - chars // 4)
 
 

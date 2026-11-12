@@ -13,6 +13,20 @@ import re
 from typing import List
 
 from .schemas import RetrievalContext
+from .settings import (
+    REASON_DISABLED,
+    REASON_ERROR,
+    REASON_LOW_RELEVANCE,
+    REASON_LOW_TOKEN_CAPITAL,
+    REASON_NO_MEMORY,
+    REASON_NO_QUERY,
+    REASON_NO_RELEVANT_MEMORY,
+    REASON_RETRIEVED,
+)
+
+# The status block is appended after the token budget is estimated; reserve
+# its worst-case size so the gate never assumes room it does not have.
+MEMORY_STATUS_RESERVE_CHARS = 300
 
 CONTEXT_HEADER = "[SYSTEM CONTEXT - RETRIEVED PERSONA BELIEFS]:"
 
@@ -23,8 +37,8 @@ CONTEXT_GUARD = (
 )
 
 CONTEXT_INSTRUCTION = (
-    "[INSTRUCTION]: Respond to the counterargument maintaining your "
-    "persona's tone while staying aligned with the above positions."
+    "[INSTRUCTION]: Stay in your persona's voice and consistent with the "
+    "stored positions above."
 )
 
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
@@ -53,7 +67,8 @@ def format_context(context: RetrievalContext,
                    *, max_chunk_chars: int = 1200) -> str:
     """Render the ``[SYSTEM CONTEXT …]`` block for a used context."""
     entries = [
-        f'{index}. [{_provenance(chunk)}] "{_one_line(chunk.text, max_chunk_chars)}"'
+        f'{index}. [{chunk.chunk_id}] [{_provenance(chunk)}] '
+        f'"{_one_line(chunk.text, max_chunk_chars)}"'
         for index, chunk in enumerate(context.chunks, start=1)
     ]
     return "\n".join([
@@ -64,6 +79,85 @@ def format_context(context: RetrievalContext,
         "",
         CONTEXT_INSTRUCTION,
     ])
+
+
+def _status_lines(context: RetrievalContext, *, tool_available: bool) -> List[str]:
+    """The exact sentences that tell the agent what its archive did."""
+    reason = context.reason
+    count = context.memory_count
+
+    if reason == REASON_NO_MEMORY:
+        return [
+            "No personal archive is connected to you. If asked whether you "
+            "can consult a database, say no. Answer from your persona note "
+            "and the conversation.",
+        ]
+
+    if reason == REASON_ERROR:
+        if count is None:
+            return [
+                "Your archive connection could not be checked, and this "
+                f"turn's automatic retrieval failed ({context.error}). Do not "
+                "claim it was searched or that you have no archive.",
+            ]
+        return [
+            "Your archive is connected, but this turn's automatic retrieval "
+            f"failed ({context.error}). Do not claim it was searched.",
+        ]
+
+    lines: List[str] = []
+    if count is not None:
+        lines.append(f"A personal archive of {count} stored records is "
+                     "connected to you.")
+
+    if reason == REASON_RETRIEVED:
+        lines.append("Automatic retrieval for this turn: retrieved "
+                     f"{len(context.chunks)} records.")
+    elif reason == REASON_NO_QUERY:
+        lines.append("No query was sent to your archive this turn; do not "
+                     "claim a search.")
+    elif reason == REASON_LOW_TOKEN_CAPITAL:
+        lines.append("This turn has no room to retrieve from your archive.")
+    elif reason in (REASON_LOW_RELEVANCE, REASON_NO_RELEVANT_MEMORY):
+        lines.append("Automatic retrieval found nothing above the floor "
+                     "this turn.")
+
+    if context.used and context.chunks:
+        if tool_available:
+            lines.append(
+                "Use search_persona_memory when you are asked about your "
+                "record or when a claim needs evidence.")
+        example = context.chunks[0].chunk_id
+        citation = (
+            "When a sentence relies on a stored record, append its id in "
+            "square brackets, exactly as shown — for example, "
+            f"[{example}]. Use only ids from the records above")
+        if tool_available:
+            citation += " or returned by search_persona_memory"
+        citation += "; never invent an id."
+        lines.append(citation)
+
+    return lines
+
+
+def compose_system_prompt(system_prompt: str, context: RetrievalContext, *,
+                          tool_available: bool,
+                          max_chunk_chars: int = 1200) -> str:
+    """Append the memory status (and any retrieved records) to the prompt.
+
+    Called only when memory is enabled. A ``disabled`` context returns the
+    prompt byte-for-byte, matching the gate: a disabled turn must look
+    exactly like a turn before this feature existed.
+    """
+    if context.reason == REASON_DISABLED:
+        return system_prompt
+    lines = _status_lines(context, tool_available=tool_available)
+    block = "\n".join(["[MEMORY STATUS]:", *lines])
+    prompt = system_prompt.rstrip() + "\n\n" + block
+    if context.used and context.chunks:
+        prompt += "\n\n" + format_context(
+            context, max_chunk_chars=max_chunk_chars)
+    return prompt
 
 
 def augment_system_prompt(system_prompt: str, context: RetrievalContext,

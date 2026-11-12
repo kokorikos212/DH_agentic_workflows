@@ -17,12 +17,15 @@ from talos_src.core.rag.prompts import (  # noqa: E402
     CONTEXT_HEADER,
     CONTEXT_INSTRUCTION,
     augment_system_prompt,
+    compose_system_prompt,
     format_context,
 )
 from talos_src.core.rag.schemas import (  # noqa: E402
     RetrievalContext,
     RetrievedChunk,
 )
+from talos_src.core.rag.service import remaining_token_capital  # noqa: E402
+from talos_src.core.rag.settings import RagSettings  # noqa: E402
 
 
 def _chunk(text, **overrides):
@@ -37,11 +40,15 @@ def _chunk(text, **overrides):
     return RetrievedChunk(**payload)
 
 
-def _context(chunks, used=None):
+def _context(chunks=(), *, used=None, reason=None, memory_count=None,
+             error=""):
     return RetrievalContext(
-        agent_id="a", query="q", chunks=chunks,
+        agent_id="a", query="q", chunks=list(chunks),
         used=bool(chunks) if used is None else used,
-        reason="retrieved" if chunks else "",
+        reason=(reason if reason is not None
+                else ("retrieved" if chunks else "")),
+        memory_count=memory_count,
+        error=error,
     )
 
 
@@ -56,8 +63,62 @@ def test_the_block_uses_the_brief_header_and_instruction():
 def test_entries_are_numbered_with_provenance():
     block = format_context(_context([_chunk("A stance.")]))
 
-    assert '1. [Education Budget · for · independent · 2026-03-12]' in block
+    assert ("1. [c1] [Education Budget · for · independent · 2026-03-12]"
+            in block)
     assert '"A stance."' in block
+
+
+def test_format_context_puts_the_id_outside_the_quote():
+    block = format_context(_context([_chunk("A stance.", chunk_id="zoe-07-04")]))
+
+    assert '1. [' in block and '[zoe-07-04]' in block
+    assert block.index("[zoe-07-04]") < block.index('"')
+
+
+def test_no_memory_status_says_no_archive():
+    prompt = compose_system_prompt(
+        "PERSONA", _context(reason="no-memory", memory_count=0),
+        tool_available=False)
+
+    assert prompt.startswith("PERSONA")
+    assert "No personal archive is connected to you." in prompt
+    assert "say no" in prompt
+
+
+def test_retrieved_status_names_the_count_and_the_tool_only_when_available():
+    context = _context(used=True, reason="retrieved", memory_count=48,
+                       chunks=[_chunk("A stance.", chunk_id="zoe-07-04")])
+
+    with_tool = compose_system_prompt("P", context, tool_available=True)
+    without = compose_system_prompt("P", context, tool_available=False)
+
+    assert "48 stored records" in with_tool
+    assert "retrieved 1 records" in with_tool
+    assert "search_persona_memory" in with_tool
+    assert "search_persona_memory" not in without
+    assert "[zoe-07-04]" in with_tool
+
+
+def test_error_with_unknown_count_does_not_claim_no_archive():
+    prompt = compose_system_prompt(
+        "P", _context(reason="error", error="boom", memory_count=None),
+        tool_available=False)
+
+    assert "could not be checked" in prompt
+    assert ("Do not claim it was searched or that you have no archive."
+            in prompt)
+
+
+def test_reserve_reduces_remaining_capital():
+    settings = RagSettings(token_capital=1000)
+
+    plain = remaining_token_capital(system_prompt="", message="",
+                                    history=[], settings=settings)
+    reserved = remaining_token_capital(system_prompt="", message="",
+                                       history=[], settings=settings,
+                                       reserve_chars=300)
+
+    assert plain - reserved == 75
 
 
 def test_chunk_text_is_flattened_and_truncated():

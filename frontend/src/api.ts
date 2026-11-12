@@ -401,11 +401,49 @@ export interface AgentStreamHandlers {
   onEvent?: (event: AgentTelemetryEvent) => void;
 }
 
+/** One stored record as a memory trace carries it. `text` is capped
+ *  server-side; `metadata` is free-form provenance from the ingest file. */
+export interface MemoryChunkView {
+  chunk_id: string;
+  topic: string;
+  stance: string;
+  text: string;
+  score: number;
+  metadata: Record<string, unknown>;
+}
+
+/** One retrieval decision: the automatic search before the first token,
+ *  then one per executed `search_persona_memory` call.
+ *
+ * `memory_count` is `number | null` because `null` means the gate never
+ * counted the archive — not that the archive is empty. `0` is a counted,
+ * genuinely empty archive. */
+export interface MemorySearchTrace {
+  via: 'automatic' | 'tool';
+  query: string;
+  used: boolean;
+  reason: string;
+  memory_count: number | null;
+  elapsed_ms: number;
+  token_capital: number | null;
+  error: string;
+  chunks: MemoryChunkView[];
+}
+
+export interface CanvasChatMemorySearch {
+  type: 'memory_search';
+  /** The turn this trace belongs to; matches the `start` envelope. */
+  run_id: string;
+  agent_id: string;
+  trace: MemorySearchTrace;
+}
+
 /** One leg of a message between two agents in the same workflow.
  *
  * `sent` and `received` share a `message_id`, so the chat can show two
  * halves of one consultation. `failed` keeps the attempted text and carries
- * the reason the peer never answered. */
+ * the reason the peer never answered. A received message carries the peer's
+ * own memory traces, so the caller can see what the peer consulted. */
 export interface CanvasChatPeer {
   message_id: string;
   direction: 'sent' | 'received' | 'failed';
@@ -415,6 +453,7 @@ export interface CanvasChatPeer {
   to_label: string;
   text: string;
   error?: string;
+  memory?: MemorySearchTrace[];
 }
 
 export interface CanvasChatAgentMessage extends CanvasChatPeer {
@@ -433,6 +472,8 @@ export interface CanvasChatMessage {
   content: string;
   error?: string;
   peer?: CanvasChatPeer;
+  /** Every memory trace the turn produced, in order. */
+  memory?: MemorySearchTrace[];
 }
 
 export interface CanvasChatStart {
@@ -468,6 +509,10 @@ export interface CanvasChatFinal {
   model?: string;
   reply?: string;
   error?: string;
+  /** The automatic retrieval trace. */
+  rag?: MemorySearchTrace;
+  /** Every trace for the turn, in order. */
+  memory?: MemorySearchTrace[];
 }
 
 /** Reply from `POST /api/discourse/canvas-agent-chat/transcribe`.
@@ -484,6 +529,7 @@ export interface TranscribeResponse {
 
 export interface CanvasChatHandlers {
   onStart?: (start: CanvasChatStart) => void;
+  onMemorySearch?: (event: CanvasChatMemorySearch) => void;
   onDelta?: (text: string) => void;
   onAgentMessage?: (message: CanvasChatAgentMessage) => void;
   onPaused?: () => void;
@@ -991,12 +1037,15 @@ async function streamCanvasChat(
     if (!text) return;
     const envelope = JSON.parse(text) as
       | CanvasChatStart
+      | CanvasChatMemorySearch
       | CanvasChatDelta
       | CanvasChatAgentMessage
       | CanvasChatControl
       | CanvasChatFinal;
     if (envelope.type === 'start') {
       handlers.onStart?.(envelope);
+    } else if (envelope.type === 'memory_search') {
+      handlers.onMemorySearch?.(envelope);
     } else if (envelope.type === 'delta') {
       handlers.onDelta?.(envelope.text);
     } else if (envelope.type === 'agent_message') {
@@ -1033,8 +1082,6 @@ async function streamCanvasChat(
 export interface ExperimentScenarioSummary {
   title: string;
   path: string;
-  schema: string;
-  cast: string[];
   max_chars: number;
   error?: string;
 }

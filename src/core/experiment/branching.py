@@ -326,9 +326,9 @@ def _agent_report(user_id: str, agent: Any) -> Dict[str, Any]:
     except Exception:  # noqa: BLE001 — a missing note must not fail a report
         note_text = ""
     try:
-        count = memory_count_for(user_id, agent.agent_id)
+        count: Optional[int] = memory_count_for(user_id, agent.agent_id)
     except Exception:  # noqa: BLE001 — an unreadable store is not zero records
-        count = 0
+        count = None
     return {
         "label": agent.label,
         "model": agent.model,

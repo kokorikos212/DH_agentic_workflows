@@ -155,6 +155,21 @@ def test_report_agents_carry_note_and_count(tmp_path, monkeypatch):
         reset_stores()
 
 
+def test_an_unreadable_store_reports_an_unknown_count(tmp_path, monkeypatch):
+    monkeypatch.setattr(dh_config, "project_root", tmp_path)
+    path = agent_store_path("alice", "alpha")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("not a directory", encoding="utf-8")
+    try:
+        provider = FakeProvider()
+        report = _run(provider, _consult({}))
+
+        assert report["agents"]["alpha"]["memory_count"] is None
+        assert report["agents"]["alpha"]["note"] == ""
+    finally:
+        reset_stores()
+
+
 def test_a_memory_error_is_a_trace_not_a_failed_run():
     provider = FakeProvider()
 

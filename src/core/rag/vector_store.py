@@ -21,6 +21,7 @@ import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
+from ..agent.identity import agent_library_dir, validate_agent_id
 from .embeddings import get_embedding_model
 from .schemas import MemoryChunk, RetrievedChunk
 from .settings import RagSettings
@@ -234,8 +235,31 @@ _STORES: Dict[str, PersonaMemoryStore] = {}
 _STORES_LOCK = threading.Lock()
 
 
+def agent_store_path(user_id: str, agent_id: str) -> Path:
+    """The embedded store root for one agent, never created here."""
+    return (agent_library_dir(user_id) / validate_agent_id(agent_id)
+            / "rag" / "qdrant")
+
+
+def agent_stances_path(user_id: str, agent_id: str) -> Path:
+    """Where one agent's ingested stance files are archived, never created."""
+    return (agent_library_dir(user_id) / validate_agent_id(agent_id)
+            / "rag" / "stances")
+
+
+def memory_count_for(user_id: str, agent_id: str) -> int:
+    """How many records ``agent_id`` has, without creating a store."""
+    path = agent_store_path(user_id, agent_id)
+    if not path.exists():
+        return 0
+    return get_store(path).count(agent_id=validate_agent_id(agent_id))
+
+
 def rag_store_path(user_id: str, project_id: str) -> Path:
-    """The embedded store root for one user project.
+    """Deprecated: the legacy project-scoped store root.
+
+    Only the migration tool and its tests read this layout. New code derives
+    the path from ``(user_id, agent_id)`` through ``agent_store_path``.
 
     Living under ``resolve_project_dir`` means every test that redirects
     ``config.project_root`` redirects the store too — a test can never

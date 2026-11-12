@@ -7,7 +7,9 @@ that grounds the answer in positions the persona actually holds.
 This document is the prose half of [`src/core/rag/`](../src/core/rag/) and
 [`src/core/agent/tools/rag_tools.py`](../src/core/agent/tools/rag_tools.py).
 Every claim names the function that enforces it; if the two disagree, the
-code is right and this file is a bug.
+code is right and this file is a bug. The agent unit itself — identity,
+library layout, binding notes and migration — is in
+[AGENT_MEMORY.md](AGENT_MEMORY.md).
 
 **Contents**
 
@@ -87,26 +89,37 @@ The input is a JSON array of `MemoryChunk` objects
 `chunk_id`, `agent_id`, `topic`, `stance`, and `text` are required,
 non-blank strings. `metadata` is free-form provenance, but may not shadow
 those five routing keys — a payload claiming a different `agent_id` than
-its column would defeat the isolation filter.
+its column would defeat the isolation filter. `chunk_id` must also be
+*citable* (`[A-Za-z0-9][A-Za-z0-9._:-]{1,79}`): a record whose id could
+never become a link in the chat UI is refused at ingest.
 
 Run the CLI:
 
 ```bash
-venv/bin/python scripts/rag_ingest.py \
-  --user alice --project thesis --file tests/data/dummy_persona_stances.json
+venv/bin/python scripts/rag_ingest.py --user alice \
+  --file tests/data/dummy_persona_stances.json --source dummy
 ```
 
 One JSON object on stdout; exit `0` on success, `2` on any failure:
 
 ```json
-{"ok": true, "total": 8, "agents": {"dr_eleanor_vance": 4, "test_agent_b": 4}}
+{"ok": true, "mode": "merge", "chunks": 8,
+ "agents": {"dr_eleanor_vance": 4, "test_agent_b": 4}, "removed": 0,
+ "untargeted": {"dr_eleanor_vance": 0, "test_agent_b": 0},
+ "stances": {"dr_eleanor_vance": ".../rag/stances/dummy.json", "...": "..."}}
 ```
 
-Ingestion is **per-agent idempotent**: `replace_agent` deletes that agent's
-existing chunks and inserts the new set in one call. Re-running the same
-file leaves the count unchanged; other agents in the same store are
-untouched. Duplicate `chunk_id`s abort the whole file *before* the store is
-opened.
+**Merge is the default.** Records are upserted by `(agent_id, chunk_id)` —
+point ids are UUIDv5 derivatives, so re-running the same file updates its
+records in place and leaves every other source (and every other agent)
+untouched. `--replace-agent` replaces one agent's whole archive;
+`--remove-source` and `--remove-chunk` remove addressed records and require
+`--agent-id`; a removal that matches zero records refuses. Each ingest also
+archives the submitted records under the agent's `rag/stances/`. The full
+mode matrix is in [AGENT_MEMORY.md §6](AGENT_MEMORY.md#6-ingesting-and-removing-beliefs).
+Duplicate `chunk_id`s abort the whole file *before* the store is opened.
+`--project` is accepted for old commands and ignored with a warning: the
+archive is user-scoped, shared by every project.
 
 ## 4. The gate
 
@@ -178,7 +191,8 @@ exists so a pre-RAG experiment remains reproducible.
 | Surface | Entry point | What it reports |
 | --- | --- | --- |
 | Persona chat (`POST /api/discourse/canvas-agent-chat`) | [`persona_chat._prepare_memory`](../src/core/agent/persona_chat.py) | a `memory_search` NDJSON event after `start` (automatic) and before each tool result; `final.rag` is the automatic trace and `final.memory` is every trace in order |
-| Experiment runner | [`runner._memory_system_prompt`](../src/core/experiment/runner.py) | every `turn` event gains the `rag` trace |
+| Experiment runner | [`runner._memory_for_turn`](../src/core/experiment/runner.py) | every `turn` event gains `rag` (the automatic trace) and `memory` (the trace list); a failed gate is an error trace, never a failed run |
+| Branching harness | [`branching.run_turn`](../src/core/experiment/branching.py) | every `TurnRecord` carries `memory`, `rag_query`, `rag_used`, `memory_count` and `rag_chunks`; the report's agents block adds `agent_id`, `note` and a run-time `memory_count` |
 | Agent tool (registry) | [`SearchPersonaMemoryTool`](../src/core/agent/tools/rag_tools.py) | `search_persona_memory(query, agent_id, top_k?, topic?, political_party?, sitting_date?)` → JSON with scored chunks |
 | Bound chat tool | [`build_bound_memory_tool`](../src/core/agent/tools/rag_tools.py) | `search_persona_memory(query, top_k?, topic?, political_party?, sitting_date?)` — no `agent_id`; the caller's own archive is the only one reachable |
 
@@ -187,7 +201,9 @@ A trace has exactly these keys: `via` (`automatic` or `tool`), `query`,
 and `chunks`. Each chunk carries `chunk_id`, `topic`, `stance`, `text`,
 `score`, and `metadata`; `text` is capped at `trace_max_chunk_chars`.
 `memory_count: null` means the gate never counted — it is not zero.
-`memory_count: 0` is a counted, genuinely empty archive.
+`memory_count: 0` is a counted, genuinely empty archive. The experiment
+report keeps the legacy `rag_chunks_retrieved` id list beside `rag_chunks`
+so older report consumers keep working.
 
 The registry tool is available to any tool-calling agent and requires an
 explicit `agent_id`. The bound tool is offered inside a persona chat or
@@ -228,9 +244,12 @@ dictation.
 - **Stop the server before ingesting.** Embedded Qdrant takes an exclusive
   lock on its directory. A running app holds the store open, so the CLI
   will fail with a lock error; stop the app, ingest, restart.
-- **Removing a persona's memory** is a re-ingest with an empty list, not a
-  file deletion. Deleting the agent's `rag/qdrant/` directory while the app
-  runs leaves the process holding a stale handle.
+- **Removing a persona's memory** is an addressed ingest removal
+  (`--remove-source` / `--remove-chunk`, both requiring `--agent-id`) or a
+  `--replace-agent` re-ingest, not a file deletion. Deleting the agent's
+  `rag/qdrant/` directory while the app runs leaves the process holding a
+  stale handle. See
+  [AGENT_MEMORY.md §6](AGENT_MEMORY.md#6-ingesting-and-removing-beliefs).
 - **Changing `TALOS_RAG_EMBEDDING_MODEL` requires a re-ingest.** The
   collection's vector dimension is fixed at creation; a different model
   (`BAAI/bge-m3` is 1024-d) cannot search existing points. Create the new

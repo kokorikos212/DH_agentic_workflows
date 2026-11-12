@@ -10,9 +10,9 @@ branching harness ([src/core/experiment/branching.py](../src/core/experiment/bra
 Two personas deliberate to a freeze point; the frozen `EnvironmentState` is
 deep-copied into two branches; each branch receives one exogenous event and
 continues for five turns. The report records every turn's gate decision,
-retrieved chunk ids and remaining token capital, then measures semantic
-divergence between the two trajectories and proves the branches never shared
-state.
+the full memory trace, retrieved chunk ids and remaining token capital, then
+measures semantic divergence between the two trajectories and proves the
+branches never shared state.
 
 ## 1. Setup and constraints
 
@@ -21,8 +21,12 @@ The original design called for a local 8–14B instruct model (Qwen 2.5 14B,
 of RAM and 8.1 GiB of free disk, so a local 14B run is impossible. The
 approved substitution is the already-configured DeepSeek chat provider via
 `resolve_chat_client`, at **temperature 0.0** with a fixed run id. Embeddings
-stay on the local `sentence-transformers/all-MiniLM-L6-v2`; the memory store
-is the embedded Qdrant at `<project>/rag/qdrant`.
+stay on the local `sentence-transformers/all-MiniLM-L6-v2`. At the time of
+this run the legacy project-scoped store at `<project>/rag/qdrant` was in
+use; the agent-library migration has since moved every persona's archive to
+`data/users/<user>/agents/<agent_id>/rag/qdrant` (see
+[AGENT_MEMORY.md](AGENT_MEMORY.md)). The report below is the record of the
+run as it was configured.
 
 Embedded Qdrant takes an exclusive lock on its directory. The studio on port
 7860 was stopped before extraction and ingestion and restarted after the run
@@ -229,10 +233,20 @@ scheduling.
 1. Stop the studio (embedded Qdrant is single-writer).
 2. Extract stances (section 2.1), ingest both files twice (section 2.2).
 3. Run the experiment with `TALOS_RAG_TOP_K=2` (section 4).
-4. Inspect `report.json`; the per-turn contract is
-   `branch_id`, `step`, `speaker`, `mode_used`, `rag_chunks_retrieved`,
-   `rag_reason`, `token_capital_remaining`, `utterance_text`,
-   `prompt_tokens`, `completion_tokens`, `elapsed_ms`.
+4. Inspect `report.json`. Every turn (baseline and branch) carries
+   `branch_id`, `step`, `speaker`, `mode_used`, `utterance_text`,
+   `token_capital_remaining`, `rag_reason`, `rag_chunks_retrieved`,
+   `rag_query`, `rag_used`, `memory_count`, `rag_chunks`, `memory`, plus
+   `prompt_tokens`, `completion_tokens` and `elapsed_ms`. `memory` is the
+   full trace (`via`, `query`, `used`, `reason`, `memory_count`,
+   `elapsed_ms`, `token_capital`, `error`, `chunks`); `rag_chunks` holds the
+   same chunk records with `chunk_id`, `topic`, `stance`, `text`, `score`
+   and `metadata`. The report's `agents` block adds each agent's
+   `agent_id`, the `note` its prompt was read from, and a run-time
+   `memory_count` (`null` when the store could not be counted). This run
+   predates the trace fields: its `report.json` has `rag_reason` and
+   `rag_chunks_retrieved` only, and its `config.rag` predates
+   `trace_max_chunk_chars` and `max_tool_calls`.
 5. Restart the studio.
 
 The vault, stances and report live under `data/`, which is git-ignored; the

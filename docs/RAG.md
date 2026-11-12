@@ -211,6 +211,14 @@ and `chunks`. Each chunk carries `chunk_id`, `topic`, `stance`, `text`,
 report keeps the legacy `rag_chunks_retrieved` id list beside `rag_chunks`
 so older report consumers keep working.
 
+In the persona-chat stream the trace arrives inside an envelope, not bare:
+`{"type": "memory_search", "run_id": "...", "agent_id": "...", "trace":
+{...}}`. The `run_id` is the one the `start` envelope announced, so a
+client can group traces by turn; `final.memory` carries the same traces
+in order and is authoritative when an envelope is dropped. The cited-chat
+UI consumes exactly this contract — see
+[AGENT_MEMORY.md §9](AGENT_MEMORY.md#9-reading-the-chat-citations-and-telemetry).
+
 The registry tool is available to any tool-calling agent and requires an
 explicit `agent_id`. The bound tool is offered inside a persona chat only;
 experiment turns pass `allow_tool=False` and use the automatic path. It

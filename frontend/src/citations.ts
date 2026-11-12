@@ -5,7 +5,7 @@
  * turns an id into a source link only when the same turn's traces carry a
  * record with that id; everything else stays literal text, which is how a
  * model-invented id is shown as suspicious rather than as a source. */
-import type { MemoryChunkView } from './api';
+import type { MemoryChunkView, MemorySearchTrace } from './api';
 
 export const CITATION_RE = /\[([A-Za-z0-9][A-Za-z0-9._:-]{1,79})\]/g;
 
@@ -38,6 +38,22 @@ export function parseCitations(text: string): CitationSegment[] {
     segments.push({ text: text.slice(last) });
   }
   return segments;
+}
+
+/** Every record a list of traces returned, keyed by chunk id.
+ *
+ * This is the map `CitedText` validates against: a citation is real only
+ * when the same turn's traces carried the record. */
+export function sourcesFromTraces(
+  traces: MemorySearchTrace[],
+): Map<string, MemoryChunkView> {
+  const sources = new Map<string, MemoryChunkView>();
+  for (const trace of traces) {
+    for (const chunk of trace.chunks) {
+      sources.set(chunk.chunk_id, chunk);
+    }
+  }
+  return sources;
 }
 
 /** How many cited ids this text resolves against `sources`, and how many do

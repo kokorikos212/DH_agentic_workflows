@@ -20,7 +20,16 @@ import {
   X,
 } from 'lucide-react';
 
-import { api, type CanvasChatMessage } from '../api';
+import {
+  api,
+  type CanvasChatMessage,
+  type MemoryChunkView,
+} from '../api';
+import { sourcesFromTraces } from '../citations';
+import CitedChatBubble from './CitedChatBubble';
+import CitedText from './CitedText';
+import MemoryTelemetryDock from './MemoryTelemetryDock';
+import MemoryTraceCell from './MemoryTraceCell';
 import type { GraphNodeData } from '../graph/vis';
 
 /** The turn's transport state. ``pausing``/``resuming`` cover the gap between
@@ -146,6 +155,52 @@ function chatDomIds(prefix?: string): ChatDomIds {
     minimize: `${prefix}-minimize`,
     expand: `${prefix}-expand`,
   };
+}
+
+/** Shared empty map, so a turn with no records does not allocate per render. */
+const EMPTY_SOURCES = new Map<string, MemoryChunkView>();
+
+/** The source map each assistant bubble renders against.
+ *
+ * A turn is everything after one user message. Every caller bubble in it
+ * shares the union of the turn's traces, so a citation in an earlier bubble
+ * still resolves against a record a later tool search returned. Peer cards
+ * are not part of the union: their text is the peer's, and so are its
+ * sources. */
+function buildTurnSources(
+  messages: CanvasChatMessage[]
+): Map<number, Map<string, MemoryChunkView>> {
+  const result = new Map<number, Map<string, MemoryChunkView>>();
+  let start = -1;
+  const closeTurn = (end: number) => {
+    if (start < 0) return;
+    const sources = new Map<string, MemoryChunkView>();
+    for (let i = start + 1; i < end; i += 1) {
+      const message = messages[i];
+      if (message.role !== 'assistant' || message.peer || !message.memory) {
+        continue;
+      }
+      for (const trace of message.memory) {
+        for (const chunk of trace.chunks) {
+          sources.set(chunk.chunk_id, chunk);
+        }
+      }
+    }
+    for (let i = start + 1; i < end; i += 1) {
+      const message = messages[i];
+      if (message.role === 'assistant' && !message.peer) {
+        result.set(i, sources);
+      }
+    }
+  };
+  messages.forEach((message, index) => {
+    if (message.role === 'user') {
+      closeTurn(index);
+      start = index;
+    }
+  });
+  closeTurn(messages.length);
+  return result;
 }
 
 /** A live chat cell for one vault agent.
@@ -352,6 +407,29 @@ export default function CanvasAgentChatOverlay({
               void issuePause(start.run_id);
             }
           },
+          // The automatic retrieval arrives before the first delta; every
+          // executed tool search follows its tool call. Attaching the trace
+          // to the tail caller bubble is what makes the chips in that
+          // bubble valid: the source map is read from these arrays.
+          onMemorySearch: event => {
+            onMessages(previous => {
+              const next = previous.slice();
+              const tail = next[next.length - 1];
+              if (tail && tail.role === 'assistant' && !tail.peer) {
+                next[next.length - 1] = {
+                  ...tail,
+                  memory: [...(tail.memory ?? []), event.trace],
+                };
+                return next;
+              }
+              next.push({
+                role: 'assistant',
+                content: '',
+                memory: [event.trace],
+              });
+              return next;
+            });
+          },
           onDelta: chunk => {
             sawDelta = true;
             onMessages(previous => {
@@ -412,6 +490,35 @@ export default function CanvasAgentChatOverlay({
               && !tail.content) {
             next[next.length - 1] = { ...tail, content: final.reply ?? '' };
           }
+          return next;
+        });
+      }
+
+      // A proxy can drop the per-search envelopes; the final trace list is
+      // authoritative. Attach only the traces the bubbles do not already
+      // show, matched on their identifying triple, so nothing renders twice.
+      const finalTraces = final.memory;
+      if (finalTraces?.length) {
+        onMessages(previous => {
+          const next = previous.slice();
+          let index = -1;
+          for (let i = next.length - 1; i >= 0; i -= 1) {
+            if (next[i].role === 'assistant' && !next[i].peer) {
+              index = i;
+              break;
+            }
+          }
+          if (index < 0) return previous;
+          const target = next[index];
+          const current = target.memory ?? [];
+          const identity = (trace: { via: string; query: string; reason: string }) =>
+            `${trace.via}|${trace.query}|${trace.reason}`;
+          const seen = new Set(current.map(identity));
+          const missing = finalTraces.filter(
+            trace => !seen.has(identity(trace))
+          );
+          if (missing.length === 0) return previous;
+          next[index] = { ...target, memory: [...current, ...missing] };
           return next;
         });
       }
@@ -701,6 +808,10 @@ export default function CanvasAgentChatOverlay({
   };
 
   const isPaused = pauseState === 'paused' || pauseState === 'pausing';
+  // Every trace the conversation produced, caller bubbles and peer cards
+  // alike — the session dock's rows.
+  const dockTraces = messages.flatMap(message => message.memory ?? []);
+  const turnSources = buildTurnSources(messages);
   const recordingClock = `${Math.floor(voiceSeconds / 60)}:${
     String(voiceSeconds % 60).padStart(2, '0')
   }`;
@@ -958,10 +1069,16 @@ export default function CanvasAgentChatOverlay({
                     </span>
                   </div>
                   {peer.text && (
-                    <p className="whitespace-pre-wrap break-words text-slate-200">
-                      {peer.text}
-                    </p>
+                    <div className="whitespace-pre-wrap break-words text-slate-200">
+                      <CitedText
+                        text={peer.text}
+                        sources={sourcesFromTraces(peer.memory ?? [])}
+                      />
+                    </div>
                   )}
+                  {peer.memory?.length ? (
+                    <MemoryTraceCell traces={peer.memory} />
+                  ) : null}
                   {peer.error && (
                     <div className="mt-1 flex items-start gap-1.5 text-[11px] text-amber-300">
                       <AlertCircle className="mt-0.5 h-3 w-3 shrink-0" />
@@ -988,30 +1105,39 @@ export default function CanvasAgentChatOverlay({
                     : 'bg-slate-950 border border-slate-800 text-slate-200'
                 }`}
               >
-                {message.content || (!message.error && (
-                  heldTail ? (
-                    <span className="inline-flex items-center gap-1 text-amber-300">
-                      <Pause className="w-3 h-3" />
-                      {pauseState === 'paused' ? 'paused' : 'pausing…'}
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-slate-500">
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                      thinking…
-                    </span>
-                  )
-                ))}
-                {message.error && (
-                  <div className="mt-1 flex items-start gap-1.5 text-[11px] text-amber-300">
-                    <AlertCircle className="w-3 h-3 mt-0.5 shrink-0" />
-                    <span>{message.error}</span>
-                  </div>
+                {isUser ? (
+                  message.content
+                ) : (
+                  <>
+                    {!message.content && !message.error && (
+                      heldTail ? (
+                        <span className="inline-flex items-center gap-1 text-amber-300">
+                          <Pause className="w-3 h-3" />
+                          {pauseState === 'paused' ? 'paused' : 'pausing…'}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-slate-500">
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                          thinking…
+                        </span>
+                      )
+                    )}
+                    <CitedChatBubble
+                      message={message}
+                      sources={turnSources.get(index) ?? EMPTY_SOURCES}
+                      isStreaming={isReplyTail && isStreaming}
+                    />
+                  </>
                 )}
               </div>
             </div>
           );
         })}
       </div>
+
+      {embedded ? (
+        <MemoryTelemetryDock traces={dockTraces} isStreaming={isStreaming} />
+      ) : null}
 
       <div className="border-t border-slate-800 pt-3 space-y-2">
         <textarea

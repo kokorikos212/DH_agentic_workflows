@@ -439,6 +439,124 @@ def api_experiment_log(user_id: str = "", project_id: str = "",
         headers=_NO_STORE)
 
 
+def _project_dir(user_id: str, project_id: str) -> Path:
+    from src.config import resolve_project_dir  # Digital_Humanities
+
+    return resolve_project_dir(user_id, project_id)
+
+
+def resolve_report_path(project_dir: Path, requested: str) -> Path:
+    """One report file, and only inside this project's branching tree.
+
+    Branching reports live outside the vault; the route carries its own
+    containment guard so a traversal, an absolute path or a symlink can
+    never read a file beyond ``EXPERIMENTS/branching``.
+    """
+    project = Path(project_dir).resolve()
+    root = (project / "EXPERIMENTS" / "branching").resolve()
+    raw = str(requested or "").strip()
+    not_found = ExperimentError(
+        f"Report '{raw}' not found under EXPERIMENTS/branching.")
+    if not raw or Path(raw).is_absolute():
+        raise not_found
+    try:
+        resolved = (project / raw).resolve()
+    except (OSError, ValueError) as exc:
+        raise not_found from exc
+    if (not resolved.is_relative_to(root)
+            or resolved.suffix.lower() != ".json"
+            or not resolved.is_file()):
+        raise not_found
+    return resolved
+
+
+def _turn_count(section: Any) -> int:
+    turns = section.get("turns") if isinstance(section, dict) else None
+    return len(turns) if isinstance(turns, list) else 0
+
+
+def _report_row(path: Path, project: Path) -> Dict[str, Any]:
+    """One listing row; an unreadable report is a row carrying ``error``."""
+    row: Dict[str, Any] = {
+        "run_id": path.parent.name,
+        "topic": "",
+        "generated_at": "",
+        "path": path.relative_to(project).as_posix(),
+        "turns": 0,
+        "mean_divergence": None,
+    }
+    try:
+        report = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(report, dict):
+            raise ValueError("report is not a JSON object")
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        row["error"] = str(exc)
+        return row
+
+    branches = report.get("branches")
+    divergence = report.get("divergence")
+    turns = _turn_count(report.get("baseline"))
+    if isinstance(branches, dict):
+        turns += sum(_turn_count(branch) for branch in branches.values())
+    row.update({
+        "run_id": str(report.get("run_id") or row["run_id"]),
+        "topic": str(report.get("topic") or ""),
+        "generated_at": str(report.get("generated_at") or ""),
+        "turns": turns,
+        "mean_divergence": (divergence.get("mean_divergence")
+                            if isinstance(divergence, dict) else None),
+    })
+    return row
+
+
+@router.get("/api/discourse/experiments/reports")
+def api_experiment_reports(user_id: str = "", project_id: str = ""):
+    """Every branching report under this project, newest first."""
+    if not str(user_id).strip() or not str(project_id).strip():
+        return _error_response("user_id and project_id are required")
+    try:
+        project = _project_dir(user_id, project_id).resolve()
+    except (OSError, ValueError) as exc:
+        return _error_response(str(exc))
+
+    root = project / "EXPERIMENTS" / "branching"
+    root_resolved = root.resolve()
+    rows: List[Dict[str, Any]] = []
+    if root.is_dir():
+        for path in sorted(root.glob("*/report.json")):
+            try:
+                resolved = path.resolve()
+            except (OSError, ValueError):
+                continue
+            if (not resolved.is_relative_to(root_resolved)
+                    or not resolved.is_file()):
+                continue
+            rows.append(_report_row(resolved, project))
+    rows.sort(key=lambda row: (row["generated_at"], row["run_id"]),
+              reverse=True)
+    return JSONResponse({"ok": True, "reports": rows}, headers=_NO_STORE)
+
+
+@router.get("/api/discourse/experiments/report")
+def api_experiment_report(user_id: str = "", project_id: str = "",
+                          path: str = ""):
+    """One branching report's parsed JSON."""
+    if not str(user_id).strip() or not str(project_id).strip():
+        return _error_response("user_id and project_id are required")
+    try:
+        project = _project_dir(user_id, project_id).resolve()
+        report_file = resolve_report_path(project, path)
+        report = json.loads(report_file.read_text(encoding="utf-8"))
+        if not isinstance(report, dict):
+            raise ExperimentError(f"Report '{path}' is not a JSON object.")
+    except (ExperimentError, OSError, ValueError) as exc:
+        return _error_response(str(exc))
+    return JSONResponse(
+        {"ok": True, "path": report_file.relative_to(project).as_posix(),
+         "report": report},
+        headers=_NO_STORE)
+
+
 def shutdown_experiment_runs() -> None:
     """Ask every live experiment to stop (the app's shutdown hook)."""
     ACTIVE.cancel_all()

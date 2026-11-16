@@ -7,10 +7,12 @@ import type {
   ExperimentPreview,
   ExperimentScenarioSummary,
   ExperimentSchemaSummary,
+  ExperimentTurnEvent,
 } from '../api';
 import ExperimentLauncher from './ExperimentLauncher';
 import ExperimentLogBrowser from './ExperimentLogBrowser';
 import ExperimentTelemetryTerminal from './ExperimentTelemetryTerminal';
+import ExperimentTurnCard from './ExperimentTurnCard';
 
 interface Props {
   open: boolean;
@@ -21,26 +23,7 @@ interface Props {
 }
 
 type Phase = 'idle' | 'running' | 'complete' | 'cancelled' | 'failed';
-type Tab = 'setup' | 'telemetry' | 'logs';
-
-/** Find the schema select value for a scenario's declared schema.
- *
- * A scenario may name its canvas by bare stem (`circle`) while the picker's
- * options carry vault paths (`EXPERIMENTS/Schemas/circle.canvas`); the
- * preview accepts both, but a `<select>` only highlights an exact match. */
-function resolveSchemaPath(
-  requested: string,
-  schemas: ExperimentSchemaSummary[]
-): string {
-  const raw = requested.trim();
-  if (!raw) return '';
-  const match = schemas.find(schema => {
-    if (schema.path === raw) return true;
-    const stem = schema.path.split('/').pop()?.replace(/\.canvas$/i, '');
-    return schema.name === raw || stem === raw;
-  });
-  return match?.path ?? raw;
-}
+type Tab = 'setup' | 'telemetry' | 'turns' | 'logs' | 'reports';
 
 function pickFirstValid(
   response: ExperimentOptionsResponse
@@ -72,6 +55,7 @@ export default function ExperimentConsole({
   const [isPreviewing, setIsPreviewing] = useState(false);
   const [phase, setPhase] = useState<Phase>('idle');
   const [terminalText, setTerminalText] = useState('');
+  const [turns, setTurns] = useState<ExperimentTurnEvent[]>([]);
   const [progress, setProgress] = useState('');
   const [logPath, setLogPath] = useState('');
   const [final, setFinal] = useState<ExperimentFinal | null>(null);
@@ -104,11 +88,9 @@ export default function ExperimentConsole({
         setScenarios(nextScenarios);
         setSchemas(nextSchemas);
         const first = pickFirstValid(response);
-        if (first) {
-          setScenarioPath(first.path);
-          setSchemaPath(resolveSchemaPath(first.schema, nextSchemas));
-          setMaxChars(first.max_chars);
-        }
+        setScenarioPath(first?.path ?? '');
+        setSchemaPath(nextSchemas[0]?.path ?? '');
+        setMaxChars(first?.max_chars ?? 600);
       })
       .catch((exc: unknown) => {
         if (!cancelled) {
@@ -123,7 +105,15 @@ export default function ExperimentConsole({
   // Re-validate the pair, debounced. A stale response never overwrites a
   // newer one; the sequence ref is what makes that true.
   useEffect(() => {
-    if (!open || !scenarioPath) return;
+    if (!open) return;
+    if (!scenarioPath || !schemaPath) {
+      setPreview(null);
+      setPreviewError(
+        !scenarioPath ? 'Choose a scenario.' : 'Choose a schema canvas.'
+      );
+      setIsPreviewing(false);
+      return;
+    }
     const seq = ++previewSeqRef.current;
     setIsPreviewing(true);
     const handle = window.setTimeout(() => {
@@ -173,10 +163,7 @@ export default function ExperimentConsole({
   const chooseScenario = (path: string) => {
     const row = scenarios.find(scenario => scenario.path === path);
     setScenarioPath(path);
-    if (row) {
-      setSchemaPath(resolveSchemaPath(row.schema, schemas));
-      setMaxChars(row.max_chars);
-    }
+    if (row) setMaxChars(row.max_chars);
   };
 
   const createOverview = async () => {
@@ -211,6 +198,7 @@ export default function ExperimentConsole({
     runIdRef.current = null;
     setPhase('running');
     setTerminalText('');
+    setTurns([]);
     setFinal(null);
     setLogPath('');
     setProgress('Starting…');
@@ -241,6 +229,7 @@ export default function ExperimentConsole({
             );
           },
           onTurn: event => {
+            setTurns(previous => [...previous, event]);
             setProgress(
               event.phase === 'consideration'
                 ? `Phase A · ${event.index}`
@@ -335,6 +324,7 @@ export default function ExperimentConsole({
           <div className="ml-4 flex items-center gap-1" role="tablist">
             {tabButton('experiment-tab-setup', 'Setup', 'setup')}
             {tabButton('experiment-tab-telemetry', 'Telemetry', 'telemetry')}
+            {tabButton('experiment-tab-turns', 'Turns', 'turns')}
             {tabButton('experiment-tab-logs', 'Past logs', 'logs')}
           </div>
           <button
@@ -415,6 +405,38 @@ export default function ExperimentConsole({
                   final={final}
                   onStop={stop}
                 />
+              )}
+            </div>
+          )}
+
+          {tab === 'turns' && (
+            <div
+              role="tabpanel"
+              aria-labelledby="experiment-tab-turns"
+              className="flex h-full min-h-0 flex-col"
+            >
+              {turns.length === 0 ? (
+                <p className="px-3 py-6 text-center text-xs text-slate-500">
+                  No turns yet — start a run from the Setup tab.
+                </p>
+              ) : (
+                <div
+                  id="experiment-turns"
+                  className="min-h-0 flex-1 space-y-2 overflow-auto pr-1"
+                >
+                  {turns.map((turn, position) => (
+                    <ExperimentTurnCard
+                      key={`${turn.phase}-${turn.index}-${position}`}
+                      phase={turn.phase}
+                      index={turn.index}
+                      label={turn.label}
+                      target={turn.target}
+                      text={turn.text}
+                      memory={turn.memory ?? (turn.rag ? [turn.rag] : [])}
+                      metrics={turn.metrics}
+                    />
+                  ))}
+                </div>
               )}
             </div>
           )}

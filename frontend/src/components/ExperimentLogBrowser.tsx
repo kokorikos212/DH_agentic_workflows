@@ -5,6 +5,7 @@ import type {
   ExperimentLogDetail,
   ExperimentLogSummary,
 } from '../api';
+import ExperimentTurnCard from './ExperimentTurnCard';
 
 interface Props {
   user: string;
@@ -33,6 +34,7 @@ export default function ExperimentLogBrowser({
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [detail, setDetail] = useState<ExperimentLogDetail | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const [view, setView] = useState<'raw' | 'sources'>('raw');
   const [localSeq, setLocalSeq] = useState(0);
 
   const load = useCallback(async () => {
@@ -62,6 +64,7 @@ export default function ExperimentLogBrowser({
     setSelectedPath(path);
     setDetail(null);
     setDetailError(null);
+    setView('raw');
     try {
       const response = await api.getExperimentLog(user, project, path);
       if (!response.ok) {
@@ -173,9 +176,62 @@ export default function ExperimentLogBrowser({
                 </span>
               ))}
             </div>
-            <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-slate-800 bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-slate-200">
-              {detail.raw}
-            </pre>
+            <div className="flex items-center gap-1">
+              {(['raw', 'sources'] as const).map(option => (
+                <button
+                  key={option}
+                  type="button"
+                  id={`experiment-log-view-${option}`}
+                  aria-pressed={view === option}
+                  onClick={() => setView(option)}
+                  className={`rounded-md px-2 py-1 text-[10px] font-semibold transition-colors cursor-pointer ${
+                    view === option
+                      ? 'bg-slate-800 text-slate-100'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {option === 'raw' ? 'Raw' : 'Sources'}
+                </button>
+              ))}
+              <span className="ml-auto font-mono text-[9px] text-slate-500">
+                {(detail.memory ?? []).length} trace
+                {(detail.memory ?? []).length === 1 ? '' : 's'}
+              </span>
+            </div>
+            {view === 'raw' ? (
+              <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-slate-800 bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-slate-200">
+                {detail.raw}
+              </pre>
+            ) : (
+              <div
+                id="experiment-log-sources"
+                className="min-h-0 flex-1 space-y-2 overflow-auto rounded-lg border border-slate-800 bg-slate-900/30 p-2"
+              >
+                {detail.memory_available ? (
+                  (detail.memory ?? []).length > 0 ? (
+                    (detail.memory ?? []).map((entry, position) => (
+                      <ExperimentTurnCard
+                        key={`${entry.phase}-${entry.index}-${position}`}
+                        phase={entry.phase}
+                        index={entry.index}
+                        label={entry.label}
+                        target={entry.target}
+                        text={entry.text}
+                        memory={[entry.trace]}
+                      />
+                    ))
+                  ) : (
+                    <p className="px-2 py-3 text-xs text-slate-500">
+                      No memory traces were recorded for this run.
+                    </p>
+                  )
+                ) : (
+                  <p className="px-2 py-3 text-xs text-slate-500">
+                    This run predates memory traces.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         ) : (
           !detailError && (

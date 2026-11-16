@@ -11,6 +11,7 @@ import type {
 } from '../api';
 import ExperimentLauncher from './ExperimentLauncher';
 import ExperimentLogBrowser from './ExperimentLogBrowser';
+import ExperimentReports from './ExperimentReports';
 import ExperimentTelemetryTerminal from './ExperimentTelemetryTerminal';
 import ExperimentTurnCard from './ExperimentTurnCard';
 
@@ -326,6 +327,7 @@ export default function ExperimentConsole({
             {tabButton('experiment-tab-telemetry', 'Telemetry', 'telemetry')}
             {tabButton('experiment-tab-turns', 'Turns', 'turns')}
             {tabButton('experiment-tab-logs', 'Past logs', 'logs')}
+            {tabButton('experiment-tab-reports', 'Reports', 'reports')}
           </div>
           <button
             type="button"
@@ -448,6 +450,19 @@ export default function ExperimentConsole({
               className="flex h-full min-h-0 flex-col"
             >
               <ExperimentLogBrowser
+                user={user}
+                project={project}
+                refreshSeq={logsRefreshSeq}
+              />
+            </div>
+          )}
+          {tab === 'reports' && (
+            <div
+              role="tabpanel"
+              aria-labelledby="experiment-tab-reports"
+              className="flex h-full min-h-0 flex-col"
+            >
+              <ExperimentReports
                 user={user}
                 project={project}
                 refreshSeq={logsRefreshSeq}

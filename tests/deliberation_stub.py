@@ -17,7 +17,7 @@ import json
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, Iterator, List, Optional
 
 __all__ = ["LoopbackServer", "LoopbackState"]
 
@@ -54,6 +54,16 @@ class LoopbackState:
             lambda prompt, n: json.dumps({
                 "stance": "conflict", "note": f"Private note {n}."}))
         self.observer_calls = 0
+        #: Optional replacement for a streamed active call's frames. The
+        #: callable receives the full request payload and the active-call
+        #: index and returns an iterator of ``{"delta": {...}, "finish":
+        #: "stop" | "tool_calls" | None}`` items. The iterator may block
+        #: between yields, which holds the HTTP response open exactly as a
+        #: slow provider does — the browser-proof test uses that to inspect
+        #: a reply mid-citation. ``None`` keeps the single-content stream.
+        self.stream_frames: Optional[
+            Callable[[Dict[str, Any], int],
+                     Optional[Iterator[Dict[str, Any]]]]] = None
 
 
 def _last_user_content(payload: Dict[str, Any]) -> str:
@@ -94,7 +104,7 @@ class _LoopbackHandler(BaseHTTPRequestHandler):
         response = self._build_response(state, payload, prompt, is_observer)
         if response is None:  # the requested call closes the connection
             return
-        status, body = response
+        status, body, index = response
         if payload.get("stream"):
             # The persona chat always streams. Serve the same content as an
             # SSE chat-completion stream, so a browser-surface test can point
@@ -103,7 +113,9 @@ class _LoopbackHandler(BaseHTTPRequestHandler):
                 self._send_json(status, body)
                 return
             content = body["choices"][0]["message"]["content"]
-            self._send_stream(payload, content)
+            frames = (state.stream_frames(payload, index)
+                      if state.stream_frames is not None else None)
+            self._send_stream(payload, content, frames)
             return
         self._send_json(status, body)
 
@@ -135,7 +147,7 @@ class _LoopbackHandler(BaseHTTPRequestHandler):
         payload: Dict[str, Any],
         prompt: str,
         is_observer: bool,
-    ) -> Optional[tuple[int, Dict[str, Any]]]:
+    ) -> Optional[tuple[int, Dict[str, Any], int]]:
         if is_observer:
             index = state.observer_calls
             state.observer_calls += 1
@@ -145,7 +157,8 @@ class _LoopbackHandler(BaseHTTPRequestHandler):
                 self._drop_connection()
                 return None
             if state.observer_status != 200:
-                return self._error_body(state.observer_status, "observer")
+                return (*self._error_body(state.observer_status, "observer"),
+                        index)
             content = state.observer_reply(prompt, index)
             include_usage = state.omit_usage_for_observer != index
         else:
@@ -161,10 +174,10 @@ class _LoopbackHandler(BaseHTTPRequestHandler):
                 self._drop_connection()
                 return None
             if state.active_status != 200:
-                return self._error_body(state.active_status, "active")
+                return (*self._error_body(state.active_status, "active"), index)
             content = state.active_reply(prompt, index)
             include_usage = True
-        return 200, self._completion_body(payload, content, include_usage)
+        return 200, self._completion_body(payload, content, include_usage), index
 
     @staticmethod
     def _completion_body(
@@ -206,8 +219,19 @@ class _LoopbackHandler(BaseHTTPRequestHandler):
         # SDK reports ``APIConnectionError``.
         self.close_connection = True
 
-    def _send_stream(self, payload: Dict[str, Any], content: str) -> None:
-        """Write one OpenAI `chat.completion.chunk` SSE stream."""
+    def _send_stream(
+        self,
+        payload: Dict[str, Any],
+        content: str,
+        frames: Optional[Iterator[Dict[str, Any]]] = None,
+    ) -> None:
+        """Write one OpenAI `chat.completion.chunk` SSE stream.
+
+        ``frames`` replaces the default single content frame. Each item is
+        ``{"delta": {...}, "finish": None | "stop" | "tool_calls"}``; the
+        iterator is advanced lazily, so a frame script can wait on an event
+        between chunks and hold the turn open.
+        """
         model = str(payload.get("model") or "loopback")
         base = {
             "id": f"chatcmpl-loopback-{time.monotonic_ns()}",
@@ -222,15 +246,23 @@ class _LoopbackHandler(BaseHTTPRequestHandler):
                 "index": 0, "delta": delta, "finish_reason": finish}]}
             return f"data: {json.dumps(body)}\n\n".encode("utf-8")
 
+        if frames is None:
+            frames = iter([
+                {"delta": {"role": "assistant", "content": ""}},
+                {"delta": {"content": content}},
+                {"delta": {}, "finish": "stop"},
+            ])
+
         try:
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-cache")
             self.send_header("Connection", "close")
             self.end_headers()
-            self.wfile.write(frame({"role": "assistant", "content": ""}))
-            self.wfile.write(frame({"content": content}))
-            self.wfile.write(frame({}, "stop"))
+            for item in frames:
+                self.wfile.write(frame(item.get("delta") or {},
+                                       item.get("finish")))
+                self.wfile.flush()
             self.wfile.write(b"data: [DONE]\n\n")
             self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError):

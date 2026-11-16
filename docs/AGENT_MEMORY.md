@@ -252,13 +252,25 @@ counted, empty archive.
 ### Verifying the surface
 
 `scripts/prove_memory_ui.py` is the end-to-end proof. It seeds a temp
-project root with a `zoe_proof` vault note, ingests two stance files
-through `scripts/rag_ingest.py`, starts the real app against a loopback
-OpenAI-compatible server, and drives the built proof page
-(`frontend/proof/memory-proof.html`) in headless Chrome over CDP. The
-scripted reply cites a real record and one invented id, so the run
-asserts both the positive path (chip, popover, trace rows, dock) and the
-negative one (literal text, "not found" count). It writes three
-screenshots under `artifacts/memory-proof/` and prints
+project root with four vault notes (`zoe_proof`, its peer `peer_proof`,
+the archive-less `solo_proof`, and the unreadable-archive
+`broken_proof`), ingests two stance files through
+`scripts/rag_ingest.py`, and starts two real apps, each against its own
+loopback OpenAI-compatible server: one with memory enabled and one with
+`TALOS_RAG_ENABLED=false`. The enabled server scripts a whole turn over
+real HTTP — two tool calls in one round (`search_persona_memory` and
+`send_message_to_agent`), a non-streamed peer reply, then the caller's
+reply split across two gated frames so a citation arrives mid-`[id]`.
+Driving the built proof page (`frontend/proof/memory-proof.html`) in
+headless Chrome over CDP, the run asserts the cited turn (chip, popover,
+trace cells, dock, peer card, split citation, record text rendered
+inert, quote scroll geometry, popover lifetime), a no-archive turn, an
+unreadable-archive turn (a plain file sits where that agent's Qdrant
+directory belongs, so opening it raises and the header says "retrieval
+failed"), and a disabled turn, and checks the provider-call counters so
+a turn that silently never ran cannot pass. It writes six screenshots
+under `artifacts/memory-proof/`
+(`01`–`06`; the once-off live-studio shot `04-real-studio-zoe.png` is
+kept) and prints
 `{"ok": true, "checks": [...]}`; a failed check exits non-zero. Build
 the frontend first (`cd frontend && npm run build`).

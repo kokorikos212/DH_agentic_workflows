@@ -24,6 +24,7 @@ import {
   api,
   type CanvasChatMessage,
   type MemoryChunkView,
+  type MemorySearchTrace,
 } from '../api';
 import { sourcesFromTraces } from '../citations';
 import CitedChatBubble from './CitedChatBubble';
@@ -448,14 +449,24 @@ export default function CanvasAgentChatOverlay({
             onMessages(previous => {
               const next = previous.slice();
               const tail = next[next.length - 1];
+              let carried: MemorySearchTrace[] | undefined;
               if (tail && tail.role === 'assistant' && !tail.peer
                   && !tail.error && !tail.content.trim()) {
                 // The caller had not said anything before consulting; do
                 // not leave an empty "thinking" bubble above the cards.
+                // The traces it already carries are this turn's evidence,
+                // so hand them to the continuation bubble rather than
+                // dropping them with the bubble: a citation from the
+                // automatic search must keep resolving below the cards.
+                carried = tail.memory;
                 next.pop();
               }
               next.push({ role: 'assistant', content: '', peer });
-              next.push({ role: 'assistant', content: '' });
+              next.push({
+                role: 'assistant',
+                content: '',
+                ...(carried?.length ? { memory: carried } : {}),
+              });
               return next;
             });
           },
@@ -528,12 +539,13 @@ export default function CanvasAgentChatOverlay({
           replaceLastAssistant({ error: 'Stopped.' });
         } else {
           // Unmounted by a node switch: drop an empty placeholder, keep any
-          // partial text in that agent's own transcript.
+          // partial text or traces already received in that agent's own
+          // transcript. A trace-only bubble is evidence, not a placeholder.
           onMessages(previous => {
             const next = previous.slice();
             const tail = next[next.length - 1];
             if (tail && tail.role === 'assistant' && !tail.peer
-                && !tail.content && !tail.error) {
+                && !tail.content && !tail.error && !tail.memory?.length) {
               next.pop();
             }
             return next;
@@ -810,7 +822,10 @@ export default function CanvasAgentChatOverlay({
   const isPaused = pauseState === 'paused' || pauseState === 'pausing';
   // Every trace the conversation produced, caller bubbles and peer cards
   // alike — the session dock's rows.
-  const dockTraces = messages.flatMap(message => message.memory ?? []);
+  const dockTraces = messages.flatMap(message => [
+    ...(message.memory ?? []),
+    ...(message.peer?.memory ?? []),
+  ]);
   const turnSources = buildTurnSources(messages);
   const recordingClock = `${Math.floor(voiceSeconds / 60)}:${
     String(voiceSeconds % 60).padStart(2, '0')
@@ -1109,7 +1124,8 @@ export default function CanvasAgentChatOverlay({
                   message.content
                 ) : (
                   <>
-                    {!message.content && !message.error && (
+                    {!message.content && !message.error
+                      && isReplyTail && isStreaming && (
                       heldTail ? (
                         <span className="inline-flex items-center gap-1 text-amber-300">
                           <Pause className="w-3 h-3" />

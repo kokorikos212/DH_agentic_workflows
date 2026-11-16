@@ -14,11 +14,20 @@ const WIDTH = 320;
 interface Props {
   chunk: MemoryChunkView;
   anchor: DOMRect;
-  /** Called for Escape, scroll or resize; the owner unmounts the popover. */
+  /** Called for Escape, an outside scroll or resize; the owner unmounts it. */
   onClose?: () => void;
+  /** The pointer entered/left the card; the owner keeps it open while read. */
+  onPointerEnter?: () => void;
+  onPointerLeave?: () => void;
 }
 
-export default function SourcePopover({ chunk, anchor, onClose }: Props) {
+export default function SourcePopover({
+  chunk,
+  anchor,
+  onClose,
+  onPointerEnter,
+  onPointerLeave,
+}: Props) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(
     null,
@@ -46,14 +55,24 @@ export default function SourcePopover({ chunk, anchor, onClose }: Props) {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose?.();
     };
-    const close = () => onClose?.();
+    // Scrolling the quote itself must not dismiss the card; an outside
+    // scroll still does, because the anchor it is pinned to has moved.
+    const onScroll = (event: Event) => {
+      const element = ref.current;
+      if (element && event.target instanceof Node
+          && element.contains(event.target)) {
+        return;
+      }
+      onClose?.();
+    };
+    const onResize = () => onClose?.();
     window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('scroll', close, true);
-    window.addEventListener('resize', close);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onResize);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('scroll', close, true);
-      window.removeEventListener('resize', close);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onResize);
     };
   }, [onClose]);
 
@@ -64,6 +83,8 @@ export default function SourcePopover({ chunk, anchor, onClose }: Props) {
       ref={ref}
       data-source-popover
       role="tooltip"
+      onMouseEnter={onPointerEnter}
+      onMouseLeave={onPointerLeave}
       style={{
         position: 'fixed',
         left: position?.left ?? GUTTER,

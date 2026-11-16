@@ -7,15 +7,17 @@ frontmatter may set ``max_chars``. A schema is a ``.canvas`` whose file nodes
 are persona notes and whose edges are the pass chain; it owns the cast and
 the turn order. Any scenario can be paired with any schema at run time.
 
-Nothing here writes to the vault. The planner refuses a schema it cannot
-follow — a missing pass edge, a branch, a duplicate persona — instead of
-guessing, because a guessed chain would record a conversation the author did
-not arrange.
+Nothing here writes to the vault except :func:`create_scenario_note`, which
+writes the one ad-hoc topic note the creation form is allowed to make. The
+planner refuses a schema it cannot follow — a missing pass edge, a branch, a
+duplicate persona — instead of guessing, because a guessed chain would record
+a conversation the author did not arrange.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -227,6 +229,93 @@ def load_scenario(vault: Path, requested: str) -> Scenario:
     )
 
 
+_SLUG_INVALID = re.compile(r"[^a-z0-9]+")
+
+
+def _scenario_slug(topic: str) -> str:
+    slug = _SLUG_INVALID.sub("-", topic.casefold()).strip("-")
+    return slug[:48].strip("-") or "experiment"
+
+
+def _scenario_note_matches(path: Path, *, topic: str, schema: str,
+                           cast: Sequence[str], max_chars: int) -> bool:
+    """Whether an existing note already encodes exactly these form inputs."""
+    try:
+        note = frontmatter.load(path)
+        metadata = note.metadata or {}
+        stored_chars = _scenario_max_chars(metadata)
+        stored_cast = [str(agent).strip()
+                       for agent in metadata.get("cast") or []]
+    except (ExperimentError, OSError, TypeError, ValueError):
+        return False
+    return (metadata.get("type") == SCENARIO_TYPE
+            and str(metadata.get("schema") or "") == schema
+            and stored_cast == list(cast)
+            and stored_chars == max_chars
+            and _extract_topic(note.content) == topic)
+
+
+def create_scenario_note(vault: Path, *, topic: str, schema: str,
+                         cast: Sequence[str],
+                         max_chars: int = DEFAULT_STATEMENT_CHARS) -> str:
+    """Write (or reuse) the ad-hoc topic note for the form's three inputs.
+
+    Returns the vault-relative path. An existing note with the same topic,
+    schema, cast and statement cap is reused untouched; any other slug
+    collision takes the next free ``-N`` suffix instead of overwriting a note
+    the user may have edited by hand.
+    """
+    vault = Path(vault).resolve()
+    title = str(topic or "").strip()
+    if not title:
+        raise ExperimentError("topic is required.")
+    if len(title) > MAX_TOPIC_CHARS:
+        raise ExperimentError(
+            f"Scenario topic is longer than {MAX_TOPIC_CHARS} characters.")
+    schema_name = str(schema or "").strip()
+    if not schema_name:
+        raise ExperimentError("schema is required.")
+    cast_ids = tuple(str(agent).strip() for agent in cast
+                     if str(agent).strip())
+    if not cast_ids:
+        raise ExperimentError("cast is required.")
+    if not MIN_STATEMENT_CHARS <= int(max_chars) <= MAX_STATEMENT_CHARS:
+        raise ExperimentError(
+            f"max_chars must be between {MIN_STATEMENT_CHARS} and "
+            f"{MAX_STATEMENT_CHARS}.")
+    effective = int(max_chars)
+
+    dirs = _existing_scenario_dirs(vault)
+    folder = dirs[0] if dirs else vault / SCENARIO_DIRS[0]
+    folder.mkdir(parents=True, exist_ok=True)
+
+    base = f"ad-hoc-{_scenario_slug(title)}"
+    suffix = 1
+    while True:
+        name = base if suffix == 1 else f"{base}-{suffix}"
+        path = folder / f"{name}.md"
+        if not path.exists():
+            break
+        if _scenario_note_matches(path, topic=title, schema=schema_name,
+                                  cast=cast_ids, max_chars=effective):
+            return _relative(path, vault)
+        suffix += 1
+
+    note = frontmatter.Post(
+        f"# {title}\n\n## Experiment topic\n\n{title}\n",
+        **{"type": SCENARIO_TYPE, "title": title, "schema": schema_name,
+           "cast": list(cast_ids), "max_chars": effective})
+    text = frontmatter.dumps(note)
+    if not text.endswith("\n"):
+        text += "\n"
+    try:
+        path.write_text(text, encoding="utf-8")
+    except OSError as exc:
+        raise ExperimentError(
+            f"Scenario note '{path}' could not be written: {exc}") from exc
+    return _relative(path, vault)
+
+
 def _resolve_schema_file(vault: Path, requested: str) -> Path:
     raw = str(requested or "").strip()
     base = (vault / SCHEMA_DIR).resolve()
@@ -379,6 +468,76 @@ def load_schema(vault: Path, requested: str = "",
         agents=tuple(agents),
         edges=tuple(edges),
     )
+
+
+def schema_note_targets(vault: Path, schema: str) -> Dict[str, Path]:
+    """Where each markdown node of a schema expects its note to live.
+
+    Read from the raw canvas JSON, so a note that does not exist yet still
+    gets a target: the creation form writes a library-only binding exactly
+    where the author drew the node. Keys are note stems (the id a binding
+    note will declare); file references that are absolute or resolve outside
+    the vault are dropped rather than followed.
+    """
+    vault = Path(vault).resolve()
+    path = _resolve_schema_file(vault, schema)
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        raise ExperimentError(
+            f"Schema '{path}' could not be read: {exc}") from exc
+    nodes = raw.get("nodes") if isinstance(raw, dict) else None
+    if not isinstance(nodes, list):
+        raise ExperimentError(f"Schema '{path}' has no node list.")
+
+    # Same candidate roots the canvas parser tries, so a Verse-relative
+    # reference lands where the parser would later look for it.
+    roots: List[Path] = []
+    for root in (vault, vault.parent, vault.parent.parent,
+                 path.parent, path.parent.parent):
+        try:
+            resolved_root = root.resolve()
+        except (OSError, ValueError):
+            continue
+        if resolved_root not in roots:
+            roots.append(resolved_root)
+
+    targets: Dict[str, Path] = {}
+    for node in nodes:
+        if not isinstance(node, dict):
+            continue
+        if str(node.get("type") or "file") != "file":
+            continue
+        raw_file = node.get("file")
+        if not isinstance(raw_file, str) or not raw_file.strip():
+            continue
+        try:
+            relative = Path(raw_file.replace("\\", "/"))
+        except (TypeError, ValueError):
+            continue
+        if relative.is_absolute():
+            continue
+        if relative.suffix.lower() not in (".md", ".markdown"):
+            continue
+
+        candidates: List[Path] = []
+        for root in roots:
+            try:
+                resolved = (root / relative).resolve()
+            except (OSError, ValueError):
+                continue
+            if (resolved.is_relative_to(vault)
+                    and resolved not in candidates):
+                candidates.append(resolved)
+        if not candidates:
+            continue
+        # A missing note is the normal case here; prefer the candidate whose
+        # folder exists so a Verse-relative reference is not misread as a
+        # vault-relative one.
+        target = next((candidate for candidate in candidates
+                       if candidate.parent.is_dir()), candidates[0])
+        targets.setdefault(target.stem, target)
+    return targets
 
 
 def _derive_cast(schema: SchemaPlan) -> Tuple[SchemaAgent, ...]:

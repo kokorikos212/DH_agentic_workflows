@@ -17,7 +17,12 @@ from typing import Any, Dict, Iterator, Optional, Tuple
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from ..core.experiment.logbook import list_logs, parse_log, resolve_log_path
+from ..core.experiment.logbook import (
+    list_logs,
+    parse_log,
+    read_memory_sidecar,
+    resolve_log_path,
+)
 from ..core.experiment.overview import write_overview
 from ..core.experiment.runner import (
     ActiveExperiments,
@@ -25,9 +30,23 @@ from ..core.experiment.runner import (
     preview_experiment,
     run_experiment,
 )
-from ..core.experiment.types import ExperimentError
-from ..core.experiment.vault import list_scenarios, prepare_plan, vault_root
+from ..core.experiment.types import DEFAULT_STATEMENT_CHARS, ExperimentError
+from ..core.experiment.vault import (
+    create_scenario_note,
+    list_scenarios,
+    load_schema,
+    prepare_plan,
+    schema_note_targets,
+    vault_root,
+)
+from ..core.rag.vector_store import memory_count_for
+from ..core.vault.agents import (
+    ensure_binding_note,
+    load_agents,
+    resolve_agent_note,
+)
 from ..core.vault.canvas_parser import CanvasParseError, list_canvases
+from ..core.vault.prompt_writer import AgentPromptError, find_agent_note
 
 router = APIRouter()
 
@@ -39,6 +58,9 @@ _NO_STORE = {"Cache-Control": "no-store"}
 
 _REQUEST_FIELDS = frozenset({
     "user_id", "project_id", "scenario", "schema", "max_chars"})
+_SCENARIO_FIELDS = frozenset({
+    "user_id", "project_id", "topic", "schema", "cast", "max_chars"})
+_BIND_FIELDS = frozenset({"user_id", "project_id", "agent_id"})
 
 
 def _vault(user_id: str, project_id: str) -> Tuple[Optional[Path], str]:
@@ -86,6 +108,8 @@ def _parse_request(payload: Any) -> Tuple[Dict[str, Any], str]:
         return {}, "scenario is required"
 
     schema = str(payload.get("schema") or "").strip()
+    if not schema:
+        return {}, "schema is required"
     raw_max = payload.get("max_chars")
     max_chars: Optional[int] = None
     if raw_max not in (None, ""):
@@ -102,9 +126,109 @@ def _parse_request(payload: Any) -> Tuple[Dict[str, Any], str]:
     }, ""
 
 
+def _agent_rows(user_id: str, vault: Path) -> list:
+    """Every persona the form can cast, with its memory footprint.
+
+    ``source`` says whether the persona lives in the user's library or only
+    in this vault; a library-only agent reports ``in_vault: false`` so the
+    form knows the schema needs a binding note written before it can run.
+    A broken library entry or store must not hide the other agents, so each
+    row is built fail-soft.
+    """
+    try:
+        agents = load_agents(vault, user_id=user_id)
+    except Exception:  # noqa: BLE001 — the picker still lists scenarios
+        return []
+
+    rows = []
+    for agent in agents:
+        try:
+            resolved = resolve_agent_note(user_id, agent.agent_id, vault)
+            source = resolved.source
+            note_path = resolved.note_path
+            try:
+                shown = note_path.resolve().relative_to(
+                    vault.resolve()).as_posix()
+            except (OSError, ValueError):
+                shown = note_path.as_posix()
+        except AgentPromptError:
+            source, shown = "vault", ""
+        try:
+            count: Optional[int] = memory_count_for(user_id, agent.agent_id)
+        except Exception:  # noqa: BLE001 — one broken store, not one lost agent
+            count = None
+        try:
+            in_vault = find_agent_note(vault, agent.agent_id) is not None
+        except AgentPromptError:
+            # A duplicate id or a symlinked note still means a vault note
+            # exists; the run path refuses it where the ambiguity matters.
+            in_vault = True
+        rows.append({
+            "agent_id": agent.agent_id,
+            "label": agent.label,
+            "model": agent.model,
+            "memory_count": count,
+            "source": source,
+            "note_path": shown,
+            "in_vault": in_vault,
+        })
+    return rows
+
+
+def _parse_scenario_request(payload: Any) -> Tuple[Dict[str, Any], str]:
+    """The creation form's three inputs plus the statement cap."""
+    if not isinstance(payload, dict):
+        return {}, "request body must be a JSON object"
+    unknown = sorted(set(payload) - _SCENARIO_FIELDS)
+    if unknown:
+        return {}, "unknown field(s): " + ", ".join(unknown)
+
+    user_id = str(payload.get("user_id") or "").strip()
+    project_id = str(payload.get("project_id") or "").strip()
+    topic = str(payload.get("topic") or "").strip()
+    schema = str(payload.get("schema") or "").strip()
+    if not user_id or not project_id:
+        return {}, "user_id and project_id are required"
+    if not topic:
+        return {}, "topic is required"
+    if not schema:
+        return {}, "schema is required"
+
+    raw_cast = payload.get("cast")
+    if not isinstance(raw_cast, list):
+        return {}, "cast must be a list of agent ids"
+    cast = []
+    for item in raw_cast:
+        if not isinstance(item, str):
+            return {}, "cast must be a list of agent ids"
+        value = item.strip()
+        if value:
+            cast.append(value)
+    if not cast:
+        return {}, "cast is required"
+    if len(cast) != len(set(cast)):
+        return {}, "cast lists an agent twice"
+
+    raw_max = payload.get("max_chars")
+    max_chars = DEFAULT_STATEMENT_CHARS
+    if raw_max not in (None, ""):
+        try:
+            max_chars = int(raw_max)
+        except (TypeError, ValueError):
+            return {}, "max_chars must be an integer"
+    return {
+        "user_id": user_id,
+        "project_id": project_id,
+        "topic": topic,
+        "schema": schema,
+        "cast": cast,
+        "max_chars": max_chars,
+    }, ""
+
+
 @router.get("/api/discourse/experiments/options")
 def api_experiment_options(user_id: str = "", project_id: str = ""):
-    """Scenarios and schema canvases the console can choose from."""
+    """Scenarios, schema canvases and castable agents for the console."""
     vault, error = _vault(user_id, project_id)
     if vault is None:
         return _error_response(error)
@@ -112,8 +236,91 @@ def api_experiment_options(user_id: str = "", project_id: str = ""):
                if str(canvas.get("path", "")).startswith(
                    "EXPERIMENTS/Schemas/")]
     return JSONResponse(
-        {"ok": True, "scenarios": list_scenarios(vault), "schemas": schemas},
+        {"ok": True, "scenarios": list_scenarios(vault), "schemas": schemas,
+         "agents": _agent_rows(user_id, vault)},
         headers=_NO_STORE)
+
+
+@router.post("/api/discourse/experiments/scenario")
+async def api_create_experiment_scenario(request: Request):
+    """Write the ad-hoc topic note for the form's three inputs.
+
+    Binding notes for library-only agents are written before validation, at
+    the spot the schema canvas points to, so the schema can resolve them;
+    the scenario note itself is written only after the cast matches.
+    """
+    try:
+        payload = await request.json()
+    except ValueError:
+        return _error_response("request body must be valid JSON")
+
+    fields, error = _parse_scenario_request(payload)
+    if error:
+        return _error_response(error)
+
+    vault, vault_error = _vault(fields["user_id"], fields["project_id"])
+    if vault is None:
+        return _error_response(vault_error)
+
+    try:
+        targets = schema_note_targets(vault, fields["schema"])
+        for agent_id in fields["cast"]:
+            if find_agent_note(vault, agent_id) is not None:
+                continue
+            ensure_binding_note(fields["user_id"], fields["project_id"],
+                                agent_id,
+                                note_path=targets.get(agent_id))
+        schema = load_schema(vault, fields["schema"],
+                             user_id=fields["user_id"])
+        schema_ids = {agent.agent_id for agent in schema.agents}
+        selected = set(fields["cast"])
+        if selected != schema_ids:
+            missing = sorted(schema_ids - selected)
+            extra = sorted(selected - schema_ids)
+            return _error_response(
+                "every schema agent must be selected and every deliberator "
+                "must be in the schema "
+                f"(missing: {missing or 'none'}, "
+                f"not in schema: {extra or 'none'})")
+        path = create_scenario_note(
+            vault, topic=fields["topic"], schema=fields["schema"],
+            cast=fields["cast"], max_chars=fields["max_chars"])
+    except (ExperimentError, AgentPromptError, CanvasParseError,
+            FileNotFoundError, OSError, ValueError) as exc:
+        return _error_response(str(exc))
+    return JSONResponse({"ok": True, "path": path}, headers=_NO_STORE)
+
+
+@router.post("/api/discourse/experiments/agents/bind")
+async def api_bind_experiment_agent(request: Request):
+    """Write the vault binding note for one library-only agent."""
+    try:
+        payload = await request.json()
+    except ValueError:
+        return _error_response("request body must be valid JSON")
+    if not isinstance(payload, dict):
+        return _error_response("request body must be a JSON object")
+    unknown = sorted(set(payload) - _BIND_FIELDS)
+    if unknown:
+        return _error_response("unknown field(s): " + ", ".join(unknown))
+
+    user_id = str(payload.get("user_id") or "").strip()
+    project_id = str(payload.get("project_id") or "").strip()
+    agent_id = str(payload.get("agent_id") or "").strip()
+    if not user_id or not project_id:
+        return _error_response("user_id and project_id are required")
+    if not agent_id:
+        return _error_response("agent_id is required")
+
+    vault, vault_error = _vault(user_id, project_id)
+    if vault is None:
+        return _error_response(vault_error)
+    try:
+        path = ensure_binding_note(user_id, project_id, agent_id)
+        relative = path.resolve().relative_to(vault.resolve()).as_posix()
+    except (AgentPromptError, OSError, ValueError) as exc:
+        return _error_response(str(exc))
+    return JSONResponse({"ok": True, "path": relative}, headers=_NO_STORE)
 
 
 @router.get("/api/discourse/experiments/preview")
@@ -222,11 +429,13 @@ def api_experiment_log(user_id: str = "", project_id: str = "",
         log_file = resolve_log_path(vault, path)
         raw = log_file.read_text(encoding="utf-8")
         summary = parse_log(log_file, vault)
+        memory = read_memory_sidecar(log_file)
     except (ExperimentError, OSError, ValueError) as exc:
         return _error_response(str(exc))
     return JSONResponse(
         {"ok": True, "path": summary.path, "raw": raw,
-         "runs": [asdict(run) for run in summary.runs]},
+         "runs": [asdict(run) for run in summary.runs],
+         "memory": memory, "memory_available": bool(memory)},
         headers=_NO_STORE)
 
 

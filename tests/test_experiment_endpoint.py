@@ -50,7 +50,7 @@ def _get(url, **params):
 
 def _run(**overrides):
     body = {"user_id": "alice", "project_id": "thesis",
-            "scenario": "Harbour"}
+            "scenario": "Harbour", "schema": "triad"}
     body.update(overrides)
     response = CLIENT.post("/api/discourse/experiments/run", json=body)
     assert response.status_code == 200, response.text
@@ -64,19 +64,31 @@ def _run(**overrides):
 def test_options_lists_scenarios_and_schemas(env):
     data = _get("/api/discourse/experiments/options")
     assert data["ok"] is True
-    assert data["scenarios"][0]["path"] == "EXPERIMENTS/Senarios/Harbour.md"
+    assert data["scenarios"] == [{
+        "title": "Harbour",
+        "path": "EXPERIMENTS/Senarios/Harbour.md",
+        "max_chars": 600,
+    }]
     assert data["schemas"][0]["path"] == "EXPERIMENTS/Schemas/triad.canvas"
 
 
 def test_preview_returns_the_chain(env):
-    data = _get("/api/discourse/experiments/preview", scenario="Harbour")
+    data = _get("/api/discourse/experiments/preview",
+                scenario="Harbour", schema="triad")
     assert data["ok"] is True
     assert data["turns"][0]["speaker"] == "alpha"
     assert data["closed_loop"] is True
 
 
+def test_preview_without_a_schema_is_ok_false(env):
+    data = _get("/api/discourse/experiments/preview", scenario="Harbour")
+    assert data["ok"] is False
+    assert "schema is required" in data["error"]
+
+
 def test_preview_refusal_is_ok_false_not_500(env):
-    data = _get("/api/discourse/experiments/preview", scenario="Missing")
+    data = _get("/api/discourse/experiments/preview", scenario="Missing",
+                schema="triad")
     assert data["ok"] is False
     assert "not found" in data["error"]
 
@@ -84,7 +96,8 @@ def test_preview_refusal_is_ok_false_not_500(env):
 def test_overview_endpoint_writes_the_canvas(env):
     stub, vault = env
     response = CLIENT.post("/api/discourse/experiments/overview", json={
-        "user_id": "alice", "project_id": "thesis", "scenario": "Harbour"})
+        "user_id": "alice", "project_id": "thesis", "scenario": "Harbour",
+        "schema": "triad"})
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     data = response.json()
@@ -97,7 +110,8 @@ def test_overview_endpoint_writes_the_canvas(env):
 
 def test_overview_refusal_is_ok_false(env):
     response = CLIENT.post("/api/discourse/experiments/overview", json={
-        "user_id": "alice", "project_id": "thesis", "scenario": "Missing"})
+        "user_id": "alice", "project_id": "thesis", "scenario": "Missing",
+        "schema": "triad"})
     assert response.status_code == 200
     assert response.json()["ok"] is False
     assert "not found" in response.json()["error"]
@@ -124,6 +138,12 @@ def test_run_streams_and_the_log_reads_back(env):
     assert detail["ok"] is True
     assert "Phase A" in detail["raw"]
     assert detail["runs"][0]["status"] == "complete"
+    # Every consideration and statement lands in the sidecar, so the log
+    # view can render the memory callout for each turn.
+    assert detail["memory_available"] is True
+    assert len(detail["memory"]) == 6
+    assert detail["memory"][0]["phase"] == "consideration"
+    assert detail["memory"][-1]["phase"] == "statement"
 
 
 def test_run_refusal_is_one_final_envelope(env):
@@ -132,6 +152,13 @@ def test_run_refusal_is_one_final_envelope(env):
     assert events[0]["type"] == "final"
     assert events[0]["ok"] is False
     assert "run_id" not in events[0]
+
+
+def test_run_without_a_schema_is_one_final_envelope(env):
+    events = _run(schema="")
+    assert len(events) == 1
+    assert events[0]["ok"] is False
+    assert "schema is required" in events[0]["error"]
 
 
 def test_log_read_refuses_traversal(env):

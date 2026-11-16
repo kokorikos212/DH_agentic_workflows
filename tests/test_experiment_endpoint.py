@@ -146,6 +146,64 @@ def test_run_streams_and_the_log_reads_back(env):
     assert detail["memory"][-1]["phase"] == "statement"
 
 
+def test_a_full_lap_writes_callouts_and_a_readable_sidecar(env):
+    """One real lap: loopback HTTP provider, real Qdrant store, real MiniLM.
+
+    The sidecar gets one row per model call, the Markdown gets one callout
+    per row, and the log endpoint serves the same rows — the audit trail a
+    reader sees is the one on disk. Seeding ``alpha`` with a record that
+    matches the topic proves the traces are live retrieval, not truthful
+    empties.
+    """
+    from talos_src.core.experiment.logbook import read_memory_sidecar
+    from talos_src.core.experiment.vault import (
+        build_plan,
+        load_scenario,
+        load_schema,
+    )
+    from talos_src.core.rag.schemas import MemoryChunk
+    from talos_src.core.rag.vector_store import (
+        agent_store_path,
+        get_store,
+        reset_stores,
+    )
+
+    stub, vault = env
+    try:
+        get_store(agent_store_path("alice", "alpha")).replace_agent(
+            "alpha",
+            [MemoryChunk(
+                chunk_id="alpha-harbour-01", agent_id="alpha",
+                topic="Harbour", stance="for",
+                text="Decide the fate of the harbour.",
+                metadata={"sitting_date": "2026-03-12"})])
+
+        events = _run()
+        final = events[-1]
+        assert final["type"] == "final" and final["ok"] is True
+        log = vault / final["log_path"]
+        assert log.is_file()
+        sidecar = log.with_suffix(".memory.jsonl")
+        assert sidecar.is_file()
+
+        rows = read_memory_sidecar(log)
+        plan = build_plan(load_scenario(vault, "Harbour"),
+                          load_schema(vault, "triad"))
+        assert len(rows) == len(plan.cast) + len(plan.turns)
+        assert all("trace" in row for row in rows)
+        assert any(row["trace"]["reason"] == "retrieved" for row in rows)
+
+        raw = log.read_text(encoding="utf-8")
+        assert raw.count("Memory · automatic") == len(rows)
+
+        detail = _get("/api/discourse/experiments/log", path=final["log_path"])
+        assert detail["memory_available"] is True
+        assert len(detail["memory"]) == len(rows)
+        assert any(entry["trace"]["used"] for entry in detail["memory"])
+    finally:
+        reset_stores()
+
+
 def test_run_refusal_is_one_final_envelope(env):
     events = _run(scenario="Missing")
     assert len(events) == 1

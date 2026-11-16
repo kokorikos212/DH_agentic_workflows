@@ -247,8 +247,52 @@ scheduling.
    predates the trace fields: its `report.json` has `rag_reason` and
    `rag_chunks_retrieved` only, and its `config.rag` predates
    `trace_max_chunk_chars` and `max_tool_calls`.
-5. Restart the studio.
+5. Read `log.md` beside the report. Every CLI run writes the same
+   `log(<run>).md` the studio runner writes, next to `report.json`: each
+   turn is quoted under its branch heading and followed by one
+   `> [!note] Memory · automatic · <reason> · …` callout, the query, and
+   the chunks. The machine-readable mirror sits beside both as
+   `log(<run>).memory.jsonl`, one append-only row per model call with the
+   full trace and record text. A run that wrote its log before traces
+   existed simply has no sidecar; readers report that rather than fail.
+6. Restart the studio.
 
 The vault, stances and report live under `data/`, which is git-ignored; the
 code path that produces them is in `src/core/rag/transcript_stances.py`,
 `src/core/experiment/branching.py` and the two CLI shims under `scripts/`.
+
+## 8. Memory-audit proof (2026-11-16)
+
+A later, smaller run re-verified the audit trail on the migrated library
+(studio stopped; real DeepSeek, temperature 0.0):
+
+```bash
+venv/bin/python scripts/branching_experiment.py --user Panos \
+  --project branching_experiment \
+  --agent-a zoe_konstantopoulou_agent --agent-b dr_eleanor_vance \
+  --turns-per-agent 1 --branch-steps 1 --temperature 0.0 \
+  --run-id memory-audit-proof
+```
+
+```json
+{"ok": true, "run_id": "memory-audit-proof", "output": "/home/thinpan/Desktop/py/portfolio/DH_agentic_workflows/data/users/Panos/projects/branching_experiment/EXPERIMENTS/branching/memory-audit-proof/report.json", "log": "/home/thinpan/Desktop/py/portfolio/DH_agentic_workflows/data/users/Panos/projects/branching_experiment/EXPERIMENTS/branching/memory-audit-proof/log.md", "baseline_turns": 2, "branch_turns": {"Branch_A": 1, "Branch_B": 1}, "mean_divergence": 0.481091, "isolation_verified": true}
+```
+
+Every one of the four turns carries `memory`, `rag_query`, `rag_used`,
+`rag_reason`, `memory_count`, `rag_chunks` and `rag_chunks_retrieved`; the
+`agents` block carries `agent_id`, `note` and `memory_count` (48 for Zoe,
+4 for Eleanor). Zoe's shipped transcript has no education positions, so
+her turns are `low-relevance` (chunks listed below the 0.30 floor);
+Eleanor's education-budget chunks are retrieved and used
+(`vance-edu-01` at 0.52). `log.md` sits beside `report.json` with exactly
+four `> [!note] Memory · automatic` callouts — one per turn — and the
+sidecar has four matching rows.
+
+The same audit is proven without a provider API key by
+`scripts/prove_experiment_memory.py`: it seeds an agent store with a record
+written in the topic's words, runs `POST /api/discourse/experiments/run`
+against a loopback OpenAI-compatible socket and the real MiniLM embedder,
+then reads the log and sidecar from disk and prints
+`{"turns": 6, "callouts": 6, "sidecar_rows": 6, "retrieved_rows": 2, …}`.
+`tests/test_experiment_endpoint.py::test_a_full_lap_writes_callouts_and_a_readable_sidecar`
+pins the same properties in the suite.

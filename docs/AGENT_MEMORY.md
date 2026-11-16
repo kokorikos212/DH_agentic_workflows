@@ -24,6 +24,7 @@ prompt composition and the trace shape, see [RAG.md](RAG.md).
 7. [Isolation and locking](#7-isolation-and-locking)
 8. [Operating rules](#8-operating-rules)
 9. [Reading the chat: citations and telemetry](#9-reading-the-chat-citations-and-telemetry)
+10. [Experiments: audit trail and console](#10-experiments-audit-trail-and-console)
 
 ---
 
@@ -274,3 +275,84 @@ under `artifacts/memory-proof/`
 kept) and prints
 `{"ok": true, "checks": [...]}`; a failed check exits non-zero. Build
 the frontend first (`cd frontend && npm run build`).
+
+## 10. Experiments: audit trail and console
+
+An experiment consults each speaker's archive automatically on every model
+call — private consideration and public statement alike. There is no
+per-experiment memory setting: the cast brings its own archives (section 1),
+and each turn records what that consultation did and why.
+
+### 10.1 The log and its sidecar
+
+Every run appends to one
+`EXPERIMENTS/Logs/log(<scenario>-<schema>-<run_id>).md` and writes an
+append-only sidecar `log(...).memory.jsonl` beside it. The Markdown is the
+raw record and stays byte-for-byte; each turn is quoted and followed by one
+callout:
+
+```markdown
+> [!note] Memory · automatic · retrieved · 1 record · 15 ms
+> Query: "Decide the fate of the harbour."
+> 1 record above the floor: `alpha-harbour-01` (0.66, for)
+```
+
+The sidecar has one JSON row per model call — `run_id`, `phase`
+(`consideration` or `statement`), `index`, `agent_id`, `label`, `target`,
+`text`, and the full `trace` (`via`, `query`, `used`, `reason`,
+`memory_count`, `elapsed_ms`, `token_capital`, `error`, `chunks` with
+`chunk_id`, `topic`, `stance`, `text`, `score`, `metadata`). Every outcome
+is recorded — `no-memory`, `low-token-capital`, `disabled` and `error`
+included — so a call never vanishes from the audit for retrieving nothing.
+A repeated `run_id` appends a new run block and new rows; nothing is
+truncated.
+
+The branching CLI writes the same pair beside its report:
+`EXPERIMENTS/branching/<run_id>/report.json` and `log.md`. Each report turn
+carries `memory`, `rag_query`, `rag_used`, `memory_count`, `rag_chunks` and
+`rag_chunks_retrieved`; the report's `agents` block carries `agent_id`,
+`note` and `memory_count`.
+
+A missing or corrupt sidecar is not an error: readers render "this run
+predates memory traces" and the Markdown stays readable.
+
+### 10.2 The console
+
+The experiment console exposes the same files through three memory-facing
+views:
+
+- **Turns** — live cards in arrival order, one per consideration or
+  statement, with citation chips drawn only from that turn's own traces and
+  its `Memory` cell.
+- **Past logs → Sources** — the same cards rebuilt from the sidecar; a log
+  without one says so.
+- **Reports** — the baseline and each branch of every branching report under
+  `EXPERIMENTS/branching`, every turn through the shared card. The listing's
+  `path` is an opaque handle, and the report route refuses traversal outside
+  the branching root.
+
+### 10.3 Creating an experiment
+
+The launcher's **New experiment** mode takes exactly three inputs — a topic,
+deliberators, and a schema canvas — and writes the ad-hoc scenario note
+`EXPERIMENTS/Senarios/ad-hoc-<slug>.md` (schema, cast and statement cap in
+its frontmatter) through `POST /api/discourse/experiments/scenario`. The
+cast must equal the schema's agents both ways, and the note is written only
+after that check. Selecting an agent that lives only in the library writes
+its binding note into the vault first — `POST
+/api/discourse/experiments/agents/bind`, or automatically before validation
+when the scenario is created — at the path the schema canvas points to, so
+the run resolves the same record chat uses. **Create & preview** then
+selects the new note and hands it to the existing validator; **Initiate**
+runs it. Creation writes a note and reuses the runner; no second execution
+path exists.
+
+### Verifying the audit trail
+
+`scripts/prove_experiment_memory.py` runs one real lap through
+`POST /api/discourse/experiments/run` over a loopback OpenAI-compatible
+socket, a seeded real Qdrant store and the real MiniLM embedder, then reads
+`log.md` and the sidecar from disk and prints
+`{turns, callouts, sidecar_rows, log_path}`; it exits non-zero when the
+run fails or the counts disagree. The suite pins the same properties in
+`tests/test_experiment_endpoint.py::test_a_full_lap_writes_callouts_and_a_readable_sidecar`.

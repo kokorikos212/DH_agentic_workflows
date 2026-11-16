@@ -17,7 +17,9 @@ from talos_src.core.experiment.logbook import (  # noqa: E402
     Logbook,
     list_logs,
     log_filename,
+    memory_sidecar_path,
     parse_log,
+    read_memory_sidecar,
     resolve_log_path,
     slug,
 )
@@ -43,8 +45,6 @@ def _plan():
     scenario = Scenario(
         title="Theater Deliberation",
         path="EXPERIMENTS/Senarios/Theater Deliberation.md",
-        schema="EXPERIMENTS/Schemas/circle.canvas",
-        cast=("alpha", "beta"),
         max_chars=600,
         topic="We are the cast.",
         sha256="s" * 64,
@@ -71,6 +71,57 @@ def _metrics(phase="consideration", index=1, agent="alpha", target=None):
         prompt_tokens=80, completion_tokens=20, total_tokens=100,
         attempts=1, truncated=False,
     )
+
+
+AGENT = _plan().schema.agents[0]
+TURN = _plan().turns[0]
+METRICS = _metrics()
+FLOOR_QUERY = ("Public resource allocation, with education funding as the "
+               "test case.")
+
+
+def _chunk(chunk_id, score, stance, topic="Education funding"):
+    return {
+        "chunk_id": chunk_id,
+        "topic": topic,
+        "stance": stance,
+        "text": f"Stored text for {chunk_id}.",
+        "score": score,
+        "metadata": {"speaker": stance},
+    }
+
+
+def _trace(reason, *, chunks=(), memory_count=48, elapsed_ms=21,
+           query=FLOOR_QUERY, token_capital=None, error=None, used=False):
+    """The exact trace dict `rag.trace.trace_for` embeds."""
+    return {
+        "via": "automatic",
+        "query": query,
+        "used": used,
+        "reason": reason,
+        "memory_count": memory_count,
+        "elapsed_ms": elapsed_ms,
+        "token_capital": token_capital,
+        "error": error,
+        "chunks": list(chunks),
+    }
+
+
+TRACE_RETRIEVED = _trace("retrieved", used=True, chunks=(
+    _chunk("zoe-07-04", 0.41, "Accountability"),
+    _chunk("vance-edu-01", 0.61, "Education Budget"),
+))
+TRACE_REJECTED = _trace(
+    "low-relevance", chunks=(_chunk("zoe-07-04", 0.21, "Accountability"),))
+TRACE_NONE = _trace("no-memory", memory_count=0)
+TRACE_STARVED = _trace("low-token-capital", token_capital=120)
+
+
+@pytest.fixture
+def book(tmp_path):
+    book, _ = Logbook.begin(
+        vault=tmp_path, plan=_plan(), run_id="run1", started_at=STARTED)
+    return book
 
 
 def test_log_filename_comes_from_file_stems_and_the_run_id():
@@ -231,3 +282,106 @@ def test_quoted_scenario_title_keeps_the_log_readable(tmp_path):
     assert summary.scenario == 'The "Harbour" Debate'
     assert summary.runs[0].status == "complete"
     assert [row.path for row in list_logs(tmp_path)] == [summary.path]
+
+
+def test_retrieved_callout_lists_records_and_scores(book):
+    chunk = book.consideration(index=1, agent=AGENT, text="T",
+                               metrics=METRICS, memory=TRACE_RETRIEVED)
+    assert "> [!note] Memory · automatic · retrieved · 48 records" in chunk
+    assert 'Query: "Public resource allocation' in chunk
+    assert "`zoe-07-04` (0.41, Accountability)" in chunk
+    assert "`vance-edu-01` (0.61, Education Budget)" in chunk
+
+
+def test_rejected_callout_says_low_relevance_and_lists_rejects(book):
+    chunk = book.statement(turn=TURN, text="T", metrics=METRICS,
+                           attempts=1, memory=TRACE_REJECTED)
+    assert "low-relevance" in chunk
+    assert "`zoe-07-04` (0.21, Accountability)" in chunk
+    assert "below the floor" in chunk
+
+
+def test_no_memory_and_low_capital_callouts_are_truthful(book):
+    none = book.consideration(index=1, agent=AGENT, text="T",
+                              metrics=METRICS, memory=TRACE_NONE)
+    assert "no-memory" in none
+    assert "the archive holds 0 records" in none
+    starved = book.statement(turn=TURN, text="T", metrics=METRICS,
+                             attempts=1, memory=TRACE_STARVED)
+    assert "low-token-capital" in starved
+    assert "available capital: 120 tokens" in starved
+
+
+def test_error_callout_carries_the_message(book):
+    broken = _trace("error", chunks=(), memory_count=None,
+                    error="rag retrieval failed: store unreadable")
+    chunk = book.statement(turn=TURN, text="T", metrics=METRICS,
+                           attempts=1, memory=broken)
+    assert "error · not counted" in chunk
+    assert "store unreadable" in chunk
+
+
+def test_legacy_call_without_memory_omits_the_callout(book):
+    chunk = book.consideration(index=1, agent=AGENT, text="T",
+                               metrics=METRICS)
+    assert "Memory ·" not in chunk
+    assert read_memory_sidecar(book.path) == []
+
+
+def test_sidecar_path_sits_beside_the_log():
+    assert memory_sidecar_path(
+        Path("EXPERIMENTS/Logs/log(theater-circle-run1).md")
+    ) == Path("EXPERIMENTS/Logs/log(theater-circle-run1).memory.jsonl")
+
+
+def test_sidecar_appends_one_line_per_call(book):
+    book.consideration(index=1, agent=AGENT, text="PRIVATE",
+                       metrics=METRICS, memory=TRACE_RETRIEVED)
+    book.statement(turn=TURN, text="PUBLIC", metrics=METRICS,
+                   attempts=1, memory=TRACE_REJECTED)
+    rows = read_memory_sidecar(book.path)
+    assert [row["phase"] for row in rows] == ["consideration", "statement"]
+    assert [row["index"] for row in rows] == [1, 1]
+    assert rows[0]["run_id"] == "run1"
+    assert rows[0]["agent_id"] == "alpha"
+    assert rows[0]["target"] is None
+    assert rows[0]["text"] == "PRIVATE"
+    assert rows[1]["target"] == "beta"
+    assert rows[0]["trace"]["chunks"][0]["text"] == (
+        "Stored text for zoe-07-04.")
+    assert rows[2:] == []
+
+
+def test_a_second_begin_with_the_same_run_id_appends(tmp_path):
+    plan = _plan()
+    first, _ = Logbook.begin(
+        vault=tmp_path, plan=plan, run_id="run1", started_at=STARTED)
+    first.consideration(index=1, agent=AGENT, text="PRIVATE",
+                        metrics=METRICS, memory=TRACE_RETRIEVED)
+    second, _ = Logbook.begin(
+        vault=tmp_path, plan=plan, run_id="run1", started_at=STARTED)
+    second.statement(turn=TURN, text="PUBLIC", metrics=METRICS,
+                     attempts=1, memory=TRACE_REJECTED)
+
+    rows = read_memory_sidecar(first.path)
+    assert [row["phase"] for row in rows] == ["consideration", "statement"]
+    text = first.path.read_text(encoding="utf-8")
+    assert text.count("## Run ·") == 2
+    assert text.count("> [!note] Memory ·") == 2
+
+
+def test_corrupt_sidecar_line_is_skipped(book):
+    book.consideration(index=1, agent=AGENT, text="PRIVATE",
+                       metrics=METRICS, memory=TRACE_RETRIEVED)
+    sidecar = memory_sidecar_path(book.path)
+    with sidecar.open("a", encoding="utf-8") as handle:
+        handle.write('{"run_id": "run1", "phase": "trunc\n')
+        handle.write("\n")
+    book.statement(turn=TURN, text="PUBLIC", metrics=METRICS,
+                   attempts=1, memory=TRACE_REJECTED)
+    rows = read_memory_sidecar(book.path)
+    assert [row["phase"] for row in rows] == ["consideration", "statement"]
+
+
+def test_missing_sidecar_reads_empty(tmp_path):
+    assert read_memory_sidecar(tmp_path / "log(absent).md") == []

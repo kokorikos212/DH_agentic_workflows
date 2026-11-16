@@ -13,7 +13,10 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 import app  # noqa: E402,F401 — binds talos_src
 
-from talos_src.core.experiment.logbook import log_path  # noqa: E402
+from talos_src.core.experiment.logbook import (  # noqa: E402
+    log_path,
+    read_memory_sidecar,
+)
 from talos_src.core.experiment.runner import (  # noqa: E402
     ActiveExperiments,
     ExperimentControl,
@@ -51,7 +54,7 @@ def env(tmp_path, monkeypatch):
 def _run(events_out, **overrides):
     kwargs = dict(
         user_id="alice", project_id="thesis", scenario="Harbour",
-        run_id="run1", control=ExperimentControl(),
+        schema="triad", run_id="run1", control=ExperimentControl(),
         active=ActiveExperiments(),
     )
     kwargs.update(overrides)
@@ -61,12 +64,22 @@ def _run(events_out, **overrides):
 
 def test_preview_reports_the_chain(env):
     preview = preview_experiment(
-        user_id="alice", project_id="thesis", scenario="Harbour")
+        user_id="alice", project_id="thesis", scenario="Harbour",
+        schema="triad")
     assert preview["ok"] is True
     assert [turn["speaker"] for turn in preview["turns"]] == [
         "alpha", "beta", "gamma"]
     assert preview["turns"][-1]["target"] == "alpha"
     assert preview["provider_calls"] == 6
+
+
+def test_preview_requires_a_schema(env):
+    stub, _ = env
+    preview = preview_experiment(
+        user_id="alice", project_id="thesis", scenario="Harbour")
+    assert preview["ok"] is False
+    assert "schema is required" in preview["error"]
+    assert stub.state.requests == []
 
 
 def test_run_writes_the_whole_log_and_streams_chunks(env):
@@ -96,6 +109,30 @@ def test_run_writes_the_whole_log_and_streams_chunks(env):
     assert text.count("> [!abstract] Public statement") == 3
     assert "<!-- run:end run1 · complete -->" in text
     assert len(stub.state.requests) == 6
+
+
+def test_every_call_writes_a_memory_callout_and_a_sidecar_row(env):
+    stub, vault = env
+    stub.state.active_reply = lambda prompt, n: f"REPLY-{n}"
+    events = []
+    _run(events)
+
+    final = next(event for event in events if event["type"] == "final")
+    log_file = vault / final["log_path"]
+    rows = read_memory_sidecar(log_file)
+    assert [row["phase"] for row in rows] == (
+        ["consideration"] * 3 + ["statement"] * 3)
+    assert [row["index"] for row in rows] == [1, 2, 3, 1, 2, 3]
+    assert {row["run_id"] for row in rows} == {"run1"}
+    assert all(row["trace"]["reason"] for row in rows)
+    assert rows[0]["trace"]["query"]
+
+    text = log_file.read_text(encoding="utf-8")
+    assert text.count("> [!note] Memory ·") == 6
+    # The streamed chunks and the file stay byte-for-byte equal.
+    joined = "".join(event["markdown"] for event in events
+                     if event["type"] == "append")
+    assert joined == text
 
 
 def test_overview_is_written_before_the_first_provider_call(env):
@@ -206,7 +243,7 @@ def test_closing_the_generator_writes_the_cancelled_marker(env):
     stub.state.active_reply = lambda prompt, n: f"TEXT-{n}"
     generator = run_experiment(
         user_id="alice", project_id="thesis", scenario="Harbour",
-        run_id="run1", control=ExperimentControl(),
+        schema="triad", run_id="run1", control=ExperimentControl(),
         active=ActiveExperiments())
     next(generator)
     next(generator)          # start, then the begin append
@@ -239,7 +276,7 @@ def test_two_runs_of_one_experiment_write_separate_files(env):
 def test_second_writer_of_the_same_run_file_is_refused(env):
     stub, vault = env
     active = ActiveExperiments()
-    plan = prepare_plan("alice", "thesis", "Harbour")
+    plan = prepare_plan("alice", "thesis", "Harbour", schema="triad")
     file = log_path(vault, plan.scenario, plan.schema, "run1")
     assert active.acquire_log(file, "holder") is True
     try:

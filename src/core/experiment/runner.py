@@ -350,7 +350,8 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
             rows.append(metrics)
             offset = book.offset
             chunk = book.consideration(index=index, agent=agent,
-                                       text=result.text, metrics=metrics)
+                                       text=result.text, metrics=metrics,
+                                       memory=memory_turn.trace)
             yield {"type": "append", "run_id": run_id,
                    "markdown": chunk, "offset": offset}
             yield {"type": "turn", "run_id": run_id,
@@ -423,7 +424,8 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
             rows.append(metrics)
             offset = book.offset
             chunk = book.statement(turn=turn, text=text, metrics=metrics,
-                                   attempts=attempts)
+                                   attempts=attempts,
+                                   memory=memory_turn.trace)
             yield {"type": "append", "run_id": run_id,
                    "markdown": chunk, "offset": offset}
             yield {"type": "turn", "run_id": run_id,

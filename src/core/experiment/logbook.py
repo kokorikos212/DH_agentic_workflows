@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -31,6 +32,8 @@ from .types import (
     SchemaPlan,
     TurnPlan,
 )
+
+logger = logging.getLogger(__name__)
 
 _RUN_HEADING = re.compile(r"^## Run · (.+?) · ([^\s]+)\s*$", re.MULTILINE)
 _END_MARKER = re.compile(r"<!-- run:end ([^\s]+) · ([a-z]+) -->")
@@ -91,6 +94,94 @@ def resolve_log_path(vault: Path, requested: str) -> Path:
                 f"Log '{raw}' is ambiguous: "
                 + ", ".join(str(path) for path in matches))
     raise ExperimentError(f"Log '{raw}' not found in {base}.")
+
+
+def memory_sidecar_path(log_path: Path) -> Path:
+    """The machine-readable mirror that sits beside a run log."""
+    return Path(log_path).with_suffix(".memory.jsonl")
+
+
+def read_memory_sidecar(log_path: Path) -> List[Dict[str, Any]]:
+    """Every readable sidecar row; a missing or corrupt file never raises."""
+    path = memory_sidecar_path(log_path)
+    rows: List[Dict[str, Any]] = []
+    try:
+        with path.open("r", encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict):
+                    rows.append(row)
+    except OSError:
+        return []
+    return rows
+
+
+def _records_header(count: Optional[int]) -> str:
+    if count is None:
+        return "not counted"
+    return "1 record" if count == 1 else f"{count} records"
+
+
+def _record_list(chunks: Sequence[Dict[str, Any]], *, above: bool) -> str:
+    items = []
+    for chunk in chunks:
+        score = float(chunk.get("score") or 0.0)
+        stance = str(chunk.get("stance") or "—")
+        items.append(f"`{chunk.get('chunk_id')}` ({score:.2f}, {stance})")
+    if not items:
+        return "no records above the floor"
+    floor = "above" if above else "below"
+    return (f"{len(items)} records {floor} the floor: "
+            + ", ".join(items))
+
+
+def _memory_callout(trace: Dict[str, Any]) -> str:
+    """The spec §11.3 summary: what this call's memory did, truthfully."""
+    via = str(trace.get("via") or "automatic")
+    reason = str(trace.get("reason") or "unknown")
+    elapsed = trace.get("elapsed_ms")
+    elapsed_text = "— ms" if elapsed is None else f"{int(elapsed)} ms"
+    lines = [
+        f"> [!note] Memory · {via} · {reason} · "
+        f"{_records_header(trace.get('memory_count'))} · {elapsed_text}"
+    ]
+    query = " ".join(str(trace.get("query") or "").split())
+    if query:
+        quoted = query.replace("\\", "\\\\").replace('"', '\\"')
+        lines.append(f'> Query: "{quoted}"')
+
+    chunks = list(trace.get("chunks") or [])
+    if reason == "retrieved":
+        lines.append("> " + _record_list(chunks, above=True))
+    elif reason == "low-relevance":
+        lines.append("> " + _record_list(chunks, above=False))
+    elif reason == "no-relevant-memory":
+        lines.append("> no records above the floor")
+    elif reason == "no-memory":
+        if trace.get("memory_count") == 0:
+            lines.append("> the archive holds 0 records")
+        else:
+            lines.append("> no archive connected")
+    elif reason == "low-token-capital":
+        capital = trace.get("token_capital")
+        if capital is None:
+            lines.append("> not enough token capital to search")
+        else:
+            lines.append(f"> available capital: {int(capital)} tokens")
+    elif reason == "disabled":
+        lines.append("> memory is disabled by the studio")
+    elif reason == "no-query":
+        lines.append("> no query to search")
+    elif trace.get("error"):
+        detail = str(trace["error"]).splitlines() or [""]
+        lines.extend(f"> {line}" if line else ">" for line in detail)
+    return "\n".join(lines)
 
 
 def _yaml_scalar(value: str) -> str:
@@ -247,19 +338,34 @@ class Logbook:
         return chunk
 
     def consideration(self, index: int, agent: SchemaAgent, text: str,
-                      metrics: CallMetrics) -> str:
+                      metrics: CallMetrics,
+                      memory: Optional[Dict[str, Any]] = None) -> str:
+        callout = f"{_memory_callout(memory)}\n\n" if memory is not None else ""
         chunk = (
             f"#### {index:02d} · {_anchor(agent.note_path, agent.label)}\n\n"
             "> [!quote]- Private consideration\n"
             f"{_quote(text)}\n\n"
+            f"{callout}"
             f"{_metrics_line(metrics, metrics.attempts, metrics.truncated)}"
             "\n\n"
         )
         self._write(chunk)
+        if memory is not None:
+            self._append_memory({
+                "run_id": self.run_id,
+                "phase": "consideration",
+                "index": index,
+                "agent_id": agent.agent_id,
+                "label": agent.label,
+                "target": None,
+                "text": text,
+                "trace": memory,
+            })
         return chunk
 
     def statement(self, turn: TurnPlan, text: str, metrics: CallMetrics,
-                  attempts: int) -> str:
+                  attempts: int,
+                  memory: Optional[Dict[str, Any]] = None) -> str:
         heading = (f"#### Turn {turn.index:02d} · "
                    f"{_anchor(turn.speaker.note_path, turn.speaker.label)}")
         if turn.target is None:
@@ -267,14 +373,39 @@ class Logbook:
         else:
             heading += (" → "
                         f"{_anchor(turn.target.note_path, turn.target.label)}")
+        callout = f"{_memory_callout(memory)}\n\n" if memory is not None else ""
         chunk = (
             f"{heading}\n\n"
             "> [!abstract] Public statement\n"
             f"{_quote(text)}\n\n"
+            f"{callout}"
             f"{_metrics_line(metrics, attempts, metrics.truncated)}\n\n"
         )
         self._write(chunk)
+        if memory is not None:
+            self._append_memory({
+                "run_id": self.run_id,
+                "phase": "statement",
+                "index": turn.index,
+                "agent_id": turn.speaker.agent_id,
+                "label": turn.speaker.label,
+                "target": turn.target.agent_id if turn.target else None,
+                "text": text,
+                "trace": memory,
+            })
         return chunk
+
+    def _append_memory(self, payload: Dict[str, Any]) -> None:
+        """Append one sidecar line; a write failure must not fail the run."""
+        path = memory_sidecar_path(self.path)
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(payload, ensure_ascii=False,
+                                        separators=(",", ":")) + "\n")
+        except OSError as exc:
+            logger.warning("[experiment] sidecar write failed for %s: %s",
+                           path, exc)
 
     def end(self, status: str, error: Optional[str] = None,
             rows: Sequence[CallMetrics] = ()) -> str:

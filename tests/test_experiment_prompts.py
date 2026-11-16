@@ -18,7 +18,6 @@ from talos_src.core.experiment.types import Scenario, SchemaAgent  # noqa: E402
 
 SCENARIO = Scenario(
     title="Harbour", path="EXPERIMENTS/Senarios/Harbour.md",
-    schema="EXPERIMENTS/Schemas/triad.canvas", cast=(),
     max_chars=600, topic="Decide the fate of the harbour.", sha256="s" * 64)
 ALPHA = SchemaAgent("alpha", "Alpha", "cast/alpha.md", "default", 0.3, "")
 BETA = SchemaAgent("beta", "Beta", "cast/beta.md", "default", None, "")

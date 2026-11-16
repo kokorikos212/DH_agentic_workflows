@@ -35,8 +35,6 @@ class ExperimentError(ValueError):
 class Scenario:
     title: str
     path: str                 # vault-relative
-    schema: str               # vault-relative, from frontmatter
-    cast: Tuple[str, ...]     # declared order; empty means derive
     max_chars: int
     topic: str
     sha256: str

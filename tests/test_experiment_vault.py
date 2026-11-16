@@ -3,7 +3,6 @@
 
 import json
 import sys
-from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -73,8 +72,6 @@ def _seed(vault: Path) -> None:
         "---\n"
         "type: experiment-topic\n"
         "title: Harbour\n"
-        "schema: EXPERIMENTS/Schemas/triad.canvas\n"
-        "cast: [alpha, beta, gamma]\n"
         "---\n\n"
         "# Harbour\n\n"
         "## Experiment topic\n\n"
@@ -95,11 +92,11 @@ def vault(tmp_path):
 
 def test_list_scenarios_reads_topic_notes(vault):
     rows = list_scenarios(vault)
-    assert [row["path"] for row in rows] == [
-        "EXPERIMENTS/Senarios/Harbour.md"]
-    assert rows[0]["title"] == "Harbour"
-    assert rows[0]["cast"] == ["alpha", "beta", "gamma"]
-    assert rows[0]["max_chars"] == 600
+    assert rows == [{
+        "title": "Harbour",
+        "path": "EXPERIMENTS/Senarios/Harbour.md",
+        "max_chars": 600,
+    }]
 
 
 def test_topic_uses_only_the_topic_section(vault):
@@ -108,7 +105,7 @@ def test_topic_uses_only_the_topic_section(vault):
     assert "Never send this line" not in scenario.topic
 
 
-def test_plan_follows_the_cast_and_closes_the_loop(vault):
+def test_plan_follows_the_schema_edges_and_closes_the_loop(vault):
     plan = build_plan(
         load_scenario(vault, "Harbour"),
         load_schema(vault, "EXPERIMENTS/Schemas/triad.canvas"),
@@ -119,6 +116,24 @@ def test_plan_follows_the_cast_and_closes_the_loop(vault):
         "beta", "gamma", "alpha"]
     assert plan.closed_loop is True
     assert plan.max_chars == 600
+
+
+def test_scenario_frontmatter_cannot_pin_the_cast_or_schema(vault):
+    (vault / "EXPERIMENTS" / "Senarios" / "Pinned.md").write_text(
+        "---\n"
+        "type: experiment-topic\n"
+        "title: Pinned\n"
+        "schema: EXPERIMENTS/Schemas/somewhere-else.canvas\n"
+        "cast: [alpha]\n"
+        "---\n\n"
+        "## Experiment topic\n\n"
+        "A topic that still works with any schema.\n",
+        encoding="utf-8",
+    )
+    plan = build_plan(load_scenario(vault, "Pinned"),
+                      load_schema(vault, "triad"))
+    assert [turn.speaker.agent_id for turn in plan.turns] == [
+        "alpha", "beta", "gamma"]
 
 
 def test_plan_follows_edges_through_a_text_relay(vault):
@@ -169,10 +184,9 @@ def test_plan_rejects_a_missing_pass_edge(vault):
          ("n3", "04_Workflows/cast/gamma.md")],
         [("n1", "n2")],
     )
-    scenario = load_scenario(vault, "Harbour")
-    scenario = replace(scenario, schema="EXPERIMENTS/Schemas/open.canvas")
-    with pytest.raises(ExperimentError, match="beta.*gamma"):
-        build_plan(scenario, load_schema(vault, "open"))
+    with pytest.raises(ExperimentError, match="does not connect: gamma"):
+        build_plan(load_scenario(vault, "Harbour"),
+                   load_schema(vault, "open"))
 
 
 def test_plan_rejects_duplicate_agent_nodes(vault):
@@ -190,29 +204,51 @@ def test_plan_rejects_duplicate_agent_nodes(vault):
         load_schema(vault, "EXPERIMENTS/Schemas/dup.canvas")
 
 
-def test_plan_rejects_an_omitted_agent(vault):
-    scenario = replace(load_scenario(vault, "Harbour"),
-                       cast=("alpha", "beta"))
-    with pytest.raises(ExperimentError, match="gamma"):
-        build_plan(scenario, load_schema(vault, "triad"))
-
-
-def test_plan_derives_a_cycle_start_when_cast_is_absent(vault):
-    scenario = replace(load_scenario(vault, "Harbour"), cast=())
-    plan = build_plan(scenario, load_schema(vault, "triad"))
-    assert [turn.speaker.agent_id for turn in plan.turns] == [
+def test_plan_derives_the_cast_from_the_schema(vault):
+    plan = build_plan(load_scenario(vault, "Harbour"),
+                      load_schema(vault, "triad"))
+    assert [agent.agent_id for agent in plan.cast] == [
         "alpha", "beta", "gamma"]
+
+
+def _project_vault(tmp_path):
+    vault = (tmp_path / "data" / "users" / "alice" / "projects" / "thesis"
+             / "Verse" / "02.research_vault")
+    vault.mkdir(parents=True)
+    _seed(vault)
+    return vault
 
 
 def test_prepare_plan_resolves_the_project_vault(tmp_path, monkeypatch):
     from src.config import config as dh_config
     monkeypatch.setattr(dh_config, "project_root", tmp_path)
-    (tmp_path / "data" / "users" / "alice" / "projects" / "thesis"
-     / "Verse" / "02.research_vault").mkdir(parents=True)
-    _seed(tmp_path / "data" / "users" / "alice" / "projects" / "thesis"
-          / "Verse" / "02.research_vault")
-    plan = prepare_plan("alice", "thesis", "Harbour")
+    _project_vault(tmp_path)
+    plan = prepare_plan("alice", "thesis", "Harbour", schema="triad")
     assert plan.scenario.title == "Harbour"
+
+
+def test_prepare_plan_requires_an_explicit_schema(tmp_path, monkeypatch):
+    from src.config import config as dh_config
+    monkeypatch.setattr(dh_config, "project_root", tmp_path)
+    _project_vault(tmp_path)
+    with pytest.raises(ExperimentError, match="schema is required"):
+        prepare_plan("alice", "thesis", "Harbour")
+
+
+def test_one_scenario_combines_with_a_different_schema(tmp_path, monkeypatch):
+    from src.config import config as dh_config
+    monkeypatch.setattr(dh_config, "project_root", tmp_path)
+    vault = _project_vault(tmp_path)
+    _canvas(
+        vault / "EXPERIMENTS" / "Schemas" / "duo.canvas",
+        [("n1", "04_Workflows/cast/alpha.md"),
+         ("n2", "04_Workflows/cast/beta.md")],
+        [("n1", "n2"), ("n2", "n1")],
+    )
+    plan = prepare_plan("alice", "thesis", "Harbour", schema="duo")
+    assert [turn.speaker.agent_id for turn in plan.turns] == [
+        "alpha", "beta"]
+    assert plan.closed_loop is True
 
 
 def test_scenario_path_outside_the_senarios_folder_is_refused(vault):

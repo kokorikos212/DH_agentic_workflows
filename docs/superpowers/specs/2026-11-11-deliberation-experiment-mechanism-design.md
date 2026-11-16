@@ -5,14 +5,21 @@
 **Surface:** Workflow Studio → Obsidian spatial canvas
 **Vault root:** `<project>/Verse/02.research_vault`
 
+> **Amendment 2026-11-12 — scenarios and schemas are independent.** A scenario
+> note now carries only its topic and optional `max_chars`; it must not name a
+> schema or a cast. The schema canvas owns the cast and turn order. The console
+> pairs any scenario with any schema at run time, and `prepare_plan` requires an
+> explicit schema. Passages below that describe scenario-level `schema`/`cast`
+> are superseded by this amendment.
+
 ## 1. Intent
 
 One button turns a vault-authored experiment into a running deliberation.
 
 The experiment already exists in the Obsidian vault as three ordinary pieces:
 
-- a **scenario note** — the topic and the ordered cast;
-- a **schema canvas** — the pass graph for this cast;
+- a **scenario note** — the topic and an optional statement limit;
+- a **schema canvas** — the cast and its pass graph;
 - **persona notes** — each agent's system prompt, model and temperature.
 
 The button reads those three artifacts, runs the deliberation exactly as the
@@ -51,7 +58,7 @@ This mechanism is canvas-native and much smaller:
 
 | | Scheme engine | Experiment mechanism |
 |---|---|---|
-| Turn plan | Markdown table | Scenario `cast` + canvas edges |
+| Turn plan | Markdown table | Schema canvas nodes and edges |
 | Turn content | JSON protocol | Natural-language statement |
 | What an agent sees | Full protocol context | Topic, own private view, previous statement |
 | Log | Per-run directory of artifacts | One combined vault Markdown log |
@@ -85,13 +92,6 @@ writes for themselves and for the agents.
 ---
 type: experiment-topic
 title: Theater Deliberation
-schema: EXPERIMENTS/Schemas/circle.canvas
-cast:
-  - squeezed_worker_voter
-  - newton_agent
-  - anti_system_voter
-  - wittgenstein_agent
-  - heterodox_listener
 max_chars: 600          # optional; default 600
 ---
 
@@ -101,19 +101,14 @@ max_chars: 600          # optional; default 600
 
 We are the cast of a political play, meeting to devise Act 1. ...
 
-## Cast and turn order
-
-1. ...                 ← author note, never sent to agents
-
 ## Run notes
 
 - ...                  ← author note, never sent to agents
 ```
 
 - `type` must be exactly `experiment-topic`.
-- `schema` is the vault-relative canvas path. It must resolve inside
-  `EXPERIMENTS/Schemas`.
-- `cast` is optional but canonical when present: agent ids in speaking order.
+- The note names no schema and no cast: either can be chosen independently at
+  launch, so the same topic runs with any arrangement in `EXPERIMENTS/Schemas`.
 - `max_chars` bounds public statements, not private considerations.
 - **Topic extraction:** if the body has an H2 heading matching
   `Experiment topic` or `Topic` (case-insensitive), only that section is the
@@ -130,30 +125,27 @@ An ordinary Obsidian `.canvas`. Only two things matter to the runner:
 - **Edges** `fromNode → toNode` are permitted passes. Node ids are mapped to
   agent ids; edges touching text/group nodes are ignored.
 
-One run walks the scenario's cast **once** — every agent speaks exactly once.
+One run walks the schema's cast **once** — every agent speaks exactly once.
 A closing edge from the last agent back to the first sets `closed_loop`, and the
 log records that the last statement hands back to the opener. Multi-lap runs,
 branching and passthrough nodes are out of scope.
 
-If `cast` is absent, the order is derived by following agent edges from the one
-agent node with no incoming agent edge. A pure cycle has no such node, so the
-runner starts at the first agent node in canvas array order. The UI always shows
-the resulting chain, so this fallback is visible rather than implicit.
+The order is derived by following agent edges from the one agent node with no
+incoming agent edge. A pure cycle has no such node, so the runner starts at the
+first agent node in canvas array order. The UI always shows the resulting chain,
+so this fallback is visible rather than implicit.
 
 ### 4.3 Validation
 
 Validation runs in preview and again before any file is written:
 
 - scenario exists inside `EXPERIMENTS/Senarios` (or `Scenarios`), has
-  `type: experiment-topic`, a non-empty topic and a schema;
-- schema resolves inside `EXPERIMENTS/Schemas`, is a valid canvas, and contains
-  at least two agent nodes;
-- cast entries are unique and non-empty;
-- every cast agent is an agent node in the schema, and every agent node in the
-  schema appears in the cast (exact set — an omitted or extra agent is an error
-  naming it);
-- each consecutive cast pair has a direct edge; a missing edge names both
-  agents and both node ids;
+  `type: experiment-topic` and a non-empty topic;
+- an explicit schema is supplied and resolves inside `EXPERIMENTS/Schemas`, is
+  a valid canvas, and contains at least two agent nodes;
+- the schema has no duplicate agent node, no branch, and no disconnected agent;
+- each consecutive pair in the derived cast has a direct edge; a missing edge
+  names the agent that cannot be reached;
 - each persona note has a non-empty body (the system prompt);
 - `max_chars` is within 100–4000.
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FlaskConical, X } from 'lucide-react';
 import { api } from '../api';
 import type {
+  ExperimentAgentSummary,
   ExperimentFinal,
   ExperimentOptionsResponse,
   ExperimentPreview,
@@ -10,6 +11,10 @@ import type {
   ExperimentTurnEvent,
 } from '../api';
 import ExperimentLauncher from './ExperimentLauncher';
+import type {
+  CreateScenarioRequest,
+  ScenarioResult,
+} from './ExperimentLauncher';
 import ExperimentLogBrowser from './ExperimentLogBrowser';
 import ExperimentReports from './ExperimentReports';
 import ExperimentTelemetryTerminal from './ExperimentTelemetryTerminal';
@@ -47,6 +52,7 @@ export default function ExperimentConsole({
   const [tab, setTab] = useState<Tab>('setup');
   const [scenarios, setScenarios] = useState<ExperimentScenarioSummary[]>([]);
   const [schemas, setSchemas] = useState<ExperimentSchemaSummary[]>([]);
+  const [agents, setAgents] = useState<ExperimentAgentSummary[]>([]);
   const [optionsError, setOptionsError] = useState<string | null>(null);
   const [scenarioPath, setScenarioPath] = useState('');
   const [schemaPath, setSchemaPath] = useState('');
@@ -88,6 +94,7 @@ export default function ExperimentConsole({
         const nextSchemas = response.schemas ?? [];
         setScenarios(nextScenarios);
         setSchemas(nextSchemas);
+        setAgents(response.agents ?? []);
         const first = pickFirstValid(response);
         setScenarioPath(first?.path ?? '');
         setSchemaPath(nextSchemas[0]?.path ?? '');
@@ -190,6 +197,64 @@ export default function ExperimentConsole({
       onLog?.(`Overview canvas failed: ${message}`, 'warn');
     } finally {
       setIsCreatingOverview(false);
+    }
+  };
+
+  const createScenario = async (
+    request: CreateScenarioRequest
+  ): Promise<ScenarioResult> => {
+    try {
+      const result = await api.createExperimentScenario(user, project, request);
+      if (!result.ok || !result.path) {
+        return {
+          ok: false,
+          error: result.error ?? 'Could not create the scenario note.',
+        };
+      }
+      const path = result.path;
+      setScenarios(previous =>
+        previous.some(row => row.path === path)
+          ? previous
+          : [
+              ...previous,
+              { title: request.topic, path, max_chars: request.max_chars },
+            ]
+      );
+      setScenarioPath(path);
+      setSchemaPath(request.schema);
+      setMaxChars(request.max_chars);
+      onLog?.(`Scenario note: ${path}`);
+      return { ok: true, path };
+    } catch (exc) {
+      return {
+        ok: false,
+        error: exc instanceof Error ? exc.message : String(exc),
+      };
+    }
+  };
+
+  const bindAgent = async (agentId: string): Promise<ScenarioResult> => {
+    try {
+      const result = await api.bindExperimentAgent(user, project, agentId);
+      if (!result.ok || !result.path) {
+        const message = result.error ?? 'Could not write the binding note.';
+        onLog?.(`Binding note failed: ${message}`, 'warn');
+        return { ok: false, error: message };
+      }
+      const path = result.path;
+      setAgents(previous =>
+        previous.map(agent =>
+          agent.agent_id === agentId
+            ? { ...agent, in_vault: true, note_path: path }
+            : agent
+        )
+      );
+      onLog?.(`Binding note: ${path}`);
+      return { ok: true, path };
+    } catch (exc) {
+      const message = exc instanceof Error ? exc.message : String(exc);
+      onLog?.(`Binding note failed: ${message}`, 'warn');
+      return { ok: false, error: message };
     }
   };
 
@@ -355,6 +420,7 @@ export default function ExperimentConsole({
               <ExperimentLauncher
                 scenarios={scenarios}
                 schemas={schemas}
+                agents={agents}
                 scenarioPath={scenarioPath}
                 schemaPath={schemaPath}
                 maxChars={maxChars}
@@ -377,6 +443,8 @@ export default function ExperimentConsole({
                 }}
                 onInitiate={initiate}
                 onCreateOverview={() => void createOverview()}
+                onCreateScenario={createScenario}
+                onBindAgent={bindAgent}
                 disabled={phase === 'running'}
               />
               {final && (

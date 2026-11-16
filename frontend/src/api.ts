@@ -2161,6 +2161,29 @@ export const api = {
       { user_id: userId, project_id: projectId, ...request }
     ),
 
+  /** Write an ad-hoc scenario note from topic, cast and schema. */
+  createExperimentScenario: (
+    userId: string,
+    projectId: string,
+    request: {
+      topic: string;
+      schema: string;
+      cast: string[];
+      max_chars?: number;
+    }
+  ) =>
+    post<{ ok: boolean; error?: string; path?: string }>(
+      '/api/discourse/experiments/scenario',
+      { user_id: userId, project_id: projectId, ...request }
+    ),
+
+  /** Write the vault binding note for one library-only agent. */
+  bindExperimentAgent: (userId: string, projectId: string, agentId: string) =>
+    post<{ ok: boolean; error?: string; path?: string }>(
+      '/api/discourse/experiments/agents/bind',
+      { user_id: userId, project_id: projectId, agent_id: agentId }
+    ),
+
   /** Start one lap and read its events as they commit. */
   startExperiment: (
     userId: string,

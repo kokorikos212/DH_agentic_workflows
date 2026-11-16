@@ -29,6 +29,7 @@ from ..rag.settings import RagSettings
 from ..rag.turn import prepare_turn
 from ..rag.vector_store import memory_count_for
 from ..vault.agents import resolve_agent_note
+from .logbook import _memory_callout
 from .vault import vault_root
 
 SYSTEM_1 = "SYSTEM_1"
@@ -487,3 +488,110 @@ def run_experiment(
         },
         "isolation": isolation,
     }
+
+
+def _yes_no(value: Any) -> str:
+    return "yes" if value else "no"
+
+
+def _branch_number(branch_id: str) -> str:
+    suffix = str(branch_id).rsplit("_", 1)[-1]
+    return (suffix or str(branch_id)).lower()
+
+
+def _memory_count_text(count: Optional[int]) -> str:
+    if count is None:
+        return "not counted"
+    return "1 record" if count == 1 else f"{count} records"
+
+
+def _turn_lines(turn: Dict[str, Any], index: int,
+                labels: Dict[str, str]) -> List[str]:
+    speaker = str(turn.get("speaker") or "unknown")
+    lines = [f"### Turn {index} · {labels.get(speaker, speaker)}", "",
+             str(turn.get("utterance_text") or ""), ""]
+    memory = turn.get("memory")
+    if isinstance(memory, dict):
+        lines.extend([_memory_callout(memory), ""])
+    tokens = f'{turn.get("prompt_tokens")}/{turn.get("completion_tokens")}'
+    lines.extend([
+        f"`mode={turn.get('mode_used')} · {turn.get('elapsed_ms', 0)} ms · "
+        f"tokens {tokens}`",
+        "",
+    ])
+    return lines
+
+
+def _section_lines(heading: str, intro: Sequence[str],
+                   turns: Sequence[Dict[str, Any]],
+                   labels: Dict[str, str]) -> List[str]:
+    lines: List[str] = [heading, ""]
+    lines.extend(intro)
+    if not turns:
+        lines.extend(["No turns recorded.", ""])
+    for index, turn in enumerate(turns, start=1):
+        lines.extend(_turn_lines(turn, index, labels))
+    return lines
+
+
+def render_report_markdown(report: Dict[str, Any]) -> str:
+    """The human-readable ``log.md`` for one branching report; pure.
+
+    The report JSON stays the machine-readable record; this is the same
+    per-turn audit the general runner writes, in the same callout language.
+    """
+    lines: List[str] = ["# Branching deliberation log", ""]
+    lines.append(f"- **Topic:** {report.get('topic') or '—'}")
+    if report.get("run_id"):
+        generated = report.get("generated_at") or "unknown"
+        lines.append(f"- **Run:** {report['run_id']} · generated {generated}")
+    freeze = report.get("freeze") or {}
+    if freeze:
+        lines.append(f"- **Freeze:** step {freeze.get('step', '—')} · history "
+                     f"digest `{freeze.get('history_digest') or ''}`")
+    divergence = report.get("divergence") or {}
+    if divergence.get("mean_divergence") is not None:
+        lines.append(f"- **Mean divergence:** "
+                     f"{divergence['mean_divergence']}")
+    lines.append("")
+
+    agents = report.get("agents") or {}
+    if agents:
+        lines.extend(["## Agents", "",
+                      "| Agent | Label | Model | Note | Memory |",
+                      "|---|---|---|---|---|"])
+        for agent_id, agent in agents.items():
+            agent = agent or {}
+            lines.append(
+                f"| `{agent_id}` | {agent.get('label') or agent_id} | "
+                f"{agent.get('model') or '—'} | "
+                f"{agent.get('note') or '—'} | "
+                f"{_memory_count_text(agent.get('memory_count'))} |")
+        lines.append("")
+
+    labels = {agent_id: str((agent or {}).get("label") or agent_id)
+              for agent_id, agent in agents.items()}
+
+    baseline = report.get("baseline") or {}
+    lines.extend(_section_lines("## Baseline", [], baseline.get("turns") or [],
+                                labels))
+    for branch_id, branch in (report.get("branches") or {}).items():
+        branch = branch or {}
+        lines.extend(_section_lines(
+            f"## Branch {_branch_number(branch_id)}",
+            [f"**Event:** {branch.get('event') or '—'}", ""],
+            branch.get("turns") or [], labels))
+
+    isolation = report.get("isolation") or {}
+    if isolation:
+        lines.extend([
+            "## Isolation proof", "",
+            f"- Frozen state unchanged: {_yes_no(isolation.get('frozen_unchanged'))}",
+            f"- Distinct histories: {_yes_no(isolation.get('distinct_histories'))}",
+            f"- Shared turn objects: {isolation.get('shared_turn_objects', 0)}",
+            "- Events scoped to their branches: "
+            f"{_yes_no(isolation.get('events_scoped'))}",
+            f"- Isolation verified: {_yes_no(isolation.get('isolation_verified'))}",
+            "",
+        ])
+    return "\n".join(lines)

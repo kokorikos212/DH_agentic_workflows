@@ -226,3 +226,59 @@ def test_the_cli_reads_canonical_prompts_after_a_binding_rewrite(
     assert any("CANONICAL ALPHA PROMPT." in system for system in systems)
     assert any("CANONICAL BETA PROMPT." in system for system in systems)
     assert not any("Canonical record:" in system for system in systems)
+
+
+def test_the_cli_writes_a_dedicated_log_beside_the_report(tmp_path, monkeypatch):
+    """Every branching run gets its own log.md, in the runner's language.
+
+    Real CLI, real loopback provider, real embedder; no store is seeded, so
+    the log must carry truthful ``no-memory`` callouts rather than fail.
+    """
+    import json
+    import os
+    import subprocess
+
+    monkeypatch.setattr(dh_config, "project_root", tmp_path)
+    vault = (tmp_path / "data" / "users" / "alice" / "projects" / "thesis"
+             / "Verse" / "02.research_vault")
+    vault.mkdir(parents=True)
+    (vault / "alpha.md").write_text(
+        _note("alpha", "You are Alpha, a fiscal hawk."), encoding="utf-8")
+    (vault / "beta.md").write_text(
+        _note("beta", "You are Beta, an education advocate."),
+        encoding="utf-8")
+
+    with LoopbackServer() as stub:
+        env = {
+            **os.environ,
+            "TALOS_PROJECT_ROOT": str(tmp_path),
+            "LLM_PROVIDER": "deepseek",
+            "DEEPSEEK_KEY": "loopback-key",
+            "LLM_BASE_URL": stub.base_url,
+            "LLM_MODEL": "test-model",
+        }
+        output = tmp_path / "run" / "report.json"
+        result = subprocess.run(
+            [sys.executable, "scripts/branching_experiment.py",
+             "--user", "alice", "--project", "thesis",
+             "--agent-a", "alpha", "--agent-b", "beta",
+             "--turns-per-agent", "1", "--branch-steps", "1",
+             "--event-a", EVENT_A, "--event-b", EVENT_B,
+             "--run-id", "clilog", "--output", str(output)],
+            cwd=PROJECT_ROOT, capture_output=True, text=True, env=env,
+            timeout=300)
+
+    assert result.returncode == 0, result.stderr
+    summary = json.loads(result.stdout)
+    assert summary["ok"] is True
+    log_file = tmp_path / "run" / "log.md"
+    assert summary["log"] == str(log_file)
+    log = log_file.read_text(encoding="utf-8")
+    assert "# Branching deliberation log" in log
+    assert "## Baseline" in log
+    assert "## Branch a" in log and "## Branch b" in log
+    assert "**Event:** " + EVENT_A in log
+    assert "**Event:** " + EVENT_B in log
+    assert log.count("> [!note] Memory ·") == 4
+    assert "no-memory" in log
+    assert "Isolation verified: yes" in log

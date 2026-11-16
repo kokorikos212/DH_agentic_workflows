@@ -26,6 +26,7 @@ from talos_src.core.experiment.branching import (  # noqa: E402
     fork_state,
     freeze_state,
     inject_event,
+    render_report_markdown,
     run_experiment,
 )
 from talos_src.core.rag.schemas import RetrievalContext  # noqa: E402
@@ -232,3 +233,37 @@ def test_the_retrieval_query_carries_the_event_and_the_incoming_turn():
               if "EVENT-A" in query["query"]]
     assert branch
     assert "reply-beta-2" in branch[0]["query"]
+
+
+def test_every_turn_renders_its_memory_callout():
+    provider = FakeProvider()
+    consult = _consult({"alpha": _context("alpha", chunks=("a-1",))})
+    report = _run(provider, consult)
+
+    markdown = render_report_markdown(report)
+    total = (len(report["baseline"]["turns"])
+             + sum(len(branch["turns"])
+                   for branch in report["branches"].values()))
+    assert total == 8
+    assert markdown.count("> [!note] Memory ·") == total
+    assert markdown.count("Memory · automatic") == total
+    # A single record reads as a record, not "1 records".
+    assert "1 record above the floor: `a-1` (0.90, s)" in markdown
+    # Beta's gate never found an archive; the log says so on every turn.
+    assert markdown.count("no-memory") == 4
+
+
+def test_the_renderer_writes_sections_agents_and_the_isolation_proof():
+    provider = FakeProvider()
+    report = _run(provider, _consult({}))
+
+    markdown = render_report_markdown(report)
+    assert markdown.startswith("# Branching deliberation log")
+    assert "## Baseline" in markdown
+    assert "## Branch a" in markdown and "## Branch b" in markdown
+    assert "**Event:** EVENT-A: 15% cut to education." in markdown
+    assert "**Event:** EVENT-B: 50M grant for education." in markdown
+    assert "| `alpha` | ALPHA | test-model |" in markdown
+    assert "- Frozen state unchanged: yes" in markdown
+    assert "- Isolation verified: yes" in markdown
+    assert markdown.count("### Turn ") == 8

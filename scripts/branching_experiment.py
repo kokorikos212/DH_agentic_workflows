@@ -87,7 +87,11 @@ def main(argv=None) -> int:
     try:
         from src.config import resolve_project_dir
         from talos_src.core.agent.persona_chat import resolve_chat_client
-        from talos_src.core.experiment.branching import Completion, run_experiment
+        from talos_src.core.experiment.branching import (
+            Completion,
+            render_report_markdown,
+            run_experiment,
+        )
         from talos_src.core.experiment.vault import vault_root
         from talos_src.core.rag.embeddings import get_embedding_model
         from talos_src.core.rag.service import consult
@@ -153,11 +157,14 @@ def main(argv=None) -> int:
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n",
                       encoding="utf-8")
+    log_output = output.parent / "log.md"
+    log_output.write_text(render_report_markdown(report), encoding="utf-8")
 
     print(json.dumps({
         "ok": True,
         "run_id": run_id,
         "output": str(output),
+        "log": str(log_output),
         "baseline_turns": len(report["baseline"]["turns"]),
         "branch_turns": {name: len(branch["turns"])
                          for name, branch in report["branches"].items()},

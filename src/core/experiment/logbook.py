@@ -137,7 +137,8 @@ def _record_list(chunks: Sequence[Dict[str, Any]], *, above: bool) -> str:
     if not items:
         return "no records above the floor"
     floor = "above" if above else "below"
-    return (f"{len(items)} records {floor} the floor: "
+    noun = "record" if len(items) == 1 else "records"
+    return (f"{len(items)} {noun} {floor} the floor: "
             + ", ".join(items))
 
 

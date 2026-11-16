@@ -1095,11 +1095,25 @@ export interface ExperimentSchemaSummary {
   error?: string;
 }
 
+/** One persona the experiment form can cast, with its archive footprint.
+ *  `source` says where the prompt lives; a library-only agent reports
+ *  `in_vault: false` and needs a binding note before a schema can use it. */
+export interface ExperimentAgentSummary {
+  agent_id: string;
+  label: string;
+  model: string;
+  memory_count: number | null;
+  source: 'library' | 'vault';
+  note_path: string;
+  in_vault: boolean;
+}
+
 export interface ExperimentOptionsResponse {
   ok: boolean;
   error?: string;
   scenarios: ExperimentScenarioSummary[];
   schemas: ExperimentSchemaSummary[];
+  agents: ExperimentAgentSummary[];
 }
 
 export interface ExperimentTurnPlan {
@@ -1179,6 +1193,10 @@ export interface ExperimentTurnEvent {
   text: string;
   chars: number;
   metrics: ExperimentCallMetrics;
+  /** The automatic retrieval trace, when the run recorded one. */
+  rag?: MemorySearchTrace;
+  /** Every memory trace for the turn, in order. */
+  memory?: MemorySearchTrace[];
 }
 
 export interface ExperimentFinal {
@@ -1247,12 +1265,115 @@ export interface ExperimentLogSummary {
   runs: ExperimentLogRun[];
 }
 
+/** One sidecar row: a turn's text and the memory trace recorded with it. */
+export interface ExperimentMemoryEntry {
+  run_id: string;
+  phase: 'consideration' | 'statement';
+  index: number;
+  agent_id: string;
+  label: string;
+  target: string | null;
+  text: string;
+  trace: MemorySearchTrace;
+}
+
 export interface ExperimentLogDetail {
   ok: boolean;
   error?: string;
   path?: string;
   raw?: string;
   runs?: ExperimentLogRun[];
+  /** Every memory sidecar row, in the order the run wrote them. */
+  memory?: ExperimentMemoryEntry[];
+  /** False when the run predates memory traces (no sidecar file). */
+  memory_available?: boolean;
+}
+
+/** One branching report row. `path` is the opaque handle the viewer
+ *  passes back to `getExperimentReport`; a broken report carries `error`. */
+export interface ExperimentReportSummary {
+  run_id: string;
+  topic: string;
+  generated_at: string;
+  path: string;
+  turns: number;
+  mean_divergence: number | null;
+  error?: string;
+}
+
+export interface ExperimentReportTurn {
+  branch_id: string;
+  step: number;
+  speaker: string;
+  utterance_text: string;
+  mode_used: string;
+  rag_chunks_retrieved: string[];
+  rag_reason: string;
+  token_capital_remaining: number;
+  rag_query: string;
+  rag_used: boolean;
+  memory_count: number | null;
+  rag_chunks: MemoryChunkView[];
+  prompt_tokens?: number | null;
+  completion_tokens?: number | null;
+  elapsed_ms?: number;
+  /** Absent on reports written before memory traces existed. */
+  memory?: MemorySearchTrace;
+}
+
+export interface ExperimentReportSection {
+  turns: ExperimentReportTurn[];
+  mode_counts?: Record<string, number>;
+  tokens?: {
+    prompt_tokens: number | null;
+    completion_tokens: number | null;
+    chars: number;
+  };
+  rag_chunks?: string[];
+}
+
+export interface ExperimentReportBranch extends ExperimentReportSection {
+  event: string;
+}
+
+export interface ExperimentReportDivergenceStep {
+  step: number;
+  a_chars: number;
+  b_chars: number;
+  similarity: number;
+  divergence: number;
+}
+
+export interface ExperimentReportAgent {
+  label: string;
+  model: string;
+  agent_id: string;
+  note: string;
+  memory_count: number | null;
+}
+
+export interface ExperimentReport {
+  schema: string;
+  run_id?: string;
+  generated_at?: string;
+  topic: string;
+  agents?: Record<string, ExperimentReportAgent>;
+  config?: Record<string, unknown>;
+  freeze?: { step: number; history_digest: string };
+  baseline?: ExperimentReportSection;
+  branches?: Record<string, ExperimentReportBranch>;
+  divergence?: {
+    metric: string;
+    steps: ExperimentReportDivergenceStep[];
+    mean_divergence: number;
+  };
+  isolation?: {
+    isolation_verified?: boolean;
+    distinct_histories?: boolean;
+    shared_turn_objects?: number;
+    events_scoped?: boolean;
+    [key: string]: unknown;
+  };
 }
 
 /** Read one deliberation NDJSON stream: `start`, `turn_start`, then one
@@ -2076,6 +2197,27 @@ export const api = {
     fetch(
       `/api/discourse/experiments/log?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}&path=${encodeURIComponent(path)}`
     ).then(r => r.json()) as Promise<ExperimentLogDetail>,
+
+  /** Every branching report under this project, newest first. */
+  listExperimentReports: (userId: string, projectId: string) =>
+    fetch(
+      `/api/discourse/experiments/reports?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}`
+    ).then(r => r.json()) as Promise<{
+    ok: boolean;
+    error?: string;
+    reports: ExperimentReportSummary[];
+  }>,
+
+  /** One branching report's parsed JSON. `path` comes from the listing. */
+  getExperimentReport: (userId: string, projectId: string, path: string) =>
+    fetch(
+      `/api/discourse/experiments/report?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}&path=${encodeURIComponent(path)}`
+    ).then(r => r.json()) as Promise<{
+    ok: boolean;
+    error?: string;
+    path?: string;
+    report?: ExperimentReport;
+  }>,
 
   agentTools: () =>
     fetch('/api/agent/tools').then(r => r.json()) as Promise<{

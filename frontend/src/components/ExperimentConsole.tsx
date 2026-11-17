@@ -233,9 +233,17 @@ export default function ExperimentConsole({
     }
   };
 
-  const bindAgent = async (agentId: string): Promise<ScenarioResult> => {
+  const bindAgent = async (
+    agentId: string,
+    schema: string
+  ): Promise<ScenarioResult> => {
     try {
-      const result = await api.bindExperimentAgent(user, project, agentId);
+      const result = await api.bindExperimentAgent(
+        user,
+        project,
+        agentId,
+        schema
+      );
       if (!result.ok || !result.path) {
         const message = result.error ?? 'Could not write the binding note.';
         onLog?.(`Binding note failed: ${message}`, 'warn');

@@ -3,6 +3,7 @@ import type {
   CSSProperties,
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
+  ReactNode,
 } from 'react';
 import {
   AlertCircle,
@@ -34,9 +35,15 @@ export interface CanvasSpatialViewProps {
   positions?: Record<string, CanvasNodePosition>;
   /** Agent ids whose chat cells are open; those cards carry a badge. */
   openChatIds?: string[];
+  /** Agent ids whose inline chat cell is expanded on the canvas. */
+  expandedChatIds?: string[];
+  /** Render the body of an expanded cell; this view owns its chrome. */
+  renderChatCell?: (node: ObsidianCanvasNode) => ReactNode;
+  /** Close one expanded cell. */
+  onCloseChat?: (node: ObsidianCanvasNode) => void;
   /** Commit the moved cards' new authored coordinates. */
   onMoveNodes?: (moves: Record<string, CanvasNodePosition>) => void;
-  /** Open (or focus) this agent's conversation cell. */
+  /** Open, focus or close this agent's conversation cell. */
   onInterrogate: (node: ObsidianCanvasNode) => void;
   /** A plain click on an agent card opens that persona's integrated
    *  workspace. Shift/ctrl clicks stay additive selection only, and a drag
@@ -72,8 +79,25 @@ interface EdgeGeometry {
 const VIEW_PADDING = 56;
 const MIN_SCALE = 0.28;
 const DRAG_THRESHOLD = 4;
+const ZOOM_MIN = 0.5;
+const ZOOM_MAX = 3;
+const ZOOM_STEP = 0.25;
 const EMPTY_POSITIONS: Record<string, CanvasNodePosition> = {};
 const EMPTY_IDS: string[] = [];
+
+function clampZoom(value: number): number {
+  return Math.max(ZOOM_MIN, Math.min(ZOOM_MAX,
+    Math.round(value * 100) / 100));
+}
+
+interface PanSession {
+  pointerId: number;
+  startClientX: number;
+  startClientY: number;
+  scrollLeft: number;
+  scrollTop: number;
+  moved: boolean;
+}
 
 interface DragSession {
   pointerId: number;
@@ -119,7 +143,8 @@ function nodeRects(
   nodes: ObsidianCanvasNode[],
   width: number,
   height: number,
-  positions: Record<string, CanvasNodePosition> = {}
+  positions: Record<string, CanvasNodePosition> = {},
+  zoom = 1
 ): { rects: Map<string, Rect>; contentWidth: number; contentHeight: number; scale: number } {
   if (nodes.length === 0) {
     return {
@@ -141,10 +166,12 @@ function nodeRects(
   const availableHeight = Math.max(120, height - VIEW_PADDING * 2);
   // Fit the authored layout once. Re-fitting after every drag would move all
   // cards under the cursor; scrollable content grows instead.
-  const scale = Math.max(
+  const fitScale = Math.max(
     MIN_SCALE,
     Math.min(1, availableWidth / bboxWidth, availableHeight / bboxHeight)
   );
+  // Zoom multiplies the fit, so 100% always means "the authored layout fits".
+  const scale = fitScale * zoom;
 
   // Keep a centred layout when the canvas is smaller than the viewport, and
   // let the outer container scroll when the minimum readable scale overflows.
@@ -303,6 +330,8 @@ function NodeCard({
   selected,
   selectionMode,
   chatOpen,
+  expanded,
+  interrogateId,
   dragging,
   onSelect,
   onInterrogate,
@@ -316,6 +345,9 @@ function NodeCard({
   selected: boolean;
   selectionMode: boolean;
   chatOpen: boolean;
+  expanded: boolean;
+  /** Unique per card: a second card for one persona must not reuse the id. */
+  interrogateId: string;
   dragging: boolean;
   onSelect: (event: ReactMouseEvent<HTMLElement>) => void;
   onInterrogate: () => void;
@@ -474,7 +506,9 @@ function NodeCard({
           <div className="mt-auto pt-1.5">
             <button
               type="button"
-              id={`spatial-interrogate-${domSafe(agentId)}`}
+              id={interrogateId}
+              aria-pressed={expanded}
+              data-inline-chat-state={expanded ? 'open' : 'closed'}
               onClick={event => {
                 event.stopPropagation();
                 onInterrogate();
@@ -482,13 +516,19 @@ function NodeCard({
               disabled={!String(node.systemPrompt || '').trim()}
               title={
                 String(node.systemPrompt || '').trim()
-                  ? `Interrogate ${node.label}`
+                  ? (expanded
+                    ? `Minimize ${node.label}'s chat`
+                    : `Interrogate ${node.label}`)
                   : 'Add a prompt body to this note before chatting.'
               }
-              className="flex w-full items-center justify-center gap-1 rounded-md bg-fuchsia-600 px-1.5 py-1 text-[9px] font-semibold text-white transition-colors hover:bg-fuchsia-500 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
+              className={`flex w-full items-center justify-center gap-1 rounded-md px-1.5 py-1 text-[9px] font-semibold text-white transition-colors disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500 ${
+                expanded
+                  ? 'bg-slate-700 hover:bg-slate-600'
+                  : 'bg-fuchsia-600 hover:bg-fuchsia-500'
+              }`}
             >
               <MessageSquare className="h-2.5 w-2.5" />
-              <span>Interrogate</span>
+              <span>{expanded ? 'Minimize' : 'Interrogate'}</span>
             </button>
           </div>
         )}
@@ -501,6 +541,9 @@ export default function CanvasSpatialView({
   canvas,
   positions = EMPTY_POSITIONS,
   openChatIds = [],
+  expandedChatIds = EMPTY_IDS,
+  renderChatCell,
+  onCloseChat,
   onMoveNodes,
   onInterrogate,
   onOpenAgent,
@@ -512,8 +555,10 @@ export default function CanvasSpatialView({
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
+  const [zoom, setZoom] = useState(1);
   const [marquee, setMarquee] = useState<MarqueeRect | null>(null);
   const marqueeRef = useRef<MarqueeSession | null>(null);
+  const panRef = useRef<PanSession | null>(null);
   const marqueeHandledClickRef = useRef(false);
   const dragRef = useRef<DragSession | null>(null);
   const suppressClickRef = useRef(false);
@@ -545,9 +590,26 @@ export default function CanvasSpatialView({
     return () => observer.disconnect();
   }, []);
 
+  // Ctrl/⌘ + wheel zooms; a plain wheel keeps native scrolling.
+  useEffect(() => {
+    const element = viewportRef.current;
+    if (!element) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      // Always stop the browser's page zoom, but never change the canvas
+      // scale mid-gesture: the drag/marquee math snapshots the old scale.
+      event.preventDefault();
+      if (dragRef.current || marqueeRef.current || panRef.current) return;
+      setZoom(previous => clampZoom(
+        previous + (event.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP)));
+    };
+    element.addEventListener('wheel', onWheel, { passive: false });
+    return () => element.removeEventListener('wheel', onWheel);
+  }, []);
+
   const geometry = useMemo(
-    () => nodeRects(nodes, viewport.width, viewport.height, positions),
-    [nodes, positions, viewport.width, viewport.height]
+    () => nodeRects(nodes, viewport.width, viewport.height, positions, zoom),
+    [nodes, positions, viewport.width, viewport.height, zoom]
   );
   const edgePaths = useMemo(
     () => buildEdgeGeometry(edges, geometry.rects),
@@ -561,6 +623,119 @@ export default function CanvasSpatialView({
     ),
     [nodes]
   );
+
+  // One cell per persona: the first matching card in canvas order hosts it,
+  // so two cards for one agent cannot mount two composers on one transcript.
+  const expandedNodes = useMemo(() => {
+    const hosts = new Map<string, ObsidianCanvasNode>();
+    for (const node of nodes) {
+      if (!node.is_agent) continue;
+      const agentId = agentIdOf(node);
+      if (!expandedChatIds.includes(agentId)) continue;
+      if (!hosts.has(agentId)) hosts.set(agentId, node);
+    }
+    // The most recently expanded cell paints last, so side-by-side cells that
+    // overlap still leave the newest composer on top and reachable.
+    return [...hosts.values()].sort(
+      (a, b) => expandedChatIds.indexOf(agentIdOf(a))
+        - expandedChatIds.indexOf(agentIdOf(b)));
+  }, [nodes, expandedChatIds]);
+
+  // One DOM id per card. The first card for an agent keeps the stable
+  // `spatial-interrogate-<agent>` id; later cards for the same agent append
+  // their node id so two cards never share an element id.
+  const interrogateIds = useMemo(() => {
+    const seen = new Set<string>();
+    const ids = new Map<string, string>();
+    for (const node of nodes) {
+      if (!node.is_agent) continue;
+      const agentId = agentIdOf(node);
+      const base = `spatial-interrogate-${domSafe(agentId)}`;
+      if (!seen.has(agentId)) {
+        ids.set(node.id, base);
+        seen.add(agentId);
+      } else {
+        ids.set(node.id, `${base}-${domSafe(node.id)}`);
+      }
+    }
+    return ids;
+  }, [nodes]);
+
+  // Open cells are laid out at their card, cascading only when a cell would
+  // cover an already-open one, so every composer stays reachable when several
+  // personas are interrogated at once.
+  const placedCells = useMemo(() => {
+    const placed: Array<{
+      node: ObsidianCanvasNode;
+      left: number;
+      top: number;
+      width: number;
+      height: number;
+    }> = [];
+    for (const node of expandedNodes) {
+      const rect = geometry.rects.get(node.id);
+      if (!rect) continue;
+      const width = Math.max(rect.width, 420);
+      const height = Math.max(rect.height, 420);
+      let left = rect.left;
+      let top = rect.top;
+      for (let attempt = 0; attempt < 16; attempt += 1) {
+        const clashIndex = placed.findIndex(other => (
+          left < other.left + other.width
+          && left + width > other.left
+          && top < other.top + other.height
+          && top + height > other.top));
+        if (clashIndex < 0) break;
+        const other = placed[clashIndex];
+        // Try the four sides of the cell we collide with and take the
+        // smallest shift from this cell's card; a diagonal 28px cascade
+        // walks far away before it clears a wide neighbour.
+        const candidates = [
+          { left: other.left - width - 8, top },
+          { left: other.left + other.width + 8, top },
+          { left, top: other.top - height - 8 },
+          { left, top: other.top + other.height + 8 },
+        ].map(candidate => ({
+          left: Math.max(0, candidate.left),
+          top: Math.max(0, candidate.top),
+        }));
+        const valid = candidates
+          .filter(candidate => !placed.some(settled => (
+            candidate.left < settled.left + settled.width
+            && candidate.left + width > settled.left
+            && candidate.top < settled.top + settled.height
+            && candidate.top + height > settled.top)))
+          .sort((a, b) => (
+            Math.abs(a.left - rect.left) + Math.abs(a.top - rect.top)
+            - Math.abs(b.left - rect.left) - Math.abs(b.top - rect.top)));
+        if (valid.length === 0) {
+          left += 28;
+          top += 28;
+        } else {
+          left = valid[0].left;
+          top = valid[0].top;
+        }
+      }
+      placed.push({ node, left, top, width, height });
+    }
+    return placed;
+  }, [expandedNodes, geometry]);
+
+  // Open cells may extend past the authored layout; grow the scroll content
+  // so they are never clipped by the viewport.
+  const contentBounds = useMemo(() => {
+    let width = geometry.contentWidth;
+    let height = geometry.contentHeight;
+    for (const cell of placedCells) {
+      width = Math.max(width, cell.left + cell.width + VIEW_PADDING);
+      height = Math.max(height, cell.top + cell.height + VIEW_PADDING);
+    }
+    return { width, height };
+  }, [placedCells, geometry]);
+
+  const zoomBy = (delta: number) => {
+    setZoom(previous => clampZoom(previous + delta));
+  };
 
   const selectCard = (
     node: ObsidianCanvasNode,
@@ -576,9 +751,32 @@ export default function CanvasSpatialView({
   };
 
   const startMarquee = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!selectionMode || event.button !== 0) return;
     const target = event.target as HTMLElement | null;
-    if (target?.closest('button, a, input, textarea, select')) return;
+    const inControl = !!target?.closest(
+      'button, a, input, textarea, select');
+    const inCard = !!target?.closest('[data-node-id]');
+    const inCell = !!target?.closest('[data-inline-chat-cell]');
+    const middle = event.button === 1;
+    // Middle-button drag pans anywhere on the canvas; a left-button drag on
+    // empty background pans when the marquee tool is not armed.
+    if (!inControl && !inCell && (middle
+        || (!selectionMode && event.button === 0 && !inCard))) {
+      const viewportElement = viewportRef.current;
+      if (!viewportElement) return;
+      panRef.current = {
+        pointerId: event.pointerId,
+        startClientX: event.clientX,
+        startClientY: event.clientY,
+        scrollLeft: viewportElement.scrollLeft,
+        scrollTop: viewportElement.scrollTop,
+        moved: false,
+      };
+      event.currentTarget.setPointerCapture(event.pointerId);
+      event.preventDefault();
+      return;
+    }
+    if (!selectionMode || event.button !== 0) return;
+    if (inControl) return;
     const content = contentRef.current;
     if (!content) return;
 
@@ -612,6 +810,21 @@ export default function CanvasSpatialView({
   };
 
   const moveMarquee = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const pan = panRef.current;
+    if (pan && pan.pointerId === event.pointerId) {
+      const viewportElement = viewportRef.current;
+      if (!viewportElement) return;
+      const dx = event.clientX - pan.startClientX;
+      const dy = event.clientY - pan.startClientY;
+      if (!pan.moved) {
+        if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+        pan.moved = true;
+      }
+      viewportElement.scrollLeft = pan.scrollLeft - dx;
+      viewportElement.scrollTop = pan.scrollTop - dy;
+      event.preventDefault();
+      return;
+    }
     const session = marqueeRef.current;
     if (!session || session.pointerId !== event.pointerId) return;
     const content = contentRef.current;
@@ -638,6 +851,14 @@ export default function CanvasSpatialView({
   };
 
   const endMarquee = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const pan = panRef.current;
+    if (pan && pan.pointerId === event.pointerId) {
+      panRef.current = null;
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+      return;
+    }
     const session = marqueeRef.current;
     if (!session || session.pointerId !== event.pointerId) return;
     marqueeRef.current = null;
@@ -832,8 +1053,8 @@ export default function CanvasSpatialView({
         ref={contentRef}
         className="relative"
         style={{
-          width: geometry.contentWidth,
-          height: geometry.contentHeight,
+          width: contentBounds.width,
+          height: contentBounds.height,
           minWidth: '100%',
           minHeight: '100%',
         }}
@@ -841,9 +1062,9 @@ export default function CanvasSpatialView({
         <svg
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
-          width={geometry.contentWidth}
-          height={geometry.contentHeight}
-          viewBox={`0 0 ${geometry.contentWidth} ${geometry.contentHeight}`}
+          width={contentBounds.width}
+          height={contentBounds.height}
+          viewBox={`0 0 ${contentBounds.width} ${contentBounds.height}`}
           style={{ zIndex: 2 }}
         >
           <defs>
@@ -900,6 +1121,9 @@ export default function CanvasSpatialView({
               selected={selectedIds.includes(node.id)}
               selectionMode={selectionMode}
               chatOpen={!!agentId && openChatIds.includes(agentId)}
+              expanded={!!agentId && expandedChatIds.includes(agentId)}
+              interrogateId={interrogateIds.get(node.id)
+                ?? `spatial-interrogate-${domSafe(agentId)}`}
               dragging={draggingIds.includes(node.id)}
               onSelect={event => {
                 if (suppressClickRef.current || marqueeHandledClickRef.current) {
@@ -919,6 +1143,57 @@ export default function CanvasSpatialView({
               onPointerUp={endDrag}
               onPointerCancel={endDrag}
             />
+          );
+        })}
+
+        {placedCells.map(cell => {
+          const { node, left, top, width, height } = cell;
+          const agentId = agentIdOf(node);
+          return (
+            <section
+              key={`cell-${node.id}`}
+              id={`spatial-inline-cell-${domSafe(agentId)}`}
+              data-inline-chat-cell="true"
+              data-agent-id={agentId}
+              style={{
+                left,
+                top,
+                width,
+                height,
+                zIndex: 40,
+              }}
+              className="absolute flex flex-col overflow-hidden rounded-xl border border-fuchsia-500/50 bg-slate-900 shadow-2xl shadow-fuchsia-950/40"
+            >
+              <header className="flex shrink-0 items-center gap-1.5 border-b border-slate-800 px-2 py-1">
+                <span className="min-w-0 truncate text-[10px] font-semibold text-white">
+                  {node.label || agentId}
+                </span>
+                {node.model && (
+                  <span className="shrink-0 rounded-full border border-sky-500/25 bg-sky-500/10 px-1.5 py-0.5 text-[8px] font-mono text-sky-300">
+                    {node.model}
+                  </span>
+                )}
+                {node.pipeline && (
+                  <span className="shrink-0 rounded-full border border-fuchsia-500/25 bg-fuchsia-500/10 px-1.5 py-0.5 text-[8px] font-mono text-fuchsia-300">
+                    {node.pipeline}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  id={`spatial-inline-minimize-${domSafe(agentId)}`}
+                  onClick={event => {
+                    event.stopPropagation();
+                    onCloseChat?.(node);
+                  }}
+                  className="ml-auto flex h-5 shrink-0 items-center gap-1 rounded border border-slate-700 bg-slate-800 px-1.5 text-[8px] font-semibold text-slate-300 transition-colors hover:bg-slate-700 hover:text-white"
+                >
+                  Minimize
+                </button>
+              </header>
+              <div className="min-h-0 flex-1 p-2">
+                {renderChatCell?.(node)}
+              </div>
+            </section>
           );
         })}
 
@@ -946,6 +1221,42 @@ export default function CanvasSpatialView({
           {edges.length === 1 ? 'edge' : 'edges'} ·{' '}
           {Math.round(geometry.scale * 100)}% fit
         </div>
+      </div>
+
+      <div
+        id="spatial-zoom-controls"
+        className="sticky bottom-2 z-[45] ml-auto mr-3 mt-2 flex w-fit items-center gap-1 rounded-lg border border-slate-700 bg-slate-950/90 px-1.5 py-1 text-[9px] font-mono text-slate-400"
+      >
+        <button
+          type="button"
+          id="spatial-zoom-out"
+          onClick={() => zoomBy(-ZOOM_STEP)}
+          title="Zoom out"
+          className="rounded px-1.5 py-0.5 hover:bg-slate-800 hover:text-white"
+        >
+          −
+        </button>
+        <span id="spatial-zoom-label" className="min-w-[42px] text-center">
+          {Math.round(zoom * 100)}%
+        </span>
+        <button
+          type="button"
+          id="spatial-zoom-in"
+          onClick={() => zoomBy(ZOOM_STEP)}
+          title="Zoom in"
+          className="rounded px-1.5 py-0.5 hover:bg-slate-800 hover:text-white"
+        >
+          +
+        </button>
+        <button
+          type="button"
+          id="spatial-zoom-reset"
+          onClick={() => setZoom(1)}
+          title="Fit the authored layout (100%)"
+          className="ml-1 rounded px-1.5 py-0.5 hover:bg-slate-800 hover:text-white"
+        >
+          fit
+        </button>
       </div>
     </div>
   );

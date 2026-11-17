@@ -20,6 +20,8 @@ export default defineConfig(() => {
         input: {
           main: path.resolve(__dirname, 'index.html'),
           proof: path.resolve(__dirname, 'proof', 'memory-proof.html'),
+          fixture: path.resolve(__dirname, 'proof', 'turn-fixture.html'),
+          workflow: path.resolve(__dirname, 'proof', 'workflow-proof.html'),
         },
       },
     },

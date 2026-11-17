@@ -113,10 +113,12 @@ def _observer_json(**overrides):
 
 
 def _parse_active(raw, *, allowed_targets=ALLOWED_TARGETS,
-                  fallback_target="turn_002", max_chars=100):
+                  fallback_target="turn_002", max_chars=100,
+                  allowed_evidence_ids=()):
     return parse_active_reply(
         raw, allowed_targets=allowed_targets,
-        fallback_target=fallback_target, max_chars=max_chars)
+        fallback_target=fallback_target, max_chars=max_chars,
+        allowed_evidence_ids=allowed_evidence_ids)
 
 
 # ── active prompt ────────────────────────────────────────────────────────────
@@ -193,6 +195,71 @@ def test_active_prompt_contains_only_the_speakers_own_private_log():
         max_chars=100,
     )
     assert prompt.count(marker) == 1
+
+
+def test_active_prompt_asks_for_evidence_ids():
+    prompt = build_active_prompt(
+        topic="Legitimacy?", turn=ACTIVE_TURN, total_turns=8,
+        public_graph=GRAPH, private_log="No private notes yet.",
+        allowed_targets=ALLOWED_TARGETS, max_chars=100)
+    assert '"evidence_ids"' in prompt
+    assert "never invent" in prompt
+
+
+# ── evidence ids ─────────────────────────────────────────────────────────────
+
+def _active_with_evidence(evidence):
+    return _active_json(evidence_ids=evidence)
+
+
+def test_active_reply_keeps_only_verified_evidence_ids():
+    parsed = parse_active_reply(
+        _active_with_evidence(["ev-1", "fake", "ev-1", "ev-2"]),
+        allowed_targets=ALLOWED_TARGETS, fallback_target="turn_002",
+        max_chars=100, allowed_evidence_ids=("ev-1", "ev-2"))
+
+    assert parsed.evidence_ids == ("ev-1", "ev-2")
+    assert parsed.rejected_evidence_ids == ("fake",)
+    assert any("evidence" in warning for warning in parsed.warnings)
+
+
+def test_missing_evidence_ids_is_valid_and_empty():
+    parsed = _parse_active(_active_json())
+    assert parsed.evidence_ids == ()
+    assert parsed.rejected_evidence_ids == ()
+    assert parsed.warnings == ()
+
+
+def test_a_string_evidence_id_is_one_candidate():
+    parsed = parse_active_reply(
+        _active_with_evidence("ev-1"),
+        allowed_targets=ALLOWED_TARGETS, fallback_target="turn_002",
+        max_chars=100, allowed_evidence_ids=("ev-1",))
+    assert parsed.evidence_ids == ("ev-1",)
+
+
+def test_evidence_ids_are_rejected_when_nothing_was_shown():
+    parsed = _parse_active(
+        _active_with_evidence(["ev-1"]),
+        allowed_evidence_ids=())
+    assert parsed.evidence_ids == ()
+    assert parsed.rejected_evidence_ids == ("ev-1",)
+
+
+def test_truncation_preserves_evidence_ids():
+    parsed = _parse_active(
+        _active_with_evidence(["ev-1"]),
+        allowed_evidence_ids=("ev-1",), max_chars=5)
+    assert parsed.with_truncation().evidence_ids == ("ev-1",)
+
+
+def test_retry_prompts_require_evidence_ids():
+    correction = build_format_correction_prompt("bad")
+    shorten = build_shorten_prompt("claim", 200, 100)
+    assert '"evidence_ids"' in correction
+    assert "keeping the same" in correction
+    assert '"evidence_ids"' in shorten
+    assert "keeping the same" in shorten
 
 
 # ── observer prompt ──────────────────────────────────────────────────────────
@@ -319,6 +386,12 @@ def test_system_protocol_lists_all_seven_relations_and_both_modes():
     assert '"stance"' in prompt and '"reply"' in prompt
     for relation in ALLOWED_RELATIONS:
         assert relation in prompt
+
+
+def test_system_protocol_lists_evidence_ids():
+    prompt = build_system_prompt("Persona A.", 100)
+    assert '"evidence_ids"' in prompt
+    assert "only" in prompt and "memory" in prompt
 
 
 def test_build_system_prompt_with_an_empty_persona_is_protocol_only():

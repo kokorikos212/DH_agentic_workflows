@@ -589,6 +589,32 @@ export interface DeliberationRosterAgent {
   max_tokens?: number | null;
 }
 
+/** One retrieval decision frozen into `run.json` for a turn.
+ *
+ * `reason` is `retrieved`, `disabled`, `empty`, `error` or another engine
+ * reason; `retrieved_chunk_ids` is empty whenever nothing was retrieved. */
+export interface DeliberationMemoryRetrieval {
+  turn: number;
+  role: string;
+  agent_id: string;
+  query: string;
+  reason: string;
+  retrieved_chunk_ids: string[];
+}
+
+/** One turn's validated evidence, frozen into run.json. */
+export interface DeliberationEvidenceRecord {
+  turn: number;
+  agent_id: string;
+  evidence_ids: string[];
+  rejected_evidence_ids: string[];
+}
+
+/** The `evidence` block of run.json. */
+export interface DeliberationEvidenceManifest {
+  turns: DeliberationEvidenceRecord[];
+}
+
 /** One committed turn's public payload from the `turn` event. */
 export interface DeliberationTurn {
   index: number;
@@ -605,6 +631,9 @@ export interface DeliberationTurn {
   char_count: number;
   max_chars: number;
   truncated: boolean;
+  /** Structured evidence (Increment 2; an older server omits both arrays). */
+  evidence_ids?: string[];
+  rejected_evidence_ids?: string[];
 }
 
 /** The compact per-turn timing block from the `turn` event.
@@ -786,6 +815,122 @@ export interface DeliberationPreview {
   provider_calls?: number;
   warnings?: string[];
   memory_enabled?: boolean;
+}
+
+/** The retrieval block frozen into `run.json`. */
+export interface DeliberationMemoryManifest {
+  enabled: boolean;
+  snapshot_digest: string;
+  retrievals: DeliberationMemoryRetrieval[];
+}
+
+/** The slice of `run.json` the provenance panel reads.
+ *
+ * Increment 2 may add fields; unknown keys are preserved but never trusted. */
+export interface DeliberationManifest {
+  run_id: string;
+  status?: string;
+  memory?: DeliberationMemoryManifest;
+  /** Increment 2's per-turn evidence; absent on an Increment 1 run. */
+  evidence?: DeliberationEvidenceManifest;
+  roster?: { agents?: DeliberationRosterAgent[] };
+  options?: { memory_enabled?: boolean };
+  [key: string]: unknown;
+}
+
+/** A manifest read that distinguishes "not flushed yet" from a broken file. */
+export type DeliberationManifestRead =
+  | { state: 'ok'; manifest: DeliberationManifest }
+  | { state: 'pending' }
+  | { state: 'error'; error: string };
+
+/** Read one run's `run.json` through the sandbox text endpoint.
+ *
+ * A missing file is `pending`: the engine can still be flushing its first
+ * manifest, so the monitor keeps its last good value and retries rather than
+ * showing an error. Malformed or unreadable JSON is a real `error`. */
+export async function readDeliberationManifest(
+  userId: string,
+  projectId: string,
+  runDir: string,
+): Promise<DeliberationManifestRead> {
+  let response: ReadFileResponse;
+  try {
+    response = await api.readFile(
+      userId,
+      projectId,
+      `Verse/02.research_vault/${runDir.replace(/^\/+/, '')}/run.json`,
+    );
+  } catch (error) {
+    return {
+      state: 'error',
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+  if (!response.ok || typeof response.content !== 'string') {
+    const message = response.error ?? 'run.json could not be read';
+    return /no such file in the sandbox/i.test(message)
+      ? { state: 'pending' }
+      : { state: 'error', error: message };
+  }
+  try {
+    const parsed: unknown = JSON.parse(response.content);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { state: 'error', error: 'run.json is not a JSON object' };
+    }
+    const manifest = parsed as DeliberationManifest;
+    const memory = (manifest as { memory?: unknown }).memory;
+    if (memory !== undefined) {
+      if (!memory || typeof memory !== 'object' || Array.isArray(memory)) {
+        return { state: 'error', error: 'run.json memory block is malformed' };
+      }
+      const block = memory as Record<string, unknown>;
+      if (typeof block.enabled !== 'boolean'
+          || typeof block.snapshot_digest !== 'string'
+          || !Array.isArray(block.retrievals)) {
+        return { state: 'error', error: 'run.json memory block is malformed' };
+      }
+      for (const item of block.retrievals) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) {
+          return {
+            state: 'error',
+            error: 'run.json memory retrieval is malformed',
+          };
+        }
+        const row = item as Record<string, unknown>;
+        if (typeof row.turn !== 'number'
+            || typeof row.agent_id !== 'string'
+            || typeof row.role !== 'string'
+            || !Array.isArray(row.retrieved_chunk_ids)
+            || row.retrieved_chunk_ids.some(id => typeof id !== 'string')) {
+          return {
+            state: 'error',
+            error: 'run.json memory retrieval is malformed',
+          };
+        }
+      }
+    }
+    const roster = (manifest as { roster?: unknown }).roster;
+    if (roster !== undefined) {
+      if (!roster || typeof roster !== 'object' || Array.isArray(roster)
+          || !Array.isArray((roster as { agents?: unknown }).agents)
+          || (roster as { agents: unknown[] }).agents.some(
+            row => !row || typeof row !== 'object' || Array.isArray(row)
+              || typeof (row as { agent_id?: unknown }).agent_id !== 'string')) {
+        return { state: 'error', error: 'run.json roster block is malformed' };
+      }
+    }
+    const evidence = (manifest as { evidence?: unknown }).evidence;
+    if (evidence !== undefined) {
+      if (!evidence || typeof evidence !== 'object' || Array.isArray(evidence)
+          || !Array.isArray((evidence as { turns?: unknown }).turns)) {
+        return { state: 'error', error: 'run.json evidence block is malformed' };
+      }
+    }
+    return { state: 'ok', manifest };
+  } catch {
+    return { state: 'error', error: 'run.json is not valid JSON' };
+  }
 }
 
 /** One persona note: metadata plus the editable system prompt body. */

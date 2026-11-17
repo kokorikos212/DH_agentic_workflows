@@ -60,7 +60,7 @@ _REQUEST_FIELDS = frozenset({
     "user_id", "project_id", "scenario", "schema", "max_chars"})
 _SCENARIO_FIELDS = frozenset({
     "user_id", "project_id", "topic", "schema", "cast", "max_chars"})
-_BIND_FIELDS = frozenset({"user_id", "project_id", "agent_id"})
+_BIND_FIELDS = frozenset({"user_id", "project_id", "agent_id", "schema"})
 
 
 def _vault(user_id: str, project_id: str) -> Tuple[Optional[Path], str]:
@@ -265,11 +265,19 @@ async def api_create_experiment_scenario(request: Request):
     try:
         targets = schema_note_targets(vault, fields["schema"])
         for agent_id in fields["cast"]:
-            if find_agent_note(vault, agent_id) is not None:
+            existing = find_agent_note(vault, agent_id)
+            target = targets.get(agent_id)
+            if existing is not None:
+                if target is not None and not target.exists():
+                    raise ExperimentError(
+                        f"agent '{agent_id}' is bound at "
+                        f"'{existing.relative_to(vault).as_posix()}' but the "
+                        f"schema expects '{target.relative_to(vault).as_posix()}'; "
+                        "move or remove the binding note, or point the "
+                        "canvas node at the note")
                 continue
             ensure_binding_note(fields["user_id"], fields["project_id"],
-                                agent_id,
-                                note_path=targets.get(agent_id))
+                                agent_id, note_path=target)
         schema = load_schema(vault, fields["schema"],
                              user_id=fields["user_id"])
         schema_ids = {agent.agent_id for agent in schema.agents}
@@ -307,6 +315,7 @@ async def api_bind_experiment_agent(request: Request):
     user_id = str(payload.get("user_id") or "").strip()
     project_id = str(payload.get("project_id") or "").strip()
     agent_id = str(payload.get("agent_id") or "").strip()
+    schema = str(payload.get("schema") or "").strip()
     if not user_id or not project_id:
         return _error_response("user_id and project_id are required")
     if not agent_id:
@@ -316,7 +325,9 @@ async def api_bind_experiment_agent(request: Request):
     if vault is None:
         return _error_response(vault_error)
     try:
-        path = ensure_binding_note(user_id, project_id, agent_id)
+        targets = schema_note_targets(vault, schema) if schema else {}
+        path = ensure_binding_note(user_id, project_id, agent_id,
+                                   note_path=targets.get(agent_id))
         relative = path.resolve().relative_to(vault.resolve()).as_posix()
     except (AgentPromptError, OSError, ValueError) as exc:
         return _error_response(str(exc))

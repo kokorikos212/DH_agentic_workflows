@@ -143,6 +143,7 @@ class AgentTurnBuilder:
                     consult_fn=self._consult_fn,
                     attach_to="user",
                     message_prompt=mode_prompt,
+                    citation_guidance=False,
                 )
         except Exception as exc:  # noqa: BLE001 — a turn must answer regardless
             return self._error_turn(

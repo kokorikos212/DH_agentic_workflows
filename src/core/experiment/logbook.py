@@ -102,23 +102,27 @@ def memory_sidecar_path(log_path: Path) -> Path:
 
 
 def read_memory_sidecar(log_path: Path) -> List[Dict[str, Any]]:
-    """Every readable sidecar row; a missing or corrupt file never raises."""
+    """Every readable sidecar row; a missing or corrupt file never raises.
+
+    The file is read as bytes and each line is decoded with replacement, so
+    one undecodable byte costs that line and not the rows around it.
+    """
     path = memory_sidecar_path(log_path)
     rows: List[Dict[str, Any]] = []
     try:
-        with path.open("r", encoding="utf-8") as handle:
-            for line in handle:
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    row = json.loads(line)
-                except ValueError:
-                    continue
-                if isinstance(row, dict):
-                    rows.append(row)
+        data = path.read_bytes()
     except OSError:
         return []
+    for raw in data.splitlines():
+        line = raw.decode("utf-8", errors="replace").strip()
+        if not line:
+            continue
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict):
+            rows.append(row)
     return rows
 
 

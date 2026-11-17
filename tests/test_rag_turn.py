@@ -138,3 +138,16 @@ def test_unknown_attachment_is_refused(env):
     with pytest.raises(ValueError, match="attach_to"):
         prepare_turn(user_id="alice", agent_id="zoe",
                      system_prompt="P", query="q", attach_to="sideways")
+
+
+def test_citation_guidance_can_be_suppressed(env):
+    _seed("zoe")
+
+    turn = prepare_turn(
+        user_id="alice", agent_id="zoe", system_prompt="P",
+        query="education", attach_to="user", message_prompt="MODE",
+        citation_guidance=False)
+
+    assert "[MEMORY STATUS]:" in turn.message_prompt
+    assert "append its id in square brackets" not in turn.message_prompt
+    assert "zoe-01" in turn.message_prompt

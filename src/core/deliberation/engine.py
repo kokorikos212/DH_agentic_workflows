@@ -474,6 +474,7 @@ def run_deliberation(
     builder = AgentTurnBuilder(
         user_id=user_id, memory_enabled=options_value.memory_enabled)
     memory_records: List[Dict[str, Any]] = []
+    evidence_records: List[Dict[str, Any]] = []
 
     def _finalize(status: str, error: Optional[str] = None) -> Dict[str, Any]:
         """Finish the run once: manifest, timing report and final envelope."""
@@ -487,7 +488,7 @@ def run_deliberation(
             try:
                 _merge_warnings(warnings, store.write_terminal(
                     status=status, timing=final_timing, error=error,
-                    memory=memory_records))
+                    memory=memory_records, evidence=evidence_records))
             except Exception as exc:  # noqa: BLE001 — still answer the stream
                 terminal_error = (
                     f"terminal write failed: {_error_text(exc)}")
@@ -615,6 +616,10 @@ def run_deliberation(
             memory_records.append(_memory_record(
                 turn=scheme_turn.index, role="active",
                 agent_id=profile.agent_id, trace=agent_turn.trace))
+            allowed_evidence_ids = (
+                tuple(agent_turn.context.chunk_ids)
+                if agent_turn.context is not None
+                and agent_turn.context.used else ())
             _guard_context(session, agent_turn.user_prompt)
 
             # ── active call ─────────────────────────────────────────────────
@@ -641,6 +646,7 @@ def run_deliberation(
                 session=session,
                 raw=reply.content,
                 allowed_targets=allowed_targets,
+                allowed_evidence_ids=allowed_evidence_ids,
                 fallback_target=fallback_target,
                 max_chars=max_chars_value,
                 turn=scheme_turn.index,
@@ -649,6 +655,12 @@ def run_deliberation(
                 control=control,
             )
             _merge_warnings(warnings, parsed.warnings)
+            evidence_records.append({
+                "turn": scheme_turn.index,
+                "agent_id": profile.agent_id,
+                "evidence_ids": list(parsed.evidence_ids),
+                "rejected_evidence_ids": list(parsed.rejected_evidence_ids),
+            })
 
             if control.cancel_event.is_set():
                 yield _finalize("stopped")
@@ -670,12 +682,15 @@ def run_deliberation(
                 char_count=parsed.char_count,
                 max_chars=max_chars_value,
                 truncated=parsed.truncated,
+                evidence_ids=parsed.evidence_ids,
+                rejected_evidence_ids=parsed.rejected_evidence_ids,
             )
             with timing.phase("commit"):
                 records.append(record)
                 _merge_warnings(
                     warnings, store.write_turn(
-                        records, timing.snapshot(), memory=memory_records))
+                        records, timing.snapshot(), memory=memory_records,
+                        evidence=evidence_records))
 
             # ── deterministic self-observation ──────────────────────────────
             with timing.phase("self_observation"):
@@ -759,6 +774,9 @@ def run_deliberation(
                     "char_count": record.char_count,
                     "max_chars": record.max_chars,
                     "truncated": record.truncated,
+                    "evidence_ids": list(record.evidence_ids),
+                    "rejected_evidence_ids": list(
+                        record.rejected_evidence_ids),
                 },
                 "timing": {
                     "active_ms": round(turn_timing.active_ms, 1),
@@ -900,6 +918,7 @@ def _validate_active_reply(
     session: PersonaSession,
     raw: str,
     allowed_targets: Sequence[str],
+    allowed_evidence_ids: Sequence[str],
     fallback_target: str,
     max_chars: int,
     turn: int,
@@ -922,6 +941,7 @@ def _validate_active_reply(
             parsed = parse_active_reply(
                 raw,
                 allowed_targets=allowed_targets,
+                allowed_evidence_ids=allowed_evidence_ids,
                 fallback_target=fallback_target,
                 max_chars=max_chars,
             )
@@ -946,6 +966,7 @@ def _validate_active_reply(
                 parsed = parse_active_reply(
                     corrected.content,
                     allowed_targets=allowed_targets,
+                    allowed_evidence_ids=allowed_evidence_ids,
                     fallback_target=fallback_target,
                     max_chars=max_chars,
                 )
@@ -977,6 +998,7 @@ def _validate_active_reply(
                 parsed = parse_active_reply(
                     shortened.content,
                     allowed_targets=allowed_targets,
+                    allowed_evidence_ids=allowed_evidence_ids,
                     fallback_target=fallback_target,
                     max_chars=max_chars,
                 )

@@ -41,7 +41,7 @@ interface Props {
   onInitiate: () => void;
   onCreateOverview: () => void;
   onCreateScenario: (request: CreateScenarioRequest) => Promise<ScenarioResult>;
-  onBindAgent: (agentId: string) => Promise<ScenarioResult>;
+  onBindAgent: (agentId: string, schema: string) => Promise<ScenarioResult>;
   disabled: boolean;
 }
 
@@ -95,6 +95,7 @@ export default function ExperimentLauncher({
     topic.trim().length > 0 &&
     cast.length >= 2 &&
     chosenSchema !== '' &&
+    bindingIds.length === 0 &&
     !creating &&
     !disabled;
 
@@ -108,10 +109,11 @@ export default function ExperimentLauncher({
         ? previous
         : [...previous, agent.agent_id]
     );
-    if (agent.in_vault || bindingIds.includes(agent.agent_id)) return;
+    if (agent.in_vault || bindingIds.includes(agent.agent_id) || !chosenSchema)
+      return;
     setBindingIds(previous => [...previous, agent.agent_id]);
     setBindError(null);
-    const result = await onBindAgent(agent.agent_id);
+    const result = await onBindAgent(agent.agent_id, chosenSchema);
     setBindingIds(previous => previous.filter(id => id !== agent.agent_id));
     if (!result.ok) {
       setBindError(

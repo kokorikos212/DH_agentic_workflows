@@ -22,6 +22,9 @@ MAX_CONTEXT_CHARS = 120_000
 ROSTER_MODES = ("scheme", "vault")
 DISCONNECT_MODES = ("stop", "continue")
 TOKEN_ACCOUNTING_MODES = ("strict", "partial")
+#: One verified evidence link contributes a third of full justification; the
+#: metric presets bound the resulting sum at 1.0.
+EVIDENCE_LINK_WEIGHT = 1.0 / 3.0
 ALLOWED_RELATIONS = (
     "ibis:rebuts", "aif:conflicts", "aif:supports", "ibis:endorses",
     "ibis:reframes", "ibis:respondsTo", "schema:isBasedOn",
@@ -99,6 +102,8 @@ class TurnRecord:
     char_count: int
     max_chars: int
     truncated: bool
+    evidence_ids: tuple[str, ...] = ()
+    rejected_evidence_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

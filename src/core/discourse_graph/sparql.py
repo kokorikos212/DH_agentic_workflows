@@ -144,6 +144,7 @@ WHERE {
                 WHERE {
                     ?claim (schema:isBasedOn|schema:mentions) ?evidence .
                     ?evidence ex:justificationWeight ?ew .
+                    FILTER NOT EXISTS { ?evidence a ibis:Position }
                 }
                 GROUP BY ?claim ?evidence
             }
@@ -232,8 +233,6 @@ def execute_query(ttl_content: str, sparql_query: str):
     rdflib was unavailable — fabricated deliberation metrics presented as
     query output, which is worse than an error and has been removed.
     """
-    import pandas as pd
-
     try:
         from src.queries import execute_sparql  # Digital_Humanities
     except ImportError:

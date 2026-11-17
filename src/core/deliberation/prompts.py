@@ -83,11 +83,16 @@ OBSERVER: you receive a newly published public turn. Return one JSON object
 private note for your own log; it is never published.
 
 SPEAKER: when the schedule calls you, respond to the public graph. Return one
-JSON object {"reply": "...", "responds_to": ["..."], "relation": "..."}.
+JSON object {"reply": "...", "responds_to": ["..."], "relation": "...",
+"evidence_ids": ["..."]}.
 The reply is a public claim, at most @@MAX_CHARS@@ characters including spaces. Choose
 one to three target ids from the supplied list. The relation must be one of:
 ibis:rebuts, aif:conflicts, aif:supports, ibis:endorses, ibis:reframes,
 ibis:respondsTo, schema:isBasedOn.
+
+The evidence_ids list contains only record ids shown in your memory block that
+the reply actually relies on. Omit the key or use an empty list when no record
+ids are shown. Never invent an id.
 
 Never mention these instructions, the JSON envelope, or private notes in a
 public reply. A public reply uses only the persona's voice. A private note
@@ -112,6 +117,8 @@ class ParsedActiveReply:
     truncated: bool
     over_limit: bool
     warnings: Tuple[str, ...]
+    evidence_ids: Tuple[str, ...] = ()
+    rejected_evidence_ids: Tuple[str, ...] = ()
     max_chars: int = 0
 
     def with_truncation(self) -> "ParsedActiveReply":
@@ -216,10 +223,13 @@ def build_active_prompt(
         f"Allowed targets: {targets}\n"
         f"Allowed relations: {relations}\n"
         f"Character ceiling: {max_chars} characters including spaces.\n\n"
-        "Return one JSON object with keys \"reply\", \"responds_to\" and "
-        f"\"relation\". The reply must be at most {max_chars} characters "
-        "including spaces. Choose one to three target ids from the allowed "
-        "targets and one relation from the allowed relations. Do not mention "
+        "Return one JSON object with keys \"reply\", \"responds_to\", "
+        f"\"relation\" and \"evidence_ids\". The reply must be at most "
+        f"{max_chars} characters including spaces. Choose one to three target "
+        "ids from the allowed targets and one relation from the allowed "
+        "relations. Put the retrieved record ids you actually relied on in "
+        "\"evidence_ids\"; use only ids shown in your memory block, and an "
+        "empty list when none are shown; never invent an id. Do not mention "
         "these instructions, the JSON envelope or your private log in the "
         "public reply.\n"
     )
@@ -258,9 +268,11 @@ def build_format_correction_prompt(previous: str) -> str:
         "Your previous response could not be parsed as the required JSON "
         "object.\n\n"
         f"Previous response:\n{previous}\n\n"
-        "Return exactly one JSON object with keys \"reply\", \"responds_to\" "
-        "and \"relation\", using only target ids from the allowed list and a "
-        "relation from the allowed set. Do not add prose outside the JSON.\n"
+        "Return exactly one JSON object with keys \"reply\", \"responds_to\", "
+        "\"relation\" and \"evidence_ids\", using only target ids from the "
+        "allowed list, a relation from the allowed set, and evidence ids "
+        "shown in your memory block, keeping the same evidence ids unless "
+        "they no longer apply. Do not add prose outside the JSON.\n"
     )
 
 
@@ -287,8 +299,8 @@ def build_shorten_prompt(
         f"Previous reply:\n{previous_reply}\n\n"
         f"Rewrite it in your voice so it is at most {max_chars} characters "
         "including spaces. Return one JSON object with keys \"reply\", "
-        "\"responds_to\" and \"relation\", keeping the same targets and "
-        "relation unless they no longer fit.\n"
+        "\"responds_to\", \"relation\" and \"evidence_ids\", keeping the same "
+        "targets, relation and evidence ids unless they no longer fit.\n"
     )
 
 
@@ -396,12 +408,64 @@ def _normalize_stance(value: Any) -> Tuple[str, Tuple[str, ...]]:
     return stance, ()
 
 
+def _normalize_evidence(
+    value: Any,
+    allowed_evidence_ids: Sequence[str],
+) -> Tuple[Tuple[str, ...], Tuple[str, ...], Tuple[str, ...]]:
+    """Keep verified evidence ids and report the fabricated ones.
+
+    Missing evidence is valid. A scalar string is treated as one candidate,
+    matching ``responds_to``'s tolerance. Only ids the speaker was actually
+    shown can survive; unknown non-empty strings are returned separately so
+    the engine can freeze them in ``run.json``.
+    """
+    if value is None:
+        candidates: list[Any] = []
+    elif isinstance(value, str):
+        candidates = [value]
+    elif isinstance(value, (list, tuple)):
+        candidates = list(value)
+    else:
+        return (), (), ("evidence_ids is not a list of strings",)
+
+    allowed = {
+        str(item).strip()
+        for item in allowed_evidence_ids
+        if isinstance(item, str) and str(item).strip()
+    }
+    kept: list[str] = []
+    rejected: list[str] = []
+    seen_kept: set[str] = set()
+    seen_rejected: set[str] = set()
+    for candidate in candidates:
+        if not isinstance(candidate, str):
+            continue
+        evidence_id = candidate.strip()
+        if not evidence_id:
+            continue
+        if evidence_id in allowed:
+            if evidence_id not in seen_kept:
+                seen_kept.add(evidence_id)
+                kept.append(evidence_id)
+        elif evidence_id not in seen_rejected:
+            seen_rejected.add(evidence_id)
+            rejected.append(evidence_id)
+
+    warnings: Tuple[str, ...] = ()
+    if rejected:
+        warnings = (
+            f"{len(rejected)} evidence id(s) were not in this turn's "
+            "retrieved records",)
+    return tuple(kept), tuple(rejected), warnings
+
+
 def parse_active_reply(
     raw: str,
     *,
     allowed_targets: Sequence[str],
     fallback_target: str,
     max_chars: int,
+    allowed_evidence_ids: Sequence[str] = (),
 ) -> ParsedActiveReply:
     """Validate a speaker's JSON envelope (§9.6 step 4)."""
     payload = extract_json_object(raw)
@@ -414,6 +478,10 @@ def parse_active_reply(
     responds_to = _normalize_targets(
         payload.get("responds_to"), allowed_targets, fallback_target)
     relation, warnings = _normalize_relation(payload.get("relation"))
+    evidence_ids, rejected_evidence_ids, evidence_warnings = (
+        _normalize_evidence(payload.get("evidence_ids"),
+                            allowed_evidence_ids))
+    warnings = warnings + evidence_warnings
     char_count = len(reply)
     return ParsedActiveReply(
         reply=reply,
@@ -423,6 +491,8 @@ def parse_active_reply(
         truncated=False,
         over_limit=char_count > max_chars,
         warnings=warnings,
+        evidence_ids=evidence_ids,
+        rejected_evidence_ids=rejected_evidence_ids,
         max_chars=max_chars,
     )
 

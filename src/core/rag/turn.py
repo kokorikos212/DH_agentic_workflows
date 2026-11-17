@@ -56,6 +56,7 @@ def prepare_turn(
     consult_fn: Optional[Callable[..., RetrievalContext]] = None,
     attach_to: Literal["system", "user"] = "system",
     message_prompt: str = "",
+    citation_guidance: bool = True,
 ) -> MemoryTurn:
     """Compose the prompt and trace for one agent turn.
 
@@ -118,10 +119,12 @@ def prepare_turn(
         composed_message = compose_system_prompt(
             message_prompt or message or query, context,
             tool_available=tool_available,
+            citation_guidance=citation_guidance,
             max_chunk_chars=settings.max_chunk_chars)
     else:
         prompt = compose_system_prompt(
             system_prompt, context, tool_available=tool_available,
+            citation_guidance=citation_guidance,
             max_chunk_chars=settings.max_chunk_chars)
         composed_message = ""
     return MemoryTurn(

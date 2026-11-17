@@ -227,6 +227,77 @@ def test_log_payload_includes_the_sidecar(env):
     assert detail["raw"].count("> [!note] Memory ·") == 6
 
 
+def _persona_folder(vault):
+    """Four persona notes in one folder, so the heuristic binder picks it."""
+    personas = vault / "04_Workflows" / "personas"
+    personas.mkdir(parents=True, exist_ok=True)
+    for name in ("delta", "epsilon", "zeta", "eta"):
+        (personas / f"{name}.md").write_text(
+            f"---\ntype: agent-workflow-node\nagent_id: {name}\n"
+            f"title: {name.title()}\nmodel: default\ntemperature: 0.3\n"
+            f"---\n\nYou are {name.title()}.\n", encoding="utf-8")
+    return personas
+
+
+def _duo_off_canvas(vault) -> None:
+    """A duo canvas whose library node points away from the persona folder."""
+    _canvas_json(
+        vault / "EXPERIMENTS" / "Schemas" / "duo.canvas",
+        [{"id": "n1", "type": "file", "file": "04_Workflows/cast/alpha.md",
+          "x": 0, "y": 0, "width": 300, "height": 200},
+         {"id": "n2", "type": "file",
+          "file": "EXPERIMENTS/Schemas/agents/library_only.md",
+          "x": 400, "y": 0, "width": 300, "height": 200}],
+        [("n1", "n2"), ("n2", "n1")],
+    )
+
+
+def test_binding_honours_the_schema_the_form_submits(env):
+    stub, vault = env
+    personas = _persona_folder(vault)
+    _duo_off_canvas(vault)
+    body = _post("/api/discourse/experiments/agents/bind",
+                 agent_id="library_only", schema="duo")
+    assert body["ok"] is True
+    assert body["path"] == "EXPERIMENTS/Schemas/agents/library_only.md"
+    assert not (personas / "library_only.md").exists()
+    created = _create(schema="duo", cast=["alpha", "library_only"])
+    assert created["ok"] is True
+    assert (vault / created["path"]).is_file()
+
+
+def test_scenario_creation_names_an_off_canvas_binding(env):
+    stub, vault = env
+    personas = _persona_folder(vault)
+    _duo_off_canvas(vault)
+    bound = _post("/api/discourse/experiments/agents/bind",
+                  agent_id="library_only")
+    assert bound["ok"] is True
+    assert (personas / "library_only.md").is_file()
+    body = _create(schema="duo", cast=["alpha", "library_only"])
+    assert body["ok"] is False
+    assert "bound at" in body["error"]
+    assert "EXPERIMENTS/Schemas/agents/library_only.md" in body["error"]
+
+
+def test_a_non_utf8_sidecar_still_renders_the_raw_log(env):
+    stub, vault = env
+    stub.state.active_reply = lambda prompt, n: f"REPLY-{n}"
+    final = _run()[-1]
+    assert final["ok"] is True
+    sidecar = (vault / final["log_path"]).with_suffix(".memory.jsonl")
+    assert sidecar.is_file()
+    sidecar.write_bytes(b"\xff\xfe not utf-8\n")
+    detail = CLIENT.get(
+        "/api/discourse/experiments/log",
+        params={"user_id": "alice", "project_id": "thesis",
+                "path": final["log_path"]}).json()
+    assert detail["ok"] is True
+    assert detail["memory"] == []
+    assert detail["memory_available"] is False
+    assert "> [!note] Memory ·" in detail["raw"]
+
+
 def test_a_log_without_a_sidecar_reports_memory_unavailable(env):
     stub, vault = env
     logs = vault / "EXPERIMENTS" / "Logs"

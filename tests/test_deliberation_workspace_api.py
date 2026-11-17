@@ -160,6 +160,14 @@ def test_preview_lists_tab_ready_agents_without_a_topic_or_key(project_vault):
                 / "runs").exists()
 
 
+def test_preview_reports_memory_enabled(project_vault):
+    _seed_three_agents(project_vault)
+    payload = CLIENT.post(
+        PREVIEW_URL, json=_preview_body(memory_enabled=False)).json()
+    assert payload["ok"] is True
+    assert payload["memory_enabled"] is False
+
+
 def test_preview_refuses_unknown_fields_and_bad_options(project_vault):
     _seed_three_agents(project_vault)
     for body in (

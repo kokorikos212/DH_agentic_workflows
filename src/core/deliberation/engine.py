@@ -41,6 +41,7 @@ from typing import (
     Dict,
     Iterator,
     List,
+    Mapping,
     Optional,
     Sequence,
     Tuple,
@@ -48,12 +49,13 @@ from typing import (
 
 import frontmatter
 
+from ..agent.identity import AgentIdError, agent_library_dir, validate_agent_id
 from ..agent.persona_chat import (
     PersonaUnavailable,
     resolve_chat_client,
     resolve_chat_model,
 )
-from ..agent.identity import AgentIdError, agent_library_dir, validate_agent_id
+from ..agent.turn_builder import AgentTurnBuilder
 from ..vault.agents import VaultAgent, load_agent, resolve_agent_note
 from ..vault.prompt_writer import AgentPromptError
 from .artifacts import ArtifactStore, create_run_directory
@@ -90,6 +92,7 @@ from .types import (
     PromptParseError,
     RosterResolution,
     RunControl,
+    SchemeTurn,
     TurnRecord,
     validate_options,
 )
@@ -111,6 +114,10 @@ _REASON_EMPTY_PROMPT = "note has an empty system prompt"
 _HEADER_PROBE_CHARS = 4096
 _AGENT_TYPE_LINE = re.compile(
     r"""^type:\s*['"]?agent-workflow-node['"]?\s*$""")
+
+#: A retrieval query must stay useful without letting one long public turn
+#: dominate the embedding call.
+_MEMORY_QUERY_CHARS = 4000
 
 
 @dataclass(frozen=True)
@@ -205,6 +212,7 @@ def preview_deliberation(
         "skipped": [dict(item) for item in roster.skipped],
         "provider_calls": len(parsed.turns) * len(roster.observers),
         "warnings": list(prepared["warnings"]),
+        "memory_enabled": prepared["options"].memory_enabled,
     }
 
 
@@ -463,6 +471,9 @@ def run_deliberation(
     store: Optional[ArtifactStore] = None
     executor: Optional[ThreadPoolExecutor] = None
     terminal = False
+    builder = AgentTurnBuilder(
+        user_id=user_id, memory_enabled=options_value.memory_enabled)
+    memory_records: List[Dict[str, Any]] = []
 
     def _finalize(status: str, error: Optional[str] = None) -> Dict[str, Any]:
         """Finish the run once: manifest, timing report and final envelope."""
@@ -475,7 +486,8 @@ def run_deliberation(
         if store is not None:
             try:
                 _merge_warnings(warnings, store.write_terminal(
-                    status=status, timing=final_timing, error=error))
+                    status=status, timing=final_timing, error=error,
+                    memory=memory_records))
             except Exception as exc:  # noqa: BLE001 — still answer the stream
                 terminal_error = (
                     f"terminal write failed: {_error_text(exc)}")
@@ -590,11 +602,25 @@ def run_deliberation(
                 allowed_targets=allowed_targets,
                 max_chars=max_chars_value,
             )
-            _guard_context(session, active_prompt)
+            agent_turn = builder.build(
+                mode="deliberate",
+                agent_id=profile.agent_id,
+                system_prompt=session.system_prompt,
+                mode_prompt=active_prompt,
+                query=_active_memory_query(
+                    topic=topic_text, turn=scheme_turn, records=records,
+                    agent_id=profile.agent_id),
+                history=session.history,
+            )
+            memory_records.append(_memory_record(
+                turn=scheme_turn.index, role="active",
+                agent_id=profile.agent_id, trace=agent_turn.trace))
+            _guard_context(session, agent_turn.user_prompt)
 
             # ── active call ─────────────────────────────────────────────────
             with timing.phase("active"):
-                reply = _complete(session, active_prompt, clock=clock_fn)
+                reply = _complete(session, agent_turn.user_prompt,
+                                  clock=clock_fn)
             timing.add_active_call(_call_timing(
                 session, role="active", turn=scheme_turn.index, attempt=1,
                 result=reply))
@@ -604,7 +630,7 @@ def run_deliberation(
                 raise DeliberationError(
                     f"active call for {profile.agent_id} failed: "
                     f"{reply.error}")
-            _remember(session, active_prompt, reply.content)
+            _remember(session, agent_turn.user_prompt, reply.content)
             if not reply.content.strip():
                 raise DeliberationError(
                     f"active call for {profile.agent_id} "
@@ -648,7 +674,8 @@ def run_deliberation(
             with timing.phase("commit"):
                 records.append(record)
                 _merge_warnings(
-                    warnings, store.write_turn(records, timing.snapshot()))
+                    warnings, store.write_turn(
+                        records, timing.snapshot(), memory=memory_records))
 
             # ── deterministic self-observation ──────────────────────────────
             with timing.phase("self_observation"):
@@ -673,6 +700,8 @@ def run_deliberation(
                  if observer.agent_id != profile.agent_id),
                 key=lambda observer: observer.agent_id)
             observer_graph = render_public_graph(topic_text, records)
+            observer_memory_query = _observer_memory_query(
+                topic=topic_text, record=record)
             observer_prompts = {
                 observer.agent_id: render_private_entries(
                     entries_by_agent[observer.agent_id])
@@ -688,21 +717,26 @@ def run_deliberation(
                         private_log=observer_prompts[observer.agent_id],
                         turn_index=record.index,
                         clock=clock_fn,
+                        builder=builder,
+                        memory_query=observer_memory_query,
                     ))
                     for observer in observer_profiles
                 ]
                 for observer, future in futures:
-                    entry, calls, outcome, observer_warnings = future.result()
+                    (entry, calls, outcome, observer_warnings,
+                     memory_record) = future.result()
                     for call in calls:
                         timing.add_observer_call(call)
                     _merge_warnings(warnings, observer_warnings)
                     entries_by_agent[observer.agent_id].append(entry)
                     outcomes.append(outcome)
+                    memory_records.append(memory_record)
                 if observer_profiles:
                     store.write_personal_logs({
                         observer.agent_id: list(
                             entries_by_agent[observer.agent_id])
                         for observer in observer_profiles})
+                    store.write_memory(memory_records)
 
             turn_timing = timing.end_turn(reply_chars=parsed.char_count)
             last_active = (turn_timing.active_attempts[-1]
@@ -963,7 +997,10 @@ def _observe_turn(
     private_log: str,
     turn_index: int,
     clock: Callable[[], float],
-) -> Tuple[PersonalEntry, List[CallTiming], ObserverOutcome, List[str]]:
+    builder: AgentTurnBuilder,
+    memory_query: str,
+) -> Tuple[PersonalEntry, List[CallTiming], ObserverOutcome, List[str],
+           Dict[str, Any]]:
     """One observer's private update; it never invents a position (§9.8).
 
     A transport failure is recorded once and falls back without a retry; an
@@ -978,16 +1015,24 @@ def _observe_turn(
 
     prompt = build_observer_prompt(
         turn=record, public_graph=public_graph, private_log=private_log)
-    _guard_context(session, prompt)
-    result = _complete(session, prompt, clock=clock)
+    agent_turn = builder.build(
+        mode="observe", agent_id=profile.agent_id,
+        system_prompt=session.system_prompt, mode_prompt=prompt,
+        query=memory_query, history=session.history)
+    memory_record = _memory_record(
+        turn=turn_index, role="observer", agent_id=profile.agent_id,
+        trace=agent_turn.trace)
+    _guard_context(session, agent_turn.user_prompt)
+    result = _complete(session, agent_turn.user_prompt, clock=clock)
     if not result.ok:
         calls.append(_call_timing(
             session, role="observer", turn=turn_index, attempt=1,
             result=result, ok=False, fallback=True))
         return _observer_fallback(
-            profile, record, turn_index, calls, warnings, "transport error")
+            profile, record, turn_index, calls, warnings, "transport error",
+            memory_record)
 
-    _remember(session, prompt, result.content)
+    _remember(session, agent_turn.user_prompt, result.content)
     try:
         parsed = parse_observation(result.content)
     except PromptParseError:
@@ -1003,7 +1048,7 @@ def _observe_turn(
                 result=retry, ok=False, fallback=True))
             return _observer_fallback(
                 profile, record, turn_index, calls, warnings,
-                "transport error")
+                "transport error", memory_record)
         _remember(session, retry_prompt, retry.content)
         try:
             parsed = parse_observation(retry.content)
@@ -1013,7 +1058,7 @@ def _observe_turn(
                 result=retry, ok=False, fallback=True))
             return _observer_fallback(
                 profile, record, turn_index, calls, warnings,
-                _observation_failure_reason(retry.content))
+                _observation_failure_reason(retry.content), memory_record)
         calls.append(_call_timing(
             session, role="observer", turn=turn_index, attempt=2,
             result=retry))
@@ -1044,7 +1089,7 @@ def _observe_turn(
         ms=answered.ms,
         total_tokens=answered.total_tokens,
     )
-    return entry, calls, outcome, warnings
+    return entry, calls, outcome, warnings, memory_record
 
 
 def _observer_fallback(
@@ -1054,7 +1099,9 @@ def _observer_fallback(
     calls: List[CallTiming],
     warnings: List[str],
     reason: str,
-) -> Tuple[PersonalEntry, List[CallTiming], ObserverOutcome, List[str]]:
+    memory_record: Dict[str, Any],
+) -> Tuple[PersonalEntry, List[CallTiming], ObserverOutcome, List[str],
+           Dict[str, Any]]:
     """A neutral fallback entry naming a fixed failure class, not a claim."""
     entry = PersonalEntry(
         turn=turn_index,
@@ -1076,7 +1123,7 @@ def _observer_fallback(
         total_tokens=None,
     )
     warnings.append(f"observer_fallback: {profile.agent_id} ({reason})")
-    return entry, calls, outcome, warnings
+    return entry, calls, outcome, warnings, memory_record
 
 
 def _observation_failure_reason(content: str) -> str:
@@ -1111,6 +1158,10 @@ def _complete(
     }
     if session.profile.temperature is not None:
         kwargs["temperature"] = session.profile.temperature
+    for key in ("top_p", "seed", "max_tokens"):
+        value = getattr(session.profile, key, None)
+        if value is not None:
+            kwargs[key] = value
     started = _clock_value(clock)
     try:
         response = session.client.chat.completions.create(**kwargs)
@@ -1228,11 +1279,59 @@ def _turn_id(index: int) -> str:
     return f"turn_{index:03d}"
 
 
+def _bounded_memory_query(parts: Sequence[str]) -> str:
+    """Join non-empty query parts and cap the embedding input."""
+    text = "\n\n".join(
+        str(part).strip() for part in parts if part and str(part).strip())
+    return text[:_MEMORY_QUERY_CHARS]
+
+
+def _active_memory_query(*, topic: str, turn: SchemeTurn,
+                         records: Sequence[TurnRecord],
+                         agent_id: str) -> str:
+    """The speaker's retrieval query: topic, move, concept and an opponent."""
+    parts = [topic, turn.move, turn.target_concept, turn.ontology_hint]
+    opponent = next(
+        (record for record in reversed(records)
+         if record.agent_id != agent_id), None)
+    if opponent is None and records:
+        opponent = records[-1]
+    if opponent is not None:
+        parts.append(f"{opponent.label}: {opponent.reply}")
+    return _bounded_memory_query(parts)
+
+
+def _observer_memory_query(*, topic: str, record: TurnRecord) -> str:
+    """The observer's retrieval query: the topic plus the turn it just read."""
+    return _bounded_memory_query([topic, f"{record.label}: {record.reply}"])
+
+
+def _memory_record(*, turn: int, role: str, agent_id: str,
+                   trace: Mapping[str, Any]) -> Dict[str, Any]:
+    """Freeze one retrieval decision for ``run.json``; ids only, no text."""
+    chunk_ids: List[str] = []
+    chunks = trace.get("chunks")
+    for chunk in chunks if isinstance(chunks, (list, tuple)) else ():
+        if isinstance(chunk, Mapping):
+            chunk_id = chunk.get("chunk_id")
+            if isinstance(chunk_id, str) and chunk_id:
+                chunk_ids.append(chunk_id)
+    return {
+        "turn": int(turn),
+        "role": role,
+        "agent_id": agent_id,
+        "query": str(trace.get("query") or ""),
+        "reason": str(trace.get("reason") or ""),
+        "retrieved_chunk_ids": chunk_ids,
+    }
+
+
 def _options_dict(options: DeliberationOptions) -> Dict[str, Any]:
     return {
         "observer_roster": options.observer_roster,
         "on_disconnect": options.on_disconnect,
         "token_accounting": options.token_accounting,
+        "memory_enabled": options.memory_enabled,
     }
 
 
@@ -1529,6 +1628,9 @@ def _build_participant(
         temperature=agent.temperature,
         stage=note.stage,
         system_prompt=prompt,
+        seed=agent.seed,
+        top_p=agent.top_p,
+        max_tokens=agent.max_tokens,
     )
     return profile, note.model
 
@@ -1561,4 +1663,7 @@ def _build_observer_profile(
         temperature=agent.temperature,
         stage=note.stage,
         system_prompt=prompt,
+        seed=agent.seed,
+        top_p=agent.top_p,
+        max_tokens=agent.max_tokens,
     ), ""

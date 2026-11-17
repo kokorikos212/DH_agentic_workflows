@@ -13,7 +13,7 @@ a status block that tells the agent the archive could not be checked.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, Optional, Sequence
+from typing import Any, Callable, Dict, Literal, Optional, Sequence
 
 from .prompts import (
     MEMORY_STATUS_RESERVE_CHARS,
@@ -28,12 +28,18 @@ from .vector_store import memory_count_for
 
 @dataclass(frozen=True)
 class MemoryTurn:
-    """The composed prompt plus the evidence of how it was composed."""
+    """The composed prompt plus the evidence of how it was composed.
+
+    ``message_prompt`` carries the composed memory block when the caller
+    attached it to the per-turn user message (persistent sessions). It is
+    empty for the default system-prompt attachment.
+    """
 
     prompt: str
     trace: Dict[str, Any]
     tool_available: bool
     context: Optional[RetrievalContext]
+    message_prompt: str = ""
 
 
 def prepare_turn(
@@ -48,6 +54,8 @@ def prepare_turn(
     allow_tool: bool = False,
     settings: Optional[RagSettings] = None,
     consult_fn: Optional[Callable[..., RetrievalContext]] = None,
+    attach_to: Literal["system", "user"] = "system",
+    message_prompt: str = "",
 ) -> MemoryTurn:
     """Compose the prompt and trace for one agent turn.
 
@@ -55,7 +63,16 @@ def prepare_turn(
     ``search_persona_memory``; the tool is offered only when the agent is
     known to have records. ``consult_fn`` is injectable for tests and for
     the branching experiment's own gate wrapper.
+
+    ``attach_to`` chooses where the memory block goes. The default appends
+    it to the system prompt, byte-for-byte as before. ``"user"`` keeps the
+    system prompt intact and appends the block to ``message_prompt``
+    instead, for persistent sessions whose system message is fixed at run
+    start.
     """
+    if attach_to not in ("system", "user"):
+        raise ValueError("attach_to must be 'system' or 'user'")
+
     settings = settings or RagSettings.from_env()
 
     if not settings.enabled:
@@ -68,6 +85,7 @@ def prepare_turn(
                             token_capital=token_capital, settings=settings),
             tool_available=False,
             context=context,
+            message_prompt=message_prompt,
         )
 
     count: Optional[int] = None
@@ -95,13 +113,22 @@ def prepare_turn(
             error=f"rag retrieval failed: {exc}")
 
     tool_available = bool(allow_tool and count is not None and count > 0)
-    prompt = compose_system_prompt(
-        system_prompt, context, tool_available=tool_available,
-        max_chunk_chars=settings.max_chunk_chars)
+    if attach_to == "user":
+        prompt = system_prompt
+        composed_message = compose_system_prompt(
+            message_prompt or message or query, context,
+            tool_available=tool_available,
+            max_chunk_chars=settings.max_chunk_chars)
+    else:
+        prompt = compose_system_prompt(
+            system_prompt, context, tool_available=tool_available,
+            max_chunk_chars=settings.max_chunk_chars)
+        composed_message = ""
     return MemoryTurn(
         prompt=prompt,
         trace=trace_for(context, via="automatic", token_capital=capital,
                         settings=settings),
         tool_available=tool_available,
         context=context,
+        message_prompt=composed_message,
     )

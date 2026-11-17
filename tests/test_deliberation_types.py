@@ -103,13 +103,22 @@ def test_defaults_match_the_approved_contract():
     assert "schema:isBasedOn" in ALLOWED_RELATIONS
 
 
+def test_memory_enabled_defaults_true_and_must_be_bool():
+    assert DeliberationOptions().memory_enabled is True
+    validate_options(DeliberationOptions(memory_enabled=False))
+    with pytest.raises(ValueError, match="memory_enabled"):
+        validate_options(DeliberationOptions(memory_enabled="yes"))
+
+
 def test_options_are_positional_in_field_order():
     assert [f.name for f in dataclasses.fields(DeliberationOptions)] == [
-        "observer_roster", "on_disconnect", "token_accounting"]
-    options = DeliberationOptions("vault", "continue", "partial")
+        "observer_roster", "on_disconnect", "token_accounting",
+        "memory_enabled"]
+    options = DeliberationOptions("vault", "continue", "partial", False)
     assert options.observer_roster == "vault"
     assert options.on_disconnect == "continue"
     assert options.token_accounting == "partial"
+    assert options.memory_enabled is False
 
 
 @pytest.mark.parametrize("field, value", [

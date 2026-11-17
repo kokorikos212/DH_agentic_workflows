@@ -564,6 +564,8 @@ export interface DeliberationRequest {
   observer_roster: ObserverRoster;
   on_disconnect: OnDisconnect;
   token_accounting: TokenAccounting;
+  /** Omit for the server default (true). */
+  memory_enabled?: boolean;
 }
 
 /** One tab-ready agent row, shared by the `start` event and a preview.
@@ -580,6 +582,11 @@ export interface DeliberationRosterAgent {
   stage: string | null;
   note_path: string;
   log_path: string | null;
+  /** Provenance frozen into run.json (additive; older servers omit it). */
+  prompt_sha256?: string;
+  top_p?: number | null;
+  seed?: number | null;
+  max_tokens?: number | null;
 }
 
 /** One committed turn's public payload from the `turn` event. */
@@ -644,6 +651,7 @@ export interface DeliberationStart {
     observer_roster: ObserverRoster;
     on_disconnect: OnDisconnect;
     token_accounting: TokenAccounting;
+    memory_enabled: boolean;
   };
   roster: {
     participants: string[];
@@ -777,6 +785,7 @@ export interface DeliberationPreview {
   skipped?: Array<{ agent_id: string; reason: string }>;
   provider_calls?: number;
   warnings?: string[];
+  memory_enabled?: boolean;
 }
 
 /** One persona note: metadata plus the editable system prompt body. */
@@ -2178,10 +2187,20 @@ export const api = {
     ),
 
   /** Write the vault binding note for one library-only agent. */
-  bindExperimentAgent: (userId: string, projectId: string, agentId: string) =>
+  bindExperimentAgent: (
+    userId: string,
+    projectId: string,
+    agentId: string,
+    schema?: string
+  ) =>
     post<{ ok: boolean; error?: string; path?: string }>(
       '/api/discourse/experiments/agents/bind',
-      { user_id: userId, project_id: projectId, agent_id: agentId }
+      {
+        user_id: userId,
+        project_id: projectId,
+        agent_id: agentId,
+        ...(schema ? { schema } : {}),
+      }
     ),
 
   /** Start one lap and read its events as they commit. */

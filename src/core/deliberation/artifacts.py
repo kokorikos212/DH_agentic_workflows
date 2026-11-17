@@ -42,6 +42,7 @@ import yaml
 from rdflib import Graph, Literal, Namespace
 from rdflib.namespace import RDF, RDFS
 
+from .prompts import system_prompt_sha256
 from .timing import CallTiming, RunTiming, TurnTiming
 from .types import (
     AgentProfile,
@@ -951,6 +952,22 @@ def _slug_map(agents: Sequence[AgentProfile]) -> Dict[str, str]:
     return slugs
 
 
+def _retrieval_sort_key(item: Mapping[str, Any]) -> Tuple[Any, ...]:
+    """A stable ordering for the memory digest, independent of arrival order."""
+    turn = item.get("turn")
+    turn_value = (int(turn) if isinstance(turn, int)
+                  and not isinstance(turn, bool) else 0)
+    ids = item.get("retrieved_chunk_ids") or ()
+    return (
+        turn_value,
+        str(item.get("role") or ""),
+        str(item.get("agent_id") or ""),
+        str(item.get("query") or ""),
+        str(item.get("reason") or ""),
+        tuple(str(value) for value in ids),
+    )
+
+
 class ArtifactStore:
     """Own one run folder and rewrite its artifacts atomically.
 
@@ -988,6 +1005,7 @@ class ArtifactStore:
             profile.agent_id: profile for profile in self._agents}
         self._slugs = _slug_map(self._agents)
         self._records: Tuple[TurnRecord, ...] = ()
+        self._memory: Tuple[Dict[str, Any], ...] = ()
         self._timing: Optional[RunTiming] = None
         self._status = "running"
         self._error: Optional[str] = None
@@ -1033,6 +1051,11 @@ class ArtifactStore:
                 "model": profile.model,
                 "temperature": profile.temperature,
                 "stage": profile.stage,
+                "prompt_sha256": system_prompt_sha256(
+                    profile.system_prompt, self._max_chars),
+                "top_p": profile.top_p,
+                "seed": profile.seed,
+                "max_tokens": profile.max_tokens,
                 "log_path": self._run_relative_log_path(profile.agent_id),
             })
         return rows
@@ -1098,6 +1121,7 @@ class ArtifactStore:
             "topic": self._topic,
             "max_chars": self._max_chars,
             "options": asdict(self._options),
+            "memory": self._memory_manifest(),
             "roster": {
                 "participants": [
                     profile.agent_id
@@ -1139,6 +1163,22 @@ class ArtifactStore:
         self._write_json(
             self.run_dir / MANIFEST_NAME, self._manifest(timing))
 
+    def _memory_manifest(self) -> Dict[str, Any]:
+        """The frozen retrieval record and its deterministic digest."""
+        retrievals = [dict(item) for item in self._memory]
+        retrievals.sort(key=_retrieval_sort_key)
+        enabled = bool(self._options.memory_enabled)
+        payload = {"enabled": enabled, "retrievals": retrievals}
+        encoded = json.dumps(
+            payload, sort_keys=True, separators=(",", ":"),
+            ensure_ascii=False)
+        return {
+            "enabled": enabled,
+            "snapshot_digest": hashlib.sha256(
+                encoded.encode("utf-8")).hexdigest(),
+            "retrievals": retrievals,
+        }
+
     def _write_empty_personal_logs(self) -> None:
         updated = self._wall_clock()
         for profile in self._agents:
@@ -1162,15 +1202,26 @@ class ArtifactStore:
         return self._warnings
 
     def write_turn(self, records: Sequence[TurnRecord], timing: RunTiming,
-                   *, status: str = "running") -> List[str]:
+                   *, status: str = "running",
+                   memory: Optional[Sequence[Mapping[str, Any]]] = None,
+                   ) -> List[str]:
         """Retain the latest records and rewrite every public artifact."""
         self._records = tuple(records)
+        if memory is not None:
+            self._memory = tuple(dict(item) for item in memory)
         self._timing = timing
         self._status = status
         self._write_public_files(self._records, timing)
         self._write_timing_report(timing)
         self._write_manifest(timing)
         return self._warnings
+
+    def write_memory(
+            self, memory: Sequence[Mapping[str, Any]]) -> None:
+        """Retain retrieval records and rewrite only the manifest."""
+        self._memory = tuple(dict(item) for item in memory)
+        if self._timing is not None:
+            self._write_manifest(self._timing)
 
     def write_personal_logs(
             self,
@@ -1192,11 +1243,15 @@ class ArtifactStore:
             self._write_text(self._personal_log_path(agent_id), markdown)
 
     def write_terminal(self, *, status: str, timing: RunTiming,
-                       error: Optional[str] = None) -> List[str]:
+                       error: Optional[str] = None,
+                       memory: Optional[Sequence[Mapping[str, Any]]] = None,
+                       ) -> List[str]:
         """Rewrite the public files and manifest for a terminal status."""
         if status not in TERMINAL_STATUSES:
             raise ValueError(
                 f"terminal status must be one of {TERMINAL_STATUSES}")
+        if memory is not None:
+            self._memory = tuple(dict(item) for item in memory)
         self._timing = timing
         self._status = status
         self._error = error

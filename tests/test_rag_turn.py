@@ -102,3 +102,39 @@ def test_a_count_failure_does_not_fail_the_turn(env, monkeypatch):
 
     assert turn.tool_available is False
     assert turn.prompt.startswith("P")
+
+
+def test_user_attachment_keeps_the_system_prompt_and_grounds_the_message(env):
+    _seed("zoe")
+
+    turn = prepare_turn(
+        user_id="alice", agent_id="zoe", system_prompt="  PERSONA\n",
+        query="education", message="MODE: ACTIVE SPEAKER",
+        attach_to="user", message_prompt="MODE: ACTIVE SPEAKER",
+        allow_tool=False)
+
+    assert turn.prompt == "  PERSONA\n"
+    assert turn.message_prompt.startswith("MODE: ACTIVE SPEAKER")
+    assert "[MEMORY STATUS]:" in turn.message_prompt
+    assert "[SYSTEM CONTEXT - RETRIEVED PERSONA BELIEFS]:" in turn.message_prompt
+    assert "zoe-01" in turn.message_prompt
+    assert "Education funding must be restored" in turn.message_prompt
+    assert turn.trace["reason"] == "retrieved"
+
+
+def test_user_attachment_disabled_is_byte_identical(monkeypatch, env):
+    monkeypatch.setenv("TALOS_RAG_ENABLED", "false")
+
+    turn = prepare_turn(
+        user_id="alice", agent_id="zoe", system_prompt="  PERSONA\n",
+        query="q", attach_to="user", message_prompt="MODE: ACTIVE")
+
+    assert turn.prompt == "  PERSONA\n"
+    assert turn.message_prompt == "MODE: ACTIVE"
+    assert turn.trace["reason"] == "disabled"
+
+
+def test_unknown_attachment_is_refused(env):
+    with pytest.raises(ValueError, match="attach_to"):
+        prepare_turn(user_id="alice", agent_id="zoe",
+                     system_prompt="P", query="q", attach_to="sideways")

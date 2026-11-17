@@ -128,7 +128,7 @@ def test_run_endpoint_streams_start_turns_and_final(tmp_path, monkeypatch):
     assert start["type"] == "start"
     assert start["options"] == {
         "observer_roster": "scheme", "on_disconnect": "stop",
-        "token_accounting": "strict"}
+        "token_accounting": "strict", "memory_enabled": True}
     assert [line["type"] for line in lines[1:-1]] == [
         "turn_start", "turn", "observations"] * 8
     assert final["type"] == "final"
@@ -163,12 +163,22 @@ def test_omitted_options_resolve_to_the_documented_defaults(
     start = _lines(response)[0]
     assert start["options"] == {
         "observer_roster": "scheme", "on_disconnect": "stop",
-        "token_accounting": "strict"}
+        "token_accounting": "strict", "memory_enabled": True}
     assert start["max_chars"] == DEFAULT_MAX_CHARS == 100
     assert start["roster"]["participants"] == [
         "Habermas", "Wittgenstein", "Newton"]
     assert start["roster"]["observers"] == [
         "Habermas", "Newton", "Wittgenstein"]
+    _wait_for_registry_empty()
+
+
+def test_memory_enabled_false_is_accepted_and_reported(tmp_path, monkeypatch):
+    with LoopbackServer() as stub:
+        _configure_loopback(tmp_path, monkeypatch, stub, turns=1)
+        response = CLIENT.post(URL, json=_request(memory_enabled=False))
+
+    start = _lines(response)[0]
+    assert start["options"]["memory_enabled"] is False
     _wait_for_registry_empty()
 
 
@@ -241,6 +251,7 @@ def test_vault_roster_puts_observer_only_agents_after_the_participants(
     ({"scheme": 3}, "scheme"),
     ({"max_chars": True}, "max_chars"),
     ({"max_chars": "100"}, "max_chars"),
+    ({"memory_enabled": "yes"}, "memory_enabled"),
 ])
 def test_invalid_requests_are_rejected_on_the_stream(
         override, needle, tmp_path, monkeypatch):

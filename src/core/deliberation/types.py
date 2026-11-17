@@ -60,6 +60,7 @@ class DeliberationOptions:
     observer_roster: Literal["scheme", "vault"] = "scheme"
     on_disconnect: Literal["stop", "continue"] = "stop"
     token_accounting: Literal["strict", "partial"] = "strict"
+    memory_enabled: bool = True
 
 
 @dataclass
@@ -77,6 +78,9 @@ class AgentProfile:
     temperature: Optional[float]
     stage: Optional[str]
     system_prompt: str
+    seed: Optional[int] = None
+    top_p: Optional[float] = None
+    max_tokens: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -168,3 +172,5 @@ def validate_options(options: DeliberationOptions) -> None:
     ):
         if getattr(options, name) not in modes:
             raise ValueError(f"{name} must be one of {modes}")
+    if not isinstance(options.memory_enabled, bool):
+        raise ValueError("memory_enabled must be a bool")

@@ -55,7 +55,7 @@ Three things needed repointing afterwards:
 | `engines/Digital_Humanities/` | `Digital_Humanities/src`, `Digital_Humanities/assets/precomputed` | `main` @ `bca8568` | 684K, 62 files |
 | `engines/yt-media-pipeline/` | `yt-media-pipeline/{core,agent,config,analytics,exporters}`, `skills.md` | `unified-platform` @ `85f7582` | 348K, 29 files |
 
-The channel roster (`data/channel_ids.json`) is **not** vendored under
+The channel roster (`data/{channel_ids,moke}.json`) is **not** vendored under
 `engines/`: it is runtime configuration, not code, so it lives with the other
 runtime data at `data/` (below).
 
@@ -279,13 +279,13 @@ committed):
 | `.env` | `Digital_Humanities/.env` | API keys |
 | `db/` | `yt-media-pipeline/db/` | `political.db`, `player.db` |
 | `downloads/` | `yt-media-pipeline/downloads/` | Downloaded media, manifests |
-| `data/channel_ids.json` | `yt-media-pipeline/data/` | Channel roster |
+| `data/{channel_ids,moke}.json` | `yt-media-pipeline/data/` | Channel roster, offline mock set |
 
-The roster file is the exception to the data ignore rules: it is small, needed
-at runtime, and committed — see the negation in `.gitignore`. Everything else
-here is moved, never copied, and gitignored; the engines' own copies were left
-in place (the roster file exists in both trees on purpose — `yt`'s `data/`
-holds 30 git-tracked files and must not be disturbed).
+The two roster files are the exception to the data ignore rules: they are small,
+needed at runtime, and committed — see the negations in `.gitignore`. Everything
+else here is moved, never copied, and gitignored; the engines' own copies were
+left in place (the roster files exist in both trees on purpose — `yt`'s
+`data/` holds 30 git-tracked files and must not be disturbed).
 
 ### Symlinks left in the engines
 

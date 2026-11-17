@@ -14,12 +14,14 @@ __pycache__/
 output/
 
 # Sandbox runtime data: user settings, project sandboxes, downloaded corpora.
-# Everything under data/ is ignored except the channel roster `harvest` crawls.
-# (`data/*` rather than `data/` so the file-level negation applies: git never
-# descends into an excluded directory, which would silently ignore it.
-# Everything else in here stays ignored, `images/` included.)
+# Everything under data/ is ignored except the two small files the runtime
+# reads as configuration — the channel roster `harvest` crawls and the offline
+# mock set. (`data/*` rather than `data/` so the file-level negations apply:
+# git never descends into an excluded directory, which would silently ignore
+# them. Everything else in here stays ignored, `images/` included.)
 data/*
 !data/channel_ids.json
+!data/moke.json
 
 # Runtime data roots this app owns (moved in from the engines — see
 # docs/VENDORED.md). Databases, downloaded media and generated corpora are

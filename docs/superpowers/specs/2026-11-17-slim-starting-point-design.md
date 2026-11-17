@@ -81,12 +81,14 @@ runtime data, `dist/`, `frontend/node_modules/`, `tests/fixtures/`.
 ### Deletions already present in the working tree
 
 Keep deleted (they are intentional): `assets/` (duplicate of `lib/`),
-`app_uses/` (moved to `00.control_pannel/`), `data/moke.json` (no runtime
-reader), and the two `bench_*` folders above.
+`app_uses/` (moved to `00.control_pannel/`), and the two `bench_*` folders
+above. `data/moke.json` is **restored**: `MockEngine`, `scripts/cli.py --mock`
+and the agent tools' `use_mock` path read it (see
+`tests/test_mock_data.py`).
 
 ### Doc/config updates
 
-- `.gitignore`: drop the `!data/moke.json` negation and its stale comment.
+- `.gitignore`: keep the `!data/moke.json` negation and its two-file comment.
 - `docs/README.md`: remove the `src/audio.py` and `scripts/legacy` entries.
 - `docs/EXPLAINABILITY_GRAPH.md`: remove the retired-entry-points link.
 - `requirements-notebook.txt`: fix the moved schema path.

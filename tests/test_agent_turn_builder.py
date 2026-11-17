@@ -166,6 +166,17 @@ def test_history_reduces_the_token_capital(env):
     assert long.trace["token_capital"] < short.trace["token_capital"]
 
 
+def test_deliberation_turns_do_not_ask_for_prose_citations(env):
+    _seed()
+
+    turn = AgentTurnBuilder(user_id="alice", memory_enabled=True).build(
+        mode="deliberate", agent_id="nd_party_agent",
+        system_prompt=SYSTEM, mode_prompt="MODE: ACTIVE", query="Legitimacy")
+
+    assert "[MEMORY STATUS]:" in turn.user_prompt
+    assert "append its id in square brackets" not in turn.user_prompt
+
+
 def test_unknown_mode_and_blank_agent_are_refused(env):
     builder = AgentTurnBuilder(user_id="alice")
 

@@ -81,7 +81,8 @@ def format_context(context: RetrievalContext,
     ])
 
 
-def _status_lines(context: RetrievalContext, *, tool_available: bool) -> List[str]:
+def _status_lines(context: RetrievalContext, *, tool_available: bool,
+                  citation_guidance: bool = True) -> List[str]:
     """The exact sentences that tell the agent what its archive did."""
     reason = context.reason
     count = context.memory_count
@@ -122,7 +123,7 @@ def _status_lines(context: RetrievalContext, *, tool_available: bool) -> List[st
         lines.append("Automatic retrieval found nothing above the floor "
                      "this turn.")
 
-    if context.used and context.chunks:
+    if citation_guidance and context.used and context.chunks:
         if tool_available:
             lines.append(
                 "Use search_persona_memory when you are asked about your "
@@ -142,6 +143,7 @@ def _status_lines(context: RetrievalContext, *, tool_available: bool) -> List[st
 
 def compose_system_prompt(system_prompt: str, context: RetrievalContext, *,
                           tool_available: bool,
+                          citation_guidance: bool = True,
                           max_chunk_chars: int = 1200) -> str:
     """Append the memory status (and any retrieved records) to the prompt.
 
@@ -151,7 +153,8 @@ def compose_system_prompt(system_prompt: str, context: RetrievalContext, *,
     """
     if context.reason == REASON_DISABLED:
         return system_prompt
-    lines = _status_lines(context, tool_available=tool_available)
+    lines = _status_lines(context, tool_available=tool_available,
+                          citation_guidance=citation_guidance)
     block = "\n".join(["[MEMORY STATUS]:", *lines])
     prompt = system_prompt.rstrip() + "\n\n" + block
     if context.used and context.chunks:

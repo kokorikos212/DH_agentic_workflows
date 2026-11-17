@@ -39,12 +39,13 @@ from urllib.parse import quote
 
 import frontmatter
 import yaml
-from rdflib import Graph, Literal, Namespace
-from rdflib.namespace import RDF, RDFS
+from rdflib import Graph, Literal, Namespace, URIRef
+from rdflib.namespace import RDF, RDFS, XSD
 
 from .prompts import system_prompt_sha256
 from .timing import CallTiming, RunTiming, TurnTiming
 from .types import (
+    EVIDENCE_LINK_WEIGHT,
     AgentProfile,
     ArtifactWriteError,
     DeliberationOptions,
@@ -72,9 +73,11 @@ IBIS = Namespace("http://purl.org/ibis#")
 AIF = Namespace("http://www.arg.tech/aif#")
 SCHEMA = Namespace("https://schema.org/")
 SKOS = Namespace("http://www.w3.org/2004/02/skos/core#")
+EX = Namespace("http://example.org/ontology/")
 TALOS = Namespace("http://talos.ai/ontology/deliberation#")
 
 RUN_BASE = "https://talos.local/run/"
+EVIDENCE_BASE = "https://talos.local/evidence/"
 
 #: §10.1 layout: three columns 620 px apart, rows 600 px apart.
 _COLUMNS = 3
@@ -174,6 +177,15 @@ def _turn_uri(run: Namespace, index: int):
 
 def _target_uri(run: Namespace, target: str):
     return run[quote(str(target), safe="")]
+
+
+def evidence_uri(chunk_id: str) -> URIRef:
+    """The deterministic, run-independent URI for one verified record."""
+    return URIRef(EVIDENCE_BASE + quote(str(chunk_id), safe=""))
+
+
+def _weight_literal(value: float) -> Literal:
+    return Literal(str(float(value)), datatype=XSD.float)
 
 
 def _relation_uri(relation: str):
@@ -466,6 +478,8 @@ def _turtle_graph(run: Namespace) -> Graph:
     graph.bind("aif", AIF)
     graph.bind("schema", SCHEMA)
     graph.bind("skos", SKOS)
+    graph.bind("ex", EX)
+    graph.bind("evidence", Namespace(EVIDENCE_BASE))
     graph.bind("talos", TALOS)
     graph.bind("rdfs", RDFS)
     graph.bind("run", run)
@@ -523,6 +537,21 @@ def render_turtle(*, run_id: str, topic: str,
         for target in dict.fromkeys(record.responds_to):
             graph.add((turn, _relation_uri(record.relation),
                        _target_uri(run, target)))
+        verified = tuple(dict.fromkeys(
+            str(chunk_id).strip() for chunk_id in record.evidence_ids
+            if str(chunk_id).strip()))
+        for chunk_id in verified:
+            evidence = evidence_uri(chunk_id)
+            graph.add((evidence, RDF.type, EX.Evidence))
+            graph.add((evidence, RDFS.label, Literal(chunk_id)))
+            graph.add((evidence, TALOS.chunkId, Literal(chunk_id)))
+            graph.add((evidence, EX.justificationWeight,
+                       _weight_literal(EVIDENCE_LINK_WEIGHT)))
+            graph.add((turn, SCHEMA.isBasedOn, evidence))
+        if verified:
+            graph.add((turn, EX.justificationWeight,
+                       _weight_literal(min(
+                           1.0, EVIDENCE_LINK_WEIGHT * len(verified)))))
         graph.add((agent, IBIS.asserts, turn))
 
     tokens = _run_tokens(timings, options.token_accounting)
@@ -1006,6 +1035,7 @@ class ArtifactStore:
         self._slugs = _slug_map(self._agents)
         self._records: Tuple[TurnRecord, ...] = ()
         self._memory: Tuple[Dict[str, Any], ...] = ()
+        self._evidence: Tuple[Dict[str, Any], ...] = ()
         self._timing: Optional[RunTiming] = None
         self._status = "running"
         self._error: Optional[str] = None
@@ -1122,6 +1152,7 @@ class ArtifactStore:
             "max_chars": self._max_chars,
             "options": asdict(self._options),
             "memory": self._memory_manifest(),
+            "evidence": self._evidence_manifest(),
             "roster": {
                 "participants": [
                     profile.agent_id
@@ -1179,6 +1210,17 @@ class ArtifactStore:
             "retrievals": retrievals,
         }
 
+    def _evidence_manifest(self) -> Dict[str, Any]:
+        """The validated evidence audit, ordered by turn and agent."""
+        records = [dict(item) for item in self._evidence]
+        records.sort(key=lambda item: (
+            int(item.get("turn", 0))
+            if isinstance(item.get("turn"), int)
+            and not isinstance(item.get("turn"), bool) else 0,
+            str(item.get("agent_id") or ""),
+        ))
+        return {"turns": records}
+
     def _write_empty_personal_logs(self) -> None:
         updated = self._wall_clock()
         for profile in self._agents:
@@ -1204,11 +1246,14 @@ class ArtifactStore:
     def write_turn(self, records: Sequence[TurnRecord], timing: RunTiming,
                    *, status: str = "running",
                    memory: Optional[Sequence[Mapping[str, Any]]] = None,
+                   evidence: Optional[Sequence[Mapping[str, Any]]] = None,
                    ) -> List[str]:
         """Retain the latest records and rewrite every public artifact."""
         self._records = tuple(records)
         if memory is not None:
             self._memory = tuple(dict(item) for item in memory)
+        if evidence is not None:
+            self._evidence = tuple(dict(item) for item in evidence)
         self._timing = timing
         self._status = status
         self._write_public_files(self._records, timing)
@@ -1220,6 +1265,13 @@ class ArtifactStore:
             self, memory: Sequence[Mapping[str, Any]]) -> None:
         """Retain retrieval records and rewrite only the manifest."""
         self._memory = tuple(dict(item) for item in memory)
+        if self._timing is not None:
+            self._write_manifest(self._timing)
+
+    def write_evidence(
+            self, evidence: Sequence[Mapping[str, Any]]) -> None:
+        """Retain the evidence audit and rewrite only the manifest."""
+        self._evidence = tuple(dict(item) for item in evidence)
         if self._timing is not None:
             self._write_manifest(self._timing)
 
@@ -1245,6 +1297,7 @@ class ArtifactStore:
     def write_terminal(self, *, status: str, timing: RunTiming,
                        error: Optional[str] = None,
                        memory: Optional[Sequence[Mapping[str, Any]]] = None,
+                       evidence: Optional[Sequence[Mapping[str, Any]]] = None,
                        ) -> List[str]:
         """Rewrite the public files and manifest for a terminal status."""
         if status not in TERMINAL_STATUSES:
@@ -1252,6 +1305,8 @@ class ArtifactStore:
                 f"terminal status must be one of {TERMINAL_STATUSES}")
         if memory is not None:
             self._memory = tuple(dict(item) for item in memory)
+        if evidence is not None:
+            self._evidence = tuple(dict(item) for item in evidence)
         self._timing = timing
         self._status = status
         self._error = error

@@ -110,6 +110,11 @@ def test_memory_enabled_defaults_true_and_must_be_bool():
         validate_options(DeliberationOptions(memory_enabled="yes"))
 
 
+def test_evidence_link_weight_is_one_third():
+    from talos_src.core.deliberation.types import EVIDENCE_LINK_WEIGHT
+    assert EVIDENCE_LINK_WEIGHT == pytest.approx(1.0 / 3.0)
+
+
 def test_options_are_positional_in_field_order():
     assert [f.name for f in dataclasses.fields(DeliberationOptions)] == [
         "observer_roster", "on_disconnect", "token_accounting",

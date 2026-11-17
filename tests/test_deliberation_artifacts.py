@@ -17,7 +17,7 @@ from pathlib import Path
 
 import frontmatter
 import pytest
-from rdflib import Graph, Literal, Namespace
+from rdflib import Graph, Literal, Namespace, URIRef
 from rdflib.namespace import RDF, RDFS
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -67,6 +67,7 @@ SYSTEM_PROMPT = "TOP-SECRET SYSTEM PROMPT: never publish this."
 IBIS = Namespace("http://purl.org/ibis#")
 AIF = Namespace("http://www.arg.tech/aif#")
 SCHEMA = Namespace("https://schema.org/")
+EX = Namespace("http://example.org/ontology/")
 TALOS = Namespace("http://talos.ai/ontology/deliberation#")
 RUN = Namespace(f"https://talos.local/run/{RUN_ID}/")
 
@@ -1030,6 +1031,69 @@ def test_memory_block_does_not_copy_chunk_text(tmp_path):
     text = (store.run_dir / "run.json").read_text()
     assert "chunk_text" not in text
     assert "SECRET STORED RECORD" not in text
+
+
+def test_grounded_turn_emits_evidence_nodes_and_weights(tmp_path):
+    record = dataclasses.replace(
+        THREE_RECORDS[0], evidence_ids=("hv-1", "hv-2"))
+    store, timing = _store_with_three_turns(tmp_path)
+    store.write_turn((record,), timing)
+
+    graph = Graph().parse(store.run_dir / "conversation.ttl",
+                          format="turtle")
+    turn = RUN[record.id]
+    evidence = {str(obj) for obj in graph.objects(turn, SCHEMA.isBasedOn)}
+    assert evidence == {
+        "https://talos.local/evidence/hv-1",
+        "https://talos.local/evidence/hv-2",
+    }
+    for uri in evidence:
+        node = URIRef(uri)
+        assert (node, RDF.type, EX.Evidence) in graph
+        assert float(next(graph.objects(node, EX.justificationWeight))) == (
+            pytest.approx(1 / 3))
+    assert float(next(graph.objects(turn, EX.justificationWeight))) == (
+        pytest.approx(2 / 3))
+
+
+def test_ungrounded_turn_emits_no_weight_or_edge(tmp_path):
+    store, timing = _store_with_three_turns(tmp_path)
+    store.write_turn(THREE_RECORDS, timing)
+
+    graph = Graph().parse(store.run_dir / "conversation.ttl",
+                          format="turtle")
+    turn = RUN[THREE_RECORDS[0].id]
+    assert not list(graph.objects(turn, EX.justificationWeight))
+    assert not list(graph.objects(turn, SCHEMA.isBasedOn))
+
+
+def test_duplicate_evidence_ids_collapse_and_weight_is_capped(tmp_path):
+    record = dataclasses.replace(
+        THREE_RECORDS[0], evidence_ids=("a", "a", "b", "c", "d"))
+    store, timing = _store_with_three_turns(tmp_path)
+    store.write_turn((record,), timing)
+    graph = Graph().parse(store.run_dir / "conversation.ttl",
+                          format="turtle")
+    turn = RUN[record.id]
+    assert len(list(graph.objects(turn, SCHEMA.isBasedOn))) == 4
+    assert float(next(graph.objects(turn, EX.justificationWeight))) == 1.0
+
+
+def test_manifest_evidence_block_is_deterministic(tmp_path):
+    store, timing = _store_with_three_turns(tmp_path)
+    records = [
+        {"turn": 2, "agent_id": "Wittgenstein", "evidence_ids": [],
+         "rejected_evidence_ids": ["ghost"]},
+        {"turn": 1, "agent_id": "Habermas", "evidence_ids": ["hv-1"],
+         "rejected_evidence_ids": []},
+    ]
+    store.write_turn(THREE_RECORDS, timing, evidence=records)
+    first = json.loads((store.run_dir / "run.json").read_text())["evidence"]
+    assert first["turns"] == [records[1], records[0]]
+
+    store.write_turn(THREE_RECORDS, timing, evidence=list(reversed(records)))
+    second = json.loads((store.run_dir / "run.json").read_text())["evidence"]
+    assert second == first
 
 
 def test_generate_run_id_is_a_utc_timestamp_with_six_hex(tmp_path):

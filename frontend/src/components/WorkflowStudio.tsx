@@ -34,9 +34,12 @@ import {
 import WorkflowAgentInspector from './WorkflowAgentInspector';
 import AgentWorkspace from './AgentWorkspace';
 import ExperimentConsole from './ExperimentConsole';
+import DeliberationMonitor from './DeliberationMonitor';
 import AgentWorkspaceTabs from './AgentWorkspaceTabs';
 import SpatialBroadcastControls from './SpatialBroadcastControls';
-import type { AgentChatBroadcast } from './CanvasAgentChatOverlay';
+import CanvasAgentChatOverlay, {
+  type AgentChatBroadcast,
+} from './CanvasAgentChatOverlay';
 import type { AgentPromptSaved } from './AgentPromptEditor';
 import CanvasSpatialView, {
   type CanvasNodePosition,
@@ -158,6 +161,10 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
   const [chats, setChats] = useState<Record<string, CanvasChatMessage[]>>({});
   const [canvasView, setCanvasView] = useState<CanvasViewMode>('rdf');
   const [experimentOpen, setExperimentOpen] = useState(false);
+  // The monitor mounts on first open and is then hidden rather than
+  // unmounted, so collapsing the panel never aborts a live run.
+  const [deliberationOpen, setDeliberationOpen] = useState(false);
+  const [deliberationMounted, setDeliberationMounted] = useState(false);
   const [canvases, setCanvases] = useState<ObsidianCanvasSummary[]>([]);
   const [canvasPath, setCanvasPath] = useState<string>('');
   const [spatialCanvas, setSpatialCanvas] =
@@ -168,6 +175,10 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
   // mounted (the inactive ones hidden) so a reply keeps streaming, a draft
   // survives a tab switch and a pending pause can still be resumed.
   const [openWorkspaces, setOpenWorkspaces] = useState<string[]>([]);
+  // Inline cells are a spatial-view surface, independent of the tab
+  // workspaces: several personas can be interrogated side by side without
+  // leaving the canvas.
+  const [expandedCells, setExpandedCells] = useState<string[]>([]);
   // Which persona's workspace is visible; ``null`` shows the spatial canvas.
   // Deliberately not ``selected``/``spatialFocusedId``: an empty-canvas
   // click clears those and must not close a workspace.
@@ -329,6 +340,7 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
           .map(node => node.agent_id || node.id),
       );
       setOpenWorkspaces(previous => previous.filter(id => agentIds.has(id)));
+      setExpandedCells(previous => previous.filter(id => agentIds.has(id)));
       setWorkspaceAgentId(previous => (
         previous && agentIds.has(previous) ? previous : null
       ));
@@ -365,6 +377,7 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
     setCanvasError(null);
     setCanvasPositions({});
     setOpenWorkspaces([]);
+    setExpandedCells([]);
     setWorkspaceAgentId(null);
     setSpatialSelectionMode(false);
     setSpatialSelected([]);
@@ -586,6 +599,29 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
     setWorkspaceAgentId(agent.id);
   };
 
+  /** Inline interrogation: open or close this persona's cell on the canvas.
+   *  The transcript is the same `chats[agentId]` the tab workspace uses, but
+   *  the stage renders one surface or the other, never both. */
+  const toggleInlineCell = (node: ObsidianCanvasNode) => {
+    const agent = canvasAgentFromNode(node);
+    if (!agent) return;
+    focusSpatialNode(node);
+    setChats(previous => (
+      previous[agent.id] ? previous : { ...previous, [agent.id]: [] }
+    ));
+    setExpandedCells(previous => (
+      previous.includes(agent.id)
+        ? previous.filter(id => id !== agent.id)
+        : [...previous, agent.id]
+    ));
+  };
+
+  const closeInlineCell = (node: ObsidianCanvasNode) => {
+    const agent = canvasAgentFromNode(node);
+    if (!agent) return;
+    setExpandedCells(previous => previous.filter(id => id !== agent.id));
+  };
+
   /** Persona-tab selection. ``null`` is the Canvas tab; any other id opens the
    *  workspace if it has never been opened, so its chat mounts once and then
    *  stays mounted while other tabs are visible. */
@@ -757,6 +793,24 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
+          <button
+            id="workflow-deliberation-toggle"
+            type="button"
+            aria-pressed={deliberationOpen}
+            onClick={() => {
+              setDeliberationMounted(true);
+              setDeliberationOpen(open => !open);
+            }}
+            title="Open the multi-agent deliberation monitor"
+            className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+              deliberationOpen
+                ? 'border-fuchsia-500/60 bg-fuchsia-600 text-white shadow-sm shadow-fuchsia-950/40'
+                : 'border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800 hover:text-white'
+            }`}
+          >
+            <FlaskConical className="w-3.5 h-3.5" />
+            <span>Deliberation</span>
+          </button>
           <div
             id="workflow-view-switcher"
             role="group"
@@ -882,6 +936,18 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
                 : 'Verse/02.research_vault'}
             />
           </div>
+
+          {deliberationMounted && (
+            <div id="deliberation-panel" hidden={!deliberationOpen}>
+              <DeliberationMonitor
+                user={user}
+                project={project}
+                onLog={onLog}
+                onRunStarted={(canvasPath, runId) => onLog?.(
+                  `Deliberation run ${runId} started; canvas ${canvasPath}`)}
+              />
+            </div>
+          )}
 
           {canvasView === 'rdf' && error && (
             <div className="bg-amber-500/10 border border-amber-500/40 rounded-lg px-3 py-2 text-xs text-amber-200 flex items-center gap-2">
@@ -1231,9 +1297,36 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
                           <CanvasSpatialView
                             canvas={spatialCanvas}
                             positions={activeCanvasPositions}
-                            openChatIds={openWorkspaces}
+                            openChatIds={Array.from(new Set([
+                              ...openWorkspaces, ...expandedCells,
+                            ]))}
+                            expandedChatIds={expandedCells}
+                            onCloseChat={closeInlineCell}
+                            renderChatCell={node => {
+                              const agent = canvasAgentFromNode(node);
+                              if (!agent) return null;
+                              return (
+                                <CanvasAgentChatOverlay
+                                  embedded
+                                  user={user}
+                                  project={project}
+                                  agent={agent}
+                                  messages={chats[agent.id] ?? []}
+                                  onMessages={updater => setChats(
+                                    previous => ({
+                                      ...previous,
+                                      [agent.id]: updater(
+                                        previous[agent.id] ?? []),
+                                    }))}
+                                  domPrefix={
+                                    `spatial-inline-chat-${domSafe(agent.id)}`}
+                                  visible={expandedCells.includes(agent.id)}
+                                  onLog={onLog}
+                                />
+                              );
+                            }}
                             onMoveNodes={moveSpatialNodes}
-                            onInterrogate={openAgentWorkspace}
+                            onInterrogate={toggleInlineCell}
                             onOpenAgent={openAgentWorkspace}
                             selectionMode={spatialSelectionMode}
                             selectedIds={spatialSelected}

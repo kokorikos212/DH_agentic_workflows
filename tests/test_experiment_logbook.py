@@ -383,5 +383,17 @@ def test_corrupt_sidecar_line_is_skipped(book):
     assert [row["phase"] for row in rows] == ["consideration", "statement"]
 
 
+def test_non_utf8_sidecar_bytes_keep_the_readable_rows(book):
+    book.consideration(index=1, agent=AGENT, text="PRIVATE",
+                       metrics=METRICS, memory=TRACE_RETRIEVED)
+    sidecar = memory_sidecar_path(book.path)
+    with sidecar.open("ab") as handle:
+        handle.write(b"\xff\xfe not utf-8\n")
+    book.statement(turn=TURN, text="PUBLIC", metrics=METRICS,
+                   attempts=1, memory=TRACE_REJECTED)
+    rows = read_memory_sidecar(book.path)
+    assert [row["phase"] for row in rows] == ["consideration", "statement"]
+
+
 def test_missing_sidecar_reads_empty(tmp_path):
     assert read_memory_sidecar(tmp_path / "log(absent).md") == []

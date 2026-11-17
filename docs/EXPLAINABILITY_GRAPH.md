@@ -543,5 +543,3 @@ guards against is the opposite one — a violation that nobody is told about.
 - [README.md](README.md) — the studio as a whole: layout, setup, REST API
 - [`src/core/discourse_graph/`](../src/core/discourse_graph/) — the code this
   documents, module by module
-- [`scripts/legacy/README.md`](../scripts/legacy/README.md) — retired entry
-  points, including the old `validate_pipeline.py`

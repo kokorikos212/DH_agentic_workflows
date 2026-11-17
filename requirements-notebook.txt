@@ -11,7 +11,7 @@
 #
 # Resolved 2026-10-13 against the local venv/: 29 new packages, zero overlap with
 # the 126 backend packages — installing this moves nothing that is already there.
-# See app_uses/full_project_schema/VENV_LIBRARY_SCHEMA.md for what each one is for.
+# See 00.control_pannel/full_project_schema/VENV_LIBRARY_SCHEMA.md for what each one is for.
 
 -r requirements.txt
 

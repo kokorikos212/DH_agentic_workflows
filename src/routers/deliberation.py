@@ -72,6 +72,7 @@ REGISTRY = RunRegistry(limit=8)
 _REQUEST_FIELDS = frozenset({
     "user_id", "project_id", "topic", "scheme", "max_chars",
     "observer_roster", "on_disconnect", "token_accounting",
+    "memory_enabled",
 })
 
 _NDJSON_HEADERS = {
@@ -196,6 +197,9 @@ def _validated_run_fields(
             f"(got {max_chars})")
 
     defaults = DeliberationOptions()
+    memory_enabled = payload.get("memory_enabled", defaults.memory_enabled)
+    if not isinstance(memory_enabled, bool):
+        raise ValueError("memory_enabled must be a bool")
     options = DeliberationOptions(
         observer_roster=payload.get(
             "observer_roster", defaults.observer_roster),
@@ -203,6 +207,7 @@ def _validated_run_fields(
             "on_disconnect", defaults.on_disconnect),
         token_accounting=payload.get(
             "token_accounting", defaults.token_accounting),
+        memory_enabled=memory_enabled,
     )
     validate_options(options)
     return {

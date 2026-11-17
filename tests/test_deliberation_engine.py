@@ -734,7 +734,7 @@ def test_engine_runs_three_turns_with_persistent_sessions(
     assert manifest["max_chars"] == 100
     assert manifest["options"] == {
         "observer_roster": "scheme", "on_disconnect": "stop",
-        "token_accounting": "strict"}
+        "token_accounting": "strict", "memory_enabled": True}
     assert manifest["roster"]["participants"] == [
         profile.agent_id for profile in prepared["roster"].participants]
     assert manifest["roster"]["observers"] == [
@@ -779,7 +779,8 @@ def test_engine_runs_three_turns_with_persistent_sessions(
     for row in rows:
         assert set(row) == {
             "agent_id", "label", "role", "model", "temperature", "stage",
-            "note_path", "log_path"}
+            "note_path", "log_path", "prompt_sha256", "top_p", "seed",
+            "max_tokens"}
         assert row["role"] == "speaker"
         assert row["log_path"] == (
             f"agents/{row['agent_id']}/personal_obsidian_logs.md")

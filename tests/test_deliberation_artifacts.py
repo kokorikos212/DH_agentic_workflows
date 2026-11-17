@@ -37,6 +37,9 @@ from talos_src.core.deliberation.artifacts import (  # noqa: E402
     render_transcript,
     render_turtle,
 )
+from talos_src.core.deliberation.prompts import (  # noqa: E402
+    build_system_prompt,
+)
 from talos_src.core.deliberation.timing import (  # noqa: E402
     CallTiming,
     RunTiming,
@@ -918,8 +921,15 @@ def _snapshot_timing(timings):
     return dataclasses.replace(_run_timing(timings), finished_at=None)
 
 
-def _store_with_three_turns(tmp_path):
-    store, _, _ = _make_store(tmp_path)
+def _store_with_three_turns(tmp_path, *, profiles=None):
+    if profiles is None:
+        store, _, _ = _make_store(tmp_path)
+    else:
+        roster = RosterResolution(
+            participants=tuple(profiles), observers=tuple(profiles),
+            skipped=(), warnings=())
+        store, _, _ = _make_store(
+            tmp_path, roster=roster, profiles=profiles)
     store.write_initial(_initial_timing())
     return store, _run_timing(THREE_TIMINGS)
 
@@ -938,7 +948,7 @@ def test_store_writes_a_real_run_folder_and_atomic_artifacts(tmp_path):
     manifest = json.loads((run_dir / "run.json").read_text())
     assert manifest["options"] == {
         "observer_roster": "scheme", "on_disconnect": "stop",
-        "token_accounting": "strict"}
+        "token_accounting": "strict", "memory_enabled": True}
     assert manifest["turns_completed"] == 3
     assert manifest["artifacts"]["canvas"] == "conversation.canvas"
     agents = manifest["roster"]["agents"]
@@ -947,6 +957,79 @@ def test_store_writes_a_real_run_folder_and_atomic_artifacts(tmp_path):
     assert agents[0]["role"] == "speaker"
     assert agents[0]["log_path"] == "agents/Habermas/personal_obsidian_logs.md"
     assert warnings == []
+
+
+def test_manifest_freezes_prompt_hashes_and_generation_params(tmp_path):
+    profiles = tuple(
+        dataclasses.replace(profile, seed=11, top_p=0.8, max_tokens=300)
+        for profile in PROFILES)
+    store, _ = _store_with_three_turns(tmp_path, profiles=profiles)
+    store.write_initial(_initial_timing())
+
+    manifest = json.loads((store.run_dir / "run.json").read_text())
+    for row, profile in zip(manifest["roster"]["agents"], profiles):
+        expected = hashlib.sha256(
+            build_system_prompt(profile.system_prompt, store._max_chars)
+            .encode("utf-8")).hexdigest()
+        assert row["prompt_sha256"] == expected
+        assert (row["seed"], row["top_p"], row["max_tokens"]) == (
+            11, 0.8, 300)
+
+
+def test_manifest_memory_block_and_digest_are_deterministic(tmp_path):
+    store, timing = _store_with_three_turns(tmp_path)
+    retrievals = [
+        {"turn": 1, "role": "active", "agent_id": "Habermas",
+         "query": "Legitimacy?", "reason": "retrieved",
+         "retrieved_chunk_ids": ["hv-001", "hv-002"]},
+        {"turn": 1, "role": "observer", "agent_id": "Wittgenstein",
+         "query": "Legitimacy?", "reason": "no-memory",
+         "retrieved_chunk_ids": []},
+    ]
+
+    store.write_turn(THREE_RECORDS, timing, memory=retrievals)
+    first = json.loads((store.run_dir / "run.json").read_text())["memory"]
+
+    assert first["enabled"] is True
+    assert first["retrievals"] == retrievals
+    payload = json.dumps(
+        {"enabled": True, "retrievals": retrievals},
+        sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    assert first["snapshot_digest"] == hashlib.sha256(
+        payload.encode("utf-8")).hexdigest()
+
+    store.write_turn(THREE_RECORDS, timing, memory=list(reversed(retrievals)))
+    second = json.loads((store.run_dir / "run.json").read_text())["memory"]
+    assert second["snapshot_digest"] == first["snapshot_digest"]
+
+
+def test_write_memory_rewrites_only_the_manifest(tmp_path):
+    store, timing = _store_with_three_turns(tmp_path)
+    store.write_turn(THREE_RECORDS, timing)
+    watched = [store.run_dir / name for name in (
+        "conversation.canvas", "conversation.md", "conversation.ttl",
+        "timings.json")]
+    before = {path: path.read_bytes() for path in watched}
+
+    store.write_memory([{
+        "turn": 1, "role": "active", "agent_id": "Habermas",
+        "query": "q", "reason": "retrieved", "retrieved_chunk_ids": ["a"]}])
+
+    assert {path: path.read_bytes() for path in watched} == before
+    manifest = json.loads((store.run_dir / "run.json").read_text())
+    assert manifest["memory"]["retrievals"][0]["retrieved_chunk_ids"] == ["a"]
+
+
+def test_memory_block_does_not_copy_chunk_text(tmp_path):
+    store, timing = _store_with_three_turns(tmp_path)
+    store.write_turn(THREE_RECORDS, timing, memory=[{
+        "turn": 1, "role": "active", "agent_id": "Habermas",
+        "query": "q", "reason": "retrieved",
+        "retrieved_chunk_ids": ["a"]}])
+
+    text = (store.run_dir / "run.json").read_text()
+    assert "chunk_text" not in text
+    assert "SECRET STORED RECORD" not in text
 
 
 def test_generate_run_id_is_a_utc_timestamp_with_six_hex(tmp_path):
@@ -1136,6 +1219,12 @@ def test_roster_agents_rows_are_tab_ready_and_ordered(tmp_path):
         "model": "deepseek-chat",
         "temperature": 0.7,
         "stage": "speaker",
+        "prompt_sha256": hashlib.sha256(
+            build_system_prompt(SYSTEM_PROMPT, 100)
+            .encode("utf-8")).hexdigest(),
+        "top_p": None,
+        "seed": None,
+        "max_tokens": None,
         "log_path": "agents/Habermas/personal_obsidian_logs.md",
     }
     assert [row["role"] for row in rows] == [

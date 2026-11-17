@@ -83,7 +83,10 @@ class ObsidianWorkflowParser:
             graph.add((node, TALOS_WF.systemPrompt, Literal(post.content)))
 
             for key, predicate in (("stage", TALOS_WF.stage),
-                                   ("temperature", TALOS_WF.temperature)):
+                                   ("temperature", TALOS_WF.temperature),
+                                   ("seed", TALOS_WF.seed),
+                                   ("top_p", TALOS_WF.topP),
+                                   ("max_tokens", TALOS_WF.maxTokens)):
                 value = metadata.get(key)
                 if value is not None:
                     graph.add((node, predicate, Literal(value)))

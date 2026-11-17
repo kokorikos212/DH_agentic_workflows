@@ -7,6 +7,7 @@ code fence or amid prose and normalize it into frozen dataclasses.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from dataclasses import dataclass, replace
@@ -37,6 +38,7 @@ __all__ = [
     "render_private_entries",
     "render_public_graph",
     "strip_citation_markers",
+    "system_prompt_sha256",
 ]
 
 DEFAULT_STANCE = "neutral"
@@ -150,6 +152,12 @@ def build_system_prompt(persona_body: str, max_chars: int) -> str:
     protocol = _SYSTEM_PROTOCOL_TEMPLATE.replace(
         _MAX_CHARS_TOKEN, str(max_chars))
     return f"{body}\n\n{protocol}" if body else protocol
+
+
+def system_prompt_sha256(persona_body: str, max_chars: int) -> str:
+    """The digest of the exact static system message a session will send."""
+    prompt = build_system_prompt(persona_body, max_chars)
+    return hashlib.sha256(prompt.encode("utf-8")).hexdigest()
 
 
 def render_public_graph(topic: str, turns: Sequence[TurnRecord]) -> str:

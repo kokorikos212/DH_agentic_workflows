@@ -36,6 +36,9 @@ class VaultAgent:
     temperature: Optional[float]
     system_prompt: str
     pipeline: str
+    seed: Optional[int] = None
+    top_p: Optional[float] = None
+    max_tokens: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -48,6 +51,16 @@ class ResolvedAgent(VaultAgent):
 
     note_path: Path = Path(".")
     source: str = "vault"
+
+
+def _optional_int(value) -> Optional[int]:
+    """Parse a frontmatter value as an int, or ``None`` when it is not one."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
 
 
 def _build_agent(graph, agent_id: str) -> VaultAgent:
@@ -63,6 +76,24 @@ def _build_agent(graph, agent_id: str) -> VaultAgent:
         except (TypeError, ValueError):
             temperature = None
 
+    seed = _optional_int(graph.value(subject, TALOS_WF.seed))
+    if seed is not None and seed < 0:
+        seed = None
+
+    top_p: Optional[float] = None
+    raw_top_p = graph.value(subject, TALOS_WF.topP)
+    if raw_top_p is not None:
+        try:
+            candidate = float(raw_top_p)
+        except (TypeError, ValueError):
+            candidate = None
+        if candidate is not None and 0.0 <= candidate <= 1.0:
+            top_p = candidate
+
+    max_tokens = _optional_int(graph.value(subject, TALOS_WF.maxTokens))
+    if max_tokens is not None and max_tokens <= 0:
+        max_tokens = None
+
     return VaultAgent(
         agent_id=agent_id,
         label=str(graph.value(subject, TALOS_WF.label) or agent_id),
@@ -71,6 +102,9 @@ def _build_agent(graph, agent_id: str) -> VaultAgent:
         system_prompt=str(
             graph.value(subject, TALOS_WF.systemPrompt) or ""),
         pipeline=str(graph.value(subject, TALOS_WF.pipeline) or "default"),
+        seed=seed,
+        top_p=top_p,
+        max_tokens=max_tokens,
     )
 
 
@@ -175,6 +209,9 @@ def resolve_agent_note(
                 temperature=canonical.temperature,
                 system_prompt=canonical.system_prompt,
                 pipeline=canonical.pipeline,
+                seed=canonical.seed,
+                top_p=canonical.top_p,
+                max_tokens=canonical.max_tokens,
                 note_path=canonical_note,
                 source="library",
             )
@@ -192,6 +229,9 @@ def resolve_agent_note(
                     temperature=legacy.temperature,
                     system_prompt=legacy.system_prompt,
                     pipeline=legacy.pipeline,
+                    seed=legacy.seed,
+                    top_p=legacy.top_p,
+                    max_tokens=legacy.max_tokens,
                     note_path=vault_note,
                     source="vault",
                 )

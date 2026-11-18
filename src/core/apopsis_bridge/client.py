@@ -12,13 +12,22 @@ import hashlib
 import json
 import os
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Any, Mapping, Optional, Tuple
 from urllib.parse import quote
 
 import requests
 
+from .compiler import (
+    APOPSIS_PAYLOAD_NAME,
+    _write_payload,
+    attach_apopsis_scores,
+    compile_apopsis_bundle,
+)
+
 APOPSIS_CONTRACT = "apopsis-client-v0"
+APOPSIS_RECEIPT_NAME = "apopsis_receipt.json"
 _TRANSPORTS = ("http", "servlet")
 
 
@@ -66,6 +75,98 @@ class ApopsisSubmission:
     import_id: str
     run_id: str
     positions: Mapping[int, str]
+    warnings: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ApopsisReceipt:
+    version: str
+    run_id: str
+    base_url: str
+    transport: str
+    idempotency_key: str
+    payload_sha256: str
+    import_id: str
+    positions: Mapping[int, str]
+    status: str
+    last_scores_sha256: str = ""
+    warnings: Tuple[str, ...] = ()
+
+    def to_payload(self) -> Mapping[str, Any]:
+        return {
+            "version": self.version,
+            "run_id": self.run_id,
+            "base_url": self.base_url,
+            "transport": self.transport,
+            "idempotency_key": self.idempotency_key,
+            "payload_sha256": self.payload_sha256,
+            "import_id": self.import_id,
+            "positions": {
+                str(key): value
+                for key, value in sorted(self.positions.items())
+            },
+            "status": self.status,
+            "last_scores_sha256": self.last_scores_sha256,
+            "warnings": list(self.warnings),
+        }
+
+    @classmethod
+    def from_payload(cls, data: Mapping[str, Any]) -> "ApopsisReceipt":
+        if not isinstance(data, Mapping):
+            raise ApopsisContractError("receipt is not a JSON object")
+        if data.get("version") != APOPSIS_CONTRACT:
+            raise ApopsisContractError(
+                "receipt contract version is not supported")
+        try:
+            positions = {
+                int(key): str(value)
+                for key, value in (data.get("positions") or {}).items()
+            }
+        except (TypeError, ValueError) as exc:
+            raise ApopsisContractError(
+                "receipt position key is not an integer") from exc
+        status = str(data.get("status") or "")
+        if status not in ("submitted", "scored", "partial"):
+            raise ApopsisContractError(
+                f"receipt status {status!r} is not recognized")
+        return cls(
+            version=APOPSIS_CONTRACT,
+            run_id=str(data.get("run_id") or ""),
+            base_url=str(data.get("base_url") or ""),
+            transport=str(data.get("transport") or ""),
+            idempotency_key=str(data.get("idempotency_key") or ""),
+            payload_sha256=str(data.get("payload_sha256") or ""),
+            import_id=str(data.get("import_id") or ""),
+            positions=positions,
+            status=status,
+            last_scores_sha256=str(data.get("last_scores_sha256") or ""),
+            warnings=tuple(str(item) for item in data.get("warnings") or ()),
+        )
+
+    @classmethod
+    def read(cls, run_dir: Path) -> Optional["ApopsisReceipt"]:
+        path = Path(run_dir) / APOPSIS_RECEIPT_NAME
+        if not path.is_file():
+            return None
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise ApopsisContractError(f"receipt is unreadable: {exc}") from exc
+        return cls.from_payload(data)
+
+    def write(self, run_dir: Path) -> Path:
+        path = Path(run_dir) / APOPSIS_RECEIPT_NAME
+        _write_payload(path, self.to_payload())
+        return path
+
+
+@dataclass(frozen=True)
+class RoundTripResult:
+    receipt: ApopsisReceipt
+    payload_path: Path
+    scores_path: Optional[Path]
+    scores_count: int
+    unmatched_count: int
     warnings: Tuple[str, ...] = ()
 
 
@@ -316,3 +417,143 @@ class HttpApopsisClient:
             raise ApopsisContractError(
                 f"{action} response is not a JSON object")
         return data
+
+
+# ── receipt orchestration ────────────────────────────────────────────────────
+
+def submit_run(run_dir: Path, client: Any, *,
+               user_id: str = "", force: bool = False) -> ApopsisReceipt:
+    """Compile the payload if needed, submit it, and persist the receipt."""
+    run_dir = Path(run_dir).resolve()
+    payload_path = run_dir / APOPSIS_PAYLOAD_NAME
+    if not payload_path.is_file():
+        compile_apopsis_bundle(run_dir, user_id=user_id)
+    payload_bytes = payload_path.read_bytes()
+    try:
+        payload = json.loads(payload_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise ApopsisContractError(
+            "apopsis_payload.json is not JSON") from exc
+    if not isinstance(payload, Mapping):
+        raise ApopsisContractError(
+            "apopsis_payload.json is not a JSON object")
+    payload_sha = hashlib.sha256(payload_bytes).hexdigest()
+    idempotency_key = hashlib.sha256(canonical_json_bytes(payload)).hexdigest()
+
+    existing = ApopsisReceipt.read(run_dir)
+    if existing is not None and not force:
+        if existing.status == "partial":
+            raise ApopsisPartialSubmissionError(
+                "the receipt records a partial submission; "
+                "use force to resubmit",
+                submission=ApopsisSubmission(
+                    existing.import_id, existing.run_id,
+                    existing.positions, existing.warnings))
+        if (existing.base_url == client.base_url
+                and existing.transport == client.config.transport
+                and existing.payload_sha256 == payload_sha):
+            return existing
+
+    try:
+        submission = client.submit(
+            payload, idempotency_key=idempotency_key)
+    except ApopsisPartialSubmissionError as exc:
+        receipt = ApopsisReceipt(
+            version=APOPSIS_CONTRACT,
+            run_id=exc.submission.run_id or str(payload.get("run_id") or ""),
+            base_url=client.base_url,
+            transport=client.config.transport,
+            idempotency_key=idempotency_key,
+            payload_sha256=payload_sha,
+            import_id=exc.submission.import_id,
+            positions=exc.submission.positions,
+            status="partial",
+            warnings=tuple(exc.submission.warnings) + (str(exc),),
+        )
+        receipt.write(run_dir)
+        raise
+
+    receipt = ApopsisReceipt(
+        version=APOPSIS_CONTRACT,
+        run_id=submission.run_id or str(payload.get("run_id") or ""),
+        base_url=client.base_url,
+        transport=client.config.transport,
+        idempotency_key=idempotency_key,
+        payload_sha256=payload_sha,
+        import_id=submission.import_id,
+        positions=submission.positions,
+        status="submitted",
+        warnings=tuple(submission.warnings),
+    )
+    receipt.write(run_dir)
+    return receipt
+
+
+def fetch_and_attach_scores(run_dir: Path, client: Any, *,
+                            user_id: str = "") -> Optional[Path]:
+    """Fetch scores for the receipt's import and join them onto the run."""
+    run_dir = Path(run_dir).resolve()
+    receipt = ApopsisReceipt.read(run_dir)
+    if receipt is None:
+        raise ApopsisContractError(
+            "no apopsis_receipt.json; submit the run first")
+    if receipt.base_url != client.base_url:
+        raise ApopsisContractError(
+            "receipt belongs to a different Apopsis base URL")
+    submission = ApopsisSubmission(
+        receipt.import_id, receipt.run_id, receipt.positions, receipt.warnings)
+    data = client.fetch_scores(submission)
+    client_warnings = tuple(
+        str(item) for item in data.get("warnings") or ())
+    combined = (
+        list(data.get("scores") or ())
+        + list(data.get("unmatched") or ())
+    )
+    merged_warnings = tuple(sorted(set(receipt.warnings) | set(client_warnings)))
+    if not combined:
+        updated = replace(receipt, warnings=merged_warnings)
+        updated.write(run_dir)
+        return None
+
+    scores_path = attach_apopsis_scores(run_dir, {"scores": combined})
+    score_sha = hashlib.sha256(scores_path.read_bytes()).hexdigest()
+    status = "partial" if receipt.status == "partial" else "scored"
+    updated = replace(
+        receipt,
+        status=status,
+        last_scores_sha256=score_sha,
+        warnings=merged_warnings,
+    )
+    updated.write(run_dir)
+    return scores_path
+
+
+def roundtrip_run(run_dir: Path, client: Any, *,
+                  user_id: str = "", force: bool = False) -> RoundTripResult:
+    """Submit the run and attach whatever scores the service has now."""
+    run_dir = Path(run_dir).resolve()
+    receipt = submit_run(run_dir, client, user_id=user_id, force=force)
+    scores_path = fetch_and_attach_scores(run_dir, client, user_id=user_id)
+    receipt = ApopsisReceipt.read(run_dir) or receipt
+    scores_count = unmatched_count = 0
+    if scores_path is not None and scores_path.is_file():
+        data = json.loads(scores_path.read_text(encoding="utf-8"))
+        scores_count = len(data.get("scores") or ())
+        unmatched_count = len(data.get("unmatched") or ())
+    return RoundTripResult(
+        receipt=receipt,
+        payload_path=run_dir / APOPSIS_PAYLOAD_NAME,
+        scores_path=scores_path,
+        scores_count=scores_count,
+        unmatched_count=unmatched_count,
+        warnings=tuple(receipt.warnings),
+    )
+
+
+def client_from_config(config: ApopsisConfig) -> Any:
+    """Build the transport selected by the config; servlet imports lazily."""
+    config.validate()
+    if config.transport == "servlet":
+        from .servlet import ServletApopsisClient
+        return ServletApopsisClient(config)
+    return HttpApopsisClient(config)

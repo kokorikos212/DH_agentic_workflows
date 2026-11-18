@@ -1,0 +1,102 @@
+"""Receipt and round-trip orchestration over a real rendered run folder.
+
+The run folder is produced by the production artifact renderers (no
+provider or Qdrant needed); the Apopsis side is a real loopback HTTP
+server. Nothing here mocks ``requests`` or the filesystem.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
+
+import app  # noqa: E402,F401 — binds talos_src and the engine roots
+
+from talos_src.core.apopsis_bridge.client import (  # noqa: E402
+    APOPSIS_RECEIPT_NAME,
+    ApopsisConfig,
+    HttpApopsisClient,
+    fetch_and_attach_scores,
+    roundtrip_run,
+    submit_run,
+)
+from talos_src.core.apopsis_bridge.compiler import (  # noqa: E402
+    APOPSIS_PAYLOAD_NAME,
+    SCORES_NAME,
+)
+from tests.apopsis_stub import ApopsisLoopbackServer  # noqa: E402
+from tests.test_metric_compiler import RUN_ID, _write_run_folder  # noqa: E402
+
+
+@pytest.fixture
+def run_dir(tmp_path):
+    return _write_run_folder(tmp_path)
+
+
+def test_roundtrip_writes_a_receipt_and_joined_scores(run_dir):
+    with ApopsisLoopbackServer() as server:
+        server.state.scores[RUN_ID] = [
+            {"turn_index": 1, "acceptance": 0.8, "quality": 0.6},
+            {"turn_index": 2, "acceptance": 0.5, "quality": 0.4},
+        ]
+        client = HttpApopsisClient(ApopsisConfig(
+            base_url=server.base_url, token="secret"))
+        result = roundtrip_run(run_dir, client, user_id="alice")
+
+    assert (run_dir / APOPSIS_RECEIPT_NAME).is_file()
+    assert result.receipt.status == "scored"
+    assert result.scores_path == run_dir / SCORES_NAME
+    assert result.scores_count == 2
+    scores = json.loads((run_dir / SCORES_NAME).read_text())
+    assert [item["turn_index"] for item in scores["scores"]] == [1, 2]
+    receipt_text = (run_dir / APOPSIS_RECEIPT_NAME).read_text()
+    assert "secret" not in receipt_text
+
+
+def test_a_second_roundtrip_reuses_the_receipt(run_dir):
+    payload_scores = [{"turn_index": 1, "acceptance": 0.8}]
+    with ApopsisLoopbackServer() as server:
+        server.state.scores[RUN_ID] = payload_scores
+        client = HttpApopsisClient(ApopsisConfig(base_url=server.base_url))
+        first = roundtrip_run(run_dir, client, user_id="alice")
+        first_bytes = (run_dir / APOPSIS_RECEIPT_NAME).read_bytes()
+        second = roundtrip_run(run_dir, client, user_id="alice")
+        assert len(server.state.imports) == 1
+
+    assert first.receipt.import_id == second.receipt.import_id
+    assert (run_dir / APOPSIS_RECEIPT_NAME).read_bytes() == first_bytes
+
+
+def test_no_scores_writes_no_scores_file(run_dir):
+    with ApopsisLoopbackServer() as server:
+        client = HttpApopsisClient(ApopsisConfig(base_url=server.base_url))
+        result = roundtrip_run(run_dir, client, user_id="alice")
+
+    assert result.scores_path is None
+    assert result.scores_count == 0
+    assert not (run_dir / SCORES_NAME).exists()
+    assert result.receipt.status == "submitted"
+
+
+def test_scores_only_reads_an_existing_receipt(run_dir):
+    with ApopsisLoopbackServer() as server:
+        server.state.scores[RUN_ID] = [{"turn_index": 1, "acceptance": 0.9}]
+        client = HttpApopsisClient(ApopsisConfig(base_url=server.base_url))
+        submit_run(run_dir, client, user_id="alice")
+        path = fetch_and_attach_scores(run_dir, client)
+
+    assert path == run_dir / SCORES_NAME
+    assert len(server.state.requests) == 2  # submit + one score fetch
+
+
+def test_missing_payload_is_compiled_before_submission(run_dir):
+    with ApopsisLoopbackServer() as server:
+        client = HttpApopsisClient(ApopsisConfig(base_url=server.base_url))
+        submit_run(run_dir, client, user_id="alice")
+    assert (run_dir / APOPSIS_PAYLOAD_NAME).is_file()

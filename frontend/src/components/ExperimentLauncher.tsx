@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react';
-import { Eye, FlaskConical, Sparkles } from 'lucide-react';
+import { Eye, FlaskConical, FolderOpen, Sparkles } from 'lucide-react';
 import type {
   ExperimentAgentSummary,
   ExperimentPreview,
@@ -42,6 +42,10 @@ interface Props {
   onCreateOverview: () => void;
   onCreateScenario: (request: CreateScenarioRequest) => Promise<ScenarioResult>;
   onBindAgent: (agentId: string, schema: string) => Promise<ScenarioResult>;
+  /** Show the vault's scenario folder in the host's file manager. */
+  onRevealScenarios?: () => void;
+  /** Show the vault's schema-canvas folder in the host's file manager. */
+  onRevealSchemas?: () => void;
   disabled: boolean;
 }
 
@@ -78,6 +82,8 @@ export default function ExperimentLauncher({
   onCreateOverview,
   onCreateScenario,
   onBindAgent,
+  onRevealScenarios,
+  onRevealSchemas,
   disabled,
 }: Props) {
   const turns = preview?.turns ?? [];
@@ -172,36 +178,64 @@ export default function ExperimentLauncher({
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
               Scenario (topic)
-              <select
-                id="experiment-scenario-select"
-                value={scenarioPath}
-                onChange={event => onChange({ scenarioPath: event.target.value })}
-                disabled={disabled}
-                className={selectClass}
-              >
-                {scenarios.map(scenario => (
-                  <option key={scenario.path} value={scenario.path}>
-                    {scenario.title}
-                    {scenario.error ? ' (invalid)' : ''}
-                  </option>
-                ))}
-              </select>
+              <div className="flex items-center gap-1.5">
+                <select
+                  id="experiment-scenario-select"
+                  value={scenarioPath}
+                  onChange={event => onChange({ scenarioPath: event.target.value })}
+                  disabled={disabled}
+                  className={`${selectClass} min-w-0 flex-1`}
+                >
+                  {scenarios.map(scenario => (
+                    <option key={scenario.path} value={scenario.path}>
+                      {scenario.title}
+                      {scenario.error ? ' (invalid)' : ''}
+                    </option>
+                  ))}
+                </select>
+                {onRevealScenarios && (
+                  <button
+                    id="experiment-open-scenarios"
+                    type="button"
+                    onClick={onRevealScenarios}
+                    title="Open the Senarios folder in the system explorer"
+                    aria-label="Open the scenarios folder in the system explorer"
+                    className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md border border-slate-700 bg-slate-900 text-slate-300 transition-colors hover:bg-slate-800 hover:text-white cursor-pointer"
+                  >
+                    <FolderOpen className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
             </label>
             <label className="flex flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
               Schema canvas (cast and turn order)
-              <select
-                id="experiment-schema-select"
-                value={schemaPath}
-                onChange={event => onChange({ schemaPath: event.target.value })}
-                disabled={disabled}
-                className={selectClass}
-              >
-                {schemas.map(schema => (
-                  <option key={schema.path} value={schema.path}>
-                    {schema.name}
-                  </option>
-                ))}
-              </select>
+              <div className="flex items-center gap-1.5">
+                <select
+                  id="experiment-schema-select"
+                  value={schemaPath}
+                  onChange={event => onChange({ schemaPath: event.target.value })}
+                  disabled={disabled}
+                  className={`${selectClass} min-w-0 flex-1`}
+                >
+                  {schemas.map(schema => (
+                    <option key={schema.path} value={schema.path}>
+                      {schema.name}
+                    </option>
+                  ))}
+                </select>
+                {onRevealSchemas && (
+                  <button
+                    id="experiment-open-schemas"
+                    type="button"
+                    onClick={onRevealSchemas}
+                    title="Open the Schemas folder in the system explorer"
+                    aria-label="Open the schemas folder in the system explorer"
+                    className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md border border-slate-700 bg-slate-900 text-slate-300 transition-colors hover:bg-slate-800 hover:text-white cursor-pointer"
+                  >
+                    <FolderOpen className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
             </label>
           </div>
 

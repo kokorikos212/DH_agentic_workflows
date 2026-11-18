@@ -933,6 +933,257 @@ export async function readDeliberationManifest(
   }
 }
 
+// ── Apopsis round-trip artifacts ───────────────────────────────────────────
+
+/** The receipt one completed run's Apopsis submission leaves behind.
+ *
+ * `base_url`, idempotency keys and payload hashes are deliberately absent:
+ * the panel never needs them, and leaving them out keeps a possible URL
+ * credential away from the DOM. */
+export interface DeliberationApopsisReceipt {
+  version?: string;
+  run_id?: string;
+  transport?: string;
+  import_id?: string;
+  positions?: Record<string, string>;
+  status: 'submitted' | 'scored' | 'partial';
+  last_scores_sha256?: string;
+  warnings?: string[];
+}
+
+/** One turn's acceptance/quality pair. A missing value is absent, never 0. */
+export interface DeliberationApopsisScore {
+  turn_index: number;
+  acceptance?: number;
+  quality?: number;
+}
+
+/** The joined scores file, including turns the service could not match. */
+export interface DeliberationApopsisScores {
+  run_id?: string;
+  scores: DeliberationApopsisScore[];
+  unmatched: DeliberationApopsisScore[];
+}
+
+/** Which Apopsis artifacts exist in the run folder. */
+export interface DeliberationApopsisArtifacts {
+  receipt: boolean;
+  payload: boolean;
+  scores: boolean;
+  metrics: boolean;
+}
+
+/** A read that separates "not submitted" from "unreadable". */
+export type DeliberationApopsisRead =
+  | { state: 'absent'; artifacts: DeliberationApopsisArtifacts }
+  | {
+      state: 'ok';
+      receipt: DeliberationApopsisReceipt;
+      scores: DeliberationApopsisScores | null;
+      artifacts: DeliberationApopsisArtifacts;
+    }
+  | { state: 'error'; error: string };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function apopsisNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : undefined;
+}
+
+function parseApopsisScores(
+  parsed: unknown
+): { scores: DeliberationApopsisScores } | { error: string } {
+  if (!isRecord(parsed)) {
+    return { error: 'scores.json is not a JSON object' };
+  }
+  if (!Array.isArray(parsed.scores)) {
+    return { error: 'scores.json has no scores array' };
+  }
+  const rows: DeliberationApopsisScore[] = [];
+  for (const item of parsed.scores) {
+    if (!isRecord(item)
+        || typeof item.turn_index !== 'number'
+        || !Number.isInteger(item.turn_index)) {
+      return { error: 'scores.json has a malformed score row' };
+    }
+    if ((item.acceptance !== undefined && item.acceptance !== null
+         && apopsisNumber(item.acceptance) === undefined)
+        || (item.quality !== undefined && item.quality !== null
+            && apopsisNumber(item.quality) === undefined)) {
+      return { error: 'scores.json has a non-numeric score' };
+    }
+    rows.push({
+      turn_index: item.turn_index,
+      acceptance: apopsisNumber(item.acceptance),
+      quality: apopsisNumber(item.quality),
+    });
+  }
+  const unmatchedRaw = parsed.unmatched;
+  if (unmatchedRaw !== undefined && !Array.isArray(unmatchedRaw)) {
+    return { error: 'scores.json has a malformed unmatched list' };
+  }
+  const unmatched: DeliberationApopsisScore[] = [];
+  for (const item of Array.isArray(unmatchedRaw) ? unmatchedRaw : []) {
+    if (!isRecord(item)
+        || typeof item.turn_index !== 'number'
+        || !Number.isInteger(item.turn_index)) {
+      return { error: 'scores.json has a malformed unmatched row' };
+    }
+    unmatched.push({
+      turn_index: item.turn_index,
+      acceptance: apopsisNumber(item.acceptance),
+      quality: apopsisNumber(item.quality),
+    });
+  }
+  return {
+    scores: {
+      run_id: typeof parsed.run_id === 'string' ? parsed.run_id : undefined,
+      scores: rows,
+      unmatched,
+    },
+  };
+}
+
+/** Read one run's Apopsis receipt and scores through the sandbox endpoint.
+ *
+ * A missing receipt is `absent` (not submitted), never an error. A missing
+ * `scores.json` is `scores: null`; the panel renders em dashes, never zeros.
+ * Artifact existence is probed for the links, so a missing file is visible
+ * without a second guess. */
+export async function readDeliberationApopsis(
+  userId: string,
+  projectId: string,
+  runDir: string,
+): Promise<DeliberationApopsisRead> {
+  if (!userId || !projectId || !runDir) {
+    return {
+      state: 'error',
+      error: 'user, project and run directory are required',
+    };
+  }
+  const base = `Verse/02.research_vault/${runDir.replace(/^\/+/, '')}`;
+  const read = async (name: string): Promise<ReadFileResponse> => {
+    try {
+      return await api.readFile(userId, projectId, `${base}/${name}`);
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  };
+  const missing = (response: ReadFileResponse) => (
+    !response.ok && /no such file in the sandbox/i.test(response.error ?? '')
+  );
+  const [receiptResponse, scoresResponse, payloadResponse, metricsResponse] =
+    await Promise.all([
+      read('apopsis_receipt.json'),
+      read('scores.json'),
+      read('apopsis_payload.json'),
+      read('conversation_metrics.ttl'),
+    ]);
+  const artifacts: DeliberationApopsisArtifacts = {
+    receipt: receiptResponse.ok,
+    payload: payloadResponse.ok,
+    scores: scoresResponse.ok,
+    metrics: metricsResponse.ok,
+  };
+  if (missing(receiptResponse)) {
+    return { state: 'absent', artifacts };
+  }
+  if (!receiptResponse.ok || typeof receiptResponse.content !== 'string') {
+    return {
+      state: 'error',
+      error: receiptResponse.error ?? 'apopsis_receipt.json could not be read',
+    };
+  }
+  let parsedReceipt: unknown;
+  try {
+    parsedReceipt = JSON.parse(receiptResponse.content);
+  } catch {
+    return { state: 'error', error: 'apopsis_receipt.json is not valid JSON' };
+  }
+  if (!isRecord(parsedReceipt)) {
+    return {
+      state: 'error',
+      error: 'apopsis_receipt.json is not a JSON object',
+    };
+  }
+  const status = parsedReceipt.status;
+  if (status !== 'submitted' && status !== 'scored' && status !== 'partial') {
+    return {
+      state: 'error',
+      error: 'apopsis_receipt.json has an unrecognized status',
+    };
+  }
+  const warningsRaw = parsedReceipt.warnings;
+  if (warningsRaw !== undefined
+      && (!Array.isArray(warningsRaw)
+          || warningsRaw.some(item => typeof item !== 'string'))) {
+    return {
+      state: 'error',
+      error: 'apopsis_receipt.json has malformed warnings',
+    };
+  }
+  const positionsRaw = parsedReceipt.positions;
+  if (positionsRaw !== undefined && !isRecord(positionsRaw)) {
+    return {
+      state: 'error',
+      error: 'apopsis_receipt.json has malformed positions',
+    };
+  }
+  const positions: Record<string, string> = {};
+  for (const [key, value] of Object.entries(
+      isRecord(positionsRaw) ? positionsRaw : {})) {
+    if (typeof value !== 'string') {
+      return {
+        state: 'error',
+        error: 'apopsis_receipt.json has malformed positions',
+      };
+    }
+    positions[key] = value;
+  }
+  const receipt: DeliberationApopsisReceipt = {
+    version: typeof parsedReceipt.version === 'string'
+      ? parsedReceipt.version : undefined,
+    run_id: typeof parsedReceipt.run_id === 'string'
+      ? parsedReceipt.run_id : undefined,
+    transport: typeof parsedReceipt.transport === 'string'
+      ? parsedReceipt.transport : undefined,
+    import_id: typeof parsedReceipt.import_id === 'string'
+      ? parsedReceipt.import_id : undefined,
+    positions,
+    status,
+    last_scores_sha256: typeof parsedReceipt.last_scores_sha256 === 'string'
+      ? parsedReceipt.last_scores_sha256 : undefined,
+    warnings: Array.isArray(warningsRaw) ? [...warningsRaw] as string[] : [],
+  };
+  let scores: DeliberationApopsisScores | null = null;
+  if (scoresResponse.ok && typeof scoresResponse.content === 'string') {
+    let parsedScores: unknown;
+    try {
+      parsedScores = JSON.parse(scoresResponse.content);
+    } catch {
+      return { state: 'error', error: 'scores.json is not valid JSON' };
+    }
+    const result = parseApopsisScores(parsedScores);
+    if ('error' in result) {
+      return { state: 'error', error: result.error };
+    }
+    scores = result.scores;
+  } else if (!scoresResponse.ok && !missing(scoresResponse)) {
+    return {
+      state: 'error',
+      error: scoresResponse.error ?? 'scores.json could not be read',
+    };
+  }
+  return { state: 'ok', receipt, scores, artifacts };
+}
+
 /** One persona note: metadata plus the editable system prompt body. */
 export interface AgentNoteResponse {
   ok: boolean;

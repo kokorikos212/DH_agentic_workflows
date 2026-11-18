@@ -3,6 +3,7 @@ import {
   AlertCircle,
   BadgeCheck,
   Database,
+  FolderOpen,
   Loader2,
   Play,
   Square,
@@ -11,7 +12,10 @@ import {
 
 import {
   api,
+  readDeliberationApopsis,
   readDeliberationManifest,
+  type DeliberationApopsisRead,
+  type DeliberationApopsisScore,
   type DeliberationFinal,
   type DeliberationManifest,
   type DeliberationMemoryRetrieval,
@@ -23,6 +27,7 @@ import {
   type ObserverRoster,
   type TokenAccounting,
 } from '../api';
+import DeliberationApopsisPanel from './DeliberationApopsisPanel';
 import DeliberationTurnCard from './DeliberationTurnCard';
 import { domSafe } from './domSafe';
 
@@ -33,8 +38,7 @@ export interface DeliberationMonitorProps {
   onLog?: (message: string, level?: 'info' | 'warn') => void;
 }
 
-const DEFAULT_SCHEME =
-  '04_Workflows/parliamentary_deliberation/deliberation_scheme1.md';
+const DEFAULT_SCHEME = 'EXPERIMENTS/Schemas/duet_scheme.md';
 
 type Status = 'idle' | 'running' | 'completed' | 'stopped' | 'failed'
   | 'rejected';
@@ -83,6 +87,10 @@ export default function DeliberationMonitor({
   // One read at a time: a later turn must never overwrite an earlier one's
   // manifest with an older snapshot.
   const manifestQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const [apopsis, setApopsis] = useState<DeliberationApopsisRead | null>(null);
+  // Apopsis files are written by the CLI/campaign after (or beside) the run;
+  // a serialized read keeps a late response from an old run out of the next.
+  const apopsisQueueRef = useRef<Promise<void>>(Promise.resolve());
   // The run stream's controller. Unmounting the studio (a screen switch, a
   // project change) must cancel the run, not leave it spending tokens with
   // no reader.
@@ -173,6 +181,37 @@ export default function DeliberationMonitor({
     });
   };
 
+  /** Show one vault folder in the host's file manager (the existing
+   *  `/api/files/reveal` bridge). On a headless host the server reports that
+   *  no opener is available; the message is logged instead of pretending. */
+  const revealFolder = async (folder: 'Schemas' | 'Senarios') => {
+    if (!user || !project) return;
+    try {
+      const result = await api.revealFile(
+        user, project, `Verse/02.research_vault/EXPERIMENTS/${folder}`);
+      if (!result.ok) {
+        onLog?.(
+          `Could not open the ${folder} folder: `
+          + `${result.error ?? 'unknown error'}`,
+          'warn');
+      }
+    } catch (error) {
+      onLog?.(
+        `Could not open the ${folder} folder: `
+        + `${error instanceof Error ? error.message : String(error)}`,
+        'warn');
+    }
+  };
+
+  const requestApopsis = (runDir: string) => {
+    if (!user || !project || !runDir) return;
+    apopsisQueueRef.current = apopsisQueueRef.current.then(async () => {
+      const result = await readDeliberationApopsis(user, project, runDir);
+      if (startRef.current?.run_dir !== runDir) return;
+      setApopsis(result);
+    });
+  };
+
   const begin = async () => {
     if (!user || !project || !topic.trim() || status === 'running') return;
     const body = request();
@@ -184,6 +223,7 @@ export default function DeliberationMonitor({
     setManifest(null);
     setManifestError(null);
     setManifestPending(false);
+    setApopsis(null);
     setStatus('running');
     const controller = new AbortController();
     abortRef.current = controller;
@@ -198,6 +238,7 @@ export default function DeliberationMonitor({
             `Deliberation run ${event.run_id} started (memory `
             + `${event.options.memory_enabled ? 'on' : 'off'}).`);
           requestManifest(event.run_dir);
+          requestApopsis(event.run_dir);
         },
         onTurn: record => {
           setTurns(previous => (
@@ -207,6 +248,10 @@ export default function DeliberationMonitor({
           ));
           const runDir = startRef.current?.run_dir;
           if (runDir) requestManifest(runDir);
+          if (runDir
+              && startRef.current?.turn_plan.length === record.turn.index) {
+            requestApopsis(runDir);
+          }
         },
         onFinal: event => {
           setFinal(event);
@@ -215,6 +260,7 @@ export default function DeliberationMonitor({
           if (!event.ok && event.error) setRunError(event.error);
           const runDir = startRef.current?.run_dir;
           if (runDir) requestManifest(runDir);
+          if (runDir) requestApopsis(runDir);
           onLog?.(
             `Deliberation run ${event.run_id ?? '(none)'} `
             + `${event.ok ? event.status : 'refused'}.`,
@@ -256,6 +302,18 @@ export default function DeliberationMonitor({
     }
     return { activeByTurn: active, observersByTurn: observers };
   }, [manifest]);
+
+  // Scores are joined by turn index only for the monitor's own turn cards;
+  // unmatched service rows never become a turn chip.
+  const apopsisScoresByTurn = useMemo(() => {
+    const map = new Map<number, DeliberationApopsisScore>();
+    if (apopsis?.state === 'ok' && apopsis.scores) {
+      for (const score of apopsis.scores.scores) {
+        map.set(score.turn_index, score);
+      }
+    }
+    return map;
+  }, [apopsis]);
 
   const rosterRows = manifest?.roster?.agents ?? start?.roster.agents ?? [];
   const digest = manifest?.memory?.snapshot_digest ?? '';
@@ -328,13 +386,25 @@ export default function DeliberationMonitor({
           <label className={FIELD_LABEL + ' mt-2'} htmlFor="deliberation-scheme">
             Scheme note
           </label>
-          <input
-            id="deliberation-scheme"
-            data-deliberation-field="scheme"
-            value={scheme}
-            onChange={event => setScheme(event.target.value)}
-            className="w-full rounded-md border border-slate-700 bg-slate-950 px-2 py-1.5 text-[11px] font-mono text-slate-100 focus:border-fuchsia-500/60 focus:outline-none"
-          />
+          <div className="flex items-center gap-1.5">
+            <input
+              id="deliberation-scheme"
+              data-deliberation-field="scheme"
+              value={scheme}
+              onChange={event => setScheme(event.target.value)}
+              className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-950 px-2 py-1.5 text-[11px] font-mono text-slate-100 focus:border-fuchsia-500/60 focus:outline-none"
+            />
+            <button
+              id="deliberation-open-schemas"
+              type="button"
+              onClick={() => void revealFolder('Schemas')}
+              title="Open the Schemas folder in the system explorer"
+              aria-label="Open the Schemas folder in the system explorer"
+              className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md border border-slate-700 bg-slate-950 text-slate-300 transition-colors hover:bg-slate-800 hover:text-white cursor-pointer"
+            >
+              <FolderOpen className="h-3.5 w-3.5" />
+            </button>
+          </div>
 
           <div className="mt-2 grid grid-cols-2 gap-2">
             <div>
@@ -646,6 +716,19 @@ export default function DeliberationMonitor({
             </div>
           )}
 
+          {start && (
+            <div className="mt-2">
+              <DeliberationApopsisPanel
+                user={user}
+                project={project}
+                runDir={start.run_dir}
+                turns={turns}
+                read={apopsis}
+                onReload={() => requestApopsis(start.run_dir)}
+              />
+            </div>
+          )}
+
           <div className="mt-2 max-h-[340px] space-y-2 overflow-y-auto pr-1">
             {turns.length === 0 ? (
               <p className="rounded-lg border border-dashed border-slate-800 px-3 py-4 text-center text-[10px] text-slate-600">
@@ -661,6 +744,8 @@ export default function DeliberationMonitor({
                       `${record.turn.index}:${record.turn.agent_id}`) ?? []}
                   observerRetrievals={
                     observersByTurn.get(record.turn.index) ?? []}
+                  apopsisScore={
+                    apopsisScoresByTurn.get(record.turn.index)}
                 />
               ))
             )}

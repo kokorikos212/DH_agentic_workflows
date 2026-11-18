@@ -1,7 +1,9 @@
 import type {
+  DeliberationApopsisScore,
   DeliberationMemoryRetrieval,
   DeliberationTurnRecord,
 } from '../api';
+import { formatApopsisScore } from './apopsisFormat';
 
 export interface DeliberationTurnCardProps {
   record: DeliberationTurnRecord;
@@ -9,6 +11,8 @@ export interface DeliberationTurnCardProps {
   retrievals?: DeliberationMemoryRetrieval[];
   /** The observers' frozen retrieval traces for this turn; collapsed. */
   observerRetrievals?: DeliberationMemoryRetrieval[];
+  /** Apopsis acceptance/quality for this turn, joined by `turn_index`. */
+  apopsisScore?: Pick<DeliberationApopsisScore, 'acceptance' | 'quality'>;
 }
 
 const CHIP =
@@ -77,6 +81,7 @@ export default function DeliberationTurnCard({
   record,
   retrievals = [],
   observerRetrievals = [],
+  apopsisScore,
 }: DeliberationTurnCardProps) {
   const turn = record.turn;
   const verified = turn.evidence_ids ?? [];
@@ -155,6 +160,32 @@ export default function DeliberationTurnCard({
               {id}
             </span>
           ))}
+        </div>
+      )}
+
+      {apopsisScore && (
+        <div
+          data-apopsis-row="true"
+          className="mt-2 flex flex-wrap items-center gap-1.5"
+        >
+          <span className="text-[9px] font-mono uppercase tracking-wider text-slate-500">
+            apopsis
+          </span>
+          <span
+            data-apopsis-acceptance={formatApopsisScore(
+              apopsisScore.acceptance)}
+            title="Apopsis acceptance"
+            className={`${CHIP} border-sky-500/40 bg-sky-500/10 text-sky-300`}
+          >
+            A {formatApopsisScore(apopsisScore.acceptance)}
+          </span>
+          <span
+            data-apopsis-quality={formatApopsisScore(apopsisScore.quality)}
+            title="Apopsis quality"
+            className={`${CHIP} border-orange-500/40 bg-orange-500/10 text-orange-300`}
+          >
+            Q {formatApopsisScore(apopsisScore.quality)}
+          </span>
         </div>
       )}
 

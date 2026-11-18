@@ -14,7 +14,15 @@ sys.path.insert(0, str(PROJECT_ROOT))
 import app  # noqa: E402,F401 — binds talos_src
 
 from src.config import config as dh_config  # noqa: E402
+from talos_src.core.apopsis_bridge.client import (  # noqa: E402
+    ApopsisConfig,
+    HttpApopsisClient,
+)
+from talos_src.core.apopsis_bridge.servlet import (  # noqa: E402
+    ServletApopsisClient,
+)
 from talos_src.core.experiment.campaign import (  # noqa: E402
+    CampaignError,
     load_campaign_config,
     run_campaign,
 )
@@ -24,6 +32,8 @@ from talos_src.core.rag.vector_store import (  # noqa: E402
     get_store,
     reset_stores,
 )
+from tests.apopsis_servlet_stub import ServletLoopbackServer  # noqa: E402
+from tests.apopsis_stub import ApopsisLoopbackServer  # noqa: E402
 from tests.deliberation_stub import LoopbackServer  # noqa: E402
 from tests.test_deliberation_engine import (  # noqa: E402
     SCHEME_REL,
@@ -88,14 +98,14 @@ def _config(tmp_path, **overrides):
     return data
 
 
-def _run_campaign(tmp_path, config=None):
+def _run_campaign(tmp_path, config=None, apopsis_client=None):
     with LoopbackServer() as stub:
         stub.state.active_reply = _active_reply
         stub.state.observer_reply = _observer_reply
         client = openai.OpenAI(api_key="loopback", base_url=stub.base_url)
         result = run_campaign(
             config or _config(tmp_path), client=client,
-            project_root=tmp_path)
+            project_root=tmp_path, apopsis_client=apopsis_client)
     return result, stub
 
 
@@ -186,3 +196,63 @@ def test_cli_help_imports_and_exits_zero():
         cwd=PROJECT_ROOT, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert "--config" in result.stdout
+
+
+def test_campaign_rows_carry_apopsis_scores(tmp_path):
+    with ApopsisLoopbackServer() as apopsis:
+        apopsis.state.score_factory = lambda run_id: [
+            {"turn_index": 1, "acceptance": 0.8, "quality": 0.6},
+            {"turn_index": 2, "acceptance": 0.4, "quality": 0.3},
+        ]
+        client = HttpApopsisClient(ApopsisConfig(base_url=apopsis.base_url))
+        result, _ = _run_campaign(
+            tmp_path, config=_config(tmp_path, memory_enabled=[True]),
+            apopsis_client=client)
+
+    row = result.rows[0]
+    assert row["status"] == "completed"
+    assert row["apopsis_status"] == "scored"
+    assert row["apopsis_scored_turns"] == 2
+    assert row["apopsis_acceptance_mean"] == pytest.approx(0.6)
+    assert Path(row["apopsis_scores_path"]).is_file()
+
+
+def test_apopsis_outage_still_leaves_the_cell_completed(tmp_path):
+    with ApopsisLoopbackServer() as apopsis:
+        apopsis.state.status_sequence = [500] * 10
+        client = HttpApopsisClient(ApopsisConfig(
+            base_url=apopsis.base_url, max_retries=0))
+        result, _ = _run_campaign(
+            tmp_path, config=_config(tmp_path, memory_enabled=[True]),
+            apopsis_client=client)
+
+    row = result.rows[0]
+    assert row["status"] == "completed"
+    assert row["apopsis_status"] == "failed"
+    assert row["apopsis_error"]
+
+
+def test_a_bad_apopsis_config_aborts_before_any_cell(tmp_path):
+    config = _config(tmp_path, apopsis={"base_url": "",
+                                        "transport": "servlet"})
+    with pytest.raises(CampaignError):
+        run_campaign(config, client=None, project_root=tmp_path)
+    assert not (tmp_path / "campaign").exists()
+
+
+def test_partial_apopsis_submission_is_reported_on_the_row(tmp_path):
+    with ServletLoopbackServer() as apopsis:
+        apopsis.state.fail_on = "PositionServlet"
+        apopsis.state.fail_at_call = 2
+        client = ServletApopsisClient(ApopsisConfig(
+            base_url=apopsis.base_url, transport="servlet",
+            username="alice", password="pw"))
+        result, _ = _run_campaign(
+            tmp_path, config=_config(tmp_path, memory_enabled=[True]),
+            apopsis_client=client)
+
+    row = result.rows[0]
+    assert row["status"] == "completed"
+    assert row["apopsis_status"] == "partial"
+    assert row["apopsis_import_id"]
+    assert row["apopsis_error"]

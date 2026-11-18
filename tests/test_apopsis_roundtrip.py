@@ -160,3 +160,17 @@ def test_apopsis_roundtrip_cli_round_trips_against_loopback(run_dir):
             cwd=PROJECT_ROOT, capture_output=True, text=True, env=env)
     assert result.returncode == 0, result.stderr
     assert "scores: 1" in result.stdout
+
+
+def test_a_refresh_with_no_new_scores_keeps_the_existing_scores(run_dir):
+    with ApopsisLoopbackServer() as server:
+        server.state.scores[RUN_ID] = [{"turn_index": 1, "acceptance": 0.8}]
+        client = HttpApopsisClient(ApopsisConfig(base_url=server.base_url))
+        first = roundtrip_run(run_dir, client, user_id="alice")
+        server.state.scores[RUN_ID] = []
+        second = roundtrip_run(run_dir, client, user_id="alice")
+
+    assert first.scores_path is not None
+    assert second.scores_path == first.scores_path
+    assert second.receipt.status == "scored"
+    assert any("retained" in warning for warning in second.warnings)

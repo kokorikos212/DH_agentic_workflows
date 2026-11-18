@@ -34,6 +34,8 @@ class ApopsisLoopbackState:
         self.imports: Dict[str, Dict[str, Any]] = {}
         self.scores: Dict[str, List[Dict[str, Any]]] = {}
         self.score_factory: Optional[Callable[[str], List[Dict[str, Any]]]] = None
+        self.contract_override: str = ""
+        self.scores_run_id: Optional[str] = None
         self.status_sequence: List[int] = []
         self.pending_count: int = 0
         self.malformed: bool = False
@@ -132,7 +134,7 @@ class _ApopsisHandler(BaseHTTPRequestHandler):
             if isinstance(item, dict) and "turn_index" in item
         }
         response = {
-            "contract": _CONTRACT,
+            "contract": state.contract_override or _CONTRACT,
             "import_id": f"import-{len(state.imports) + 1}",
             "run_id": run_id,
             "positions": positions,
@@ -167,7 +169,8 @@ class _ApopsisHandler(BaseHTTPRequestHandler):
                   if state.score_factory is not None
                   else state.scores.get(run_id, []))
         self._send_json(200, {
-            "run_id": run_id,
+            "run_id": (state.scores_run_id
+                       if state.scores_run_id is not None else run_id),
             "scores": scores,
             "unmatched": [],
         })

@@ -278,3 +278,26 @@ def test_package_exports_the_client_surface():
         client_from_config, fetch_and_attach_scores, roundtrip_run,
         submit_run)
     assert APOPSIS_RECEIPT_NAME == "apopsis_receipt.json"
+
+
+def test_a_foreign_contract_is_a_contract_error():
+    with ApopsisLoopbackServer() as server:
+        server.state.contract_override = "apopsis-client-v9"
+        client = HttpApopsisClient(ApopsisConfig(base_url=server.base_url))
+        with pytest.raises(ApopsisContractError):
+            client.submit({"run_id": "run-1", "positions": []})
+
+
+def test_scores_for_another_run_are_a_contract_error():
+    with ApopsisLoopbackServer() as server:
+        server.state.scores_run_id = "run-2"
+        server.state.scores["run-1"] = [{"turn_index": 1, "acceptance": 0.5}]
+        client = HttpApopsisClient(ApopsisConfig(base_url=server.base_url))
+        submission = client.submit({"run_id": "run-1", "positions": []})
+        with pytest.raises(ApopsisContractError):
+            client.fetch_scores(submission)
+
+
+def test_a_base_url_with_embedded_credentials_is_rejected():
+    with pytest.raises(ApopsisConfigError):
+        ApopsisConfig(base_url="https://user:pass@host").validate()

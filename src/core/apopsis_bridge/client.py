@@ -15,12 +15,13 @@ import time
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Mapping, Optional, Tuple
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import requests
 
 from .compiler import (
     APOPSIS_PAYLOAD_NAME,
+    SCORES_NAME,
     _write_payload,
     attach_apopsis_scores,
     compile_apopsis_bundle,
@@ -191,6 +192,10 @@ class ApopsisConfig:
         if scheme not in ("http", "https"):
             raise ApopsisConfigError(
                 "base URL must start with http:// or https://")
+        parsed = urlsplit(self.base_url.strip())
+        if parsed.username or parsed.password:
+            raise ApopsisConfigError(
+                "base URL must not embed credentials")
         if self.transport not in _TRANSPORTS:
             raise ApopsisConfigError(
                 f"transport must be one of {_TRANSPORTS}")
@@ -303,6 +308,9 @@ class HttpApopsisClient:
         response = self._request(
             "POST", "/imports", data=body, headers=headers)
         data = self._json(response, "submit")
+        if data.get("contract") != APOPSIS_CONTRACT:
+            raise ApopsisContractError(
+                f"unexpected Apopsis contract {data.get('contract')!r}")
         import_id = data.get("import_id")
         if not isinstance(import_id, str) or not import_id:
             raise ApopsisContractError("submit response has no import_id")
@@ -359,6 +367,11 @@ class HttpApopsisClient:
                 time.sleep(min(delay, max(0.0, deadline - time.monotonic())))
                 continue
             data = self._json(response, "scores")
+            response_run = data.get("run_id")
+            if (response_run is not None
+                    and str(response_run) != submission.run_id):
+                raise ApopsisContractError(
+                    "scores response run_id does not match the submission")
             _validate_scores(data)
             result = dict(data)
             result["warnings"] = list(data.get("warnings") or ()) + warnings
@@ -512,6 +525,17 @@ def fetch_and_attach_scores(run_dir: Path, client: Any, *,
     )
     merged_warnings = tuple(sorted(set(receipt.warnings) | set(client_warnings)))
     if not combined:
+        existing_scores = run_dir / SCORES_NAME
+        if existing_scores.is_file():
+            retained = (
+                "score refresh returned no scores; existing scores retained")
+            updated = replace(
+                receipt,
+                warnings=tuple(sorted(
+                    set(merged_warnings) | {retained})),
+            )
+            updated.write(run_dir)
+            return existing_scores
         updated = replace(receipt, warnings=merged_warnings)
         updated.write(run_dir)
         return None

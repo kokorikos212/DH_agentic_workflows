@@ -21,6 +21,8 @@ import app  # noqa: E402,F401 — binds talos_src and the engine roots
 from talos_src.core.apopsis_bridge.client import (  # noqa: E402
     APOPSIS_RECEIPT_NAME,
     ApopsisConfig,
+    ApopsisPartialSubmissionError,
+    ApopsisReceipt,
     HttpApopsisClient,
     fetch_and_attach_scores,
     roundtrip_run,
@@ -30,6 +32,10 @@ from talos_src.core.apopsis_bridge.compiler import (  # noqa: E402
     APOPSIS_PAYLOAD_NAME,
     SCORES_NAME,
 )
+from talos_src.core.apopsis_bridge.servlet import (  # noqa: E402
+    ServletApopsisClient,
+)
+from tests.apopsis_servlet_stub import ServletLoopbackServer  # noqa: E402
 from tests.apopsis_stub import ApopsisLoopbackServer  # noqa: E402
 from tests.test_metric_compiler import RUN_ID, _write_run_folder  # noqa: E402
 
@@ -100,3 +106,22 @@ def test_missing_payload_is_compiled_before_submission(run_dir):
         client = HttpApopsisClient(ApopsisConfig(base_url=server.base_url))
         submit_run(run_dir, client, user_id="alice")
     assert (run_dir / APOPSIS_PAYLOAD_NAME).is_file()
+
+
+def test_partial_receipt_blocks_reuse_but_allows_scores_only(run_dir):
+    with ServletLoopbackServer() as server:
+        server.state.fail_on = "PositionServlet"
+        server.state.fail_at_call = 2
+        server.state.scores = {1: 0.5}
+        client = ServletApopsisClient(ApopsisConfig(
+            base_url=server.base_url, transport="servlet",
+            username="alice", password="pw"))
+        with pytest.raises(ApopsisPartialSubmissionError):
+            roundtrip_run(run_dir, client, user_id="alice")
+        with pytest.raises(ApopsisPartialSubmissionError):
+            submit_run(run_dir, client, user_id="alice")  # no force
+        path = fetch_and_attach_scores(run_dir, client)
+        receipt = ApopsisReceipt.read(run_dir)
+
+    assert path is not None and path.is_file()
+    assert receipt.status == "partial"

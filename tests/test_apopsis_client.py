@@ -23,10 +23,15 @@ from talos_src.core.apopsis_bridge.client import (  # noqa: E402
     ApopsisConfig,
     ApopsisConfigError,
     ApopsisContractError,
+    ApopsisPartialSubmissionError,
     ApopsisTransportError,
     HttpApopsisClient,
     canonical_json_bytes,
 )
+from talos_src.core.apopsis_bridge.servlet import (  # noqa: E402
+    ServletApopsisClient,
+)
+from tests.apopsis_servlet_stub import ServletLoopbackServer  # noqa: E402
 from tests.apopsis_stub import ApopsisLoopbackServer  # noqa: E402
 
 
@@ -157,3 +162,110 @@ def test_duplicate_turn_indices_are_a_contract_error():
         submission = client.submit({"run_id": "run-1", "positions": []})
         with pytest.raises(ApopsisContractError):
             client.fetch_scores(submission)
+
+
+# ── servlet adapter ─────────────────────────────────────────────────────────
+
+def _servlet_payload():
+    return {
+        "run_id": "run-1",
+        "issue": {"label": "Legitimacy?"},
+        "topics": [{"label": "Legitimacy"}, {"label": "Rules"}],
+        "positions": [
+            {"turn_index": 1, "claim": "Claim one.",
+             "target_concept": "Legitimacy"},
+            {"turn_index": 2, "claim": "Claim two.",
+             "target_concept": "Rules"},
+        ],
+        "arguments": [
+            {"from_position": "position:run-1:001", "to": "issue:run-1",
+             "mapping": "objectsTo", "source_relation": "ibis:rebuts",
+             "target": "topic"},
+        ],
+        "votes": [
+            {"turn_index": 1, "vote": "accept", "agent_id": "a"},
+            {"turn_index": 1, "vote": "abstain", "agent_id": "b"},
+        ],
+        "evidence": [],
+    }
+
+
+def test_servlet_creates_the_debate_and_reads_scores():
+    payload = _servlet_payload()
+    with ServletLoopbackServer() as server:
+        server.state.scores = {1: 0.7, 2: 0.2}
+        client = ServletApopsisClient(ApopsisConfig(
+            base_url=server.base_url, transport="servlet",
+            username="alice", password="pw"))
+        submission = client.submit(payload)
+        scores = client.fetch_scores(submission)
+
+    assert set(submission.positions) == {1, 2}
+    assert any(r["path"].endswith("DebateServlet")
+               for r in server.state.requests)
+    assert any(r["path"].endswith("PositionServlet")
+               for r in server.state.requests)
+    assert any(r["path"].endswith("AttackCommentServlet")
+               for r in server.state.requests)
+    assert sum(r["path"].endswith("VoteUpServlet")
+               for r in server.state.requests) == 1
+    assert sum(r["path"].endswith("VoteDownServlet")
+               for r in server.state.requests) == 0
+    assert "abstain" in " ".join(submission.warnings)
+    assert scores["scores"] == [
+        {"turn_index": 1, "acceptance": 0.7},
+        {"turn_index": 2, "acceptance": 0.2},
+    ]
+    assert all("quality" not in item for item in scores["scores"])
+
+
+def test_servlet_login_failure_is_an_auth_error():
+    with ServletLoopbackServer() as server:
+        client = ServletApopsisClient(ApopsisConfig(
+            base_url=server.base_url, transport="servlet",
+            username="alice", password="wrong"))
+        with pytest.raises(ApopsisAuthError):
+            client.submit({"run_id": "run-1", "positions": []})
+    assert not any("PositionServlet" in r["path"]
+                   for r in server.state.requests)
+
+
+def test_servlet_partial_failure_carries_the_mapping():
+    with ServletLoopbackServer() as server:
+        server.state.fail_on = "PositionServlet"
+        server.state.fail_at_call = 2
+        client = ServletApopsisClient(ApopsisConfig(
+            base_url=server.base_url, transport="servlet",
+            username="alice", password="pw"))
+        with pytest.raises(ApopsisPartialSubmissionError) as excinfo:
+            client.submit({"run_id": "run-1", "positions": [
+                {"turn_index": 1, "claim": "One.", "target_concept": "A"},
+                {"turn_index": 2, "claim": "Two.", "target_concept": "B"},
+            ]})
+    assert set(excinfo.value.submission.positions) == {1}
+
+
+def test_servlet_skips_neutral_relations_and_reframe_with_warnings():
+    payload = _servlet_payload()
+    payload["arguments"] = [
+        {"from_position": "position:run-1:001",
+         "to": "position:run-1:002", "mapping": "respondsTo",
+         "source_relation": "ibis:respondsTo", "target": "turn_002",
+         "annotation": None},
+        {"from_position": "position:run-1:001",
+         "to": "position:run-1:002", "mapping": "respondsTo",
+         "source_relation": "ibis:reframes", "target": "turn_002",
+         "annotation": "reframe"},
+    ]
+    with ServletLoopbackServer() as server:
+        client = ServletApopsisClient(ApopsisConfig(
+            base_url=server.base_url, transport="servlet",
+            username="alice", password="pw"))
+        submission = client.submit(payload)
+
+    assert not any("SupportCommentServlet" in r["path"]
+                   for r in server.state.requests)
+    assert not any("AttackCommentServlet" in r["path"]
+                   for r in server.state.requests)
+    assert any("respondsTo" in warning for warning in submission.warnings)
+    assert any("reframe" in warning for warning in submission.warnings)

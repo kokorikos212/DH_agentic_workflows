@@ -26,6 +26,7 @@ import zipfile
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -43,6 +44,7 @@ from talos_src.core.parliament.sessions import (  # noqa: E402
     ParliamentUnavailable,
     PlenarySessionClient,
     parse_session_search_page,
+    parse_session_search_summary,
 )
 from talos_src.core.parliament.transparency import (  # noqa: E402
     TransparencyClient,
@@ -1087,3 +1089,97 @@ def test_streaming_download_handles_the_real_2015_transcripts(tmp_path):
             assert fetched.sha256 == hashlib.sha256(
                 source.read_bytes()).hexdigest().upper()
             assert target.read_bytes()[:5] == b"%PDF-"
+
+
+# ---------------------------------------------------------------------------
+# Corpus-oriented parser and extraction additions
+# ---------------------------------------------------------------------------
+
+def test_session_search_summary_reads_the_real_archived_page():
+    summary = parse_session_search_summary(SESSIONS_HTML.decode("utf-8"))
+    assert summary.total_reported == 6474
+    assert summary.page_no == 1
+    assert summary.pages_reported == 648
+
+
+def test_session_parser_recognises_legacy_doc_and_date_variants():
+    page = (
+        '<html><body><table><tr>'
+        '<td>10/01/2013 (πρωί)</td>'
+        '<td>ΙΕ΄ ΠΕΡΙΟΔΟΣ</td><td>Α΄ Σύνοδος</td>'
+        '<td>Α΄</td><td>Συνεδρίαση Α΄</td>'
+        '<td><a href="/UserFiles/x/es130110.doc">αρχείο κειμένου</a></td>'
+        '<td><a href="/UserFiles/x/es130110.pdf">αρχείο pdf</a></td>'
+        '</tr></table></body></html>')
+    records = parse_session_search_page(page)
+    assert len(records) == 1
+    record = records[0]
+    assert record.session_date == "10/01/2013"
+    assert record.metadata["session_variant"] == "(πρωί)"
+    assert record.doc_transcript_url.endswith("es130110.doc")
+    assert record.pdf_transcript_url.endswith("es130110.pdf")
+    assert record.txt_transcript_url is None
+    formats = [item["format"]
+               for item in record.metadata["transcript_candidates"]]
+    assert formats == ["doc", "pdf"]
+    assert record.session_id.startswith("SYN_10012013_")
+
+
+def test_session_page_two_sends_page_no_and_keeps_the_summary():
+    with serve(lambda path, seen: Response(
+            body=SESSIONS_HTML,
+            headers={"Content-Type": "text/html; charset=utf-8"})) as (base,
+                                                                      seen):
+        client = PlenarySessionClient(base_url=base, timeout=5)
+        page = client.search_sessions_page(
+            date_from="01/01/2013", date_to="31/12/2013", page=2,
+            max_results=10, deep_scrape=False)
+        assert query_of(seen[0])["pageNo"] == ["2"]
+        assert page.page_no == 2
+        assert page.total_reported == 6474
+        assert page.pages_reported == 648
+
+
+def test_save_document_subdir_lands_under_the_year(tmp_path):
+    saved = documents.save_document(
+        tmp_path, slug="session-1", filename="transcript.txt",
+        source_url="https://www.hellenicparliament.gr/x.txt",
+        content=b"hello world\n", subdir="raw/2013", extract=True,
+        ocr=False)
+    assert saved.directory == (
+        tmp_path / "sources" / "parliament" / "raw" / "2013" / "session-1")
+    assert (saved.directory / "transcript.txt").is_file()
+
+
+def test_save_document_rejects_subdir_escape(tmp_path):
+    with pytest.raises(ValueError, match="subdir"):
+        documents.save_document(
+            tmp_path, slug="session-1", filename="transcript.txt",
+            source_url="https://www.hellenicparliament.gr/x.txt",
+            content=b"hello\n", subdir="../outside", extract=False)
+
+
+def test_pdf_mode_raw_is_passed_to_pdftotext(monkeypatch):
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        return SimpleNamespace(
+            returncode=0, stdout=b"hello " * 200, stderr=b"")
+
+    monkeypatch.setattr(documents.shutil, "which",
+                        lambda name: "/usr/bin/pdftotext")
+    monkeypatch.setattr(documents.subprocess, "run", fake_run)
+    text, warning = documents.extract_text(
+        FIXTURES / "es20150715.pdf", ocr=False, pdf_mode="raw")
+    assert text.startswith("hello")
+    assert warning == ""
+    assert "-raw" in calls[0]
+    assert "-layout" not in calls[0]
+
+
+def test_ocr_disabled_reports_skipped_pages_on_the_real_2015_pdf():
+    result = documents.extract_document(
+        FIXTURES / "es20150715.pdf", ocr=False, pdf_mode="raw")
+    assert result.ocr_skipped_pages
+    assert "OCR is disabled" in result.warning

@@ -18,6 +18,7 @@ through the saved ``HF_TOKEN``, with a per-page cache for resuming.
 from .documents import (
     HashMismatchError,
     SavedDocument,
+    extract_document,
     extract_text,
     safe_filename,
     safe_slug,
@@ -28,7 +29,10 @@ from .sessions import (
     ParliamentSessionRecord,
     ParliamentUnavailable,
     PlenarySessionClient,
+    SearchSummary,
+    SessionSearchPage,
     parse_session_search_page,
+    parse_session_search_summary,
 )
 from .transparency import (
     SOURCE,
@@ -50,6 +54,7 @@ __all__ = [
     "parse_api_date",
     "HashMismatchError",
     "SavedDocument",
+    "extract_document",
     "extract_text",
     "safe_filename",
     "safe_slug",
@@ -58,5 +63,8 @@ __all__ = [
     "ParliamentSessionRecord",
     "ParliamentUnavailable",
     "PlenarySessionClient",
+    "SearchSummary",
+    "SessionSearchPage",
     "parse_session_search_page",
+    "parse_session_search_summary",
 ]

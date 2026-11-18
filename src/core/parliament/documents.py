@@ -141,7 +141,8 @@ def extract_text(path: Path, *, user_id: str = "", ocr: bool = True,
                  ocr_page: Optional[Callable[[Path, int], str]] = None,
                  ocr_cache_dir: Optional[Path] = None,
                  on_event: Optional[ExtractionEvent] = None,
-                 on_page: Optional[PageEvent] = None) -> Tuple[str, str]:
+                 on_page: Optional[PageEvent] = None,
+                 pdf_mode: str = "layout") -> Tuple[str, str]:
     """Return ``(text, warning)`` for a saved document.
 
     A warning is returned (with empty text) for every unsupported or failed
@@ -152,7 +153,7 @@ def extract_text(path: Path, *, user_id: str = "", ocr: bool = True,
     result = extract_document(
         path, user_id=user_id, ocr=ocr, ocr_max_pages=ocr_max_pages,
         ocr_page=ocr_page, ocr_cache_dir=ocr_cache_dir,
-        on_event=on_event, on_page=on_page)
+        on_event=on_event, on_page=on_page, pdf_mode=pdf_mode)
     return result.text, result.warning
 
 
@@ -161,11 +162,14 @@ def extract_document(path: Path, *, user_id: str = "", ocr: bool = True,
                      ocr_page: Optional[Callable[[Path, int], str]] = None,
                      ocr_cache_dir: Optional[Path] = None,
                      on_event: Optional[ExtractionEvent] = None,
-                     on_page: Optional[PageEvent] = None) -> ExtractedText:
+                     on_page: Optional[PageEvent] = None,
+                     pdf_mode: str = "layout") -> ExtractedText:
     """Extract text from ``path``, OCR-ing low-text PDF pages.
 
     The OCR fallback is page-level: a PDF whose text layer covers the body
     but whose vote protocols are scanned images still gets those pages read.
+    ``pdf_mode="raw"`` asks ``pdftotext`` for reading order instead of page
+    layout; official two-column transcripts need it.
     """
     path = Path(path)
     suffix = path.suffix.lower()
@@ -173,7 +177,7 @@ def extract_document(path: Path, *, user_id: str = "", ocr: bool = True,
         return _extract_pdf(
             path, user_id=user_id, ocr=ocr, ocr_max_pages=ocr_max_pages,
             ocr_page=ocr_page, ocr_cache_dir=ocr_cache_dir,
-            on_event=on_event, on_page=on_page)
+            on_event=on_event, on_page=on_page, pdf_mode=pdf_mode)
     if suffix == ".docx":
         text, warning = _extract_docx(path)
     elif suffix in (".txt", ".md", ".csv", ".json", ".xml", ".log"):
@@ -195,7 +199,10 @@ def _extract_pdf(
         ocr_page: Optional[Callable[[Path, int], str]] = None,
         ocr_cache_dir: Optional[Path] = None,
         on_event: Optional[ExtractionEvent] = None,
-        on_page: Optional[PageEvent] = None) -> ExtractedText:
+        on_page: Optional[PageEvent] = None,
+        pdf_mode: str = "layout") -> ExtractedText:
+    if pdf_mode not in ("layout", "raw"):
+        raise ValueError("pdf_mode must be 'layout' or 'raw'")
     binary = shutil.which("pdftotext")
     if not binary:
         _notify_event(on_event, "warning", "pdftotext unavailable",
@@ -204,9 +211,10 @@ def _extract_pdf(
             "pdftotext is not installed, so the PDF was saved but its "
             "text was not extracted. Install poppler-utils "
             "(pdftotext) and call this tool again."))
+    mode_flag = "-raw" if pdf_mode == "raw" else "-layout"
     try:
         process = subprocess.run(
-            [binary, "-layout", "-enc", "UTF-8", str(path), "-"],
+            [binary, mode_flag, "-enc", "UTF-8", str(path), "-"],
             capture_output=True, timeout=120, check=False)
     except subprocess.TimeoutExpired:
         _notify_event(on_event, "warning", "pdftotext timed out", {})
@@ -242,7 +250,8 @@ def _extract_pdf(
     if not ocr:
         return ExtractedText(text, (
             f"{len(flagged)} page(s) have no text layer; OCR is disabled. "
-            "Call this tool again with ocr=true to transcribe them."))
+            "Call this tool again with ocr=true to transcribe them."),
+            (), tuple(flagged))
 
     result = pdf_ocr.fill_scanned_pages(
         path, pages, user_id=user_id, max_pages=ocr_max_pages,
@@ -387,7 +396,9 @@ def save_document(project_dir: Path, *, slug: str, filename: str,
                   ocr_max_pages: int = pdf_ocr.DEFAULT_MAX_PAGES,
                   ocr_page: Optional[Callable[[Path, int], str]] = None,
                   on_event: Optional[ExtractionEvent] = None,
-                  on_page: Optional[PageEvent] = None
+                  on_page: Optional[PageEvent] = None,
+                  subdir: str = "",
+                  pdf_mode: str = "layout",
                   ) -> SavedDocument:
     """Write a document atomically, verify its digest and extract its text.
 
@@ -403,9 +414,23 @@ def save_document(project_dir: Path, *, slug: str, filename: str,
     """
     if (content is None) == (source_path is None):
         raise ValueError("provide exactly one of content or source_path")
+    if pdf_mode not in ("layout", "raw"):
+        raise ValueError("pdf_mode must be 'layout' or 'raw'")
 
     project_dir = Path(project_dir).resolve()
-    directory = project_dir / "sources" / "parliament" / safe_slug(slug)
+    parliament_root = (project_dir / "sources" / "parliament").resolve()
+    base = parliament_root
+    if subdir:
+        raw_subdir = str(subdir).strip()
+        if Path(raw_subdir).is_absolute():
+            raise ValueError("subdir must be relative to sources/parliament")
+        parts = [part for part in re.split(r"[\\/]+", raw_subdir) if part]
+        if not parts or any(part in (".", "..") for part in parts):
+            raise ValueError("subdir must not contain '.' or '..'")
+        base = base.joinpath(*(safe_slug(part) for part in parts))
+    directory = (base / safe_slug(slug)).resolve()
+    if not directory.is_relative_to(parliament_root):
+        raise ValueError("the document directory escapes sources/parliament")
     directory.mkdir(parents=True, exist_ok=True)
 
     source = Path(source_path).resolve() if source_path is not None else None
@@ -465,7 +490,7 @@ def save_document(project_dir: Path, *, slug: str, filename: str,
             file_path, user_id=user_id, ocr=ocr,
             ocr_max_pages=ocr_max_pages, ocr_page=ocr_page,
             ocr_cache_dir=directory / "ocr" / actual,
-            on_event=on_event, on_page=on_page)
+            on_event=on_event, on_page=on_page, pdf_mode=pdf_mode)
         text, warning = extraction.text, extraction.warning
         ocr_pages = extraction.ocr_pages
         ocr_skipped = extraction.ocr_skipped_pages
@@ -497,6 +522,7 @@ def save_document(project_dir: Path, *, slug: str, filename: str,
         "text_chars": len(text),
         "warning": warning,
         "ocr": ocr_record,
+        "pdf_mode": pdf_mode,
     })
     metadata_path.write_text(
         json.dumps(record, ensure_ascii=False, indent=2, default=str),

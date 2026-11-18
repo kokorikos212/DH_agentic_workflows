@@ -12,6 +12,10 @@ starlette==0.37.2
 uvicorn>=0.30.0
 python-multipart>=0.0.9
 
+# ── Parliament archive clients ───────────────────────────────────────────────
+requests==2.32.5
+beautifulsoup4==4.13.4
+
 # ── Data & knowledge graph ───────────────────────────────────────────────────
 pandas==2.3.3
 numpy==2.2.6

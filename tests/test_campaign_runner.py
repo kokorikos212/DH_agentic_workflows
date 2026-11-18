@@ -256,3 +256,15 @@ def test_partial_apopsis_submission_is_reported_on_the_row(tmp_path):
     assert row["apopsis_status"] == "partial"
     assert row["apopsis_import_id"]
     assert row["apopsis_error"]
+
+
+def test_run_campaign_cli_lists_the_apopsis_flags():
+    import subprocess
+
+    result = subprocess.run(
+        [sys.executable, "scripts/run_campaign.py", "--help"],
+        cwd=PROJECT_ROOT, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    for flag in ("--apopsis-base-url", "--apopsis-transport",
+                 "--apopsis-category"):
+        assert flag in result.stdout

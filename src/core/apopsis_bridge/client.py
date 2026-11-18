@@ -186,10 +186,11 @@ class ApopsisConfig:
 
     def validate(self) -> None:
         if not isinstance(self.base_url, str) or not self.base_url.strip():
-            raise ApopsisConfigError("base_url is required")
+            raise ApopsisConfigError("base URL is required")
         scheme = self.base_url.strip().split("://", 1)[0].lower()
         if scheme not in ("http", "https"):
-            raise ApopsisConfigError("base_url must start with http:// or https://")
+            raise ApopsisConfigError(
+                "base URL must start with http:// or https://")
         if self.transport not in _TRANSPORTS:
             raise ApopsisConfigError(
                 f"transport must be one of {_TRANSPORTS}")

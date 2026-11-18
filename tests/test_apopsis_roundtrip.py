@@ -8,6 +8,8 @@ server. Nothing here mocks ``requests`` or the filesystem.
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -125,3 +127,36 @@ def test_partial_receipt_blocks_reuse_but_allows_scores_only(run_dir):
 
     assert path is not None and path.is_file()
     assert receipt.status == "partial"
+
+
+# ── CLI ─────────────────────────────────────────────────────────────────────
+
+def test_apopsis_roundtrip_cli_help_exits_zero():
+    result = subprocess.run(
+        [sys.executable, "scripts/apopsis_roundtrip.py", "--help"],
+        cwd=PROJECT_ROOT, capture_output=True, text=True)
+    assert result.returncode == 0
+    assert "--run-dir" in result.stdout
+
+
+def test_apopsis_roundtrip_cli_rejects_a_missing_base_url(run_dir):
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith("APOPSIS_")}
+    result = subprocess.run(
+        [sys.executable, "scripts/apopsis_roundtrip.py",
+         "--run-dir", str(run_dir), "--user-id", "alice"],
+        cwd=PROJECT_ROOT, capture_output=True, text=True, env=env)
+    assert result.returncode == 1
+    assert "base URL" in (result.stdout + result.stderr)
+
+
+def test_apopsis_roundtrip_cli_round_trips_against_loopback(run_dir):
+    with ApopsisLoopbackServer() as server:
+        server.state.scores[RUN_ID] = [{"turn_index": 1, "acceptance": 0.5}]
+        env = dict(os.environ, APOPSIS_BASE_URL=server.base_url)
+        result = subprocess.run(
+            [sys.executable, "scripts/apopsis_roundtrip.py",
+             "--run-dir", str(run_dir), "--user-id", "alice"],
+            cwd=PROJECT_ROOT, capture_output=True, text=True, env=env)
+    assert result.returncode == 0, result.stderr
+    assert "scores: 1" in result.stdout

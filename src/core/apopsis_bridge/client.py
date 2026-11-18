@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import time
 from dataclasses import dataclass
 from typing import Any, Mapping, Optional, Tuple
 from urllib.parse import quote
@@ -137,6 +138,43 @@ class ApopsisConfig:
         return cls(**values)
 
 
+def _retry_after(response: requests.Response) -> Optional[float]:
+    value = response.headers.get("Retry-After")
+    if value is None:
+        return None
+    try:
+        return max(0.0, float(value))
+    except (TypeError, ValueError):
+        return None
+
+
+def _validate_scores(data: Mapping[str, Any]) -> None:
+    scores = data.get("scores")
+    unmatched = data.get("unmatched", [])
+    if not isinstance(scores, list):
+        raise ApopsisContractError("scores response has no scores list")
+    if not isinstance(unmatched, list):
+        raise ApopsisContractError("scores response has no unmatched list")
+    seen = set()
+    for item in list(scores) + list(unmatched):
+        if not isinstance(item, Mapping):
+            raise ApopsisContractError("each score must be a JSON object")
+        turn_index = item.get("turn_index")
+        if isinstance(turn_index, bool) or not isinstance(turn_index, int):
+            raise ApopsisContractError(
+                "each score needs an integer turn_index")
+        for key in ("acceptance", "quality"):
+            value = item.get(key)
+            if value is None:
+                continue
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ApopsisScoreError(f"{key} is not numeric")
+        if turn_index in seen:
+            raise ApopsisContractError(
+                f"duplicate score for turn_index {turn_index}")
+        seen.add(turn_index)
+
+
 class HttpApopsisClient:
     """The canonical JSON-over-HTTP client."""
 
@@ -192,39 +230,81 @@ class HttpApopsisClient:
         if self.config.token:
             headers["Authorization"] = f"Bearer {self.config.token}"
         path = f"/imports/{quote(submission.import_id, safe='')}/scores"
-        response = self._request(
-            "GET", path, params={"run_id": submission.run_id},
-            headers=headers)
-        if response.status_code == 202:
-            raise ApopsisContractError("scores are still pending")
-        data = self._json(response, "scores")
-        if not isinstance(data.get("scores"), list):
-            raise ApopsisContractError("scores response has no scores list")
-        return data
+        warnings = []
+        deadline = time.monotonic() + self.config.score_wait_s
+        while True:
+            response = self._request(
+                "GET", path, params={"run_id": submission.run_id},
+                headers=headers)
+            if response.status_code == 202:
+                pending = self._json(response, "scores")
+                if time.monotonic() >= deadline:
+                    warnings.append("scores were still pending when the wait expired")
+                    return {
+                        "run_id": submission.run_id,
+                        "scores": [],
+                        "unmatched": [],
+                        "warnings": warnings,
+                    }
+                retry_after = pending.get("retry_after_s")
+                if retry_after is None:
+                    delay = 0.1
+                else:
+                    try:
+                        delay = max(0.01, min(5.0, float(retry_after)))
+                    except (TypeError, ValueError):
+                        delay = 0.1
+                time.sleep(min(delay, max(0.0, deadline - time.monotonic())))
+                continue
+            data = self._json(response, "scores")
+            _validate_scores(data)
+            result = dict(data)
+            result["warnings"] = list(data.get("warnings") or ()) + warnings
+            return result
 
     # ── transport ───────────────────────────────────────────────────────────
 
     def _request(self, method: str, path: str, *, data: Any = None,
                  params: Optional[Mapping[str, Any]] = None,
                  headers: Optional[Mapping[str, str]] = None) -> requests.Response:
-        try:
-            response = self._session.request(
-                method, self.base_url + path, data=data, params=params,
-                headers=headers, timeout=self.config.timeout_s,
-                allow_redirects=False)
-        except requests.RequestException as exc:
-            raise ApopsisTransportError(
-                f"{method} {path} failed: {exc}") from exc
-        if response.status_code in (401, 403):
-            raise ApopsisAuthError(
-                f"{method} {path} rejected the credentials")
-        if response.status_code >= 500:
-            raise ApopsisTransportError(
-                f"{method} {path} returned {response.status_code}")
-        if response.status_code >= 400:
-            raise ApopsisContractError(
-                f"{method} {path} returned {response.status_code}")
-        return response
+        attempts = self.config.max_retries + 1
+        last_error: Optional[Exception] = None
+        for attempt in range(attempts):
+            try:
+                response = self._session.request(
+                    method, self.base_url + path, data=data, params=params,
+                    headers=headers, timeout=self.config.timeout_s,
+                    allow_redirects=False)
+            except requests.RequestException as exc:
+                last_error = exc
+                if attempt + 1 >= attempts:
+                    raise ApopsisTransportError(
+                        f"{method} {path} failed: {exc}") from exc
+                self._sleep(attempt, None)
+                continue
+            status = response.status_code
+            if status in (401, 403):
+                raise ApopsisAuthError(
+                    f"{method} {path} rejected the credentials")
+            if status == 429 or status >= 500:
+                if attempt + 1 >= attempts:
+                    raise ApopsisTransportError(
+                        f"{method} {path} returned {status}")
+                self._sleep(attempt, _retry_after(response))
+                continue
+            if status >= 400:
+                raise ApopsisContractError(
+                    f"{method} {path} returned {status}")
+            return response
+        raise ApopsisTransportError(
+            f"{method} {path} failed: {last_error}")
+
+    def _sleep(self, attempt: int, retry_after: Optional[float]) -> None:
+        if retry_after is not None:
+            delay = max(0.01, min(5.0, retry_after))
+        else:
+            delay = min(5.0, 0.5 * (2 ** attempt))
+        time.sleep(delay)
 
     def _json(self, response: requests.Response, action: str) -> Mapping[str, Any]:
         try:

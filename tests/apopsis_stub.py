@@ -107,12 +107,12 @@ class _ApopsisHandler(BaseHTTPRequestHandler):
 
     def _handle_submit(self) -> None:
         state = self.server.state
-        if not self._guard():
-            return
         payload = self._read_json()
         if payload is None:
             return
         self._record(payload)
+        if not self._guard():
+            return
         key = _canonical_bytes(payload)
         import hashlib
         digest = hashlib.sha256(key).hexdigest()
@@ -148,9 +148,9 @@ class _ApopsisHandler(BaseHTTPRequestHandler):
 
     def _handle_scores(self, import_id: str) -> None:
         state = self.server.state
+        self._record({"import_id": import_id, "path": self.path})
         if not self._guard():
             return
-        self._record({"import_id": import_id, "path": self.path})
         record = next(
             (item for item in state.imports.values()
              if item["import_id"] == import_id),

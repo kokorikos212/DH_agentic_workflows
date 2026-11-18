@@ -1,5 +1,26 @@
 """Post-hoc Apopsis bridge for completed Talos deliberation runs."""
 
+from .client import (
+    APOPSIS_CONTRACT,
+    APOPSIS_RECEIPT_NAME,
+    ApopsisAuthError,
+    ApopsisClientError,
+    ApopsisConfig,
+    ApopsisConfigError,
+    ApopsisContractError,
+    ApopsisPartialSubmissionError,
+    ApopsisReceipt,
+    ApopsisScoreError,
+    ApopsisSubmission,
+    ApopsisTransportError,
+    HttpApopsisClient,
+    RoundTripResult,
+    canonical_json_bytes,
+    client_from_config,
+    fetch_and_attach_scores,
+    roundtrip_run,
+    submit_run,
+)
 from .compiler import (
     APOPSIS_PAYLOAD_NAME,
     SCORES_NAME,
@@ -7,11 +28,32 @@ from .compiler import (
     attach_apopsis_scores,
     compile_apopsis_bundle,
 )
+from .servlet import ServletApopsisClient
 
 __all__ = [
+    "APOPSIS_CONTRACT",
     "APOPSIS_PAYLOAD_NAME",
+    "APOPSIS_RECEIPT_NAME",
     "SCORES_NAME",
+    "ApopsisAuthError",
     "ApopsisBridgeError",
+    "ApopsisClientError",
+    "ApopsisConfig",
+    "ApopsisConfigError",
+    "ApopsisContractError",
+    "ApopsisPartialSubmissionError",
+    "ApopsisReceipt",
+    "ApopsisScoreError",
+    "ApopsisSubmission",
+    "ApopsisTransportError",
+    "HttpApopsisClient",
+    "RoundTripResult",
+    "ServletApopsisClient",
     "attach_apopsis_scores",
+    "canonical_json_bytes",
+    "client_from_config",
     "compile_apopsis_bundle",
+    "fetch_and_attach_scores",
+    "roundtrip_run",
+    "submit_run",
 ]

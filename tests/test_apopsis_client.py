@@ -269,3 +269,12 @@ def test_servlet_skips_neutral_relations_and_reframe_with_warnings():
                    for r in server.state.requests)
     assert any("respondsTo" in warning for warning in submission.warnings)
     assert any("reframe" in warning for warning in submission.warnings)
+
+
+def test_package_exports_the_client_surface():
+    from talos_src.core.apopsis_bridge import (
+        APOPSIS_RECEIPT_NAME, ApopsisConfig, ApopsisReceipt,
+        HttpApopsisClient, RoundTripResult, ServletApopsisClient,
+        client_from_config, fetch_and_attach_scores, roundtrip_run,
+        submit_run)
+    assert APOPSIS_RECEIPT_NAME == "apopsis_receipt.json"

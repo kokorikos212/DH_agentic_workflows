@@ -20,6 +20,7 @@ Two changes are deliberate:
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 import time
@@ -43,7 +44,7 @@ USER_AGENT = (
     "AppleWebKit/537.36 (KHTML, like Gecko) "
     "Chrome/124.0.0.0 Safari/537.36"
 )
-_DATE_RE = re.compile(r"^\d{2}/\d{2}/\d{4}$")
+_DATE_RE = re.compile(r"^\d{2}/\d{2}/\d{4}(?:\s*\([^)]*\))?$")
 
 
 class ParliamentUnavailable(RuntimeError):
@@ -70,6 +71,8 @@ class ParliamentSessionRecord:
     session_details_url: str
     pdf_transcript_url: Optional[str] = None
     txt_transcript_url: Optional[str] = None
+    docx_transcript_url: Optional[str] = None
+    doc_transcript_url: Optional[str] = None
     broadcast_video_url: Optional[str] = None
     metadata: Dict[str, Any] = field(default_factory=dict)
 
@@ -77,18 +80,83 @@ class ParliamentSessionRecord:
         return asdict(self)
 
 
+@dataclass(frozen=True)
+class SearchSummary:
+    """The result-count header of one archive search page."""
+
+    total_reported: Optional[int] = None
+    page_no: Optional[int] = None
+    pages_reported: Optional[int] = None
+
+
+@dataclass(frozen=True)
+class SessionSearchPage:
+    """One parsed archive page plus the pagination summary it carried."""
+
+    records: List[ParliamentSessionRecord]
+    total_reported: Optional[int] = None
+    pages_reported: Optional[int] = None
+    page_no: int = 1
+    search_url: str = ""
+
+
+_FILE_SUFFIX_RE = re.compile(r"\.(pdf|docx|doc|txt|rtf)$", re.IGNORECASE)
+_SUMMARY_RE = re.compile(
+    r"Βρέθηκαν\s+([\d.,\s]+?)\s+συνεδριάσεις"
+    r"(?:\s*\|\s*Σελίδα\s+(\d+)\s+από\s+(\d+))?")
+_ROWS_RE = re.compile(
+    r"Εγγραφές:\s*(\d+)\s*-\s*(\d+)\s*από\s*([\d.,\s]+)")
+
+
+def _file_format(url: str) -> str:
+    """Return the transcript file suffix of ``url`` (``pdf``, ``docx``, ...)."""
+    match = _FILE_SUFFIX_RE.search(urlparse(url).path or "")
+    return match.group(1).lower() if match else ""
+
+
+def _as_int(raw: str) -> Optional[int]:
+    digits = re.sub(r"\D", "", raw or "")
+    return int(digits) if digits else None
+
+
+def parse_session_search_summary(
+        page: str | BeautifulSoup) -> SearchSummary:
+    """Read ``Βρέθηκαν N συνεδριάσεις | Σελίδα P από T`` from a results page.
+
+    Missing numbers are returned as ``None``; the caller decides whether to
+    fall back to following the pager links or stop on an empty page.
+    """
+    soup = (BeautifulSoup(page, "html.parser")
+            if isinstance(page, str) else page)
+    text = soup.get_text(" ", strip=True)
+    match = _SUMMARY_RE.search(text)
+    if match:
+        return SearchSummary(
+            total_reported=_as_int(match.group(1)),
+            page_no=int(match.group(2)) if match.group(2) else None,
+            pages_reported=int(match.group(3)) if match.group(3) else None,
+        )
+    rows = _ROWS_RE.search(text)
+    if rows:
+        return SearchSummary(total_reported=_as_int(rows.group(3)))
+    return SearchSummary()
+
+
 def format_session_date(value: str) -> str:
     """Normalize ISO or Greek dates to ``DD/MM/YYYY``; reject the rest."""
     return format_api_date(value)
 
 
-def _extract_session_id(details_url: str, fallback_date: str) -> str:
+def _extract_session_id(details_url: str, fallback_date: str,
+                        context: str = "") -> str:
     parsed = urlparse(details_url or "")
     params = parse_qs(parsed.query)
     if "sessionRecord" in params and params["sessionRecord"]:
         return params["sessionRecord"][0]
     cleaned = "".join(filter(str.isalnum, fallback_date or ""))
-    return f"SYN_{cleaned}" if cleaned else "SYN_UNKNOWN"
+    digest = hashlib.sha1(
+        f"{fallback_date}|{context}".encode("utf-8")).hexdigest()[:10]
+    return f"SYN_{cleaned}_{digest}" if cleaned else f"SYN_UNKNOWN_{digest}"
 
 
 def _looks_like_results_page(soup: BeautifulSoup) -> bool:
@@ -124,9 +192,11 @@ def parse_session_search_page(
         cols = row.find_all("td")
         if not cols:
             continue
-        session_date = cols[0].get_text(" ", strip=True)
-        if not _DATE_RE.match(session_date):
+        session_date_raw = cols[0].get_text(" ", strip=True)
+        if not _DATE_RE.match(session_date_raw):
             continue
+        session_date = session_date_raw[:10]
+        session_variant = session_date_raw[10:].strip()
         links = row.find_all("a", href=True)
         if not links:
             continue
@@ -135,7 +205,22 @@ def parse_session_search_page(
         session_number = ""
         pdf_url: Optional[str] = None
         txt_url: Optional[str] = None
+        docx_url: Optional[str] = None
+        doc_url: Optional[str] = None
         video_url: Optional[str] = None
+        candidates: List[Dict[str, str]] = []
+        seen_candidates: set[tuple[str, str]] = set()
+
+        def add_candidate(fmt: str, url: str, label: str,
+                          source: str = "row") -> None:
+            key = (fmt, url)
+            if not url or key in seen_candidates:
+                return
+            seen_candidates.add(key)
+            candidates.append({
+                "format": fmt, "url": url,
+                "label": label, "source": source,
+            })
 
         for anchor in links:
             href = str(anchor.get("href") or "").strip()
@@ -144,19 +229,35 @@ def parse_session_search_page(
             text = anchor.get_text(" ", strip=True)
             lowered = text.lower()
             full_url = urljoin(base_url + "/", href)
+            file_format = _file_format(full_url)
 
-            if "sessionrecord" in href.lower():
+            if file_format == "pdf":
+                pdf_url = pdf_url or full_url
+                add_candidate("pdf", full_url, text)
+            elif file_format == "docx":
+                docx_url = docx_url or full_url
+                txt_url = txt_url or full_url
+                add_candidate("docx", full_url, text)
+            elif file_format == "txt":
+                txt_url = txt_url or full_url
+                add_candidate("txt", full_url, text)
+            elif file_format == "doc":
+                doc_url = doc_url or full_url
+                add_candidate("doc", full_url, text)
+            elif file_format == "rtf":
+                add_candidate("rtf", full_url, text)
+            elif "pdf" in lowered:
+                pdf_url = pdf_url or full_url
+                add_candidate("pdf", full_url, text)
+            elif "sessionrecord" in href.lower():
                 details_url = full_url
                 session_number = text
-            elif (href.lower().split("?", 1)[0].endswith(".pdf")
-                  or "pdf" in lowered):
-                pdf_url = full_url
-            elif (href.lower().split("?", 1)[0].endswith((".txt", ".docx"))
-                  or "αρχείο κειμένου" in lowered):
-                txt_url = full_url
             elif ("youtube.com" in href or "youtu.be" in href
                   or "webtv" in href.lower() or "video" in lowered):
                 video_url = full_url
+            elif "αρχείο κειμένου" in lowered:
+                txt_url = txt_url or full_url
+                add_candidate("text", full_url, text)
             elif ("synedriaseis-olomeleias" in href.lower()
                   and not details_url and text
                   and text.lower() not in ("english", "français", "ελληνικά")):
@@ -174,30 +275,43 @@ def parse_session_search_page(
                 not pdf_url or not video_url or not txt_url):
             detail_html = fetch_detail(details_url)
             if detail_html:
-                pdf_url, txt_url, video_url = _merge_detail_links(
+                (pdf_url, txt_url, video_url, docx_url,
+                 doc_url) = _merge_detail_links(
                     BeautifulSoup(detail_html, "html.parser"), base_url,
-                    pdf_url, txt_url, video_url)
+                    pdf_url, txt_url, video_url, docx_url, doc_url,
+                    add_candidate)
 
         title = description if len(description) > 12 else (session_number
                                                           or number)
         if not title:
             title = f"Συνεδρίαση {session_date}"
-        if not (details_url or pdf_url or txt_url or video_url):
+        if not (details_url or pdf_url or txt_url or docx_url or doc_url
+                or video_url):
             continue
 
+        context = "|".join(filter(None, [
+            session_date_raw, period, series, number or session_number,
+            description, details_url, pdf_url, docx_url, doc_url, txt_url,
+        ]))
         records.append(ParliamentSessionRecord(
-            session_id=_extract_session_id(details_url, session_date),
+            session_id=_extract_session_id(
+                details_url, session_date, context),
             session_title=title,
             session_date=session_date,
             session_details_url=details_url,
             pdf_transcript_url=pdf_url,
             txt_transcript_url=txt_url,
+            docx_transcript_url=docx_url,
+            doc_transcript_url=doc_url,
             broadcast_video_url=video_url,
             metadata={
                 "period": period,
                 "series": series,
                 "session_number": number or session_number,
                 "description": description,
+                "session_date_label": session_date_raw,
+                "session_variant": session_variant,
+                "transcript_candidates": candidates,
             },
         ))
     return records
@@ -206,33 +320,61 @@ def parse_session_search_page(
 def _merge_detail_links(
     soup: BeautifulSoup, base_url: str,
     current_pdf: Optional[str], current_txt: Optional[str],
-    current_video: Optional[str]
-) -> tuple[Optional[str], Optional[str], Optional[str]]:
+    current_video: Optional[str],
+    current_docx: Optional[str] = None,
+    current_doc: Optional[str] = None,
+    add_candidate: Optional[Callable[[str, str, str, str], None]] = None,
+) -> tuple[Optional[str], Optional[str], Optional[str], Optional[str],
+           Optional[str]]:
     """Fill missing transcript/video links from a session detail page."""
     pdf_url, txt_url, video_url = current_pdf, current_txt, current_video
+    docx_url, doc_url = current_docx, current_doc
     for anchor in soup.find_all("a", href=True):
         href = str(anchor.get("href") or "").strip()
         if not href or href.startswith(("#", "javascript:", "mailto:")):
             continue
-        text = anchor.get_text(" ", strip=True).lower()
+        label = anchor.get_text(" ", strip=True)
+        lowered = label.lower()
         full_url = urljoin(base_url + "/", href)
-        if not pdf_url and (href.lower().split("?", 1)[0].endswith(".pdf")
-                            or "pdf" in text):
-            pdf_url = full_url
-        elif not txt_url and (
-                href.lower().split("?", 1)[0].endswith((".txt", ".docx"))
-                or "αρχείο κειμένου" in text):
-            txt_url = full_url
-        elif not video_url and ("youtube.com" in href or "youtu.be" in href
-                                or "webtv" in href.lower()):
-            video_url = full_url
+        file_format = _file_format(full_url)
+        if file_format == "pdf":
+            pdf_url = pdf_url or full_url
+            if add_candidate:
+                add_candidate("pdf", full_url, label, "detail")
+        elif file_format == "docx":
+            docx_url = docx_url or full_url
+            txt_url = txt_url or full_url
+            if add_candidate:
+                add_candidate("docx", full_url, label, "detail")
+        elif file_format == "txt":
+            txt_url = txt_url or full_url
+            if add_candidate:
+                add_candidate("txt", full_url, label, "detail")
+        elif file_format == "doc":
+            doc_url = doc_url or full_url
+            if add_candidate:
+                add_candidate("doc", full_url, label, "detail")
+        elif file_format == "rtf":
+            if add_candidate:
+                add_candidate("rtf", full_url, label, "detail")
+        elif "pdf" in lowered:
+            pdf_url = pdf_url or full_url
+            if add_candidate:
+                add_candidate("pdf", full_url, label, "detail")
+        elif "αρχείο κειμένου" in lowered:
+            txt_url = txt_url or full_url
+            if add_candidate:
+                add_candidate("text", full_url, label, "detail")
+        elif ("youtube.com" in href or "youtu.be" in href
+              or "webtv" in href.lower()):
+            video_url = video_url or full_url
     if not video_url:
         for iframe in soup.find_all("iframe", src=True):
             src = str(iframe.get("src") or "")
             if "youtube.com" in src or "webtv" in src.lower():
                 video_url = src
                 break
-    return pdf_url, txt_url, video_url
+    return pdf_url, txt_url, video_url, docx_url, doc_url
 
 
 class PlenarySessionClient:
@@ -346,16 +488,25 @@ class PlenarySessionClient:
             return None
         return response.text
 
-    def search_sessions(self, *, date_from: str = "", date_to: str = "",
-                        keyword: str = "", max_results: int = 10,
-                        deep_scrape: bool = True
-                        ) -> List[ParliamentSessionRecord]:
-        """Search the archive; an outage raises instead of returning ``[]``."""
+    def search_sessions_page(
+        self, *, date_from: str = "", date_to: str = "",
+        keyword: str = "", page: int = 1, max_results: int = 10,
+        deep_scrape: bool = True, sort_direction: str = "desc",
+    ) -> SessionSearchPage:
+        """Search one archive page and return its records plus pagination.
+
+        An outage raises instead of returning ``[]``. ``pageNo`` is sent only
+        for page 2 and later so the reference query for page 1 is unchanged.
+        """
         api_from, api_to = normalize_date_range(date_from, date_to)
+        direction = (sort_direction or "desc").lower()
+        if direction not in ("asc", "desc"):
+            raise ValueError("sort_direction must be 'asc' or 'desc'")
+        page_number = max(1, int(page))
         params: Dict[str, str] = {
             "search": "on",
             "SortBy": "SessionDate",
-            "SortDirection": "desc",
+            "SortDirection": direction,
         }
         if api_from:
             params["DateFrom"] = api_from
@@ -363,6 +514,8 @@ class PlenarySessionClient:
             params["DateTo"] = api_to
         if (keyword or "").strip():
             params["Keywords"] = keyword.strip()
+        if page_number > 1:
+            params["pageNo"] = str(page_number)
 
         live_url = f"{self.search_url}?{urlencode(params)}"
         try:
@@ -388,4 +541,20 @@ class PlenarySessionClient:
         if used_wayback:
             for record in records:
                 record.metadata["retrieved_from_wayback"] = True
-        return records
+        summary = parse_session_search_summary(soup)
+        return SessionSearchPage(
+            records=records,
+            total_reported=summary.total_reported,
+            pages_reported=summary.pages_reported,
+            page_no=page_number,
+            search_url=live_url,
+        )
+
+    def search_sessions(self, *, date_from: str = "", date_to: str = "",
+                        keyword: str = "", max_results: int = 10,
+                        deep_scrape: bool = True
+                        ) -> List[ParliamentSessionRecord]:
+        """Search the archive; an outage raises instead of returning ``[]``."""
+        return self.search_sessions_page(
+            date_from=date_from, date_to=date_to, keyword=keyword,
+            max_results=max_results, deep_scrape=deep_scrape).records

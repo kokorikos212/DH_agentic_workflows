@@ -580,12 +580,12 @@ class ParliamentSearchSessionsTool(BaseAgentTool):
     description = (
         "Search the Hellenic Parliament plenary session archive by date "
         "window and optional keyword. Returns session date, title, session "
-        "id, detail URL, PDF transcript URL, DOCX/TXT transcript URL and "
-        "broadcast video URL. The archive at www.hellenicparliament.gr is "
-        "separate from the transparency Open Data API; when it is down the "
-        "tool reports the outage instead of returning an empty list. To read "
-        "a transcript, pass its pdf_url or txt_url to "
-        "parliament_get_document.")
+        "id, detail URL, PDF transcript URL, DOCX/TXT transcript URL, "
+        "legacy DOC URL when present, and broadcast video URL. The archive "
+        "at www.hellenicparliament.gr is separate from the transparency Open "
+        "Data API; when it is down the tool reports the outage instead of "
+        "returning an empty list. To read a transcript, pass its pdf_url, "
+        "txt_url or doc_url to parliament_get_document.")
     args_schema = ParliamentSearchSessionsInput
 
     def run(self, user: str, project: str, date_from: str = "",
@@ -600,7 +600,7 @@ class ParliamentSearchSessionsTool(BaseAgentTool):
             sessions = []
             for record in records:
                 metadata = record.metadata or {}
-                sessions.append({
+                session = {
                     "session_id": record.session_id,
                     "title": record.session_title[:180],
                     "date": record.session_date,
@@ -612,7 +612,10 @@ class ParliamentSearchSessionsTool(BaseAgentTool):
                     "series": str(metadata.get("series", ""))[:50],
                     "number": str(metadata.get("session_number", ""))[:50],
                     "wayback": bool(metadata.get("retrieved_from_wayback")),
-                })
+                }
+                if record.doc_transcript_url:
+                    session["doc_url"] = record.doc_transcript_url
+                sessions.append(session)
             payload: Dict[str, Any] = {
                 "ok": True,
                 "source": "Hellenic Parliament — Plenary Session Archive",
@@ -625,8 +628,9 @@ class ParliamentSearchSessionsTool(BaseAgentTool):
             }
             if sessions:
                 payload["hint"] = (
-                    "Pass a pdf_url or txt_url to parliament_get_document "
-                    "to save and extract the transcript.")
+                    "Pass a pdf_url, txt_url or doc_url to "
+                    "parliament_get_document to save and extract the "
+                    "transcript.")
             else:
                 payload["message"] = (
                     "The archive responded, but no session matched this "

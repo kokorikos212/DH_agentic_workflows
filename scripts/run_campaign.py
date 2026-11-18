@@ -14,6 +14,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 import app  # noqa: E402,F401 — binds talos_src and the engine roots
 
 from talos_src.core.experiment.campaign import (  # noqa: E402
+    ApopsisCampaignConfig,
     CampaignError,
     CampaignConfig,
     load_campaign_config,
@@ -37,6 +38,16 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--project-root", default=None,
         help="Source project root (defaults to the studio config)")
+    parser.add_argument(
+        "--apopsis-base-url", default=None,
+        help="Apopsis deployment root; enables the score round-trip")
+    parser.add_argument(
+        "--apopsis-transport", default=None,
+        choices=("http", "servlet"),
+        help="Apopsis transport (default http)")
+    parser.add_argument(
+        "--apopsis-category", default=None,
+        help="Category used by the servlet adapter")
     return parser
 
 
@@ -51,6 +62,19 @@ def main(argv: list[str] | None = None) -> int:
             overrides["user_id"] = args.user_id
         if args.project_id:
             overrides["project_id"] = args.project_id
+        apopsis_overrides = {}
+        if args.apopsis_base_url is not None:
+            apopsis_overrides["base_url"] = args.apopsis_base_url
+        if args.apopsis_transport is not None:
+            apopsis_overrides["transport"] = args.apopsis_transport
+        if args.apopsis_category is not None:
+            apopsis_overrides["category"] = args.apopsis_category
+        if apopsis_overrides:
+            base = config.apopsis or ApopsisCampaignConfig(base_url="")
+            apopsis = dataclasses.replace(base, **apopsis_overrides)
+            if not apopsis.base_url:
+                raise CampaignError("apopsis base URL is required")
+            overrides["apopsis"] = apopsis
         if overrides:
             config = dataclasses.replace(config, **overrides)
         if not isinstance(config, CampaignConfig):

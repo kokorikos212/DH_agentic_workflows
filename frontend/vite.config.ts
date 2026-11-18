@@ -22,6 +22,7 @@ export default defineConfig(() => {
           proof: path.resolve(__dirname, 'proof', 'memory-proof.html'),
           fixture: path.resolve(__dirname, 'proof', 'turn-fixture.html'),
           workflow: path.resolve(__dirname, 'proof', 'workflow-proof.html'),
+          apopsis: path.resolve(__dirname, 'proof', 'apopsis-panel.html'),
         },
       },
     },

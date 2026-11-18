@@ -387,6 +387,26 @@ export default function ExperimentConsole({
     </button>
   );
 
+  /** Show a vault folder in the host file manager through the existing
+   *  `/api/files/reveal` bridge; a headless host reports why it could not. */
+  const revealVaultFolder = async (folder: 'Schemas' | 'Senarios') => {
+    try {
+      const result = await api.revealFile(
+        user, project, `Verse/02.research_vault/EXPERIMENTS/${folder}`);
+      if (!result.ok) {
+        onLog?.(
+          `Could not open the ${folder} folder: `
+          + `${result.error ?? 'unknown error'}`,
+          'warn');
+      }
+    } catch (error) {
+      onLog?.(
+        `Could not open the ${folder} folder: `
+        + `${error instanceof Error ? error.message : String(error)}`,
+        'warn');
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-[95] flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
       <div className="flex h-[85vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 shadow-2xl">
@@ -453,6 +473,8 @@ export default function ExperimentConsole({
                 onCreateOverview={() => void createOverview()}
                 onCreateScenario={createScenario}
                 onBindAgent={bindAgent}
+                onRevealScenarios={() => void revealVaultFolder('Senarios')}
+                onRevealSchemas={() => void revealVaultFolder('Schemas')}
                 disabled={phase === 'running'}
               />
               {final && (

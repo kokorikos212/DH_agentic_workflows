@@ -23,6 +23,14 @@ import yaml
 
 from ..agent.identity import AgentIdError, validate_agent_id
 from ..apopsis_bridge import compile_apopsis_bundle
+from ..apopsis_bridge.client import (
+    ApopsisClientError,
+    ApopsisConfig,
+    ApopsisConfigError,
+    ApopsisPartialSubmissionError,
+    client_from_config,
+    roundtrip_run,
+)
 from ..deliberation.artifacts import parse_personal_log
 from ..deliberation.engine import run_deliberation
 from ..deliberation.metric_compiler import compile_run_metrics
@@ -51,11 +59,23 @@ SUMMARY_COLUMNS = (
     "observer_support", "observer_conflict", "observer_neutral",
     "observer_reframe", "observer_fallback",
     "apopsis_payload_path", "conversation_metrics_path",
+    "apopsis_status", "apopsis_import_id",
+    "apopsis_acceptance_mean", "apopsis_quality_mean",
+    "apopsis_scored_turns", "apopsis_unmatched",
+    "apopsis_scores_path", "apopsis_error",
 )
 
 
 class CampaignError(ValueError):
     """The campaign config or workspace is unusable."""
+
+
+@dataclass(frozen=True)
+class ApopsisCampaignConfig:
+    base_url: str
+    transport: str = "http"
+    category: str = "General"
+    timeout_s: float = 10.0
 
 
 @dataclass(frozen=True)
@@ -71,6 +91,7 @@ class CampaignConfig:
     repetitions: int
     max_chars: int
     output_dir: Path
+    apopsis: Optional[ApopsisCampaignConfig] = None
 
 
 @dataclass(frozen=True)
@@ -199,6 +220,37 @@ def _output_dir(value: Any, base_dir: Path) -> Path:
     return (raw if raw.is_absolute() else base_dir / raw).resolve()
 
 
+def _apopsis_config(value: Any) -> Optional[ApopsisCampaignConfig]:
+    if value is None:
+        return None
+    if not isinstance(value, Mapping):
+        raise CampaignError("apopsis must be a mapping")
+    unknown = set(value) - {
+        "base_url", "transport", "category", "timeout_s"}
+    if unknown:
+        raise CampaignError(
+            f"unknown apopsis key(s): {sorted(unknown)}")
+    if not isinstance(value.get("base_url"), str):
+        raise CampaignError("apopsis.base_url must be a string")
+    transport = value.get("transport", "http")
+    if transport not in ("http", "servlet"):
+        raise CampaignError(
+            "apopsis.transport must be 'http' or 'servlet'")
+    category = value.get("category", "General")
+    if not isinstance(category, str):
+        raise CampaignError("apopsis.category must be a string")
+    try:
+        timeout_s = float(value.get("timeout_s", 10.0))
+    except (TypeError, ValueError) as exc:
+        raise CampaignError(
+            "apopsis.timeout_s must be numeric") from exc
+    if timeout_s <= 0:
+        raise CampaignError("apopsis.timeout_s must be positive")
+    return ApopsisCampaignConfig(
+        base_url=value["base_url"], transport=transport,
+        category=category, timeout_s=timeout_s)
+
+
 def campaign_config_from_mapping(
     data: Mapping[str, Any], *, base_dir: Optional[Path] = None,
 ) -> CampaignConfig:
@@ -217,6 +269,7 @@ def campaign_config_from_mapping(
         repetitions=_repetitions(data.get("repetitions")),
         max_chars=_max_chars(data.get("max_chars")),
         output_dir=_output_dir(data.get("output_dir"), base),
+        apopsis=_apopsis_config(data.get("apopsis")),
     )
 
 
@@ -382,6 +435,14 @@ def _row_for(factors: Mapping[str, Any], roster: Sequence[str],
         "observer_fallback": 0,
         "apopsis_payload_path": "",
         "conversation_metrics_path": "",
+        "apopsis_status": "",
+        "apopsis_import_id": "",
+        "apopsis_acceptance_mean": None,
+        "apopsis_quality_mean": None,
+        "apopsis_scored_turns": 0,
+        "apopsis_unmatched": 0,
+        "apopsis_scores_path": "",
+        "apopsis_error": "",
         "scheme_path": scheme_path,
     }
 
@@ -585,6 +646,44 @@ def _stance_counts(
 
 # ── the campaign ───────────────────────────────────────────────────────────
 
+def _score_values(scores_path: Optional[Path]) -> Dict[str, Any]:
+    values: Dict[str, Any] = {
+        "apopsis_acceptance_mean": None,
+        "apopsis_quality_mean": None,
+        "apopsis_scored_turns": 0,
+        "apopsis_unmatched": 0,
+        "apopsis_scores_path": "",
+    }
+    if scores_path is None:
+        return values
+    path = Path(scores_path)
+    if not path.is_file():
+        return values
+    data = json.loads(path.read_text(encoding="utf-8"))
+    scores = [item for item in data.get("scores") or ()
+              if isinstance(item, Mapping)]
+    unmatched = [item for item in data.get("unmatched") or ()
+                 if isinstance(item, Mapping)]
+    acceptance = [
+        value for value in (_number(item.get("acceptance"))
+                            for item in scores)
+        if value is not None
+    ]
+    quality = [
+        value for value in (_number(item.get("quality"))
+                            for item in scores)
+        if value is not None
+    ]
+    values["apopsis_acceptance_mean"] = (
+        sum(acceptance) / len(acceptance) if acceptance else None)
+    values["apopsis_quality_mean"] = (
+        sum(quality) / len(quality) if quality else None)
+    values["apopsis_scored_turns"] = len(scores)
+    values["apopsis_unmatched"] = len(unmatched)
+    values["apopsis_scores_path"] = str(path)
+    return values
+
+
 def _log(path: Path, record: Mapping[str, Any]) -> None:
     with path.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
@@ -610,6 +709,7 @@ def _summary_row(
 def _run_cell(
     *, config: CampaignConfig, factors: Mapping[str, Any],
     vault: Path, workspace: Path, client: Any,
+    apopsis_client: Any = None,
 ) -> Dict[str, Any]:
     source_scheme = _resolve_scheme(vault, factors["scheme"])
     roster: Tuple[str, ...] = (
@@ -659,11 +759,37 @@ def _run_cell(
     metrics_path = compile_run_metrics(run_dir)
     apopsis_path = compile_apopsis_bundle(
         run_dir, user_id=config.user_id)
+
+    apopsis_values: Dict[str, Any] = {}
+    if apopsis_client is not None:
+        try:
+            result = roundtrip_run(
+                run_dir, apopsis_client, user_id=config.user_id)
+        except ApopsisPartialSubmissionError as exc:
+            apopsis_values = {
+                "apopsis_status": "partial",
+                "apopsis_import_id": exc.submission.import_id,
+                "apopsis_error": str(exc),
+            }
+        except ApopsisClientError as exc:
+            apopsis_values = {
+                "apopsis_status": "failed",
+                "apopsis_error": str(exc),
+            }
+        else:
+            apopsis_values = _score_values(result.scores_path)
+            apopsis_values["apopsis_status"] = (
+                "scored" if result.scores_path is not None
+                else "submitted")
+            apopsis_values["apopsis_import_id"] = result.receipt.import_id
+
     manifest = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
-    return _summary_row(
+    row = _summary_row(
         factors=factors, roster=roster, scheme_path=scheme_path,
         run_dir=run_dir, manifest=manifest,
         metrics_path=metrics_path, apopsis_path=apopsis_path)
+    row.update(apopsis_values)
+    return row
 
 
 def run_campaign(
@@ -671,10 +797,21 @@ def run_campaign(
     *,
     client: Any = None,
     project_root: Optional[str | Path] = None,
+    apopsis_client: Any = None,
 ) -> CampaignResult:
     """Run every cell sequentially and write the joined campaign artifacts."""
     if not isinstance(config, CampaignConfig):
         config = load_campaign_config(config)
+    if apopsis_client is None and config.apopsis is not None:
+        try:
+            apopsis_client = client_from_config(ApopsisConfig.from_env(
+                base_url=config.apopsis.base_url,
+                transport=config.apopsis.transport,
+                category=config.apopsis.category,
+                timeout_s=config.apopsis.timeout_s,
+            ))
+        except ApopsisConfigError as exc:
+            raise CampaignError(str(exc)) from exc
 
     output_dir = config.output_dir
     if output_dir.exists() and any(output_dir.iterdir()):
@@ -701,7 +838,8 @@ def run_campaign(
             try:
                 row = _run_cell(
                     config=config, factors=factors, vault=vault,
-                    workspace=workspace, client=client)
+                    workspace=workspace, client=client,
+                    apopsis_client=apopsis_client)
                 succeeded += 1
             except Exception as exc:  # noqa: BLE001 — a cell must not abort
                 logger.warning("campaign cell %s failed: %s",

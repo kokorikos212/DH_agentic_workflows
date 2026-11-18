@@ -171,6 +171,33 @@ def seed_project(root: Path) -> None:
     reset_stores()
 
 
+def write_apopsis_fixture(root: Path, run_dir: str) -> None:
+    """Write a real receipt/scores pair into a finished run's folder."""
+    folder = root / VAULT_REL / run_dir
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "apopsis_receipt.json").write_text(json.dumps({
+        "version": "apopsis-client-v0",
+        "run_id": "proof-run",
+        "transport": "http",
+        "import_id": "import-proof",
+        "positions": {
+            "1": "urn:apopsis:position:proof:001",
+            "2": "urn:apopsis:position:proof:002",
+        },
+        "status": "scored",
+        "warnings": [],
+    }), encoding="utf-8")
+    (folder / "scores.json").write_text(json.dumps({
+        "scores": [
+            {"turn_index": 1, "acceptance": 0.72, "quality": 0.0},
+            {"turn_index": 2, "acceptance": 0.5},
+        ],
+        # An unmatched row for a turn that does exist must never overwrite
+        # that turn's matched score on the card.
+        "unmatched": [{"turn_index": 1, "acceptance": 0.9, "quality": 0.9}],
+    }), encoding="utf-8")
+
+
 # ── App lifecycle ───────────────────────────────────────────────────────────
 
 def start_app(root: Path, base_url: str, log_path: Path, port: int):
@@ -458,6 +485,13 @@ async def run_deliberation_flow(
         timeout=60)
     await cdp.click("#workflow-deliberation-toggle")
     await cdp.wait_for("document.querySelector('#deliberation-monitor') !== null")
+    # The monitor's default is the real vault's duet scheme; this temp vault
+    # carries the test scheme, so select it before previewing.
+    await fill(cdp, "#deliberation-scheme", SCHEME_REL)
+    if await cdp.evaluate(
+            "document.querySelector('#deliberation-open-schemas') === null"):
+        raise RuntimeError("the scheme row lost its system-explorer button")
+    checks.append("the scheme row exposes a system-explorer button")
     if not await cdp.evaluate(
             "document.querySelector('#deliberation-memory-enabled').checked"):
         raise RuntimeError("the memory toggle did not default to on")
@@ -552,6 +586,54 @@ async def run_deliberation_flow(
     checks.append(
         "memory-on run retrieves each persona's archive and changes the digest")
     await run_provenance(cdp, base, root, on_run_dir, on_payload, checks)
+
+    # A completed run's Apopsis files are written by the CLI/campaign; write a
+    # real pair and reload the monitor's panel, then assert the scores reach
+    # both the panel and the per-turn chips.
+    write_apopsis_fixture(root, on_run_dir)
+    await ensure_visible(cdp, "#apopsis-reload")
+    await cdp.click("#apopsis-reload")
+    await cdp.wait_for(
+        "document.querySelector('#apopsis-status')"
+        "?.innerText === 'Scored'", timeout=60)
+    if await cdp.evaluate(
+            "document.querySelector('#apopsis-scored-turns')?.innerText") \
+            != "2 / 2":
+        raise RuntimeError("the monitor's Apopsis scored-turn count is wrong")
+    if not await cdp.evaluate(
+            "document.querySelector('#deliberation-turn-1 "
+            "[data-apopsis-acceptance=\"0.72\"]') !== null"):
+        raise RuntimeError("turn 1 has no Apopsis acceptance chip")
+    if not await cdp.evaluate(
+            "document.querySelector('#deliberation-turn-1 "
+            "[data-apopsis-quality=\"0.0\"]') !== null"):
+        raise RuntimeError("turn 1 lost its real 0.0 quality chip")
+    if not await cdp.evaluate(
+            "document.querySelector('#deliberation-turn-2 "
+            "[data-apopsis-quality=\"—\"]') !== null"):
+        raise RuntimeError("turn 2's missing quality is not an em dash chip")
+    if await cdp.evaluate(
+            "document.querySelector('[data-apopsis-acceptance=\"0.90\"]')"
+            " !== null"):
+        raise RuntimeError("an unmatched score leaked onto a turn card")
+    if await cdp.evaluate(
+            "document.querySelector('#apopsis-unmatched')?.innerText") != "1":
+        raise RuntimeError("the monitor's unmatched count is wrong")
+    if not await cdp.evaluate(
+            "document.querySelector('#apopsis-unmatched-list')"
+            "?.textContent.includes('Turn 1')"):
+        raise RuntimeError("the monitor lost its unmatched list")
+    if await cdp.evaluate(
+            "document.querySelector('#apopsis-quality-mean')?.innerText") \
+            != "0.0":
+        raise RuntimeError("a measured zero mean is not 0.0")
+    if await cdp.evaluate(
+            "document.querySelectorAll('#apopsis-score-table tbody tr')"
+            ".length") != 2:
+        raise RuntimeError("the monitor's Apopsis table does not join 2 turns")
+    checks.append(
+        "the monitor joins real Apopsis scores to its turns and cards")
+    await cdp.screenshot(SHOTS / "08-apopsis-joined.png")
     await run_stale_manifest(cdp, base, checks)
 
     # ── negative: blank topic ──────────────────────────────────────────────
@@ -831,6 +913,23 @@ async def run_spatial(
     if not after > before:
         raise RuntimeError(f"the pan did not scroll: {before} -> {after}")
     checks.append("middle-button drag pans the spatial viewport")
+
+    # ── vault folder reveal buttons ───────────────────────────────────────
+    await ensure_visible(cdp, "#experiment-open")
+    await cdp.click("#experiment-open")
+    await cdp.wait_for(
+        "document.querySelector('#experiment-open-scenarios') !== null",
+        timeout=30)
+    if await cdp.evaluate(
+            "document.querySelector('#experiment-open-schemas') === null"):
+        raise RuntimeError("the schema selector lost its explorer button")
+    checks.append(
+        "the experiment setup exposes system-explorer buttons for schemas "
+        "and scenarios")
+    await cdp.click("#experiment-close")
+    await cdp.wait_for(
+        "document.querySelector('#experiment-open-scenarios') === null",
+        timeout=30)
 
     # ── unmount ownership: a live run must be cancelled, not orphaned ──────
     await cdp.click("#spatial-zoom-reset")

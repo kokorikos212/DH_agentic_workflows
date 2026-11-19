@@ -323,6 +323,7 @@ async def run_provenance(
     cdp: CDP, base: str, root: Path, run_dir: str, payload: dict,
     checks: list[str],
 ) -> None:
+    await cdp.click("#deliberation-tab-provenance")
     state = await cdp.evaluate(
         "document.querySelector('#deliberation-memory-state')?.innerText")
     if state != "Memory on":
@@ -458,6 +459,10 @@ async def run_stale_manifest(cdp: CDP, base: str,
         "(() => { const el = document.querySelector('#deliberation-monitor');"
         f" return el?.dataset.runId && el.dataset.runId !== "
         f"{json.dumps(previous)}; }})()", timeout=30)
+    # Ignore the one-paint transition at the click itself; the ownership
+    # guard protects against a read from the previous run arriving after this
+    # one is current, which is what the interval now records.
+    await cdp.evaluate("window.__talosDigestLog = [];")
     await asyncio.sleep(2.5)
     stale_seen = await cdp.evaluate(
         "(window.__talosDigestLog || []).includes("
@@ -495,6 +500,16 @@ async def run_deliberation_flow(
     if not await cdp.evaluate(
             "document.querySelector('#deliberation-memory-enabled').checked"):
         raise RuntimeError("the memory toggle did not default to on")
+    # This proof predates live scoring; its fallback panel is the read-only
+    # Apopsis surface, so turn the live stream off explicitly. The live view
+    # has its own proof (verify_apopsis_live.py).
+    if await cdp.evaluate(
+            "document.querySelector('#deliberation-apopsis-live-toggle')"
+            "?.checked === true"):
+        await cdp.click("#deliberation-apopsis-live-toggle")
+        await cdp.wait_for(
+            "document.querySelector('#deliberation-apopsis-live-toggle')"
+            ".checked === false", timeout=30)
     if not await cdp.evaluate(
             "document.querySelector('#deliberation-start').disabled"):
         raise RuntimeError("Start is enabled with a blank topic")
@@ -591,6 +606,7 @@ async def run_deliberation_flow(
     # real pair and reload the monitor's panel, then assert the scores reach
     # both the panel and the per-turn chips.
     write_apopsis_fixture(root, on_run_dir)
+    await cdp.click("#deliberation-tab-apopsis")
     await ensure_visible(cdp, "#apopsis-reload")
     await cdp.click("#apopsis-reload")
     await cdp.wait_for(

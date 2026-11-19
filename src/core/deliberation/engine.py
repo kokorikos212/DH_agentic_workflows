@@ -406,6 +406,7 @@ def run_deliberation(
     model_override: Optional[str] = None,
     clock: Optional[Callable[[], float]] = None,
     control: Optional[RunControl] = None,
+    live_apopsis: Optional[Any] = None,
 ) -> Iterator[Dict[str, Any]]:
     """Run one deliberation, yielding the §11.1 event dictionaries.
 
@@ -421,6 +422,7 @@ def run_deliberation(
         "", clock=clock_fn, wall_clock=_utc_now, warnings=warnings)
     timing.start()
     run_created = False
+    live = None
 
     # ── preflight: nothing is written until the plan is valid ───────────────
     try:
@@ -459,6 +461,15 @@ def run_deliberation(
         return
 
     timing.set_run_id(run_id)
+    if live_apopsis is not None and options_value.apopsis_live:
+        live = live_apopsis
+        bind = getattr(live, "bind", None)
+        if callable(bind):
+            bind(run_dir)
+    elif options_value.apopsis_live:
+        # A direct caller asked for live scoring but supplied no session; the
+        # durable record names the effective behavior, not the wish.
+        options_value = replace(options_value, apopsis_live=False)
     started_at = timing.snapshot().started_at
     records: List[TurnRecord] = []
     entries_by_agent: Dict[str, List[PersonalEntry]] = {
@@ -510,6 +521,51 @@ def run_deliberation(
         elif terminal_error is not None:
             event["error"] = terminal_error
         return event
+
+    def _live_sync(turn_index: int, *, settle: bool = False):
+        """Ask the session for one event; a session fault is one warning."""
+        if live is None:
+            return None
+        try:
+            return live.sync(turn_index, settle=settle)
+        except Exception as exc:  # noqa: BLE001 — never fail the deliberation
+            try:
+                from ..apopsis_bridge.live import _empty_snapshot
+                snapshot = _empty_snapshot(str(exc))
+            except Exception:  # noqa: BLE001 — even the fallback is optional
+                snapshot = {
+                    "stage": 1, "issue": {"key": "", "label": ""},
+                    "roster": {"participants": [], "observers": [],
+                               "agents": []},
+                    "positions": [], "arguments": [], "votes": [],
+                    "metrics": {}, "aspect_breakdown": {},
+                    "stance_clusters": {}, "acceptance_mean": None,
+                    "quality_mean": None, "scored_positions": 0,
+                    "unmatched": [], "artifacts": {},
+                }
+            return {
+                "type": "apopsis",
+                "run_id": run_id,
+                "turn_index": turn_index,
+                "source": getattr(live, "source", "local"),
+                "status": "failed",
+                "import_id": "",
+                "snapshot": snapshot,
+                "warnings": [f"Apopsis live view failed: {exc}"],
+            }
+
+    def _emit_final(status: str, error: Optional[str] = None):
+        """Settle the live view, stop its server, then yield the final."""
+        if live is not None and records and status == "completed":
+            event = _live_sync(records[-1].index, settle=True)
+            if event is not None:
+                yield event
+        if live is not None:
+            try:
+                live.close()
+            except Exception:  # noqa: BLE001 — a close fault is not a run fault
+                pass
+        yield _finalize(status, error)
 
     try:
         store = ArtifactStore(
@@ -570,7 +626,7 @@ def run_deliberation(
 
         for scheme_turn in parsed_scheme.turns:
             if control.cancel_event.is_set():
-                yield _finalize("stopped")
+                yield from _emit_final("stopped")
                 return
 
             profile = speaker_profiles[scheme_turn.speaker]
@@ -663,7 +719,7 @@ def run_deliberation(
             })
 
             if control.cancel_event.is_set():
-                yield _finalize("stopped")
+                yield from _emit_final("stopped")
                 return
 
             # ── commit the public turn ──────────────────────────────────────
@@ -825,22 +881,36 @@ def run_deliberation(
                     for outcome in outcomes
                 ],
             }
+            if (live is not None and record.index < total_turns
+                    and not control.cancel_event.is_set()):
+                # The last turn is settled with the longer final wait just
+                # before ``final``; syncing it twice would only churn. A Stop
+                # during the observer wall skips this sync and finalizes at
+                # the loop head instead of waiting on a remote host.
+                apopsis_event = _live_sync(record.index)
+                if apopsis_event is not None:
+                    yield apopsis_event
 
-        yield _finalize("completed")
+        yield from _emit_final("completed")
     except GeneratorExit:
         raise
     except _RunCancelled:
-        yield _finalize("stopped")
+        yield from _emit_final("stopped")
         return
     except DeliberationError as exc:
-        yield _finalize("failed", _error_text(exc))
+        yield from _emit_final("failed", _error_text(exc))
         return
     except Exception as exc:  # noqa: BLE001 — report, never crash the caller
-        yield _finalize("failed", _error_text(exc))
+        yield from _emit_final("failed", _error_text(exc))
         return
     finally:
         if executor is not None:
             executor.shutdown(wait=False)
+        if live is not None:
+            try:
+                live.close()
+            except Exception:  # noqa: BLE001 — never mask GeneratorExit
+                pass
         if not terminal and run_created:
             # A closed or abandoned generator is a stop; the durable record
             # is the manifest, so this path must not yield.
@@ -1102,6 +1172,7 @@ def _observe_turn(
         stance=parsed.stance,
         note=parsed.note,
         fallback=False,
+        aspect=parsed.aspect,
     )
     outcome = ObserverOutcome(
         agent_id=profile.agent_id,
@@ -1354,6 +1425,7 @@ def _options_dict(options: DeliberationOptions) -> Dict[str, Any]:
         "on_disconnect": options.on_disconnect,
         "token_accounting": options.token_accounting,
         "memory_enabled": options.memory_enabled,
+        "apopsis_live": options.apopsis_live,
     }
 
 

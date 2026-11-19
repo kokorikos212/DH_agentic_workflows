@@ -14,6 +14,7 @@ import {
   api,
   readDeliberationApopsis,
   readDeliberationManifest,
+  type ApopsisLiveEvent,
   type DeliberationApopsisRead,
   type DeliberationApopsisScore,
   type DeliberationFinal,
@@ -27,6 +28,9 @@ import {
   type ObserverRoster,
   type TokenAccounting,
 } from '../api';
+import ApopsisLiveView, {
+  type ApopsisLiveViewStatus,
+} from './ApopsisLiveView';
 import DeliberationApopsisPanel from './DeliberationApopsisPanel';
 import DeliberationTurnCard from './DeliberationTurnCard';
 import { domSafe } from './domSafe';
@@ -88,6 +92,12 @@ export default function DeliberationMonitor({
   // manifest with an older snapshot.
   const manifestQueueRef = useRef<Promise<void>>(Promise.resolve());
   const [apopsis, setApopsis] = useState<DeliberationApopsisRead | null>(null);
+  // The newest live snapshot; one Apopsis event arrives per committed turn
+  // and a final settle arrives just before `final`.
+  const [apopsisLive, setApopsisLive] = useState<ApopsisLiveEvent | null>(null);
+  const [liveEnabled, setLiveEnabled] = useState(true);
+  const [pane, setPane] = useState<'apopsis' | 'provenance' | 'turns'>(
+    'apopsis');
   // Apopsis files are written by the CLI/campaign after (or beside) the run;
   // a serialized read keeps a late response from an old run out of the next.
   const apopsisQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -112,6 +122,7 @@ export default function DeliberationMonitor({
     on_disconnect: onDisconnect,
     token_accounting: tokenAccounting,
     memory_enabled: memoryEnabled,
+    apopsis_live: liveEnabled,
   });
 
   // Debounced preview: the roster, turn plan and resolved memory flag come
@@ -133,6 +144,7 @@ export default function DeliberationMonitor({
         on_disconnect: onDisconnect,
         token_accounting: tokenAccounting,
         memory_enabled: memoryEnabled,
+        apopsis_live: liveEnabled,
       }).then(result => {
         if (cancelled) return;
         if (result.ok) {
@@ -156,7 +168,7 @@ export default function DeliberationMonitor({
       window.clearTimeout(timer);
     };
   }, [user, project, topic, scheme, maxChars, observerRoster, onDisconnect,
-      tokenAccounting, memoryEnabled]);
+      tokenAccounting, memoryEnabled, liveEnabled]);
 
   const requestManifest = (runDir: string) => {
     if (!user || !project || !runDir) return;
@@ -224,6 +236,8 @@ export default function DeliberationMonitor({
     setManifestError(null);
     setManifestPending(false);
     setApopsis(null);
+    setApopsisLive(null);
+    setPane(liveEnabled ? 'apopsis' : 'provenance');
     setStatus('running');
     const controller = new AbortController();
     abortRef.current = controller;
@@ -232,6 +246,9 @@ export default function DeliberationMonitor({
         onStart: event => {
           startRef.current = event;
           setStart(event);
+          setPane(
+            (event.options.apopsis_live ?? liveEnabled)
+              ? 'apopsis' : 'provenance');
           setStatus('running');
           onRunStarted?.(event.canvas_path, event.run_id);
           onLog?.(
@@ -252,6 +269,9 @@ export default function DeliberationMonitor({
               && startRef.current?.turn_plan.length === record.turn.index) {
             requestApopsis(runDir);
           }
+        },
+        onApopsis: event => {
+          setApopsisLive(event);
         },
         onFinal: event => {
           setFinal(event);
@@ -314,6 +334,27 @@ export default function DeliberationMonitor({
     }
     return map;
   }, [apopsis]);
+
+  const liveScoresByTurn = useMemo(() => {
+    const map = new Map<
+      number, { acceptance?: number; quality?: number }
+    >();
+    for (const position of apopsisLive?.snapshot.positions ?? []) {
+      map.set(position.turn_index, {
+        acceptance: position.acceptance,
+        quality: position.quality,
+      });
+    }
+    return map;
+  }, [apopsisLive]);
+
+  const liveForRun = start?.options.apopsis_live
+    ?? (final ? false : liveEnabled);
+  const liveStatus: ApopsisLiveViewStatus = !liveForRun
+    ? 'off'
+    : apopsisLive?.status ?? (status === 'failed' ? 'failed' : 'waiting');
+  const liveSource = apopsisLive?.source ?? null;
+  const liveWarnings = apopsisLive?.warnings ?? [];
 
   const rosterRows = manifest?.roster?.agents ?? start?.roster.agents ?? [];
   const digest = manifest?.memory?.snapshot_digest ?? '';
@@ -508,6 +549,29 @@ export default function DeliberationMonitor({
             </span>
           </label>
 
+          <label
+            htmlFor="deliberation-apopsis-live-toggle"
+            className="mt-2 flex cursor-pointer items-start gap-2 rounded-lg border border-cyan-500/30 bg-cyan-500/5 p-2"
+          >
+            <input
+              id="deliberation-apopsis-live-toggle"
+              data-deliberation-field="apopsis-live"
+              type="checkbox"
+              checked={liveEnabled}
+              onChange={event => setLiveEnabled(event.target.checked)}
+              className="mt-0.5 h-3.5 w-3.5 accent-cyan-500"
+            />
+            <span>
+              <span className="block text-xs font-semibold text-cyan-200">
+                Live Apopsis scoring
+              </span>
+              <span className="block text-[10px] text-slate-500">
+                Score every committed turn with the local s-mDiCE engine, or
+                the remote host when APOPSIS_BASE_URL is configured.
+              </span>
+            </span>
+          </label>
+
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <button
               id="deliberation-start"
@@ -631,125 +695,183 @@ export default function DeliberationMonitor({
 
           {start && (
             <div
-              id="deliberation-provenance"
-              className="mt-2 rounded-lg border border-slate-800 bg-slate-950/60 p-2.5"
+              id="deliberation-pane-tabs"
+              className="mt-2 flex flex-wrap gap-1 rounded-lg border border-slate-800 bg-slate-950/60 p-1"
             >
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-slate-500">
-                  <Database className="h-3 w-3" />
-                  provenance
-                </span>
-                <span
-                  id="deliberation-memory-state"
-                  className={`rounded-full border px-2 py-0.5 text-[10px] font-mono ${
-                    memoryOn
-                      ? 'border-sky-500/40 bg-sky-500/10 text-sky-300'
-                      : 'border-slate-600 bg-slate-900 text-slate-300'
+              {([
+                ['apopsis', 'Apopsis Live'],
+                ['provenance', 'Provenance'],
+                ['turns', 'Turns'],
+              ] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  id={`deliberation-tab-${key}`}
+                  type="button"
+                  aria-pressed={pane === key}
+                  onClick={() => setPane(key)}
+                  className={`rounded-md px-2 py-1 text-[10px] font-mono transition-colors ${
+                    pane === key
+                      ? 'bg-cyan-500/15 text-cyan-200'
+                      : 'text-slate-500 hover:bg-slate-800 hover:text-slate-200'
                   }`}
                 >
-                  {memoryOn ? 'Memory on' : 'Memory off'}
-                </span>
-                {digest && (
-                  <code
-                    id="deliberation-digest"
-                    data-digest={digest}
-                    title={digest}
-                    className="rounded border border-emerald-500/20 bg-emerald-500/5 px-1.5 py-0.5 text-[9px] font-mono text-emerald-300"
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {start && (
+            <div className={pane === 'provenance' ? 'mt-2' : 'hidden'}>
+              <div
+                id="deliberation-provenance"
+                className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-slate-500">
+                    <Database className="h-3 w-3" />
+                    provenance
+                  </span>
+                  <span
+                    id="deliberation-memory-state"
+                    className={`rounded-full border px-2 py-0.5 text-[10px] font-mono ${
+                      memoryOn
+                        ? 'border-sky-500/40 bg-sky-500/10 text-sky-300'
+                        : 'border-slate-600 bg-slate-900 text-slate-300'
+                    }`}
                   >
-                    {digest.slice(0, 16)}
-                  </code>
+                    {memoryOn ? 'Memory on' : 'Memory off'}
+                  </span>
+                  {digest && (
+                    <code
+                      id="deliberation-digest"
+                      data-digest={digest}
+                      title={digest}
+                      className="rounded border border-emerald-500/20 bg-emerald-500/5 px-1.5 py-0.5 text-[9px] font-mono text-emerald-300"
+                    >
+                      {digest.slice(0, 16)}
+                    </code>
+                  )}
+                </div>
+
+                {provenancePlaceholder && (
+                  <p className="mt-1 text-[10px] font-mono text-slate-500">
+                    {provenancePlaceholder}
+                  </p>
+                )}
+                {manifestError && (
+                  <p
+                    id="deliberation-provenance-error"
+                    className="mt-1 flex items-start gap-1.5 text-[10px] text-amber-300"
+                  >
+                    <AlertCircle className="mt-0.5 h-3 w-3 shrink-0" />
+                    <span>{manifestError}</span>
+                  </p>
+                )}
+                {memoryOn === false && (
+                  <p className="mt-1 text-[10px] text-slate-500">
+                    No store opened — every turn recorded a disabled trace.
+                  </p>
+                )}
+
+                {rosterRows.length > 0 && (
+                  <div className="mt-2 space-y-1">
+                    {rosterRows.map(agent => {
+                      const sha = agent.prompt_sha256 ?? '';
+                      return (
+                        <div
+                          key={agent.agent_id}
+                          id={`deliberation-roster-${domSafe(agent.agent_id)}`}
+                          data-prompt-sha256={sha}
+                          className="flex flex-wrap items-center gap-1.5 text-[9px] font-mono text-slate-500"
+                        >
+                          <BadgeCheck className="h-3 w-3 shrink-0 text-emerald-400" />
+                          <span className="text-slate-300">{agent.label}</span>
+                          <span className="text-slate-600">
+                            {agent.model || 'default'}
+                          </span>
+                          {sha && (
+                            <code
+                              title={sha}
+                              className="rounded border border-emerald-500/20 bg-emerald-500/5 px-1 text-emerald-300"
+                            >
+                              prompt {sha.slice(0, 12)}
+                            </code>
+                          )}
+                          <span>seed {agent.seed ?? 'not set'}</span>
+                          <span>top_p {agent.top_p ?? 'not set'}</span>
+                          <span>max_tokens {agent.max_tokens ?? 'not set'}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
                 )}
               </div>
+            </div>
+          )}
 
-              {provenancePlaceholder && (
-                <p className="mt-1 text-[10px] font-mono text-slate-500">
-                  {provenancePlaceholder}
-                </p>
-              )}
-              {manifestError && (
-                <p
-                  id="deliberation-provenance-error"
-                  className="mt-1 flex items-start gap-1.5 text-[10px] text-amber-300"
-                >
-                  <AlertCircle className="mt-0.5 h-3 w-3 shrink-0" />
-                  <span>{manifestError}</span>
-                </p>
-              )}
-              {memoryOn === false && (
-                <p className="mt-1 text-[10px] text-slate-500">
-                  No store opened — every turn recorded a disabled trace.
-                </p>
-              )}
-
-              {rosterRows.length > 0 && (
-                <div className="mt-2 space-y-1">
-                  {rosterRows.map(agent => {
-                    const sha = agent.prompt_sha256 ?? '';
-                    return (
-                      <div
-                        key={agent.agent_id}
-                        id={`deliberation-roster-${domSafe(agent.agent_id)}`}
-                        data-prompt-sha256={sha}
-                        className="flex flex-wrap items-center gap-1.5 text-[9px] font-mono text-slate-500"
-                      >
-                        <BadgeCheck className="h-3 w-3 shrink-0 text-emerald-400" />
-                        <span className="text-slate-300">{agent.label}</span>
-                        <span className="text-slate-600">
-                          {agent.model || 'default'}
-                        </span>
-                        {sha && (
-                          <code
-                            title={sha}
-                            className="rounded border border-emerald-500/20 bg-emerald-500/5 px-1 text-emerald-300"
-                          >
-                            prompt {sha.slice(0, 12)}
-                          </code>
-                        )}
-                        <span>seed {agent.seed ?? 'not set'}</span>
-                        <span>top_p {agent.top_p ?? 'not set'}</span>
-                        <span>max_tokens {agent.max_tokens ?? 'not set'}</span>
-                      </div>
-                    );
-                  })}
-                </div>
+          {start && (
+            <div className={pane === 'apopsis' ? 'mt-2' : 'hidden'}>
+              {liveForRun ? (
+                <ApopsisLiveView
+                  snapshot={apopsisLive?.snapshot ?? null}
+                  issue={start.topic}
+                  roster={start.roster.agents}
+                  source={liveSource}
+                  status={liveStatus}
+                  warnings={liveWarnings}
+                  artifacts={apopsisLive?.snapshot.artifacts ?? null}
+                />
+              ) : (
+                <>
+                  <div
+                    id="apopsis-live-fallback"
+                    data-apopsis-live-status="off"
+                    className="mb-1.5 rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 text-[10px] font-mono text-slate-500"
+                  >
+                    Live Apopsis off — read-only scores from the run folder.
+                  </div>
+                  <DeliberationApopsisPanel
+                    user={user}
+                    project={project}
+                    runDir={start.run_dir}
+                    turns={turns}
+                    read={apopsis}
+                    onReload={() => requestApopsis(start.run_dir)}
+                  />
+                </>
               )}
             </div>
           )}
 
           {start && (
-            <div className="mt-2">
-              <DeliberationApopsisPanel
-                user={user}
-                project={project}
-                runDir={start.run_dir}
-                turns={turns}
-                read={apopsis}
-                onReload={() => requestApopsis(start.run_dir)}
-              />
+            <div
+              className={pane === 'turns'
+                ? 'mt-2 max-h-[340px] space-y-2 overflow-y-auto pr-1'
+                : 'hidden'}
+            >
+              {turns.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-slate-800 px-3 py-4 text-center text-[10px] text-slate-600">
+                  Committed turns appear here as the stream resolves them.
+                </p>
+              ) : (
+                turns.map(record => (
+                  <DeliberationTurnCard
+                    key={record.turn.index}
+                    record={record}
+                    retrievals={
+                      activeByTurn.get(
+                        `${record.turn.index}:${record.turn.agent_id}`) ?? []}
+                    observerRetrievals={
+                      observersByTurn.get(record.turn.index) ?? []}
+                    apopsisScore={
+                      liveScoresByTurn.get(record.turn.index)
+                      ?? apopsisScoresByTurn.get(record.turn.index)}
+                  />
+                ))
+              )}
             </div>
           )}
-
-          <div className="mt-2 max-h-[340px] space-y-2 overflow-y-auto pr-1">
-            {turns.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-slate-800 px-3 py-4 text-center text-[10px] text-slate-600">
-                Committed turns appear here as the stream resolves them.
-              </p>
-            ) : (
-              turns.map(record => (
-                <DeliberationTurnCard
-                  key={record.turn.index}
-                  record={record}
-                  retrievals={
-                    activeByTurn.get(
-                      `${record.turn.index}:${record.turn.agent_id}`) ?? []}
-                  observerRetrievals={
-                    observersByTurn.get(record.turn.index) ?? []}
-                  apopsisScore={
-                    apopsisScoresByTurn.get(record.turn.index)}
-                />
-              ))
-            )}
-          </div>
         </div>
       </div>
     </section>

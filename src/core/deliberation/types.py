@@ -64,6 +64,9 @@ class DeliberationOptions:
     on_disconnect: Literal["stop", "continue"] = "stop"
     token_accounting: Literal["strict", "partial"] = "strict"
     memory_enabled: bool = True
+    #: Ask the run to stream per-turn Apopsis scores. A direct engine caller
+    #: also passes a live session; the router builds one from ``APOPSIS_*``.
+    apopsis_live: bool = True
 
 
 @dataclass
@@ -117,6 +120,9 @@ class PersonalEntry:
     stance: str
     note: str
     fallback: bool = False
+    #: ``incorrect`` | ``irrelevant`` | ``insufficient`` for a conflict; None
+    #: for other stances and for an older log that predates aspects.
+    aspect: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -179,3 +185,5 @@ def validate_options(options: DeliberationOptions) -> None:
             raise ValueError(f"{name} must be one of {modes}")
     if not isinstance(options.memory_enabled, bool):
         raise ValueError("memory_enabled must be a bool")
+    if not isinstance(options.apopsis_live, bool):
+        raise ValueError("apopsis_live must be a bool")

@@ -170,17 +170,19 @@ class ServletApopsisClient:
                 f"[Talos] {argument.get('source_relation') or ''}"
                 f" -> {argument.get('target') or ''}")
             if mapping == "objectsTo":
+                aspect = str(
+                    argument.get("aspect") or self.config.attack_aspect)
                 self._post(ATTACK_ROUTE, {
                     "positionURI": source,
                     "attackID": target,
                     "attackValue": quote(marker, safe=""),
-                    "aspect": self.config.attack_aspect,
+                    "aspect": aspect,
                     "millis": _millis(),
                 }, json_content=False)
                 if not aspect_warned:
                     warnings.append(
                         "Talos relations are mapped to the "
-                        f"{self.config.attack_aspect} attack aspect")
+                        f"{aspect} attack aspect")
                     aspect_warned = True
             else:
                 self._post(SUPPORT_ROUTE, {

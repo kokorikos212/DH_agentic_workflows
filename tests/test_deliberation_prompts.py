@@ -611,7 +611,14 @@ def test_observation_parses_the_envelope():
 def test_stance_aliases_normalize(value, expected):
     parsed = parse_observation(_observer_json(stance=value))
     assert parsed.stance == expected
-    assert parsed.warnings == ()
+    if expected == "conflict":
+        # Conflict carries an aspect; a note without one is left empty and
+        # warned, never written as if the observer had supplied a fallback.
+        assert parsed.aspect is None
+        assert any("no aspect" in warning for warning in parsed.warnings)
+    else:
+        assert parsed.aspect is None
+        assert parsed.warnings == ()
 
 
 def test_unknown_stance_becomes_neutral_with_a_warning():

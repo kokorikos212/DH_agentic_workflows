@@ -94,8 +94,8 @@ _PERSONAL_FIELDS = (
     "Private note",
 )
 _FIELD_RE = re.compile(
-    r"^\*\*(Public claim|Relation|Targets|My stance|Fallback|Private note)"
-    r":\*\*\s?(.*)$")
+    r"^\*\*(Public claim|Relation|Targets|My stance|Aspect|Fallback|"
+    r"Private note):\*\*\s?(.*)$")
 _TURN_HEADING_RE = re.compile(r"^## Turn (\d{3}) — (.+)$", re.MULTILINE)
 _TURN_HEADING_LINE_RE = re.compile(r"## Turn (\d{3}) — (.+)$")
 _RDF_HEADING_RE = re.compile(r"^## RDF snapshot\s*$", re.MULTILINE)
@@ -601,6 +601,7 @@ class PersonalLogEntry:
     stance: str
     note: str
     fallback: bool
+    aspect: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -643,6 +644,8 @@ def _personal_graph(run: Namespace, profile: AgentProfile,
         for target in entry.targets:
             graph.add((turn, TALOS.targets, Literal(target)))
         graph.add((turn, TALOS.stance, Literal(entry.stance)))
+        if entry.aspect:
+            graph.add((turn, TALOS.aspect, Literal(entry.aspect)))
         graph.add((turn, TALOS.privateNote, Literal(_normalize(entry.note))))
         graph.add((turn, TALOS.fallback, Literal(bool(entry.fallback))))
     return graph
@@ -686,6 +689,7 @@ def render_personal_log(*, run_id: str, topic: str,
             _relation_line(entry),
             _line("**Targets:**", _targets_text(entry.targets)),
             _line("**My stance:**", _normalize(entry.stance)),
+            *([_line("**Aspect:**", entry.aspect)] if entry.aspect else []),
             f"**Fallback:** {_flag(entry.fallback)}",
             _line("**Private note:**", _normalize(entry.note)),
         ])
@@ -815,6 +819,7 @@ def _parse_personal_section(section: str, turn: int,
         stance=normalized["My stance"],
         note=normalized["Private note"],
         fallback=fallback == "yes",
+        aspect=normalized.get("Aspect") or None,
     )
 
 

@@ -72,7 +72,7 @@ REGISTRY = RunRegistry(limit=8)
 _REQUEST_FIELDS = frozenset({
     "user_id", "project_id", "topic", "scheme", "max_chars",
     "observer_roster", "on_disconnect", "token_accounting",
-    "memory_enabled",
+    "memory_enabled", "apopsis_live",
 })
 
 _NDJSON_HEADERS = {
@@ -200,6 +200,9 @@ def _validated_run_fields(
     memory_enabled = payload.get("memory_enabled", defaults.memory_enabled)
     if not isinstance(memory_enabled, bool):
         raise ValueError("memory_enabled must be a bool")
+    apopsis_live = payload.get("apopsis_live", defaults.apopsis_live)
+    if not isinstance(apopsis_live, bool):
+        raise ValueError("apopsis_live must be a bool")
     options = DeliberationOptions(
         observer_roster=payload.get(
             "observer_roster", defaults.observer_roster),
@@ -208,6 +211,7 @@ def _validated_run_fields(
         token_accounting=payload.get(
             "token_accounting", defaults.token_accounting),
         memory_enabled=memory_enabled,
+        apopsis_live=apopsis_live,
     )
     validate_options(options)
     return {
@@ -272,7 +276,14 @@ def _run_worker(
     run_id: Optional[str] = None
     turns_completed = 0
     saw_final = False
+    live = None
     try:
+        if parsed.options.apopsis_live:
+            try:
+                from ..core.apopsis_bridge.live import LiveApopsisSession
+                live = LiveApopsisSession(user_id=parsed.user_id)
+            except Exception:  # noqa: BLE001 — live is optional; run continues
+                logger.exception("[deliberation] live Apopsis is unavailable")
         events = run_deliberation(
             user_id=parsed.user_id,
             project_id=parsed.project_id,
@@ -281,6 +292,7 @@ def _run_worker(
             max_chars=parsed.max_chars,
             options=parsed.options,
             control=reservation.control,
+            live_apopsis=live,
         )
         for event in events:
             if not isinstance(event, dict):
@@ -307,6 +319,11 @@ def _run_worker(
     except Exception:  # noqa: BLE001 — a worker crash must still end the stream
         logger.exception("[deliberation] streamed run failed")
     finally:
+        if live is not None:
+            try:
+                live.close()
+            except Exception:  # noqa: BLE001 — the slot still releases
+                logger.exception("[deliberation] live Apopsis close failed")
         if not saw_final:
             bridge.push(_synthetic_final(run_id, turns_completed))
         bridge.finish()

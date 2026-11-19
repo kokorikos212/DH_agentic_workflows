@@ -75,6 +75,7 @@ def _request(**overrides):
         "observer_roster": "scheme",
         "on_disconnect": "stop",
         "token_accounting": "strict",
+        "apopsis_live": False,
     }
     payload.update(overrides)
     return payload
@@ -128,7 +129,8 @@ def test_run_endpoint_streams_start_turns_and_final(tmp_path, monkeypatch):
     assert start["type"] == "start"
     assert start["options"] == {
         "observer_roster": "scheme", "on_disconnect": "stop",
-        "token_accounting": "strict", "memory_enabled": True}
+        "token_accounting": "strict", "memory_enabled": True,
+        "apopsis_live": False}
     assert [line["type"] for line in lines[1:-1]] == [
         "turn_start", "turn", "observations"] * 8
     assert final["type"] == "final"
@@ -163,12 +165,42 @@ def test_omitted_options_resolve_to_the_documented_defaults(
     start = _lines(response)[0]
     assert start["options"] == {
         "observer_roster": "scheme", "on_disconnect": "stop",
-        "token_accounting": "strict", "memory_enabled": True}
+        "token_accounting": "strict", "memory_enabled": True,
+        "apopsis_live": True}
     assert start["max_chars"] == DEFAULT_MAX_CHARS == 100
     assert start["roster"]["participants"] == [
         "Habermas", "Wittgenstein", "Newton"]
     assert start["roster"]["observers"] == [
         "Habermas", "Newton", "Wittgenstein"]
+    _wait_for_registry_empty()
+
+
+def test_apopsis_live_defaults_on_and_streams_snapshots(
+        tmp_path, monkeypatch):
+    monkeypatch.delenv("APOPSIS_BASE_URL", raising=False)
+    with LoopbackServer() as stub:
+        vault = _configure_loopback(tmp_path, monkeypatch, stub, turns=2)
+        response = CLIENT.post(URL, json={
+            "user_id": "alice",
+            "project_id": "thesis",
+            "topic": "Legitimacy?",
+            "scheme": SCHEME_REL,
+            "max_chars": 100,
+            "apopsis_live": True,
+        })
+
+    lines = _lines(response)
+    start = lines[0]
+    assert start["options"]["apopsis_live"] is True
+    apopsis = [line for line in lines if line["type"] == "apopsis"]
+    assert [line["turn_index"] for line in apopsis] == [1, 2]
+    assert all(line["source"] == "local" for line in apopsis)
+    assert apopsis[0]["snapshot"]["positions"]
+    run_dir = vault / start["run_dir"]
+    for name in ("apopsis_payload.json", "apopsis_receipt.json",
+                 "scores.json"):
+        assert (run_dir / name).is_file(), name
+    assert "APOPSIS" not in response.text
     _wait_for_registry_empty()
 
 
@@ -252,6 +284,7 @@ def test_vault_roster_puts_observer_only_agents_after_the_participants(
     ({"max_chars": True}, "max_chars"),
     ({"max_chars": "100"}, "max_chars"),
     ({"memory_enabled": "yes"}, "memory_enabled"),
+    ({"apopsis_live": "yes"}, "apopsis_live"),
 ])
 def test_invalid_requests_are_rejected_on_the_stream(
         override, needle, tmp_path, monkeypatch):

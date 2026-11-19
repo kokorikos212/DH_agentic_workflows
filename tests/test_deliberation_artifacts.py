@@ -949,7 +949,8 @@ def test_store_writes_a_real_run_folder_and_atomic_artifacts(tmp_path):
     manifest = json.loads((run_dir / "run.json").read_text())
     assert manifest["options"] == {
         "observer_roster": "scheme", "on_disconnect": "stop",
-        "token_accounting": "strict", "memory_enabled": True}
+        "token_accounting": "strict", "memory_enabled": True,
+        "apopsis_live": True}
     assert manifest["turns_completed"] == 3
     assert manifest["artifacts"]["canvas"] == "conversation.canvas"
     agents = manifest["roster"]["agents"]

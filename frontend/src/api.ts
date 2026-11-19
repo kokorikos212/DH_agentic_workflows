@@ -566,6 +566,8 @@ export interface DeliberationRequest {
   token_accounting: TokenAccounting;
   /** Omit for the server default (true). */
   memory_enabled?: boolean;
+  /** Ask for per-turn Apopsis snapshots; the server default is true. */
+  apopsis_live?: boolean;
 }
 
 /** One tab-ready agent row, shared by the `start` event and a preview.
@@ -681,6 +683,8 @@ export interface DeliberationStart {
     on_disconnect: OnDisconnect;
     token_accounting: TokenAccounting;
     memory_enabled: boolean;
+    /** Absent on a server that predates live Apopsis scoring. */
+    apopsis_live?: boolean;
   };
   roster: {
     participants: string[];
@@ -736,6 +740,138 @@ export interface DeliberationObservations {
     observer_compute_ms?: number;
   };
   observers: DeliberationObservationEntry[];
+}
+
+// ── Live Apopsis snapshot ───────────────────────────────────────────────────
+
+/** Where the live numbers came from: the in-process engine or a host. */
+export type ApopsisLiveSource = 'local' | 'remote';
+export type ApopsisLiveStatus =
+  | 'submitted' | 'scored' | 'partial' | 'failed';
+
+/** One aspect's dlg/cng pair for a scored node. */
+export interface ApopsisLiveAspectScore {
+  dlg: number;
+  cng: number;
+}
+
+export interface ApopsisLiveVoteCounts {
+  accept: number;
+  reject: number;
+  abstain: number;
+}
+
+/** One position in the two-level APOPSIS tree.
+ *
+ * `acceptance`/`quality` are absent, never zero, when a remote service has
+ * not scored the position yet; `score_source` names who supplied them. */
+export interface ApopsisLivePosition {
+  key: string;
+  turn_index: number;
+  label?: string;
+  speaker?: string;
+  agent_id?: string;
+  claim?: string;
+  relation?: string;
+  relations?: string[];
+  targets?: string[];
+  move?: string;
+  target_concept?: string;
+  ontology_hint?: string;
+  evidence_ids?: string[];
+  acceptance?: number;
+  quality?: number;
+  aspects?: Record<string, ApopsisLiveAspectScore>;
+  aspect_votes?: Record<string, { accept: number; reject: number }>;
+  votes?: ApopsisLiveVoteCounts;
+  stance_clusters?: Record<string, string[]>;
+  score_source?: ApopsisLiveSource | 'analysis' | null;
+  [key: string]: unknown;
+}
+
+/** One pro/con argument under a position. */
+export interface ApopsisLiveArgument {
+  key: string;
+  turn_index: number;
+  from_position?: string;
+  to?: string;
+  target?: string;
+  mapping?: string;
+  source_relation?: string;
+  annotation?: string | null;
+  aspect?: string | null;
+  evidence_ids?: string[];
+  acceptance?: number;
+  quality?: number;
+  aspects?: Record<string, ApopsisLiveAspectScore>;
+  votes?: ApopsisLiveVoteCounts;
+  score_source?: string;
+  [key: string]: unknown;
+}
+
+/** One live observer vote, already attributed to a position/argument. */
+export interface ApopsisLiveVote {
+  key: string;
+  turn_index: number;
+  agent_id: string;
+  username?: string;
+  stance?: string;
+  vote?: 'accept' | 'reject' | 'abstain';
+  aspect?: string | null;
+  argument_keys?: string[];
+  fallback?: boolean;
+  [key: string]: unknown;
+}
+
+/** One discourse-metric preset's result; `rows` is a table of values. */
+export interface ApopsisLiveMetric {
+  ok: boolean;
+  columns: string[];
+  rows: unknown[][];
+  error?: string;
+}
+
+export interface ApopsisLiveAspectBreakdown {
+  accept: number;
+  reject: number;
+  supports: number;
+  attacks: number;
+  weight_acc: number;
+  weight_qua: number;
+}
+
+/** The snapshot the server sends after each committed turn. */
+export interface ApopsisLiveSnapshot {
+  stage: 1 | 2;
+  issue: { key: string; label: string };
+  roster: {
+    participants: string[];
+    observers: string[];
+    agents: Array<{ agent_id: string; label: string; role: string }>;
+  };
+  positions: ApopsisLivePosition[];
+  arguments: ApopsisLiveArgument[];
+  votes: ApopsisLiveVote[];
+  metrics: Record<string, ApopsisLiveMetric>;
+  aspect_breakdown: Record<string, ApopsisLiveAspectBreakdown>;
+  stance_clusters: Record<string, Record<string, string[]>>;
+  acceptance_mean: number | null;
+  quality_mean: number | null;
+  scored_positions: number;
+  unmatched: unknown[];
+  artifacts?: Record<string, string>;
+}
+
+/** One per-turn Apopsis event from the deliberation NDJSON stream. */
+export interface ApopsisLiveEvent {
+  type: 'apopsis';
+  run_id: string;
+  turn_index: number;
+  source: ApopsisLiveSource;
+  status: ApopsisLiveStatus;
+  import_id: string;
+  snapshot: ApopsisLiveSnapshot;
+  warnings: string[];
 }
 
 /** The run-level timing block from the `final` event.
@@ -795,6 +931,8 @@ export interface DeliberationHandlers {
   onTurnStart?: (event: DeliberationTurnStart) => void;
   onTurn?: (record: DeliberationTurnRecord) => void;
   onObservations?: (event: DeliberationObservations) => void;
+  /** One live Apopsis snapshot, after each committed turn and at settle. */
+  onApopsis?: (event: ApopsisLiveEvent) => void;
   onFinal?: (final: DeliberationFinal) => void;
 }
 
@@ -1822,6 +1960,7 @@ async function streamDeliberation(
       | DeliberationTurnStart
       | (DeliberationTurnRecord & { type: 'turn'; run_id: string })
       | DeliberationObservations
+      | ApopsisLiveEvent
       | DeliberationFinal;
     if (envelope.type === 'start') {
       handlers.onStart?.(envelope);
@@ -1831,6 +1970,8 @@ async function streamDeliberation(
       handlers.onTurn?.(envelope);
     } else if (envelope.type === 'observations') {
       handlers.onObservations?.(envelope);
+    } else if (envelope.type === 'apopsis') {
+      handlers.onApopsis?.(envelope);
     } else if (envelope.type === 'final') {
       final = envelope;
       handlers.onFinal?.(envelope);

@@ -375,7 +375,7 @@ def test_personal_log_returns_entries_rdf_and_manifest_identity(project_vault):
         "public_claim": "Rules are prior to meaning.",
         "relation": "ibis:rebuts", "targets": ["turn_001"],
         "stance": "conflict", "note": "He ignores the lifeworld.",
-        "fallback": False,
+        "fallback": False, "aspect": None,
     }]
     assert payload["rdf"].startswith("@prefix")
     assert str(project_vault) not in response.text

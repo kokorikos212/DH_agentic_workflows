@@ -110,6 +110,13 @@ def test_memory_enabled_defaults_true_and_must_be_bool():
         validate_options(DeliberationOptions(memory_enabled="yes"))
 
 
+def test_apopsis_live_defaults_true_and_must_be_bool():
+    assert DeliberationOptions().apopsis_live is True
+    validate_options(DeliberationOptions(apopsis_live=False))
+    with pytest.raises(ValueError, match="apopsis_live"):
+        validate_options(DeliberationOptions(apopsis_live="yes"))
+
+
 def test_evidence_link_weight_is_one_third():
     from talos_src.core.deliberation.types import EVIDENCE_LINK_WEIGHT
     assert EVIDENCE_LINK_WEIGHT == pytest.approx(1.0 / 3.0)
@@ -118,12 +125,13 @@ def test_evidence_link_weight_is_one_third():
 def test_options_are_positional_in_field_order():
     assert [f.name for f in dataclasses.fields(DeliberationOptions)] == [
         "observer_roster", "on_disconnect", "token_accounting",
-        "memory_enabled"]
+        "memory_enabled", "apopsis_live"]
     options = DeliberationOptions("vault", "continue", "partial", False)
     assert options.observer_roster == "vault"
     assert options.on_disconnect == "continue"
     assert options.token_accounting == "partial"
     assert options.memory_enabled is False
+    assert options.apopsis_live is True
 
 
 @pytest.mark.parametrize("field, value", [

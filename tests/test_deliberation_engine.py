@@ -734,7 +734,8 @@ def test_engine_runs_three_turns_with_persistent_sessions(
     assert manifest["max_chars"] == 100
     assert manifest["options"] == {
         "observer_roster": "scheme", "on_disconnect": "stop",
-        "token_accounting": "strict", "memory_enabled": True}
+        "token_accounting": "strict", "memory_enabled": True,
+        "apopsis_live": False}
     assert manifest["roster"]["participants"] == [
         profile.agent_id for profile in prepared["roster"].participants]
     assert manifest["roster"]["observers"] == [
@@ -759,7 +760,10 @@ def test_engine_runs_three_turns_with_persistent_sessions(
     # start and final agree because no store write adds another.
     duplicate_warning = (
         f"duplicate agent id 'Habermas'; using {HABERMAS_REL}")
-    assert start["warnings"] == final["warnings"] == [duplicate_warning]
+    aspect_warning = "conflict stance has no aspect"
+    assert duplicate_warning in start["warnings"]
+    assert duplicate_warning in final["warnings"]
+    assert aspect_warning in final["warnings"]
     assert start["turn_plan"] == [
         {"index": 1, "speaker": "Habermas", "label": "Jürgen Habermas",
          "move": "Move 1", "target_concept": "Concept 1"},

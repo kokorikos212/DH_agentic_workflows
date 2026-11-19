@@ -768,6 +768,7 @@ def test_report_has_the_documented_shape_and_round_trips():
         "on_disconnect": "continue",
         "token_accounting": "partial",
         "memory_enabled": True,
+        "apopsis_live": True,
     }
     assert report["duration_ms"] == 900.0
     assert report["phase_totals"] == {

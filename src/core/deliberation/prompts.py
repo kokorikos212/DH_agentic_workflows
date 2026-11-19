@@ -45,6 +45,8 @@ DEFAULT_STANCE = "neutral"
 DEFAULT_RELATION = "ibis:respondsTo"
 MAX_TARGETS = 3
 ALLOWED_STANCES = ("support", "conflict", "reframe", "neutral")
+OBSERVER_ASPECTS = ("incorrect", "irrelevant", "insufficient")
+DEFAULT_ATTACK_ASPECT = "insufficient"
 
 STANCE_ALIASES = {
     "agree": "support",
@@ -79,8 +81,10 @@ _MAX_CHARS_TOKEN = "@@MAX_CHARS@@"
 _SYSTEM_PROTOCOL_TEMPLATE = """You are one participant in a structured deliberation. You have two modes.
 
 OBSERVER: you receive a newly published public turn. Return one JSON object
-{"stance": "support|conflict|reframe|neutral", "note": "..."}. This is a
-private note for your own log; it is never published.
+{"stance": "support|conflict|reframe|neutral", "aspect":
+"incorrect|irrelevant|insufficient", "note": "..."}. The aspect is required
+when the stance is conflict: say why the turn is incorrect, irrelevant or
+insufficient. This is a private note for your own log; it is never published.
 
 SPEAKER: when the schedule calls you, respond to the public graph. Return one
 JSON object {"reply": "...", "responds_to": ["..."], "relation": "...",
@@ -144,6 +148,7 @@ class ParsedObservation:
     note: str
     truncated: bool
     warnings: Tuple[str, ...]
+    aspect: Optional[str] = None
 
 
 # ── prompt builders ──────────────────────────────────────────────────────────
@@ -191,6 +196,8 @@ def render_private_entries(entries: Sequence[PersonalEntry]) -> str:
             f"relation {entry.relation} -> {targets}")
         lines.append(f"  Public claim: {entry.public_claim}")
         lines.append(f"  My stance: {entry.stance}")
+        if entry.aspect:
+            lines.append(f"  My aspect: {entry.aspect}")
         lines.append(f"  Private note: {entry.note}")
     return "\n".join(lines)
 
@@ -254,10 +261,13 @@ def build_observer_prompt(
         f"{public_graph}\n\n"
         "Your private log:\n"
         f"{private_log}\n\n"
-        "Return one JSON object with keys \"stance\" and \"note\". The stance "
-        "must be one of \"support\", \"conflict\", \"reframe\" or \"neutral\". "
-        "The note is private and is never published; it must be honest about "
-        "agreement, conflict or reframing from your position.\n"
+        "Return one JSON object with keys \"stance\", \"aspect\" and "
+        "\"note\". The stance must be one of \"support\", \"conflict\", "
+        "\"reframe\" or \"neutral\". When the stance is \"conflict\", the "
+        "aspect must be one of \"incorrect\", \"irrelevant\" or "
+        "\"insufficient\"; omit it for the other stances. The note is private "
+        "and is never published; it must be honest about agreement, conflict "
+        "or reframing from your position.\n"
     )
 
 
@@ -283,9 +293,11 @@ def build_observer_format_correction_prompt(previous: str) -> str:
         "Your previous response could not be parsed as the required JSON "
         "object.\n\n"
         f"Previous response:\n{previous}\n\n"
-        "Return exactly one JSON object with keys \"stance\" and \"note\", "
-        "with a stance of \"support\", \"conflict\", \"reframe\" or "
-        "\"neutral\". Do not add prose outside the JSON.\n"
+        "Return exactly one JSON object with keys \"stance\", \"aspect\" and "
+        "\"note\", with a stance of \"support\", \"conflict\", \"reframe\" "
+        "or \"neutral\". For a conflict, the aspect must be \"incorrect\", "
+        "\"irrelevant\" or \"insufficient\". Do not add prose outside the "
+        "JSON.\n"
     )
 
 
@@ -408,6 +420,28 @@ def _normalize_stance(value: Any) -> Tuple[str, Tuple[str, ...]]:
     return stance, ()
 
 
+def _normalize_aspect(
+    value: Any, stance: str,
+) -> Tuple[Optional[str], Tuple[str, ...]]:
+    """The aspect is part of a conflict; other stances have none.
+
+    A missing/unknown aspect is reported and left empty rather than written
+    into the private log as if the observer had said it. Scoring and the
+    servlet each apply their own documented fallback (``insufficient`` for
+    the local engine, ``APOPSIS_ATTACK_ASPECT`` for a servlet submission).
+    """
+    if stance != "conflict":
+        return None, ()
+    if value is None:
+        return None, ("conflict stance has no aspect",)
+    if not isinstance(value, str):
+        return None, (f"aspect is not a string (got {type(value).__name__})",)
+    folded = value.strip().casefold()
+    if folded in OBSERVER_ASPECTS:
+        return folded, ()
+    return None, (f"unknown aspect {value.strip()!r}",)
+
+
 def _normalize_evidence(
     value: Any,
     allowed_evidence_ids: Sequence[str],
@@ -508,6 +542,9 @@ def parse_observation(
     if not isinstance(note_value, str) or not note_value.strip():
         raise PromptParseError("observation is missing a string note")
     stance, warnings = _normalize_stance(payload.get("stance"))
+    aspect, aspect_warnings = _normalize_aspect(
+        payload.get("aspect"), stance)
+    warnings = warnings + aspect_warnings
     note = note_value.strip()
     truncated = len(note) > max_note_chars
     if truncated:
@@ -515,4 +552,5 @@ def parse_observation(
         warnings = warnings + (
             f"private note truncated to {max_note_chars} characters",)
     return ParsedObservation(
-        stance=stance, note=note, truncated=truncated, warnings=warnings)
+        stance=stance, note=note, truncated=truncated, warnings=warnings,
+        aspect=aspect)

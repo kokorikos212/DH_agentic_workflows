@@ -1,83 +1,92 @@
-# Apopsis frontend — Phase 2 backend endpoints
+# Apopsis frontend — live scoring (shipped)
 
-Phase 1 (shipped) is read-only: the panel reads `apopsis_receipt.json`,
-`scores.json`, `apopsis_payload.json` and `conversation_metrics.ttl` through
-the existing sandbox `readFile` endpoint. Nothing is submitted and no
-credential reaches the browser.
+Phase 2 is shipped. During a deliberation the engine yields an `apopsis`
+event after every committed turn's observer wall, and a final settle event
+just before `final`. The monitor's primary pane is **Apopsis Live**:
 
-Phase 2 needs these server endpoints before any Submit/Fetch/campaign UI is
-honest:
+- issue banner, Stage 1 / Stage 2 chip, roster badges and a source badge;
+- a two-level position → pro/con argument tree with evidence chips and
+  `incorrect` / `irrelevant` / `insufficient` aspect tags;
+- live observer votes (accept / reject / abstain) attributed to the position
+  and to the outgoing arguments named by `argument_keys`;
+- per-position and per-argument ACC/QUA gauges (an em dash when a remote
+  score is still missing, never a fabricated zero);
+- the aspect breakdown (counts, supports, attacks, `w_acc` 0.4/0.4/0.2 and
+  `w_qua` 0.2/0.4/0.4), stance clusters, and the six discourse metrics
+  (`DQI`, `Jc`, `R`, `Ti`, `W_hub`, `D_nd`);
+- artifact names for `apopsis_payload.json`, `apopsis_receipt.json`,
+  `scores.json` and `conversation_metrics.ttl`.
 
-## 1. Read (optional consolidation)
+`Provenance` and `Turns` remain tabs. Turning **Live Apopsis** off restores
+the previous read-only `DeliberationApopsisPanel`, which continues to read the
+same run-folder artifacts through the sandbox `readFile` endpoint.
 
-`GET /api/discourse/deliberation/runs/{run_id}/apopsis`
+## Local versus remote
 
-Returns `{ok, run_dir, receipt, scores, artifacts, error?}` with the same
-containment and `Cache-Control: no-store` rules as the other deliberation
-reads. `receipt` is the **browser-facing projection** — the same shape as
-`DeliberationApopsisReceipt` in `frontend/src/api.ts`: `version`, `run_id`,
-`transport`, `import_id`, `positions`, `status`, `last_scores_sha256`,
-`warnings`. It never includes `base_url`, `idempotency_key` or
-`payload_sha256`. The endpoint would replace the panel's four sandbox reads
-and keep shape validation in one place. Auth/session follows the
-deliberation API.
+The router builds a `LiveApopsisSession` only when the request asks for live
+scoring (the studio's toggle defaults on). With no `APOPSIS_BASE_URL`, the
+session starts `LocalApopsisServer` on `127.0.0.1` and drives it through the
+same canonical `HttpApopsisClient` a remote host uses. With a base URL it
+uses that host. Credentials are read from the server's `APOPSIS_*`
+environment; the browser request carries only the boolean, and no base URL,
+token, password or credential-bearing URL is sent to or rendered by the
+browser.
 
-## 2. Submit
+The remote path resubmits the full per-turn payload (a new canonical import,
+or a re-created servlet debate). It is therefore live in reporting cadence but
+not an incremental append service. A partial servlet submission is reported
+as `partial` with warnings; a closed host is reported as `failed` with a
+warning and never fails the deliberation.
 
-`POST /api/discourse/deliberation/runs/{run_id}/apopsis`
+## Scoring policy
 
-Body: `{deployment?, transport?, category?, force?}`. **No `base_url` is
-accepted from the browser.** `deployment` is an optional name of a
-server-side, allowlisted Apopsis profile (base URL + credential source);
-omitting it uses the default configured profile. An unknown profile is a
-4xx before any network call. The base URL and credentials are resolved
-**only server-side** (config/environment); a project user can never make the
-server contact an arbitrary host with its bearer token/servlet session.
-The handler calls the existing `roundtrip_run`/`submit_run`, writes the
-receipt, and returns `{ok, receipt, error?}` with the browser-facing receipt
-projection. A failed round-trip must be reported as an Apopsis status, never
-fail or hide the completed deliberation run. The response must not include a
-token, password, authorization header, request body, or a credential-bearing
-URL.
+The local engine implements the s-mDiCE APOPSIS instantiation exactly as
+supplied for this project:
 
-## 3. Fetch scores
+- aspects `incorrect`, `irrelevant`, `insufficient`;
+- `BaseScore=0.5`, `VoteAcceptance=0.35`, `WilsonBound=1.96`,
+  `GDiffDegree=3.0`, `AsR=1.0`;
+- `g_vot=(1-0.35)*0.5 + 0.35*wilson`, `g_set(S)=1-Π(1-s)`,
+  `G_2=0.65*bs+0.35*v`;
+- `g_dlg=clamp01((x0+(1-x0)*xs)*(1-xa**3))`,
+  `g_cng=clamp01(xv*(1-xa**3)-1*(1-xv)*xs)`;
+- ACC `0.4*dlg_incorrect + 0.4*dlg_irrelevant + 0.2*dlg_insufficient`,
+  QUA `0.2*cng_incorrect + 0.4*cng_irrelevant + 0.4*cng_insufficient`.
 
-`POST /api/discourse/deliberation/runs/{run_id}/apopsis/scores`
+An observer accept/support counts in every aspect; a conflict and its
+`objectsTo`/`respondsTo` argument count only in the tagged aspect. An
+observer that omits an aspect is warned and the log keeps the field empty —
+never a fabricated value. The local engine scores that untagged conflict in
+`insufficient`; a servlet submission applies `APOPSIS_ATTACK_ASPECT`. A
+contentful node with no reactions keeps the base 0.5. A remote service score,
+when present, replaces the local position ACC/QUA in the snapshot; remote
+missing scores stay absent, and argument/aspect/metric numbers in a remote
+view are visibly marked as local analysis.
 
-Body: `{deployment?}` only (or empty; the receipt's server-resolved profile
-is reused). **No `base_url`.** Calls `fetch_and_attach_scores` server-side,
-writes `scores.json`, returns `{ok, scores, unmatched, error?}`. Same
-credential and profile-allowlist rule as Submit.
+## Remaining limitations
 
-## 4. Campaign rows
+- The canonical remote contract exposes only position acceptance/quality in
+  our client. Argument-level and aspect-level ACC/QUA in a remote run are the
+  local analysis overlay, not numbers returned by the remote host.
+- Remote live scoring is per-turn full-payload resubmit, not an append API;
+  a real deployment with an append endpoint would keep the session interface
+  and replace the transport.
+- The deferred convenience endpoints below were not built: the live flow
+  writes and reads the run-folder artifacts through the existing sandbox
+  `readFile` seam, and the campaign runner still performs its own
+  server-side round trip.
 
-- `GET /api/discourse/campaigns` — list campaign ids/names under an
-  allowlisted campaign root.
-- `GET /api/discourse/campaigns/{campaign_id}/rows` — typed
-  `campaign_summary.csv`/`.parquet` rows, read server-side.
+## Deferred server endpoints (not built)
 
-The browser never parses an arbitrary host path; the server validates the
-campaign id against the allowlisted root. The row type carries the existing
-`apopsis_status`, `apopsis_import_id`, `apopsis_acceptance_mean`,
-`apopsis_quality_mean`, `apopsis_scored_turns`, `apopsis_unmatched`,
-`apopsis_scores_path` and `apopsis_error` fields, with a campaign-level
-`failed` row still distinct from a completed run.
+If a later phase needs a browser-facing submit/fetch surface without live
+events, it must keep these rules:
 
-## Security and behavior rules
-
-- Credentials stay in the server process; no endpoint reflects them.
-- **No browser-supplied base URL or host.** Deployment profiles are an
-  allowlist resolved server-side, which closes both the token-exfiltration
-  path (attacker URL receives the bearer token) and SSRF. Do not add a raw
-  `base_url` field to any browser request later.
-- Every response carrying a receipt uses the browser-facing projection, never
-  the raw file (no `base_url`/`idempotency_key`/`payload_sha256`).
-- `failed` is a campaign/round-trip status field, not a deliberation failure.
-- All run ids resolve through the existing vault containment helpers; no
-  client-supplied filesystem path is trusted.
-- POST endpoints follow the existing CSRF/origin and auth conventions.
-- Responses are `no-store`; errors name the base URL/route only, never
-  headers or bodies.
-
-Phase 1 deliberately ships none of these; it leaves the typed read result as
-the seam to swap in the consolidated endpoint without changing the panel.
+- `GET /api/discourse/deliberation/runs/{run_id}/apopsis` returns a
+  **browser-facing receipt projection** — never `base_url`,
+  `idempotency_key` or `payload_sha256`.
+- Submit/fetch endpoints accept deployment **profile names**, never a
+  browser-supplied base URL or host; the server resolves the URL and
+  credentials from an allowlist. This closes token exfiltration and SSRF.
+- `failed`/`partial` are Apopsis statuses, not deliberation failures.
+- Every run id resolves through the existing vault containment helpers; all
+  responses are `no-store` and never echo headers or bodies.

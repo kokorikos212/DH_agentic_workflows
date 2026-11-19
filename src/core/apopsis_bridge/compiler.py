@@ -397,6 +397,24 @@ def compile_apopsis_bundle(
                 "provenance": provenance,
             })
 
+    # Map an observer entry's public target ids (``turn_001``/``topic``) to
+    # the outgoing argument from that turn, so its stance/aspect can score
+    # both the position and the argument the entry actually addresses.
+    position_key_by_turn_index = {
+        position["turn_index"]: position["key"] for position in positions}
+    argument_by_source_target: Dict[Tuple[str, str], str] = {}
+    for key, argument in arguments.items():
+        source = argument.get("from_position")
+        to_key = str(argument.get("to") or "")
+        if to_key == f"issue:{run_id}":
+            target_id = "topic"
+        elif to_key.startswith(f"position:{run_id}:"):
+            target_id = f"turn_{to_key.rsplit(':', 1)[-1]}"
+        else:
+            continue
+        if isinstance(source, str):
+            argument_by_source_target[(source, target_id)] = key
+
     votes: Dict[str, Dict[str, Any]] = {}
     annotations: Dict[str, Dict[str, Any]] = {}
     warnings: List[str] = []
@@ -446,6 +464,27 @@ def compile_apopsis_bundle(
                     "provenance": provenance,
                 }
                 continue
+            attack_aspect = entry.aspect if stance == "conflict" else None
+            source_key = position_key_by_turn_index.get(entry.turn)
+            argument_keys = list(dict.fromkeys(
+                argument_by_source_target[(source_key, target)]
+                for target in entry.targets
+                if isinstance(source_key, str)
+                and (source_key, target) in argument_by_source_target
+            ))
+            if attack_aspect:
+                for argument_key in argument_keys:
+                    if arguments[argument_key].get("aspect") is None:
+                        arguments[argument_key]["aspect"] = attack_aspect
+            if isinstance(source_key, str):
+                matched_targets = {
+                    target for target in entry.targets
+                    if (source_key, target) in argument_by_source_target}
+                for target in entry.targets:
+                    if target not in matched_targets:
+                        warnings.append(
+                            f"vote on turn {entry.turn} names {target!r} "
+                            "with no matching argument")
             key = f"vote:{run_id}:{entry.turn:03d}:{observer_id}"
             votes[key] = {
                 "key": key,
@@ -459,6 +498,8 @@ def compile_apopsis_bundle(
                 "username": username,
                 "stance": stance,
                 "vote": STANCE_TO_VOTE[stance],
+                "aspect": attack_aspect,
+                "argument_keys": argument_keys,
                 "fallback": bool(entry.fallback),
                 "provenance": provenance,
             }

@@ -14,8 +14,18 @@ from .tools import (
     ChannelPlaylistsTool,
     DescribeGraphTool,
     DownloadVideoTool,
+    ExperimentAgentSearchTool,
+    ExperimentCreateScenarioTool,
+    ExperimentDeleteTool,
+    ExperimentInventoryTool,
+    ExperimentPreviewTool,
+    ExperimentSchemaDetailTool,
     HarvestTool,
     ListDirectoryTool,
+    OpenViewTool,
+    PlatformCapabilitiesTool,
+    ProjectDeleteTool,
+    ProjectWriteTool,
     ParliamentGetDocumentTool,
     ParliamentSearchDocumentsTool,
     ParliamentSearchSessionsTool,
@@ -102,5 +112,17 @@ TOOL_REGISTRY.register(ParliamentGetDocumentTool())
 TOOL_REGISTRY.register(ParliamentSearchSessionsTool())
 TOOL_REGISTRY.register(ParliamentSearchTranscriptTool())
 TOOL_REGISTRY.register(RunDialogueExperimentTool())
+# Experiment inventory, authoring, safe cleanup and UI navigation.
+TOOL_REGISTRY.register(PlatformCapabilitiesTool())
+TOOL_REGISTRY.register(ExperimentInventoryTool())
+TOOL_REGISTRY.register(ExperimentSchemaDetailTool())
+TOOL_REGISTRY.register(ExperimentAgentSearchTool())
+TOOL_REGISTRY.register(ExperimentPreviewTool())
+TOOL_REGISTRY.register(ExperimentCreateScenarioTool())
+TOOL_REGISTRY.register(ExperimentDeleteTool())
+TOOL_REGISTRY.register(OpenViewTool())
+# Broad, verified project mutation escape hatches (sandboxed).
+TOOL_REGISTRY.register(ProjectWriteTool())
+TOOL_REGISTRY.register(ProjectDeleteTool())
 # Local persona memory: scoped retrieval over the project's embedded Qdrant.
 TOOL_REGISTRY.register(SearchPersonaMemoryTool())

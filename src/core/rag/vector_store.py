@@ -414,6 +414,29 @@ def memory_count_for(user_id: str, agent_id: str) -> int:
     return get_store(path).count(agent_id=validate_agent_id(agent_id))
 
 
+def agent_has_memory(user_id: str, agent_id: str) -> bool:
+    """True when ``agent_id`` has at least one archived record.
+
+    Ingestion writes a stance archive after the store commit, so a non-empty
+    archive is a filesystem-only readiness marker. Stores created by a
+    migration without one fall back to a count, which opens the store only in
+    that case: a roster scan must never lock every persona's archive.
+    """
+    agent_id = validate_agent_id(agent_id)
+    stance_dir = agent_stances_path(user_id, agent_id)
+    if stance_dir.is_dir():
+        for path in stance_dir.glob("*.json"):
+            try:
+                if path.is_file() and path.stat().st_size > 2:
+                    return True
+            except OSError:
+                continue
+    path = agent_store_path(user_id, agent_id)
+    if not path.exists():
+        return False
+    return get_store(path).count(agent_id=agent_id) > 0
+
+
 def rag_store_path(user_id: str, project_id: str) -> Path:
     """Deprecated: the legacy project-scoped store root.
 

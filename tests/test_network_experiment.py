@@ -20,7 +20,6 @@ sys.path.insert(0, str(PROJECT_ROOT))
 import app  # noqa: E402,F401 — binds talos_src
 
 from tests.deliberation_stub import LoopbackServer  # noqa: E402
-from talos_src.core.agent.turn_builder import AgentTurnBuilder  # noqa: E402
 from talos_src.core.experiment.logbook import (  # noqa: E402
     list_logs,
     parse_log,
@@ -35,6 +34,7 @@ from talos_src.core.rag.schemas import (  # noqa: E402
     RetrievalContext,
     RetrievedChunk,
 )
+from talos_src.core.rag.vector_store import agent_has_memory  # noqa: E402
 from talos_src.core.experiment.network import (  # noqa: E402
     DiffusionParams,
     GraphTopologyParams,
@@ -174,6 +174,85 @@ def test_select_agents_is_seeded_and_keeps_roster_order(tmp_path):
         agent.agent_id for agent in picked)
 
 
+def test_topology_demo_samples_only_eligible_agents_when_enough(tmp_path):
+    vault = _vault(tmp_path, count=12)
+    eligible = [f"agent_{index:02d}" for index in range(6)]
+
+    prepared = prepare_topology_experiment(
+        vault=vault,
+        topology="line",
+        num_agents=6,
+        seed=42,
+        rounds=1,
+        send_prob=0.5,
+        spy_degree=1,
+        seed_passage="Seed.",
+        canary_phrase="canary",
+        experiment_id="eligible-ready",
+        params=GraphTopologyParams(topology="line", seed=42),
+        project_root=PROJECT_ROOT,
+        live_passages=True,
+        eligible_agent_ids=eligible,
+    )
+
+    assert {agent.agent_id for agent in prepared.agents} == set(eligible)
+    # The six eligible subjects plus the control spy.
+    assert prepared.build.graph.number_of_nodes() == 7
+
+    # A subset too small to fill the roster falls back to the full roster
+    # instead of silently shrinking the demonstration.
+    fallback = prepare_topology_experiment(
+        vault=vault,
+        topology="line",
+        num_agents=6,
+        seed=42,
+        rounds=1,
+        send_prob=0.5,
+        spy_degree=1,
+        seed_passage="Seed.",
+        canary_phrase="canary",
+        experiment_id="eligible-fallback",
+        params=GraphTopologyParams(topology="line", seed=42),
+        project_root=PROJECT_ROOT,
+        live_passages=True,
+        eligible_agent_ids=eligible[:3],
+    )
+    picked = {agent.agent_id for agent in fallback.agents}
+    assert len(picked) == 6
+    assert not picked <= set(eligible[:3])
+
+
+def test_demo_graph_payload_uses_the_eligible_roster_when_enough(tmp_path):
+    vault = _vault(tmp_path, count=12)
+    eligible = [f"agent_{index:02d}" for index in range(10)]
+
+    payload = demo_graph_payload(
+        vault, "line", project_root=PROJECT_ROOT,
+        eligible_agent_ids=eligible)
+
+    participants = {
+        node["id"] for node in payload["nodes"]
+        if node["id"] != "the_spy"
+    }
+    assert participants == set(eligible)
+
+
+def test_agent_has_memory_uses_a_stance_archive_without_opening_the_store(
+        tmp_path, monkeypatch):
+    from src.config import config as dh_config
+
+    monkeypatch.setattr(dh_config, "project_root", tmp_path)
+    stance = (tmp_path / "data" / "users" / "alice" / "agents"
+              / "agent_00" / "rag" / "stances")
+    stance.mkdir(parents=True)
+    archive = stance / "parliament-plenary.json"
+
+    archive.write_text("[]", encoding="utf-8")
+    assert agent_has_memory("alice", "agent_00") is False
+    archive.write_text('[{"chunk_id": "c01"}]', encoding="utf-8")
+    assert agent_has_memory("alice", "agent_00") is True
+
+
 def test_iterative_builder_attaches_every_agent_in_pick_order(tmp_path):
     vault = _vault(tmp_path, count=30)
     agents, _ = _agents(vault)
@@ -271,6 +350,67 @@ def test_diffusion_is_deterministic_and_respects_send_probability():
         cluster_of=clusters, labels=labels)
     assert all(record.senders == () for record in silent.records[1:])
     assert silent.final_coverage == pytest.approx(1 / 10)
+
+
+def test_edge_turns_are_receiver_reactions_and_never_target_the_spy():
+    graph = nx.relabel_nodes(
+        nx.path_graph(10), {index: str(index) for index in range(10)})
+    graph.add_edge("spy", "0")
+    labels = {node: str(node) for node in graph.nodes}
+    clusters = {node: 1 for node in graph.nodes if node != "spy"}
+    clusters["spy"] = "control"
+    calls: list[dict] = []
+
+    def edge_turn(**kwargs):
+        calls.append(dict(kwargs))
+        return {
+            "text": f"reaction-{len(calls)}: a distinct persona argument.",
+            "rag": {
+                "used": bool(len(calls) % 2),
+                "reason": "retrieved" if len(calls) % 2 else "no-memory",
+                "chunk_ids": ["chunk-1"] if len(calls) % 2 else [],
+                "elapsed_ms": 4,
+                "token_capital": 900,
+                "query": kwargs["incoming"],
+            },
+            "cognitive_mode": (
+                "SYSTEM_2" if len(calls) % 2 else "SYSTEM_1"),
+            "duration_ms": 12.5,
+        }
+
+    result = run_diffusion(
+        graph, spy_id="spy", seed_passage="The seed.",
+        canary_phrase="canary", params=DiffusionParams(
+            rounds=3, send_prob=1.0, spy_degree=1, seed=8),
+        cluster_of=clusters, labels=labels, edge_turn=edge_turn)
+
+    assert len(calls) == len(result.messages)
+    assert len(calls) > 4
+    assert calls[0]["recipient"] == "0"
+    assert calls[0]["incoming"] == "The seed."
+    assert all(
+        call["recipient"] != "spy"
+        for call in calls if call["round_number"] > 0)
+    assert {"1", "2", "3"} <= {call["recipient"] for call in calls}
+    assert all(call["incoming"] for call in calls)
+    assert all(
+        message["speaker"] == message["recipient"]
+        for message in result.messages)
+    assert all(
+        message["text"].startswith("reaction-")
+        for message in result.messages)
+    assert all(message["incoming_text"] for message in result.messages)
+    assert all(message["rag"] for message in result.messages)
+    assert all(message["cognitive_mode"] for message in result.messages)
+    relay = (
+        "I heard this and I am passing it on",
+        "Hold on to the phrase",
+        "Have you seen this?",
+        "This matters:",
+    )
+    assert not any(
+        phrase in message["text"]
+        for message in result.messages for phrase in relay)
 
 
 def test_end_to_end_writes_notes_canvas_manifest_and_spy(tmp_path):
@@ -476,16 +616,17 @@ def test_create_topology_experiment_writes_a_run_and_scenario(tmp_path):
     assert experiment.metrics["num_nodes"] == 10
     assert (vault / experiment.scenario_path).is_file()
 
-    # The run is scored by the local Apopsis engine and every artifact the log
-    # points at is on disk.
+    # This synchronous builder is a graph preview: the artifacts exist and
+    # say so, but no empty template claim is presented as a scored position.
     for name in ("apopsis_payload.json", "scores.json",
                  "apopsis_receipt.json", "apopsis_snapshot.json"):
         assert (output / name).is_file(), name
     snapshot = json.loads((output / "apopsis_snapshot.json").read_text())
-    assert snapshot["scored_positions"] > 0
-    assert snapshot["positions"]
-    assert snapshot["aspect_breakdown"]
+    assert snapshot["scored_positions"] == 0
+    assert snapshot["positions"] == []
+    assert snapshot["aspect_breakdown"] == {}
     assert snapshot["artifacts"]["scores"].endswith("scores.json")
+    assert "graph preview" in " ".join(snapshot["warnings"]).lower()
 
     # The diffusion is logged in the standard experiment-log shape, with the
     # Apopsis snapshot recorded in the frontmatter so the studio can render
@@ -497,8 +638,10 @@ def test_create_topology_experiment_writes_a_run_and_scenario(tmp_path):
     log_text = (vault / logs[0].path).read_text()
     assert "experiment_id: line-test" in log_text
     assert "apopsis_snapshot:" in log_text
+    assert "Graph preview only" in log_text
     parsed = parse_log(vault / logs[0].path, vault)
-    assert parsed.runs[0].turns
+    assert parsed.runs[0].status == "complete"
+    assert parsed.runs[0].turns == ()
 
 
 def test_ensure_network_scheme_creates_only_the_missing_default(tmp_path):
@@ -576,11 +719,16 @@ def test_live_diffusion_uses_provider_calls_and_streams_live_apopsis(
     assert final["summary"]["provider_calls"] == len(stub.state.requests)
     assert final["summary"]["provider_calls"] > 0
     assert final["apopsis"]["scored_positions"] > 0
-    # Every passage is the provider's text, not the offline template.
+    # Every reaction is the provider's text, authored by the receiver.
     turns = [event["turn"] for event in events if event["type"] == "turn"]
     assert turns
     assert all(turn["reply"].startswith("Live passage") for turn in turns)
-    assert any(turn["speaker"] == "the_spy" for turn in turns)
+    assert all(turn["speaker"] != "the_spy" for turn in turns)
+    assert all(turn["agent_id"] != "the_spy" for turn in turns)
+    assert all(turn["incoming_text"] for turn in turns)
+    turn_events = [event for event in events if event["type"] == "turn"]
+    assert all("rag" in event for event in turn_events)
+    assert all("cognitive_mode" in event for event in turn_events)
     # The stream really waited for the provider.
     assert elapsed >= 0.02 * final["summary"]["provider_calls"]
     apopsis_events = [
@@ -595,26 +743,49 @@ def test_live_diffusion_uses_provider_calls_and_streams_live_apopsis(
     assert (output / "scores.json").is_file()
     manifest = json.loads((output / "manifest.json").read_text())
     assert manifest["passages"] == "provider"
+    messages = [
+        json.loads(line)
+        for line in (output / "messages.jsonl").read_text().splitlines()
+        if line
+    ]
+    assert messages
+    assert all(message["speaker"] != "the_spy" for message in messages)
+    assert all(
+        message["recipient"] != "the_spy"
+        for message in messages
+        if int(message["round"]) > 0)
+    assert all(message.get("rag") for message in messages)
+    relay = (
+        "I heard this and I am passing it on",
+        "Hold on to the phrase",
+        "Have you seen this?",
+        "This matters:",
+    )
+    assert not any(
+        phrase in message["text"]
+        for message in messages for phrase in relay)
     log_path = vault / final["log_path"]
     assert log_path.is_file()
     log_text = log_path.read_text()
     assert "Live passage" in log_text
-    assert "provider-generated" in log_text
+    assert "pairwise receiver reactions" in log_text
     assert "I heard this and I am passing it on" not in log_text
 
 
-def test_live_diffusion_grounds_each_passage_in_the_agent_archive(
+def test_live_diffusion_consults_the_receiver_archive_per_edge(
         tmp_path, monkeypatch):
     vault = _vault(tmp_path, count=8)
     _scheme_note(vault)
+    calls: list[dict] = []
     with LoopbackServer() as stub:
         _loopback_env(monkeypatch, tmp_path, stub)
         monkeypatch.setenv("TALOS_RAG_ENABLED", "true")
         stub.state.active_delay = 0.0
         stub.state.active_reply = lambda prompt, n: (
-            f"Grounded passage {n}. CANARY.")
+            f"Grounded reaction {n}. CANARY.")
 
         def consult(**kwargs):
+            calls.append(dict(kwargs))
             return RetrievalContext(
                 agent_id=kwargs["agent_id"],
                 query=kwargs["query"],
@@ -632,14 +803,12 @@ def test_live_diffusion_grounds_each_passage_in_the_agent_archive(
                 )],
             )
 
-        builder = AgentTurnBuilder(
-            user_id="alice", memory_enabled=True, consult_fn=consult)
         prepared = prepare_topology_experiment(
             vault=vault,
             topology="line",
             num_agents=5,
             seed=42,
-            rounds=1,
+            rounds=2,
             send_prob=1.0,
             spy_degree=1,
             seed_passage="We must fund the retrofits.",
@@ -659,24 +828,49 @@ def test_live_diffusion_grounds_each_passage_in_the_agent_archive(
             max_chars=400,
             live_apopsis=False,
             memory_enabled=True,
-            turn_builder=builder,
+            temperature=0.0,
+            consult_fn=consult,
             push=events.append,
         )
 
     assert final["ok"] is True, final
-    prompts = [
-        request["messages"][-1]["content"]
-        for request in stub.state.requests
-    ]
-    assert prompts
-    assert any("ARCHIVED MEMORY SENTINEL" in prompt for prompt in prompts)
-    assert any("[agent_00-01]" in prompt for prompt in prompts)
+    start = next(event for event in events if event["type"] == "start")
+    assert any("rag_empty" in warning for warning in start["warnings"])
     turns = [event for event in events if event["type"] == "turn"]
     assert turns
-    assert turns[0]["retrievals"][0]["retrieved_chunk_ids"] == [
-        "agent_00-01"]
-    # Retrieved, not verified: the sender was never asked to cite.
-    assert turns[0]["turn"]["evidence_ids"] == []
+    # Every edge turn consulted the receiver, with the incoming claim as the
+    # query and a real token budget.
+    assert len(calls) == len(turns)
+    assert [call["agent_id"] for call in calls] == [
+        turn["turn"]["speaker"] for turn in turns]
+    assert [call["query"] for call in calls] == [
+        turn["turn"]["incoming_text"] for turn in turns]
+    assert all(isinstance(call["token_capital"], int) for call in calls)
+    assert all(call["token_capital"] >= 0 for call in calls)
+    assert all(turn["rag"]["used"] is True for turn in turns)
+    assert all(turn["rag"]["reason"] == "retrieved" for turn in turns)
+    assert all(turn["rag"]["chunk_ids"] == ["agent_00-01"] for turn in turns)
+    assert all(turn["cognitive_mode"] == "SYSTEM_2" for turn in turns)
+    assert all(turn["rag"]["elapsed_ms"] >= 0 for turn in turns)
+    # Retrieved records are injected into the system prompt, not claimed as
+    # verified citations.
+    provider_text = "\n".join(
+        message["content"]
+        for request in stub.state.requests
+        for message in request["messages"]
+    )
+    assert "ARCHIVED MEMORY SENTINEL" in provider_text
+    assert "[agent_00-01]" in provider_text
+    assert all(turn["turn"]["evidence_ids"] == [] for turn in turns)
+    assert all(
+        request.get("temperature") == 0.0
+        for request in stub.state.requests)
+    # A receiver that reacts more than once sees its own earlier reply in the
+    # next provider request; the conversation is not reset per edge.
+    assert any(
+        any(message.get("role") == "assistant"
+            for message in request["messages"])
+        for request in stub.state.requests)
 
     output = vault / "EXPERIMENTS" / "Networks" / "memory-live"
     messages = [
@@ -685,8 +879,17 @@ def test_live_diffusion_grounds_each_passage_in_the_agent_archive(
         if line
     ]
     assert messages
-    assert any(
-        "agent_00-01" in (
-            (message.get("retrieval") or {}).get("chunk_ids") or [])
+    assert all(message["rag"]["used"] is True for message in messages)
+    assert all(
+        "agent_00-01" in (message["rag"]["chunk_ids"] or [])
         for message in messages)
-    assert "Archive retrieved" in (vault / final["log_path"]).read_text()
+    log_text = (vault / final["log_path"]).read_text()
+    assert "RAG SYSTEM_2 · reason retrieved" in log_text
+    assert "ARCHIVED MEMORY SENTINEL" in provider_text
+    assert not any(
+        phrase in provider_text
+        for phrase in (
+            "I heard this and I am passing it on",
+            "Hold on to the phrase",
+            "Preserve the canary",
+        ))

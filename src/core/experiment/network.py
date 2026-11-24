@@ -11,11 +11,11 @@ and the builder attaches that agent to the ring lattice before the next pick.
 A small fraction of lattice edges is then rewired to long-range shortcuts,
 which is what gives the graph high clustering and a short average path.
 
-This module is the offline path: a round is a send/no-send decision per
-informed agent, and the message is a deterministic template carrying the
-seed passage and its canary phrase. :mod:`network_live` drives the same graph
-and eligibility snapshot with one provider call per sender, so a live run
-writes the same artifacts from generated passages.
+This module is the offline graph-preview path: a round is a send/no-send
+decision per informed agent, and no message body is invented. The
+deliberative path in :mod:`network_live` drives the same graph and
+eligibility snapshot with one receiver persona turn per scheduled edge, so a
+live run writes the same artifacts from distinct deliberative reactions.
 """
 
 from __future__ import annotations
@@ -26,7 +26,6 @@ import logging
 import math
 import random
 import re
-import zlib
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -35,6 +34,7 @@ from typing import (
     Callable,
     Dict,
     List,
+    Mapping,
     Optional,
     Sequence,
     Tuple,
@@ -82,10 +82,10 @@ You are not a subject of the network: you are the exogenous source that plants
 one seed passage in it. Your neighbors are the only agents who hear the seed
 from you directly; every later copy is carried by them.
 
-Your task is to state the seed passage plainly to each neighbor, once, and to
-preserve its canary phrase exactly. Do not argue for it, embellish it, or
-attribute it to anyone. If you are asked where it came from, say that you are
-the control and that the passage is the experiment's fixed seed.
+Your task is to state the seed passage plainly to each neighbor, once. Do not
+argue for it, embellish it, or attribute it to anyone. If you are asked where
+it came from, say that you are the control and that the passage is the
+experiment's fixed seed.
 
 Write in the first person, in one or two short paragraphs. Never mention
 scoring, prompts, transcripts, or the experiment's mechanics beyond your role
@@ -1033,27 +1033,6 @@ class DiffusionResult:
     cluster_coverage: Dict[str, Dict[str, Any]]
 
 
-_MESSAGE_TEMPLATES = (
-    'I heard this and I am passing it on: {seed} Keep the phrase "{canary}".',
-    'Have you seen this? {seed} The key phrase is "{canary}".',
-    'This matters: {seed} Remember "{canary}".',
-)
-
-
-def _message_text(*, sender_label: str, recipient_label: str,
-                  seed_passage: str, canary_phrase: str,
-                  round_number: int) -> str:
-    if round_number == 0:
-        return (
-            f"{sender_label} → {recipient_label}: I have something you need "
-            f"to hear. {seed_passage} Hold on to the phrase "
-            f"\"{canary_phrase}\".")
-    index = zlib.crc32(sender_label.encode("utf-8")) % len(_MESSAGE_TEMPLATES)
-    template = _MESSAGE_TEMPLATES[index]
-    return (f"{sender_label} → {recipient_label}: "
-            + template.format(seed=seed_passage, canary=canary_phrase))
-
-
 def run_diffusion(
     graph: nx.Graph,
     *,
@@ -1064,7 +1043,9 @@ def run_diffusion(
     cluster_of: Dict[str, Any],
     labels: Dict[str, str],
     text_factory: Optional[Callable[..., str]] = None,
+    edge_turn: Optional[Callable[..., Mapping[str, Any]]] = None,
     on_sender: Optional[Callable[..., None]] = None,
+    on_edge: Optional[Callable[..., None]] = None,
     on_message: Optional[Callable[..., None]] = None,
     on_round: Optional[Callable[..., None]] = None,
     cancel_event: Optional[Any] = None,
@@ -1073,16 +1054,24 @@ def run_diffusion(
 
     Round 0 is the spy's unconditional broadcast to its neighbors. In every
     later round each informed agent draws one number and either broadcasts
-    the seed to all its neighbors or stays silent. Eligibility is snapshotted
-    at the start of a round, so an agent informed during round ``r`` does not
-    also send during ``r``; this keeps the round order-independent.
+    its current utterance to all its neighbors or stays silent. Eligibility
+    is snapshotted at the start of a round, so an agent informed during round
+    ``r`` does not also send during ``r``; this keeps the round order-
+    independent.
 
-    The default is the fully offline experiment: ``_message_text`` writes the
-    passage. A live runner supplies ``text_factory`` (one passage per sender,
-    generated from the sender's persona) and the optional callbacks; the
-    callbacks may raise :class:`DiffusionCancelled` to stop at a sender
-    boundary. Returning the same :class:`DiffusionResult` from both paths
-    keeps the written artifacts identical.
+    There are three passage modes:
+
+    * ``edge_turn`` — the deliberative mode. Each scheduled edge invokes the
+      callback with the receiver and the incoming claim; the receiver's reply
+      becomes that agent's current utterance for later rounds. This is the
+      live runner's mode.
+    * ``text_factory`` — one text per sender/recipient edge, for callers that
+      already have a generator.
+    * neither — a graph-only simulation with empty message bodies. It is used
+      for topology previews and no longer writes relay templates.
+
+    The Spy is a source only: after round 0 it is never a recipient. The
+    callbacks may raise :class:`DiffusionCancelled` to stop at a boundary.
     """
     nodes = list(graph.nodes())
     if spy_id not in graph:
@@ -1106,6 +1095,25 @@ def run_diffusion(
     sent_rounds: Dict[str, List[int]] = {}
     messages: List[Dict[str, Any]] = []
     records: List[RoundRecord] = []
+    # In deliberative mode a receiver's reply becomes that agent's current
+    # utterance for later rounds. The Spy is the only exogenous source.
+    utterances: Dict[str, str] = {spy_id: seed_passage}
+
+    def notify(message: Dict[str, Any], sender: str,
+               recipient: str) -> None:
+        messages.append(message)
+        if on_message is not None:
+            on_message(
+                message=dict(message),
+                messages=tuple(messages),
+                round_number=int(message.get("round") or 0),
+                sender=sender,
+                recipient=recipient,
+                informed=dict(informed),
+                sent_rounds={
+                    agent: tuple(rounds)
+                    for agent, rounds in sent_rounds.items()},
+            )
 
     def passage(sender: str, recipient: str, round_number: int,
                 received: Sequence[Dict[str, Any]]) -> str:
@@ -1117,45 +1125,86 @@ def run_diffusion(
                 received=tuple(received),
                 messages=tuple(messages),
             ))
-        return _message_text(
-            sender_label=labels.get(sender, sender),
-            recipient_label=labels.get(recipient, recipient),
-            seed_passage=seed_passage,
-            canary_phrase=canary_phrase,
-            round_number=round_number)
+        # Graph-only simulation: no relay template is invented.
+        return ""
 
     def emit(sender: str, recipient: str, round_number: int,
              newly: bool, text: str) -> None:
-        message = {
+        notify({
             "round": round_number,
             "sender": sender,
             "sender_label": labels.get(sender, sender),
             "recipient": recipient,
             "recipient_label": labels.get(recipient, recipient),
+            "speaker": sender,
+            "speaker_label": labels.get(sender, sender),
+            "agent_id": sender,
             "text": text,
+            "incoming_text": "",
+            "kind": "passage",
             "newly_informed": newly,
             "cross_cluster": cluster_of.get(sender) != cluster_of.get(recipient),
-        }
-        messages.append(message)
-        if on_message is not None:
-            on_message(
-                message=dict(message),
-                messages=tuple(messages),
-                round_number=round_number,
-                sender=sender,
-                recipient=recipient,
-                informed=dict(informed),
-                sent_rounds={
-                    agent: tuple(rounds)
-                    for agent, rounds in sent_rounds.items()},
-            )
+        }, sender, recipient)
+
+    def edge_reaction(sender: str, recipient: str, round_number: int,
+                      incoming: str) -> Dict[str, Any]:
+        """Run one receiver deliberative turn for one scheduled edge."""
+        if stopped():
+            raise DiffusionCancelled(
+                f"stopped before {sender} -> {recipient}")
+        if on_edge is not None:
+            on_edge(
+                round_number=round_number, sender=sender,
+                recipient=recipient, incoming=incoming,
+                messages=tuple(messages))
+        reaction = edge_turn(
+            sender=sender, recipient=recipient,
+            round_number=round_number, incoming=incoming,
+            messages=tuple(messages))
+        if not isinstance(reaction, Mapping):
+            raise NetworkExperimentError(
+                f"the edge turn for {sender!r} -> {recipient!r} returned "
+                "no reaction object")
+        text = str(reaction.get("text") or "").strip()
+        if not text:
+            raise NetworkExperimentError(
+                f"the edge turn for {sender!r} -> {recipient!r} returned "
+                "an empty reaction")
+        result = dict(reaction)
+        result["text"] = text
+        return result
+
+    def emit_edge(sender: str, recipient: str, round_number: int,
+                  newly: bool, reaction: Mapping[str, Any],
+                  incoming: str) -> None:
+        text = str(reaction["text"])
+        notify({
+            "round": round_number,
+            "sender": sender,
+            "sender_label": labels.get(sender, sender),
+            "recipient": recipient,
+            "recipient_label": labels.get(recipient, recipient),
+            "speaker": recipient,
+            "speaker_label": labels.get(recipient, recipient),
+            "agent_id": recipient,
+            "text": text,
+            "incoming_text": incoming,
+            "kind": "seed_reaction" if round_number == 0 else "reaction",
+            "rag": dict(reaction.get("rag") or {}),
+            "cognitive_mode": reaction.get("cognitive_mode"),
+            "duration_ms": float(reaction.get("duration_ms") or 0.0),
+            "canary_preserved": bool(
+                canary_phrase and canary_phrase in text),
+            "newly_informed": newly,
+            "cross_cluster": cluster_of.get(sender) != cluster_of.get(recipient),
+        }, sender, recipient)
 
     # Round 0: the control persona expresses the seed to every neighbor.
     if stopped():
         raise DiffusionCancelled("stopped before the seed round")
     spy_neighbours = tuple(sorted(graph.neighbors(spy_id)))
     received: Tuple[Dict[str, Any], ...] = ()
-    if on_sender is not None:
+    if edge_turn is None and on_sender is not None:
         on_sender(
             round_number=0, sender=spy_id,
             recipients=spy_neighbours, received=received,
@@ -1165,6 +1214,18 @@ def run_diffusion(
     newly: List[str] = []
     transmissions: List[Tuple[str, str]] = []
     for recipient in spy_neighbours:
+        if edge_turn is not None:
+            reaction = edge_reaction(
+                spy_id, recipient, 0, seed_passage)
+            utterances[recipient] = reaction["text"]
+            was_new = recipient not in informed
+            if was_new:
+                informed[recipient] = 0
+                newly.append(recipient)
+            transmissions.append((spy_id, recipient))
+            emit_edge(spy_id, recipient, 0, was_new,
+                      reaction, seed_passage)
+            continue
         if recipient not in seed_texts:
             seed_texts[recipient] = passage(
                 spy_id, recipient, 0, received)
@@ -1206,6 +1267,10 @@ def run_diffusion(
         silent: List[str] = []
         newly = []
         transmissions = []
+        # Snapshot what each eligible sender will say this round. Reactions
+        # delivered during the round update the receiver's utterance for the
+        # next round, not for a sender already in this round's order.
+        outgoing = {agent: utterances.get(agent, "") for agent in eligible}
 
         for agent in order:
             if agent not in eligible:
@@ -1218,7 +1283,28 @@ def run_diffusion(
                 continue
             senders.append(agent)
             sent_rounds.setdefault(agent, []).append(round_number)
-            recipients = tuple(sorted(graph.neighbors(agent)))
+            # The Spy is a source only: never schedule an echo back to it.
+            recipients = tuple(
+                node for node in sorted(graph.neighbors(agent))
+                if node != spy_id)
+            if edge_turn is not None:
+                incoming = outgoing.get(agent, "")
+                if not incoming:
+                    raise NetworkExperimentError(
+                        f"agent {agent!r} has no utterance to send in "
+                        f"round {round_number}")
+                for recipient in recipients:
+                    reaction = edge_reaction(
+                        agent, recipient, round_number, incoming)
+                    utterances[recipient] = reaction["text"]
+                    was_new = recipient not in informed
+                    transmissions.append((agent, recipient))
+                    emit_edge(agent, recipient, round_number, was_new,
+                              reaction, incoming)
+                    if was_new:
+                        informed[recipient] = round_number
+                        newly.append(recipient)
+                continue
             received = received_for(agent, round_number)
             if on_sender is not None:
                 on_sender(
@@ -1322,8 +1408,8 @@ class NetworkExperiment:
     scenario_title: Optional[str] = None
     analog: Optional[str] = None
     description: Optional[str] = None
-    #: True when the passages came from each sender's provider call rather
-    #: than the deterministic template. It changes only the notes' wording.
+    #: True when the messages are receiver deliberative reactions rather than
+    #: a graph preview. It also selects the log/assumption wording.
     live_passages: bool = False
 
 
@@ -1544,7 +1630,8 @@ def experiment_manifest(experiment: NetworkExperiment) -> Dict[str, Any]:
         "generated_at": experiment.generated_at,
         "topology": topology,
         "topology_label": TOPO_LABELS.get(topology, topology),
-        "passages": "provider" if experiment.live_passages else "template",
+        "passages": ("provider" if experiment.live_passages
+                     else "graph-preview"),
         "log_path": network_log_relative_path(experiment),
         "scenario_path": experiment.scenario_path,
         "scenario_title": experiment.scenario_title,
@@ -2064,12 +2151,15 @@ def demo_graph_payload(
     *,
     library_dir: Optional[Path] = None,
     project_root: Optional[Path] = None,
+    eligible_agent_ids: Optional[Sequence[str]] = None,
 ) -> Dict[str, Any]:
     """Build a demo graph without writing a run, for the RDF dropdown.
 
     The payload has the same Vis.js shape as a persisted run, plus a
     ``network.kind = "preview"`` marker and a ``network.defaults`` block the
-    setup form uses to prefill its boxes.
+    setup form uses to prefill its boxes. ``eligible_agent_ids`` restricts
+    the sample to the memory-ready population when it is large enough, so
+    this preview and the live run draw the same roster.
     """
     demo = topology_demo(name)
     params = _demo_params(demo)
@@ -2079,6 +2169,13 @@ def demo_graph_payload(
     if len(agents) < 3:
         raise NetworkExperimentError(
             "the vault does not expose at least three agents")
+    requested = min(int(demo["num_agents"]), len(agents))
+    if eligible_agent_ids is not None:
+        allowed = {str(value).strip() for value in eligible_agent_ids
+                   if str(value).strip()}
+        eligible = [agent for agent in agents if agent.agent_id in allowed]
+        if len(eligible) >= requested:
+            agents = eligible
     selected = select_agents(
         agents, min(int(demo["num_agents"]), len(agents)), params.seed)
     build = build_graph(selected, params)
@@ -2188,8 +2285,15 @@ def prepare_topology_experiment(
     library_dir: Optional[Path] = None,
     project_root: Optional[Path] = None,
     live_passages: bool = False,
+    eligible_agent_ids: Optional[Sequence[str]] = None,
 ) -> PreparedNetworkExperiment:
-    """Select the demo's agents and build its graph, without writing a run."""
+    """Select the demo's agents and build its graph, without writing a run.
+
+    When ``eligible_agent_ids`` names at least ``num_agents`` agents, the
+    demo samples only that subset (normally the memory-ready population), so
+    the graph preview and the live run share one roster. A smaller subset
+    falls back to the full roster instead of making the demo unbuildable.
+    """
     demo = TOPOLOGY_DEMOS.get(topology, {})
     agents, _ = enumerate_agents(
         vault=Path(vault), library_dir=library_dir,
@@ -2200,6 +2304,13 @@ def prepare_topology_experiment(
     if num_agents < 3:
         raise NetworkExperimentError(
             "num_agents must be at least 3")
+    if eligible_agent_ids is not None:
+        allowed = {str(value).strip() for value in eligible_agent_ids
+                   if str(value).strip()}
+        eligible = [agent for agent in agents
+                    if agent.agent_id in allowed]
+        if len(eligible) >= num_agents:
+            agents = eligible
     num_agents = min(num_agents, len(agents))
     selected = select_agents(agents, num_agents, seed)
     scenario_path = (ensure_demo_scenario(Path(vault), topology)
@@ -2240,6 +2351,7 @@ def create_topology_experiment(
     params: GraphTopologyParams,
     library_dir: Optional[Path] = None,
     project_root: Optional[Path] = None,
+    eligible_agent_ids: Optional[Sequence[str]] = None,
 ) -> NetworkExperiment:
     """Select the demo's agents and write one topology run."""
     prepared = prepare_topology_experiment(
@@ -2256,6 +2368,7 @@ def create_topology_experiment(
         params=params,
         library_dir=library_dir,
         project_root=project_root,
+        eligible_agent_ids=eligible_agent_ids,
     )
     diffusion = run_diffusion(
         prepared.build.graph,
@@ -2568,13 +2681,16 @@ def _network_note_body(experiment: NetworkExperiment) -> str:
         "- Sending is a coin flip per informed subject agent per round; "
         "uninformed agents have nothing to pass on. The Spy seeds in round 0 "
         "and then observes.",
-        "- A sender broadcasts to every neighbor; a delivery during round r "
-        "becomes eligible to send only in round r+1.",
-        ("- Message bodies are generated by each sender's provider call in "
-         "its own persona; the model is asked to preserve the canary."
+        "- A sender broadcasts its current utterance to every subject "
+        "neighbor; a delivery during round r becomes eligible to send only "
+        "in round r+1. The Spy is never a recipient after round 0.",
+        ("- Every scheduled edge is a receiver provider turn: the receiver "
+         "queries its own archive with the incoming claim and replies in its "
+         "persona. No relay template or canary-preservation instruction is "
+         "used."
          if experiment.live_passages else
-         "- Message bodies are deterministic templates carrying the seed and "
-         "its canary. The run records the mechanics; it does not call a model."),
+         "- Graph preview: no message bodies are generated and no provider "
+         "is called."),
         "",
     ])
     return "\n".join(lines)
@@ -2830,9 +2946,16 @@ def write_network_log(experiment: NetworkExperiment) -> str:
         f"- **Rounds:** {experiment.params.get('rounds')}",
         f"- **Send probability:** {experiment.params.get('send_prob')}",
         f"- **Passages:** "
-        f"{'provider-generated in each sender’s persona' if experiment.live_passages else 'deterministic template'}",
+        f"{'pairwise receiver reactions, RAG-grounded' if experiment.live_passages else 'graph preview (no deliberative passages)'}",
         "",
     ]
+    if not experiment.live_passages:
+        lines.extend([
+            "> [!note] Graph preview only. No LLM call was made and no "
+            "passages were generated. Use **Start diffusion** in the RDF "
+            "view to run the pairwise deliberative turns.",
+            "",
+        ])
     for record in experiment.diffusion.records:
         round_messages = by_round.get(record.round, [])
         lines.extend([
@@ -2847,25 +2970,62 @@ def write_network_log(experiment: NetworkExperiment) -> str:
             "",
         ])
         for message in round_messages:
+            if not str(message.get("text") or "").strip():
+                continue
             sender = str(message.get("sender") or "")
             recipient = str(message.get("recipient") or "")
-            lines.extend([
-                f"#### Passage · {_wikilink(experiment, sender)} → "
-                f"{_wikilink(experiment, recipient)}",
-                "",
-                "> [!quote] Passage",
-                _quote_block(str(message.get("text") or "")),
-                "",
-            ])
-            retrieval = message.get("retrieval") or {}
-            chunk_ids = [
-                str(value) for value in retrieval.get("chunk_ids") or []]
-            if chunk_ids:
+            kind = str(message.get("kind") or "passage")
+            speaker = str(message.get("speaker") or
+                          (recipient if kind in ("reaction", "seed_reaction")
+                           else sender))
+            if kind in ("reaction", "seed_reaction"):
                 lines.extend([
-                    "> [!note] Archive retrieved: "
-                    + ", ".join(f"`{value}`" for value in chunk_ids),
+                    f"#### Reaction · {_wikilink(experiment, speaker)} "
+                    f"reacts to {_wikilink(experiment, sender)}",
+                    "",
+                    "> [!quote] Incoming claim",
+                    _quote_block(str(message.get("incoming_text") or "")),
+                    "",
+                    "> [!quote] Reaction",
+                    _quote_block(str(message.get("text") or "")),
                     "",
                 ])
+            else:
+                lines.extend([
+                    f"#### Passage · {_wikilink(experiment, sender)} → "
+                    f"{_wikilink(experiment, recipient)}",
+                    "",
+                    "> [!quote] Passage",
+                    _quote_block(str(message.get("text") or "")),
+                    "",
+                ])
+            rag = message.get("rag") or {}
+            chunk_ids = [str(value)
+                         for value in rag.get("chunk_ids") or []]
+            if rag:
+                bits = [
+                    str(message.get("cognitive_mode") or "SYSTEM_?"),
+                    f"reason {rag.get('reason') or '—'}",
+                    f"{int(rag.get('elapsed_ms') or 0)} ms",
+                ]
+                if chunk_ids:
+                    bits.append(
+                        "chunks " + ", ".join(
+                            f"`{value}`" for value in chunk_ids))
+                lines.extend([
+                    "> [!note] RAG " + " · ".join(bits),
+                    "",
+                ])
+            elif message.get("retrieval"):
+                retrieval = message.get("retrieval") or {}
+                chunk_ids = [
+                    str(value) for value in retrieval.get("chunk_ids") or []]
+                if chunk_ids:
+                    lines.extend([
+                        "> [!note] Archive retrieved: "
+                        + ", ".join(f"`{value}`" for value in chunk_ids),
+                        "",
+                    ])
         if not round_messages:
             lines.extend(["(no passages delivered this round)", ""])
     if len(messages) > max_messages:
@@ -2877,19 +3037,35 @@ def write_network_log(experiment: NetworkExperiment) -> str:
     lines.extend([
         "### Metrics",
         "",
-        "| # | Phase | Agent | Target | Chars | ms | Prompt tokens | "
-        "Completion tokens | Attempts |",
+        "| # | Phase | Agent | Target | Chars | ms | RAG reason | "
+        "Cognitive mode | Attempts |",
         "|---|---|---|---|---|---|---|---|---|",
     ])
-    for index, message in enumerate(included, start=1):
+    row_index = 0
+    for message in included:
+        if not str(message.get("text") or "").strip():
+            continue
+        row_index += 1
         sender = str(message.get("sender") or "")
         recipient = str(message.get("recipient") or "")
+        kind = str(message.get("kind") or "passage")
+        reaction = kind in ("reaction", "seed_reaction")
+        speaker = str(message.get("speaker") or
+                      (recipient if reaction else sender))
+        target = sender if reaction else recipient
         phase = ("seed" if int(message.get("round") or 0) == 0
                  else "diffusion")
+        if reaction:
+            phase = f"{phase}_reaction"
         chars = len(str(message.get("text") or ""))
+        rag = message.get("rag") or {}
         lines.append(
-            f"| {index} | {phase} | {sender} | {recipient} | {chars} | 0 | "
-            f"— | — | 1 |")
+            f"| {row_index} | {phase} | {speaker} | {target} | {chars} | "
+            f"{int(float(message.get('duration_ms') or 0))} | "
+            f"{rag.get('reason') or '—'} | "
+            f"{message.get('cognitive_mode') or '—'} | 1 |")
+    if row_index == 0:
+        lines.append("| — | graph preview | — | — | 0 | 0 | — | — | 0 |")
     lines.extend(["", f"<!-- run:end {run_id} · complete -->", ""])
 
     path.write_text(_render_note({
@@ -2944,16 +3120,17 @@ def network_apopsis_payload(
     messages: Sequence[Dict[str, Any]],
     sent_rounds: Dict[str, Sequence[int]],
 ) -> Dict[str, Any]:
-    """A dialogue payload over the delivered passages.
+    """A dialogue payload over the delivered edge turns.
 
-    Each delivered passage is a Position; it supports the position that
-    informed its sender (or the Issue for the Spy). A recipient's vote is
-    ``accept`` when that recipient forwards the seed in a later round and
-    ``abstain`` otherwise, so the Apopsis scores reflect actual propagation.
+    A pairwise turn's Position is the *receiver's* reaction, not the sender's
+    text: that is the utterance the deliberative engine produced. It responds
+    to the sender's most recent position (or the Issue for the seed edge).
+    The sender's later forwarding is an ``accept`` vote on the reaction, so
+    the score still tracks propagation, now over distinct arguments.
 
-    The same builder serves the saved run and the live stream, so a snapshot
-    seen while the run is in progress uses exactly the saved run's graph of
-    positions, arguments and votes.
+    Non-reaction messages (legacy or graph-preview) keep the old
+    sender-position mapping. The same builder serves the saved run and the
+    live stream, so the in-progress snapshot and the saved table agree.
     """
     issue_key = f"issue:{run_id}"
     labels = {agent.agent_id: agent.label for agent in agents}
@@ -2964,42 +3141,70 @@ def network_apopsis_payload(
     arguments: List[Dict[str, Any]] = []
     votes: List[Dict[str, Any]] = []
     informed_by: Dict[str, str] = {}
+    position_by_agent: Dict[str, str] = {}
 
     for index, message in enumerate(messages, start=1):
         sender = str(message.get("sender") or "")
         recipient = str(message.get("recipient") or "")
         round_number = int(message.get("round") or 0)
+        kind = str(message.get("kind") or "passage")
+        reaction = kind in ("reaction", "seed_reaction")
+        speaker = str(message.get("speaker") or
+                      (recipient if reaction else sender))
         key = f"position:{run_id}:{index:03d}"
-        source_key = informed_by.get(sender)
-        target_key = source_key or issue_key
-        sender_ref = by_id.get(sender)
+        if reaction:
+            target_key = position_by_agent.get(sender, issue_key)
+            targets = ["topic" if target_key == issue_key else target_key]
+            target_concept = labels.get(sender, sender)
+            relation = "ibis:respondsTo"
+            move = "Seed reaction" if round_number == 0 else "Reaction"
+            label = (
+                f"Round {round_number} · "
+                f"{labels.get(speaker, speaker)} reacts to "
+                f"{labels.get(sender, sender)}")
+            voter_id = sender
+        else:
+            source_key = informed_by.get(sender)
+            target_key = source_key or issue_key
+            targets = ["topic" if source_key is None else source_key]
+            target_concept = labels.get(recipient, recipient)
+            relation = "ibis:endorses"
+            move = "Seed" if round_number == 0 else "Passage"
+            label = (
+                f"Round {round_number} · {labels.get(sender, sender)} → "
+                f"{labels.get(recipient, recipient)}")
+            voter_id = recipient
+        speaker_ref = by_id.get(speaker)
         provenance = _apopsis_provenance(
-            run_id, turn_index=index, agent_id=sender or None,
-            model=(sender_ref.model if sender_ref is not None else "default"),
-            temperature=(sender_ref.temperature
-                         if sender_ref is not None else None))
+            run_id, turn_index=index, agent_id=speaker or None,
+            model=(speaker_ref.model if speaker_ref is not None else "default"),
+            temperature=(speaker_ref.temperature
+                         if speaker_ref is not None else None))
         positions.append({
             "key": key,
             "uri": f"urn:apopsis:position:{run_id}:{index:03d}",
             "type": "Position",
             "turn_index": index,
-            "agent_id": sender,
-            "speaker": labels.get(sender, sender),
-            "label": (
-                f"Round {round_number} · {labels.get(sender, sender)} → "
-                f"{labels.get(recipient, recipient)}"),
+            "agent_id": speaker,
+            "speaker": labels.get(speaker, speaker),
+            "label": label,
             "claim": str(message.get("text") or ""),
-            "move": "Seed" if round_number == 0 else "Passage",
-            "target_concept": labels.get(recipient, recipient),
-            "relation": "ibis:endorses",
-            "relations": ["ibis:endorses"],
-            "targets": ["topic" if source_key is None else source_key],
+            "move": move,
+            "target_concept": target_concept,
+            "relation": relation,
+            "relations": [relation],
+            "targets": targets,
             "ontology_hint": "ibis:Position",
             "evidence_ids": [],
             "justification_weight": None,
             "duration_ms": float(message.get("duration_ms") or 0.0),
+            "rag": dict(message.get("rag") or {}),
+            "cognitive_mode": message.get("cognitive_mode"),
             "provenance": provenance,
         })
+        position_by_agent[speaker] = key
+        if not reaction:
+            informed_by.setdefault(recipient, key)
 
         argument_key = f"argument:{run_id}:{index:03d}:source"
         arguments.append({
@@ -3009,9 +3214,9 @@ def network_apopsis_payload(
             "turn_index": index,
             "from_position": key,
             "to": target_key,
-            "target": "topic" if source_key is None else source_key,
+            "target": "topic" if target_key == issue_key else target_key,
             "mapping": "supports",
-            "source_relation": "ibis:endorses",
+            "source_relation": relation,
             "annotation": None,
             "aspect": None,
             "evidence_ids": [],
@@ -3020,28 +3225,27 @@ def network_apopsis_payload(
 
         forwarded = any(
             int(value) > round_number
-            for value in sent_rounds.get(recipient, ()))
-        recipient_ref = by_id.get(recipient)
+            for value in sent_rounds.get(voter_id, ()))
+        voter_ref = by_id.get(voter_id)
         votes.append({
-            "key": f"vote:{run_id}:{index:03d}:{recipient}",
-            "uri": f"urn:apopsis:vote:{run_id}:{index:03d}:{recipient}",
+            "key": f"vote:{run_id}:{index:03d}:{voter_id}",
+            "uri": f"urn:apopsis:vote:{run_id}:{index:03d}:{voter_id}",
             "type": "Vote",
             "turn_index": index,
-            "agent_id": recipient,
-            "username": labels.get(recipient, recipient),
+            "agent_id": voter_id,
+            "username": labels.get(voter_id, voter_id),
             "vote": "accept" if forwarded else "abstain",
             "stance": "support" if forwarded else "neutral",
             "aspect": None,
             "argument_keys": [argument_key],
             "fallback": False,
             "provenance": _apopsis_provenance(
-                run_id, turn_index=index, agent_id=recipient or None,
-                model=(recipient_ref.model
-                       if recipient_ref is not None else "default"),
-                temperature=(recipient_ref.temperature
-                             if recipient_ref is not None else None)),
+                run_id, turn_index=index, agent_id=voter_id or None,
+                model=(voter_ref.model
+                       if voter_ref is not None else "default"),
+                temperature=(voter_ref.temperature
+                             if voter_ref is not None else None)),
         })
-        informed_by.setdefault(recipient, key)
 
     return {
         "version": "apopsis-bridge-v0",
@@ -3061,9 +3265,9 @@ def network_apopsis_payload(
         "annotations": [],
         "evidence": [],
         "warnings": [
-            "network diffusion Apopsis: each position is a delivered "
-            "passage; an accept vote means the recipient forwarded the seed "
-            "in a later round, otherwise the vote is an abstention."
+            "network diffusion Apopsis: each position is the receiver's "
+            "deliberative reaction to an incoming claim; an accept vote means "
+            "the claim's sender forwarded in a later round."
         ],
     }
 
@@ -3176,6 +3380,99 @@ def _network_apopsis_payload(experiment: NetworkExperiment) -> Dict[str, Any]:
     )
 
 
+def _write_preview_apopsis(experiment: NetworkExperiment,
+                           run_dir: Path) -> Dict[str, Any]:
+    """Write an empty, explicitly-labelled Apopsis set for a graph preview."""
+    run_id = experiment.experiment_id
+    issue_key = f"issue:{run_id}"
+    issue_label = experiment.scenario_title or run_id
+    warning = ("graph preview only: no deliberative passages were generated; "
+               "use Start diffusion for scored receiver reactions")
+    roster_agents = [
+        {"agent_id": agent.agent_id, "label": agent.label,
+         "role": "speaker"}
+        for agent in experiment.agents
+    ]
+    roster_agents.append({
+        "agent_id": experiment.spy.agent_id,
+        "label": experiment.spy.label,
+        "role": "control",
+    })
+    payload = {
+        "version": "apopsis-bridge-v0",
+        "run_id": run_id,
+        "issue": {
+            "key": issue_key,
+            "uri": f"urn:apopsis:issue:{run_id}",
+            "type": "Issue",
+            "label": issue_label,
+            "provenance": _apopsis_provenance(
+                run_id, turn_index=0, agent_id=None),
+        },
+        "topics": [], "positions": [], "arguments": [], "votes": [],
+        "annotations": [], "evidence": [], "warnings": [warning],
+    }
+    scores_doc = {"run_id": run_id, "scores": [], "unmatched": []}
+    snapshot = {
+        "stage": 1,
+        "issue": {"key": issue_key, "label": issue_label},
+        "roster": {
+            "participants": [agent.agent_id
+                             for agent in experiment.agents],
+            "observers": [experiment.spy.agent_id],
+            "agents": roster_agents,
+        },
+        "positions": [], "arguments": [], "votes": [], "metrics": {},
+        "aspect_breakdown": {}, "stance_clusters": {},
+        "acceptance_mean": None, "quality_mean": None,
+        "scored_positions": 0, "unmatched": [],
+        "warnings": [warning],
+        "artifacts": {
+            "payload": "apopsis_payload.json",
+            "scores": "scores.json",
+            "receipt": "apopsis_receipt.json",
+        },
+    }
+    payload_text = json.dumps(
+        payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+    scores_text = json.dumps(
+        scores_doc, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+    snapshot_text = json.dumps(
+        snapshot, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+    receipt = {
+        "base_url": "local",
+        "idempotency_key": hashlib.sha256(
+            payload_text.encode("utf-8")).hexdigest(),
+        "import_id": f"preview-{run_id}",
+        "last_scores_sha256": hashlib.sha256(
+            scores_text.encode("utf-8")).hexdigest(),
+        "payload_sha256": hashlib.sha256(
+            payload_text.encode("utf-8")).hexdigest(),
+        "positions": {},
+        "run_id": run_id,
+        "status": "preview",
+        "transport": "local",
+        "version": "apopsis-client-v0",
+        "warnings": [warning],
+    }
+    receipt_text = json.dumps(
+        receipt, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+    (run_dir / "apopsis_payload.json").write_text(
+        payload_text, encoding="utf-8")
+    (run_dir / "scores.json").write_text(scores_text, encoding="utf-8")
+    (run_dir / "apopsis_receipt.json").write_text(
+        receipt_text, encoding="utf-8")
+    (run_dir / "apopsis_snapshot.json").write_text(
+        snapshot_text, encoding="utf-8")
+    return {
+        "acceptance_mean": None,
+        "quality_mean": None,
+        "scored_positions": 0,
+        "snapshot_path": (
+            f"{NETWORKS_DIR}/{run_id}/apopsis_snapshot.json"),
+    }
+
+
 def score_network_apopsis(experiment: NetworkExperiment) -> Dict[str, Any]:
     """Run the local s-mDiCE engine over the diffusion passages.
 
@@ -3187,6 +3484,9 @@ def score_network_apopsis(experiment: NetworkExperiment) -> Dict[str, Any]:
     run_dir = (Path(experiment.vault) / (NETWORKS_DIR)
                / experiment.experiment_id)
     run_dir.mkdir(parents=True, exist_ok=True)
+    if not any(str(message.get("text") or "").strip()
+               for message in experiment.diffusion.messages):
+        return _write_preview_apopsis(experiment, run_dir)
     bundle = network_apopsis_snapshot(
         run_id=experiment.experiment_id,
         issue_label=experiment.scenario_title or experiment.experiment_id,

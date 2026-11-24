@@ -169,6 +169,15 @@ def test_serve_returns_positioned_agent_nodes(project_vault):
     assert payload["edges"][0]["label"] == "passesOutputTo"
 
 
+def test_serve_accepts_a_lowercase_path(project_vault):
+    _seed_debate_canvas(project_vault)
+
+    payload = _get(canvas="04_workflows/party_debate.canvas")
+
+    assert payload["ok"] is True
+    assert payload["path"] == "04_Workflows/party_debate.canvas"
+
+
 def test_serve_resolves_a_binding_note_to_its_canonical_prompt(
         project_vault, tmp_path):
     """A spatial card's inspector must show the card, not the pointer body."""
@@ -281,6 +290,25 @@ def test_list_surfaces_a_broken_canvas_without_failing_the_request(project_vault
 
     assert payload["ok"] is True
     assert payload["canvases"][0]["error"].startswith("Invalid canvas")
+
+
+def test_spatial_picker_hides_generated_network_canvases(project_vault):
+    _write_canvas(project_vault / "Workflows" / "authored.canvas", [])
+    _write_canvas(
+        project_vault / "EXPERIMENTS" / "Networks" / "run-1"
+        / "Network.canvas", [])
+
+    payload = _get()
+
+    paths = [summary["path"] for summary in payload["canvases"]]
+    assert "Workflows/authored.canvas" in paths
+    assert "EXPERIMENTS/Networks/run-1/Network.canvas" not in paths
+
+    # The experiment console opens a run canvas by exact path, so the direct
+    # serve route must keep working even though the generic picker omits it.
+    served = _get(canvas="EXPERIMENTS/Networks/run-1/Network.canvas")
+    assert served["ok"] is True
+    assert served["path"] == "EXPERIMENTS/Networks/run-1/Network.canvas"
 
 
 def test_canvases_are_scoped_to_the_requested_user_and_project(

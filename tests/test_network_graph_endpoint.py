@@ -207,11 +207,12 @@ def test_create_network_experiment_writes_a_run(project_vault):
     assert (output / "Network.md").is_file()
     assert (project_vault / data["scenario_path"]).is_file()
 
-    # Start diffusion also runs the Apopsis evaluation and writes the
-    # experiment log that carries its snapshot.
+    # This form action is a graph preview: it writes the run and a preview
+    # note, but no deliberative passages or scores. Start diffusion is the
+    # scored path.
     assert data["log_path"]
-    assert data["apopsis"]["scored_positions"] > 0
-    assert data["apopsis"]["acceptance_mean"] is not None
+    assert data["apopsis"]["scored_positions"] == 0
+    assert data["apopsis"]["acceptance_mean"] is None
     assert (project_vault / data["log_path"]).is_file()
     assert (output / "apopsis_snapshot.json").is_file()
 
@@ -219,9 +220,9 @@ def test_create_network_experiment_writes_a_run(project_vault):
     assert any(row["path"] == data["log_path"] for row in logs["logs"])
     detail = _get("/api/discourse/experiments/log", path=data["log_path"])
     assert detail["experiment_id"] == "api-line"
-    assert detail["apopsis"]["snapshot"]["scored_positions"] > 0
-    assert detail["apopsis"]["snapshot"]["aspect_breakdown"]
-    assert detail["apopsis"]["receipt"]
+    assert detail["apopsis"]["snapshot"]["scored_positions"] == 0
+    assert detail["apopsis"]["snapshot"]["positions"] == []
+    assert detail["apopsis"]["receipt"]["status"] == "preview"
 
     graph = _get("/api/discourse/workflow-graph", experiment="api-line")
     assert graph["ok"] is True
@@ -265,6 +266,7 @@ def test_live_network_endpoint_streams_real_passages_and_saves_the_run(
             "experiment_id": "api-live",
             "scheme": "EXPERIMENTS/Schemas/duet_scheme.md",
             "max_chars": 400,
+            "temperature": 0.0,
         },
     )
     assert response.status_code == 200, response.text
@@ -287,8 +289,16 @@ def test_live_network_endpoint_streams_real_passages_and_saves_the_run(
     assert final["summary"]["provider_calls"] > 0
 
     turns = [event["turn"] for event in events if event["type"] == "turn"]
+    turn_events = [event for event in events if event["type"] == "turn"]
     assert turns
     assert all(turn["reply"].startswith("Endpoint passage") for turn in turns)
+    assert all(turn["speaker"] != "the_spy" for turn in turns)
+    assert all(turn["incoming_text"] for turn in turns)
+    assert all("rag" in event for event in turn_events)
+    assert all("cognitive_mode" in event for event in turn_events)
+    assert all(
+        request.get("temperature") == 0.0
+        for request in stub.state.requests)
     apopsis = [
         event for event in events if event["type"] == "apopsis"]
     assert apopsis[-1]["snapshot"]["scored_positions"] == len(turns)
@@ -296,6 +306,20 @@ def test_live_network_endpoint_streams_real_passages_and_saves_the_run(
 
     output = vault / "EXPERIMENTS" / "Networks" / "api-live"
     assert (output / "apopsis_snapshot.json").is_file()
+    assert (output / "messages.jsonl").is_file()
+    messages = [
+        json.loads(line)
+        for line in (output / "messages.jsonl").read_text().splitlines()
+        if line
+    ]
+    assert messages
+    assert all(
+        message["recipient"] != "the_spy"
+        for message in messages if int(message["round"]) > 0)
+    assert all(message.get("rag") for message in messages)
+    assert not any(
+        "I heard this and I am passing it on" in message["text"]
+        for message in messages)
     assert (vault / final["log_path"]).is_file()
     log_detail = _get(
         "/api/discourse/experiments/log", path=final["log_path"])

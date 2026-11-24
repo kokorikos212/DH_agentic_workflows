@@ -36,9 +36,9 @@ entry point is `scripts/small_world_experiment.py`; the tests are
   either broadcasts the seed to all its neighbours or stays silent.
   Eligibility is snapshotted at the start of a round, so an agent informed
   during round `r` does not also send during `r`.
-- **Messages:** the offline path uses a deterministic template carrying the
-  seed passage and its canary phrase. The live path makes one provider call
-  per sending agent and uses the reply as the passage; the graph, eligibility
+- **Messages:** the offline path is a graph preview with no message bodies.
+  The live path runs one receiver deliberative turn per scheduled edge and
+  uses that reply as the receiver's utterance; the graph, eligibility
   snapshot and round layout are identical in both. See **Live diffusion**.
 
 ## Topologies and demo defaults
@@ -113,66 +113,101 @@ venv/bin/python scripts/small_world_experiment.py \
 `--json` prints one machine-readable summary line. The command refuses to
 overwrite an existing experiment folder; choose a new `--experiment-id`.
 When `--seed-passage`/`--canary-phrase` are omitted, the selected topology's
-demo values are used.
+demo values are used. These CLI runs build the graph and coverage simulation
+but do not call a provider; their run folder is a graph preview. The
+deliberative experiment starts from the studio's **Start diffusion**.
 
 ## Live diffusion
 
-**Start diffusion** in the RDF view does not use the template path. It opens
-the multi-agent deliberation panel in **Network diffusion** mode and starts a
-provider-backed run immediately. The selected topology, agents, seed passage,
+**Start diffusion** in the RDF view uses the pairwise deliberative path. It
+opens the multi-agent deliberation panel in **Network diffusion** mode and
+starts a provider-backed run immediately. The selected topology, agents, seed passage,
 canary, rounds, send probability and Spy degree are prefilled; the panel adds
 editable fields for the seed passage, canary, scheme note, rounds, send
-probability, Spy neighbours, maximum passage length, the RAG-grounding toggle
-and the live-Apopsis toggle. If the prefilled
+probability, Spy neighbours, maximum passage length, temperature, the
+RAG-grounding toggle and the live-Apopsis toggle. If the prefilled
 `EXPERIMENTS/Schemas/duet_scheme.md` does not exist in the active project's
 vault, the runner creates it with generic round moves; an existing note is
 never overwritten. A missing non-default scheme path is still an error.
 
-For every **sending** agent, the runner makes one Chat Completions call in
-that agent's persona. The reply is the passage delivered to all of the
-agent's neighbours. The send/no-send decision itself is still the seeded draw
-from `--send-prob`, which keeps a live run reproducible and bounded; only the
-speech is generated. The seeded scheme note (default
-`EXPERIMENTS/Schemas/duet_scheme.md`) supplies each round's dialectical move
-and target concept, so a different schema changes how the agents frame their
-passages.
+**Every scheduled edge is a receiver turn.** The sender contributes its
+current utterance; the **receiver** is the agent that deliberates. For each
+`(sender, receiver)` edge the runner:
 
-Each sender's prompt is assembled through the studio's `AgentTurnBuilder`,
-the same retrieval path the deliberation engine uses: the agent's query is
-built from its persona label, the seed, its round move and the passages it
-heard, and its archived belief records are appended to the user message
-before the provider call. The **Ground in Personal Belief Archive (RAG)**
-checkbox controls this; it defaults on. Retrieved chunk ids stream on the
-turn event (`retrievals`), appear as retrieval chips on the turn card, and are
-written to `messages.jsonl` under the message's `retrieval` block, with an
-*Archive retrieved* note under the passage in the experiment log. They are
-not claimed as verified evidence: the sender is not asked to cite a chunk, so
-`turn.evidence_ids` stays empty. If retrieval is disabled or the archive
-cannot be read, the prompt carries the builder's truthful disabled or error
-status block and the run continues.
+1. computes the receiver's remaining token capital from its persona prompt,
+   its conversation history and the incoming claim;
+2. calls `rag_service.consult(user_id, agent_id=receiver, query=incoming_text,
+   token_capital=...)` before building the provider messages;
+3. if retrieval was used, appends the canonical
+   `[SYSTEM CONTEXT - RETRIEVED PERSONA BELIEFS]` block with
+   `rag_prompts.augment_system_prompt`;
+4. asks the receiver to evaluate, critique, endorse or reframe the claim from
+   its persona and retrieved beliefs, explicitly not to repeat the incoming
+   text; and
+5. keeps the resulting reply in that receiver's conversation history so its
+   next reaction advances the argument rather than repeating turn 1.
+
+The reply becomes the receiver's current utterance. When that agent is
+selected to send in a later round, that utterance is what its neighbours
+receive. The send/no-send draw remains the seeded `--send-prob` decision, so
+the reach is reproducible; the speech is genuine. The Spy is a source only:
+after the initial seed round, an edge whose receiver is the Spy is never
+scheduled. There is no canary-preservation instruction; lexical/semantic
+survival is measured, not forced. The seeded scheme note supplies each
+round's move and target concept.
+
+Every turn event carries `rag` telemetry — `used`, `reason`, `chunk_ids`,
+`elapsed_ms`, `token_capital`, `memory_count`, `query` — and
+`cognitive_mode` (`SYSTEM_2` when retrieval was used, `SYSTEM_1` otherwise).
+The retrieval chunk ids also appear as chips on the turn card, are written to
+`messages.jsonl`, and add a `RAG …` note under the reaction in the experiment
+log. They are not claimed as verified citations, so `turn.evidence_ids` stays
+empty. If retrieval is disabled, has no matching records, or fails, the
+telemetry says so truthfully and the run continues.
+
+Before the first turn, the runner checks every sampled persona's archive. If
+the persona has no ingested chunks and
+`data/parliament_corpus/personas/rag/personas/<agent_id>.json` exists, it
+ingests that validated per-persona payload into the agent's own archive
+(idempotent merge, same Granite collection) and records a `rag_ingested` line.
+Only when the archive stays empty—no corpus payload or an ingestion
+failure—does it add `rag_empty`/`rag_unavailable`. Warnings and ingestion
+notes are on the start event and the server log, so a `reason="no-memory"` in
+the stream is explained rather than mysterious. The first run for a persona
+without an archive may take longer while the embedding runs; later runs reuse
+the store.
+
+Topology demos prefer the **memory-ready population**. When at least
+`num_agents` library personas have a non-empty archive (a non-empty stance
+file is the filesystem-only readiness marker), both the RDF preview and the
+live run sample only that subset; otherwise they fall back to the full
+roster. This keeps a memory-enabled run from sampling personas that cannot
+retrieve and keeps the preview and the run on one participant set. The check
+does not open the archives, so loading a preview never locks a persona's
+store.
 
 The stream uses the deliberation panel's envelope vocabulary:
 
 ```text
-start        the resolved graph, roster, scheme and settings
-turn_start   the sender whose provider call is about to run
-turn         one committed passage (sender → recipient)
-apopsis      the per-passage s-mDiCE snapshot
+start        the resolved graph, roster, scheme, warnings and settings
+turn_start   the receiver whose provider call is about to run
+turn         one committed receiver reaction + incoming claim + rag/mode
+apopsis      the per-reaction s-mDiCE snapshot
 final        status, run id, log path, artifacts and coverage
 ```
 
-The panel's **Turns** pane shows the real passages as they arrive, and the
-**Apopsis Live** pane scores each one before the next sender speaks. A live
-run takes as long as its provider calls take; it is not the instant template
+The panel's **Turns** pane shows the incoming claim and the receiver's
+reaction as they arrive, with the cognitive-mode and RAG telemetry. The
+**Apopsis Live** pane scores each reaction before the next edge runs. A live
+run takes as long as its provider calls take; it is not an instant template
 pass. Provider failures end the stream with a visible error and do not write
-a half-run. Stop cancels at the next sender boundary. On completion, the run
-folder, `scores.json`, `apopsis_snapshot.json` and the experiment log are
-written exactly as for a batch run, and the studio selects the new run and
-shows its **Logs** button.
+a half-run. Stop cancels at the next edge/sender boundary. On completion, the
+run folder, `scores.json`, `apopsis_snapshot.json` and the experiment log are
+written, and the studio selects the new run and shows its **Logs** button.
 
-The setup table's **Generate graph & open RDF** action remains the offline
-builder: it writes the topology and vault artifacts with template messages so
-the graph can be inspected without spending provider calls. Use **Start
+The setup table's **Generate graph & open RDF** action is a graph preview: it
+writes the topology and a log that explicitly says no deliberative passages
+were generated. Its Apopsis snapshot has zero scored positions. Use **Start
 diffusion** when the agents should actually speak.
 
 ## Output
@@ -190,9 +225,9 @@ round-00-seed.md           the Spy's seeding round
 round-01.md ...            send/no-send decisions and new reach
 Spy.md                     control record for this run
 manifest.json              nodes, edges, clusters, rounds, decisions
-messages.jsonl             one line per delivered message
+messages.jsonl             one line per edge reaction, with rag telemetry
 apopsis_payload.json       the dialogue payload sent to the local engine
-scores.json                per-position s-mDiCE scores
+scores.json                per-reaction s-mDiCE scores
 apopsis_receipt.json       evaluation receipt (engine, status, digests)
 apopsis_snapshot.json      live-view snapshot rendered by the studio
 ```
@@ -233,7 +268,7 @@ the clusters; colours repeat after six groups.
 | `--send-prob` | 0.5 | Per-informed-agent send probability |
 | `--spy-degree` | 4 | Neighbours the Spy seeds in round 0 |
 | `--seed-passage` | the demo's | The passage the Spy plants |
-| `--canary-phrase` | the demo's | The phrase every message preserves |
+| `--canary-phrase` | the demo's | The phrase whose natural survival the live run measures |
 
 ## Demo run (2026-11-23)
 
@@ -257,21 +292,23 @@ the topology is unchanged and the run is reproducible from `--seed`.
 
 ## Apopsis evaluation
 
-`create_experiment` runs the local Apopsis engine (`LocalApopsisEngine`,
-s-mDiCE) over the delivered passages after the diffusion and before writing
-the log. Each passage is a Position; a passage supports the position that
-informed its sender (or the Issue for the Spy's seed), and a recipient's vote
-is `accept` when that recipient forwards the seed in a later round and
-`abstain` otherwise. This makes the scores a read on actual propagation, not
-on message count.
+A live run scores the receiver reactions. Each reaction is a Position
+authored by the receiver; it responds to the sender's previous position (or
+the Issue for the seed edge). The sender's later forwarding is an `accept`
+vote on the reaction, and abstention otherwise, so the score remains a read
+on propagation while the positions themselves are distinct, persona-authored
+arguments rather than relay text. A graph-preview run writes an explicitly
+empty snapshot (`scored_positions: 0`, status `preview`) instead of scoring
+empty template claims.
 
 The evaluation writes `apopsis_payload.json`, `scores.json`,
 `apopsis_receipt.json` and `apopsis_snapshot.json` into the run folder. The
 snapshot is the same shape the studio's `ApopsisLiveView` consumes for the
 one-lap runner: issue, roster, positions, aspect breakdown, warnings and
 artifact paths. A live diffusion reuses the same builder after every committed
-passage and streams the snapshot as an `apopsis` event, so the table grows
-while the agents speak; the final save scores the complete message list.
+receiver reaction and streams the snapshot as an `apopsis` event, so the
+table grows while the agents speak; the final save scores the complete
+reaction list. A graph preview writes a snapshot with zero scored positions.
 
 An evaluation failure is logged and never fails the run or skips the log
 write; the log then has no `apopsis_snapshot`.
@@ -298,10 +335,12 @@ run loads its full graph.
 
 Once a schema graph (demo preview or saved run) is loaded, **Start diffusion**
 opens the multi-agent deliberation panel in Network diffusion mode and starts
-the provider-backed pass with that graph's defaults. The panel shows the real
-passages as they commit and feeds each one to the live Apopsis view. When the
-run finishes, the studio reloads the RDF view onto the new run, reports the
-coverage, provider-call count and log path, and enables the **Logs** button;
+the provider-backed pass with that graph's defaults. The panel shows the
+incoming claim and the receiver's reaction as each edge commits, with its
+RAG/cognitive-mode telemetry, and feeds each reaction to the live Apopsis
+view. When the run finishes, the studio reloads the RDF view onto the new run,
+reports the coverage, provider-call count and log path, and enables the
+**Logs** button;
 selecting the new log shows its Apopsis tab.
 
 API surface used by the studio:
@@ -310,14 +349,15 @@ API surface used by the studio:
   their default scenario paths.
 - `GET /api/discourse/experiments/options` — also returns `networks` and
   `topologies`.
-- `POST /api/discourse/experiments/network` — build the graph offline and
-  write template-message artifacts; the response includes `log_path` and an
-  `apopsis` summary.
+- `POST /api/discourse/experiments/network` — build the graph preview and
+  write its artifacts; the response includes `log_path` and an `apopsis`
+  summary with zero scored positions.
 - `POST /api/discourse/experiments/network/run` — the live NDJSON stream:
   `start`, `turn_start`, `turn`, `apopsis` and `final`; the final carries
   `experiment_id`, `log_path`, artifacts, coverage and the Apopsis summary.
-  Every sender is a real provider call. The body accepts `scheme`,
-  `max_chars`, `apopsis_live` and `memory_enabled`; the run is registered for
+  Every scheduled edge is a receiver provider call with `rag`/`cognitive_mode`
+  telemetry. The body accepts `scheme`, `max_chars`, `temperature`,
+  `apopsis_live` and `memory_enabled`; the run is registered for
   `POST /api/discourse/experiments/{run_id}/cancel`.
 - `GET /api/discourse/experiments/logs` — the standard log list.
 - `GET /api/discourse/experiments/log?path=<log>` — the log detail, including
@@ -336,16 +376,29 @@ API surface used by the studio:
   the stubs as the node set.
 - The experiment notes are not persona notes and are not consumed by the
   one-lap runner or the persona chat overlay.
-- The offline path's message text is template-generated. The canary is
-  therefore always preserved there; the run measures reach and cross-cluster
-  transmission, not paraphrase drift. A live diffusion replaces the template
-  with the sender's provider reply, so the canary is requested but not
-  guaranteed, and passage length/semantics vary by persona.
-- Live diffusion is sequential: one provider call per sending agent, streamed
-  as each passage commits. Only informed agents are eligible to send, so a
-  short run makes far fewer calls than the roster size. The send/no-send draw
-  stays seeded and reproducible; the model decides what to say, not whether
-  the edge is used.
+- The offline path is a graph preview: it writes no message bodies and no
+  scored reactions. Use Start diffusion for the deliberative experiment.
+- Live diffusion is sequential: one provider call per scheduled edge, where
+  the **receiver** is the author. Only informed agents are eligible to send,
+  so the call count follows the reachable frontier and its out-edges, not the
+  full roster. The send/no-send draw stays seeded and reproducible; the
+  receiver decides how to answer the incoming claim.
+- There is no canary instruction. The canary may survive, mutate or vanish
+  through the receiver reactions; `canary_preserved` is recorded per message
+  and the log quotes the actual incoming claim and reaction.
+- Each receiver keeps a bounded conversation history (earlier incoming claims
+  and its own replies), so later reactions can advance its position. The Spy
+  is never a recipient after round 0.
+- Topology rosters are sampled from the memory-ready subset when it can fill
+  the demo; the full roster is the fallback when too few personas have an
+  archive. The RDF preview uses the same rule, so it and the live run list the
+  same participants.
+- Before the run, each sampled persona's archive is checked and, when missing,
+  seeded from its per-persona corpus RAG payload. A persona with no corpus
+  payload or an ingestion failure produces a visible
+  `rag_empty`/`rag_unavailable` warning, so a `no-memory` telemetry reason is
+  explained rather than hidden. The first such run pays the embedding time;
+  subsequent runs reuse the archive.
 - The live scheme note supplies only the round moves and target concepts; the
   graph, eligibility snapshot and recipients come from the selected topology.
 - Cluster detection is Louvain on the subject graph before the Spy is

@@ -331,6 +331,41 @@ def _resolve_schema_file(vault: Path, requested: str) -> Path:
             and resolved.suffix.lower() == ".canvas" and resolved.is_file()):
         return resolved
 
+    # The model often echoes a path in lowercase after the user does. Accept
+    # a case-insensitive match when it is unambiguous; Linux paths remain
+    # authoritative and an exact-case request still wins above.
+    raw_parts = Path(raw.replace("\\", "/")).parts
+    if ".." not in raw_parts:
+        normalized = raw.replace("\\", "/").strip("/").lower()
+        prefix = "experiments/schemas/"
+        if normalized.startswith(prefix):
+            normalized = normalized[len(prefix):]
+        ci_matches: List[Path] = []
+        for path in sorted(base.rglob("*.canvas")):
+            relative = path.relative_to(base)
+            if any(part.startswith(".") for part in relative.parts):
+                continue
+            names = {
+                relative.as_posix().lower(),
+                path.name.lower(),
+                path.stem.lower(),
+            }
+            if normalized not in names:
+                continue
+            try:
+                candidate_path = path.resolve()
+            except (OSError, ValueError):
+                continue
+            if candidate_path.is_relative_to(base):
+                ci_matches.append(candidate_path)
+        unique = sorted(set(ci_matches))
+        if len(unique) == 1:
+            return unique[0]
+        if len(unique) > 1:
+            raise ExperimentError(
+                f"Schema '{raw}' is ambiguous by case: "
+                + ", ".join(str(path) for path in unique))
+
     if "/" not in raw and "\\" not in raw:
         matches: List[Path] = []
         for path in sorted(base.glob("*.canvas")):

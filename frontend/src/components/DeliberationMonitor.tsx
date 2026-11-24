@@ -100,6 +100,7 @@ export default function DeliberationMonitor({
   const [diffusionTopic, setDiffusionTopic] = useState('');
   const [diffusionCanary, setDiffusionCanary] = useState('');
   const [diffusionMemoryEnabled, setDiffusionMemoryEnabled] = useState(true);
+  const [diffusionTemperature, setDiffusionTemperature] = useState(0);
   const [diffusionTopology, setDiffusionTopology] = useState('');
   const [diffusionExperiment, setDiffusionExperiment] = useState('');
   const [diffusionSummary, setDiffusionSummary] =
@@ -401,6 +402,7 @@ export default function DeliberationMonitor({
         : (launch.maxChars || DEFAULT_DIFFUSION_MAX_CHARS),
       apopsis_live: fromForm ? liveEnabled : true,
       memory_enabled: fromForm ? diffusionMemoryEnabled : true,
+      temperature: fromForm ? diffusionTemperature : 0,
       ...(topology === 'small_world'
         ? {
             k: numberParam('k', 4),
@@ -529,6 +531,7 @@ export default function DeliberationMonitor({
     setMaxChars(diffusion.maxChars || DEFAULT_DIFFUSION_MAX_CHARS);
     setLiveEnabled(true);
     setDiffusionMemoryEnabled(true);
+    setDiffusionTemperature(0);
     if (diffusion.autoStart !== false) {
       void runDiffusion(diffusion, false);
     }
@@ -675,7 +678,7 @@ export default function DeliberationMonitor({
             <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-2 py-1.5 text-[10px] font-mono text-amber-200">
               {diffusionTopology || 'topology'}
               {diffusionExperiment ? ` · ${diffusionExperiment}` : ''}
-              {' · live passages + Apopsis'}
+              {' · live reactions + Apopsis'}
             </div>
 
             <label
@@ -765,6 +768,23 @@ export default function DeliberationMonitor({
                   value={diffusionSendProb}
                   onChange={event => setDiffusionSendProb(
                     Math.max(0, Math.min(1, Number(event.target.value) || 0)))}
+                  className={SELECT + ' w-full'}
+                />
+              </div>
+              <div>
+                <label className={FIELD_LABEL} htmlFor="diffusion-temperature">
+                  Temperature
+                </label>
+                <input
+                  id="diffusion-temperature"
+                  data-diffusion-field="temperature"
+                  type="number"
+                  min={0}
+                  max={2}
+                  step={0.1}
+                  value={diffusionTemperature}
+                  onChange={event => setDiffusionTemperature(
+                    Math.max(0, Math.min(2, Number(event.target.value) || 0)))}
                   className={SELECT + ' w-full'}
                 />
               </div>
@@ -882,7 +902,7 @@ export default function DeliberationMonitor({
 
             {diffusionSummary && (
               <p className="mt-2 text-[10px] font-mono text-slate-400">
-                {diffusionSummary.messages} passages ·{' '}
+                {diffusionSummary.messages} reactions ·{' '}
                 {diffusionSummary.provider_calls} provider calls · coverage{' '}
                 {(diffusionSummary.final_coverage * 100).toFixed(1)}%
               </p>
@@ -1129,8 +1149,8 @@ export default function DeliberationMonitor({
                   ))}
                   {!start && (
                     <span className="text-[10px] text-slate-600">
-                      Press Start diffusion; the first passage appears as soon
-                      as the Spy’s provider call returns.
+                      Press Start diffusion; the first receiver reaction
+                      appears as soon as its provider call returns.
                     </span>
                   )}
                 </div>
@@ -1171,6 +1191,11 @@ export default function DeliberationMonitor({
               ))}
             </div>
 
+            {liveMode && start?.warnings?.map(warning => (
+              <p key={warning} className="mt-1 text-[10px] text-amber-300/80">
+                {warning}
+              </p>
+            ))}
             {!liveMode && previewError && (
               <p
                 id="deliberation-preview-error"

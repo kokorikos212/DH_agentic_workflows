@@ -1,39 +1,52 @@
-"""Live, provider-backed passages for a network diffusion run.
+"""Live, provider-backed receiver turns for a network diffusion run.
 
-The offline experiment in :mod:`network` writes deterministic template
-messages. This module keeps the same graph, rounds, eligibility snapshot and
-Apopsis payload, but each sending agent now makes one Chat Completions call
-in its own persona and the reply is the passage its neighbours receive. The
-stream emits the same ``turn`` and ``apopsis`` envelopes the multi-agent
-deliberation monitor already renders, so the studio has one live view for
-both experiment families.
+The offline path in :mod:`network` is a graph preview. This module implements
+the deliberative path: every scheduled edge invokes the **receiver** as a
+persona. The receiver consults its own archive with the incoming claim as the
+query, optionally receives the canonical
+``[SYSTEM CONTEXT - RETRIEVED PERSONA BELIEFS]`` block, and writes an
+evaluation, critique, endorsement or reframing. The reply becomes that
+agent's current utterance and is carried into its next turn's history.
 
 A send/no-send decision is still the seeded draw described in the original
-experiment. The model decides what to say, not whether the edge is used; that
-keeps a live run reproducible and bounded while preserving the network
-semantics. Each sender's prompt is assembled through the same
-``AgentTurnBuilder`` the deliberation engine uses, so the agent's retrieved
-archive records travel with the passage request.
+experiment. The model decides how to answer, not whether the edge is used;
+that keeps a live run reproducible and bounded while preserving the network
+semantics. The Spy is never a recipient after the seed round, and no canary
+preservation is requested. The stream emits the same ``turn`` and ``apopsis``
+envelopes the multi-agent deliberation monitor renders.
 """
 
 from __future__ import annotations
 
 import hashlib
+import logging
 import threading
 import time
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
+from typing import (
+    Any,
+    Callable,
+    Dict,
+    List,
+    Mapping,
+    Optional,
+    Sequence,
+    Tuple,
+)
 
 from ..agent.persona_chat import PersonaUnavailable, resolve_chat_client
-from ..agent.turn_builder import AgentTurnBuilder, TurnBuilderError
 from ..deliberation.scheme import parse_deliberation_scheme
 from ..deliberation.types import DeliberationScheme, SchemeParseError
-from ..rag.schemas import RetrievalContext
-from ..rag.service import consult as rag_consult
-from ..rag.settings import REASON_NO_MEMORY
-from ..rag.vector_store import agent_store_path
+from ..rag import prompts as rag_prompts
+from ..rag import service as rag_service
+from ..rag.ingest import IngestError, ingest_file
+from ..rag.prompts import MEMORY_STATUS_RESERVE_CHARS
+from ..rag.service import remaining_token_capital
+from ..rag.settings import RagSettings
+from ..rag.vector_store import agent_has_memory, agent_store_path, get_store
+from .branching import SYSTEM_1, SYSTEM_2
 from .network import (
     DEFAULT_LIVE_SCHEME,
     NETWORKS_DIR,
@@ -51,9 +64,39 @@ from .network import (
 
 DEFAULT_NETWORK_SCHEME = DEFAULT_LIVE_SCHEME
 
-#: One prompt is capped so a huge received set cannot dominate the context.
-_MAX_RECEIVED_MESSAGES = 8
-_MAX_RECEIVED_CHARS = 900
+logger = logging.getLogger(__name__)
+
+#: The corpus keeps one validated per-persona RAG payload for most library
+#: agents. When a sampled agent has not been ingested yet, the live preflight
+#: can seed that archive on demand instead of only warning.
+_CORPUS_RAG_DIR = (
+    Path(__file__).resolve().parents[3]
+    / "data" / "parliament_corpus" / "personas" / "rag" / "personas")
+
+
+def memory_ready_agent_ids(user_id: str) -> set[str]:
+    """Agent ids whose archive has records, without opening every store.
+
+    A non-empty stance archive is the filesystem-only readiness marker;
+    ``agent_has_memory`` falls back to a count only when a store has none.
+    The topology demos use this set so the RDF preview and the live run
+    sample one roster.
+    """
+    from ..agent.identity import agent_library_dir
+
+    root = agent_library_dir(user_id)
+    if not root.is_dir():
+        return set()
+    ready: set[str] = set()
+    for entry in root.iterdir():
+        if not entry.is_dir():
+            continue
+        try:
+            if agent_has_memory(user_id, entry.name):
+                ready.add(entry.name)
+        except Exception:  # noqa: BLE001 — an unreadable archive is not ready
+            continue
+    return ready
 
 
 def _utc_now() -> str:
@@ -61,43 +104,13 @@ def _utc_now() -> str:
         "+00:00", "Z")
 
 
-def _consult_existing_archive(
-    *,
-    user_id: str,
-    agent_id: str,
-    query: str,
-    token_capital: Optional[int] = None,
-    settings: Optional[Any] = None,
-) -> RetrievalContext:
-    """Read an archive only when one exists.
-
-    The generic gate opens ``get_store`` before counting, which creates an
-    empty embedded store for a persona that never ingested anything. A
-    network run can touch many agents, so this wrapper reports
-    ``reason="no-memory"`` without creating those directories; an existing
-    archive follows the normal retrieval path exactly.
-    """
-    try:
-        path = agent_store_path(user_id, agent_id)
-    except Exception:  # noqa: BLE001 — fall through to the real gate's error
-        path = None
-    if path is not None and not path.exists():
-        return RetrievalContext(
-            agent_id=agent_id, query=query, used=False,
-            reason=REASON_NO_MEMORY, memory_count=0)
-    return rag_consult(
-        user_id=user_id, agent_id=agent_id, query=query,
-        token_capital=token_capital, settings=settings)
-
-
 class LivePassageFactory:
-    """Generate one passage per sender and round, in that sender's voice.
+    """Run one receiver deliberation per scheduled network edge.
 
-    The diffusion core calls ``text_factory`` once per recipient. The cache
-    here makes that one provider call per speaker turn: every neighbour gets
-    the same utterance, just as a broadcast does. ``last_duration_ms`` is the
-    wall time of the most recent provider call, used by the stream's ``turn``
-    timing block.
+    The diffusion core calls :meth:`react` with the incoming claim. The
+    receiver's archive is consulted directly, its retrieved records are
+    injected into the system prompt, and its conversation history is carried
+    from one incoming claim to the next.
     """
 
     def __init__(
@@ -112,7 +125,10 @@ class LivePassageFactory:
         max_chars: int,
         agents_by_id: Mapping[str, AgentRef],
         memory_enabled: bool = True,
-        turn_builder: Optional[AgentTurnBuilder] = None,
+        temperature: Optional[float] = None,
+        settings: Optional[RagSettings] = None,
+        consult_fn: Optional[Any] = None,
+        corpus_rag_dir: Optional[Path] = None,
     ) -> None:
         self.user_id = user_id
         self.vault = Path(vault)
@@ -123,111 +139,181 @@ class LivePassageFactory:
         self.max_chars = max_chars
         self.agents_by_id = dict(agents_by_id)
         self.memory_enabled = bool(memory_enabled)
-        # The same builder the deliberation engine uses: it appends the
-        # agent's retrieved archive records (or a truthful status block) to
-        # the user message, so a diffusion turn is grounded in exactly the
-        # memory the rest of the studio shows. An injected builder is the
-        # test seam and must already carry the desired memory flag.
-        self._builder = turn_builder or AgentTurnBuilder(
-            user_id=user_id, memory_enabled=self.memory_enabled,
-            consult_fn=_consult_existing_archive)
+        self.temperature = temperature
+        if settings is None:
+            try:
+                settings = RagSettings.from_env()
+            except Exception:  # noqa: BLE001 — memory must not stop a run
+                settings = RagSettings()
+        if not self.memory_enabled:
+            settings = replace(settings, enabled=False)
+        self.settings = settings
+        # Injectable for tests; production calls the canonical gate by module
+        # reference so a monkeypatched rag_service.consult is observed.
+        self._consult_fn = consult_fn
+        self.corpus_rag_dir = (
+            Path(corpus_rag_dir) if corpus_rag_dir is not None
+            else _CORPUS_RAG_DIR)
         self._clients: Dict[str, Any] = {}
-        self._text: Dict[tuple[str, int], str] = {}
-        self._duration_ms: Dict[tuple[str, int], float] = {}
-        self._memory: Dict[tuple[str, int], Dict[str, Any]] = {}
-        self.last_duration_ms = 0.0
-        self.last_memory: Optional[Dict[str, Any]] = None
+        # One conversation per receiver: earlier claims and this agent's own
+        # replies. It is what lets a persona advance its argument instead of
+        # repeating its first reaction.
+        self._history: Dict[str, List[Dict[str, str]]] = {}
+        self._duration_ms: Dict[Tuple[str, int], float] = {}
+        self._memory: Dict[Tuple[str, int], Dict[str, Any]] = {}
         self.provider_calls = 0
 
-    # ── the diffusion core's text hook ──────────────────────────────────────
+    # ── the diffusion core's pairwise-edge hook ─────────────────────────────
 
-    def __call__(
+    def react(
         self,
         *,
         sender: str,
         recipient: str,
         round_number: int,
-        received: Sequence[Mapping[str, Any]],
+        incoming: str,
         messages: Sequence[Mapping[str, Any]],
-    ) -> str:
-        key = (sender, int(round_number))
-        if key in self._text:
-            self.last_duration_ms = self._duration_ms.get(key, 0.0)
-            self.last_memory = self._memory.get(key)
-            return self._text[key]
-        agent = self.agents_by_id.get(sender)
-        if agent is None:
+    ) -> Dict[str, Any]:
+        """One receiver deliberative turn for one scheduled edge.
+
+        The receiver is the agent whose archive is consulted and whose
+        persona writes the reply. The lookup query is the incoming claim,
+        exactly as the network diffusion spec requires.
+        """
+        receiver = self.agents_by_id.get(recipient)
+        if receiver is None:
             raise NetworkExperimentError(
-                f"no persona is available for network node {sender!r}")
-        prompt = self._prompt(
-            agent=agent,
-            round_number=int(round_number),
-            received=received,
-        )
-        query = self._memory_query(
-            agent=agent, round_number=int(round_number), received=received)
-        try:
-            turn = self._builder.build(
-                mode="deliberate",
-                agent_id=agent.agent_id,
-                system_prompt=agent.system_prompt,
-                mode_prompt=prompt,
-                query=query,
-            )
-        except TurnBuilderError as exc:
+                f"no persona is available for network node {recipient!r}")
+        sender_agent = self.agents_by_id.get(sender)
+        sender_label = (sender_agent.label if sender_agent is not None
+                        else sender)
+        round_number = int(round_number)
+        incoming = str(incoming or "").strip()
+        if not incoming:
             raise NetworkExperimentError(
-                f"memory grounding for {agent.agent_id} failed: {exc}") from exc
-        context = turn.context
-        memory = {
-            "query": query,
-            "reason": context.reason if context is not None else "",
-            "used": bool(context.used) if context is not None else False,
-            "error": context.error if context is not None else "",
-            "chunk_ids": list(context.chunk_ids)
-                         if context is not None else [],
-            "trace": dict(turn.trace),
-        }
-        self._memory[key] = memory
-        self.last_memory = memory
+                f"empty incoming claim for {recipient!r}")
+        history = list(self._history.get(recipient, []))
+        prompt = self._reaction_prompt(
+            agent=receiver, sender_label=sender_label,
+            round_number=round_number, incoming=incoming)
+        capital = remaining_token_capital(
+            system_prompt=receiver.system_prompt, message=prompt,
+            history=history, settings=self.settings,
+            reserve_chars=MEMORY_STATUS_RESERVE_CHARS)
+        consult = self._consult_fn or rag_service.consult
         started = time.monotonic()
-        text = self._complete(agent, turn.user_prompt)
-        elapsed = (time.monotonic() - started) * 1000.0
-        text = self._bound(text, agent)
-        self._text[key] = text
-        self._duration_ms[key] = round(elapsed, 1)
-        self.last_duration_ms = self._duration_ms[key]
+        context = consult(
+            user_id=self.user_id, agent_id=recipient,
+            query=incoming, token_capital=capital,
+            settings=self.settings)
+        consult_ms = int(round((time.monotonic() - started) * 1000))
+        system_prompt = receiver.system_prompt
+        if context.used:
+            system_prompt = rag_prompts.augment_system_prompt(
+                system_prompt, context)
+        text, provider_ms = self._complete(
+            receiver, system_prompt=system_prompt,
+            prompt=prompt, history=history)
+        text = self._bound(text)
+        if not text:
+            raise NetworkExperimentError(
+                f"provider returned an empty reaction for {recipient}")
+        # The history the agent keeps includes its own earlier arguments, so
+        # its next reaction can advance rather than repeat them.
+        self._history[recipient] = (
+            history + [
+                {"role": "user",
+                 "content": f"{sender_label} says: {incoming}"},
+                {"role": "assistant", "content": text},
+            ]
+        )[-12:]
+        rag = {
+            "used": bool(context.used),
+            "reason": context.reason,
+            "chunk_ids": list(context.chunk_ids),
+            "elapsed_ms": consult_ms,
+            "memory_count": context.memory_count,
+            "query": incoming,
+            "token_capital": capital,
+        }
+        key = (recipient, round_number)
+        self._memory[key] = rag
         self.provider_calls += 1
-        return text
+        return {
+            "text": text,
+            "rag": rag,
+            "cognitive_mode": SYSTEM_2 if context.used else SYSTEM_1,
+            "duration_ms": round(provider_ms, 1),
+        }
 
-    def memory_for(self, sender: str, round_number: int) -> Optional[Dict[str, Any]]:
-        """The retrieval context used for one sender's turn, or ``None``."""
-        return self._memory.get((sender, int(round_number)))
+    def memory_for(self, recipient: str,
+                   round_number: int) -> Optional[Dict[str, Any]]:
+        """The retrieval context used for one receiver's edge turn."""
+        return self._memory.get((recipient, int(round_number)))
 
-    def _memory_query(
-        self,
-        *,
-        agent: AgentRef,
-        round_number: int,
-        received: Sequence[Mapping[str, Any]],
-    ) -> str:
-        """What the agent is about to speak on, used to search its archive."""
-        move, target = self.round_move(round_number)
-        parts = [
-            agent.label,
-            self.seed_passage,
-            move,
-            target,
-            f"round {round_number}",
-        ]
-        for message in list(received)[-4:]:
-            text = str(message.get("text") or "").strip()
-            if text:
-                parts.append(text[:_MAX_RECEIVED_CHARS])
-        return " ".join(parts)[:2000]
+    def ensure_archive(self, agent: AgentRef) -> str:
+        """Make one sampled persona's archive usable, ingesting if needed.
+
+        Returns a human-readable status line for the start event. A missing
+        archive is seeded from the validated corpus payload for that exact
+        agent id. The merge is idempotent and per-agent, so repeating it on a
+        later run is a no-op. No other persona's records enter this store.
+        """
+        path = agent_store_path(self.user_id, agent.agent_id)
+        try:
+            if path.exists() and get_store(path).has_memory(agent.agent_id):
+                return ""
+        except Exception:  # noqa: BLE001 — fall through to the corpus
+            pass
+        corpus = self.corpus_rag_dir / f"{agent.agent_id}.json"
+        if not corpus.is_file():
+            return (f"rag_empty: {agent.agent_id} has 0 chunks "
+                    f"(no store at {path}; no corpus payload at {corpus})")
+        try:
+            result = ingest_file(
+                user_id=self.user_id,
+                path=corpus,
+                source="parliament-plenary",
+                mode="merge",
+                settings=self.settings,
+            )
+        except (IngestError, OSError, ValueError) as exc:
+            return (f"rag_ingest_failed: {agent.agent_id}: "
+                    f"{type(exc).__name__}: {exc}")
+        except Exception as exc:  # noqa: BLE001 — a memory seed is not fatal
+            return (f"rag_ingest_failed: {agent.agent_id}: "
+                    f"{type(exc).__name__}: {exc}")
+        try:
+            count = (get_store(path).count(agent.agent_id)
+                     if path.exists() else 0)
+        except Exception:  # noqa: BLE001 — report the write, not a read fault
+            count = 0
+        if count:
+            return (f"rag_ingested: {agent.agent_id}: {count} chunks "
+                    f"from {corpus.name}")
+        return f"rag_empty: {agent.agent_id} still has 0 chunks at {path}"
+
+    def preflight_memory(self, agents: Sequence[AgentRef]) -> List[str]:
+        """Ensure every sampled persona's archive and return clear warnings."""
+        warnings: List[str] = []
+        if not self.settings.enabled:
+            warnings.append(
+                "rag disabled: every turn will report reason='disabled'")
+            return warnings
+        for agent in agents:
+            try:
+                note = self.ensure_archive(agent)
+                if note:
+                    warnings.append(note)
+            except Exception as exc:  # noqa: BLE001 — diagnostics only
+                warnings.append(
+                    f"rag_unavailable: {agent.agent_id}: "
+                    f"{type(exc).__name__}: {exc}")
+        return warnings
 
     # ── provider ────────────────────────────────────────────────────────────
 
-    def _client_for(self, agent: AgentRef) -> tuple[Any, str]:
+    def _client_for(self, agent: AgentRef) -> Tuple[Any, str]:
         requested = agent.model or "default"
         cached = self._clients.get(requested)
         if cached is not None:
@@ -239,10 +325,18 @@ class LivePassageFactory:
         self._clients[requested] = (client, model)
         return client, model
 
-    def _complete(self, agent: AgentRef, prompt: str) -> str:
+    def _complete(
+        self,
+        agent: AgentRef,
+        *,
+        system_prompt: str,
+        prompt: str,
+        history: Sequence[Mapping[str, str]],
+    ) -> Tuple[str, float]:
         client, model = self._client_for(agent)
         messages = [
-            {"role": "system", "content": agent.system_prompt},
+            {"role": "system", "content": system_prompt},
+            *[dict(message) for message in history],
             {"role": "user", "content": prompt},
         ]
         kwargs: Dict[str, Any] = {
@@ -250,8 +344,11 @@ class LivePassageFactory:
             "messages": messages,
             "stream": False,
         }
-        if agent.temperature is not None:
-            kwargs["temperature"] = agent.temperature
+        temperature = (self.temperature
+                       if self.temperature is not None
+                       else agent.temperature)
+        if temperature is not None:
+            kwargs["temperature"] = temperature
         for key in ("top_p", "seed", "max_tokens"):
             value = getattr(agent, key, None)
             if value is not None:
@@ -259,6 +356,7 @@ class LivePassageFactory:
         if "max_tokens" not in kwargs:
             kwargs["max_tokens"] = min(
                 2048, max(256, int(self.max_chars * 3)))
+        started = time.monotonic()
         try:
             response = client.chat.completions.create(**kwargs)
             content = (response.choices[0].message.content or "").strip()
@@ -266,89 +364,57 @@ class LivePassageFactory:
             raise NetworkExperimentError(
                 f"provider call for {agent.agent_id} failed: "
                 f"{type(exc).__name__}: {exc}") from exc
+        elapsed_ms = (time.monotonic() - started) * 1000.0
         if not content:
             raise NetworkExperimentError(
-                f"provider returned an empty passage for {agent.agent_id}")
-        return content
+                f"provider returned an empty reaction for {agent.agent_id}")
+        return content, elapsed_ms
 
     # ── prompt construction ─────────────────────────────────────────────────
 
     def round_move(self, round_number: int) -> tuple[str, str]:
         if round_number <= 0:
-            return "Seed", "your immediate neighbours"
+            return "Seed reaction", "the seed claim"
         turns = self.scheme.turns
         turn = turns[(round_number - 1) % len(turns)]
         return turn.move, turn.target_concept
 
-    def _prompt(
+    def _reaction_prompt(
         self,
         *,
         agent: AgentRef,
+        sender_label: str,
         round_number: int,
-        received: Sequence[Mapping[str, Any]],
+        incoming: str,
     ) -> str:
         move, target = self.round_move(round_number)
-        if round_number == 0:
-            task = (
-                "This is the seed round. State the fixed seed passage plainly "
-                "to the neighbours who will carry it. Do not argue for it, "
-                "embellish it, or attribute it to anyone. Preserve the canary "
-                "phrase exactly.")
-        else:
-            task = (
-                "You are passing the idea on in this round. Write the message "
-                "you send to your neighbours in your own voice. You may "
-                "support, qualify, or contest what you heard, but keep the "
-                "underlying proposal recognisable. Preserve the canary phrase "
-                "exactly.")
-        heard = self._heard(received)
+        claim = incoming.strip()
+        if len(claim) > 4000:
+            claim = claim[:4000].rstrip() + "…"
         return (
-            f"You are {agent.label}, a participant in round {round_number} of "
-            f"a network diffusion experiment.\n\n"
-            f"## The seed passage\n\n{self.seed_passage}\n\n"
-            f"## What you heard before this round\n\n{heard}\n\n"
-            f"## Your move this round\n\n"
+            f"You are {agent.label}. In round {round_number} of a network "
+            f"diffusion experiment, {sender_label} puts this claim to you:\n\n"
+            f"> {claim}\n\n"
+            f"Respond in your own voice as {agent.label}. Evaluate, critique, "
+            "endorse, or reframe the claim from your persona's perspective and "
+            "from the beliefs you retrieved. Do not repeat the incoming text; "
+            "add your own argument, condition, or objection. Your response "
+            "becomes your position in the network.\n\n"
+            f"## This round's deliberative move\n\n"
             f"- Move: {move}\n"
             f"- Target concept: {target}\n\n"
-            f"## Your task\n\n{task}\n\n"
-            f"Keep the message at or under {self.max_chars} characters. "
-            f"The canary phrase is:\n\n{self.canary_phrase}\n\n"
-            "Return only the message text, with no heading, JSON, quotes or "
+            f"Keep the response at or under {self.max_chars} characters. "
+            "Return only the response text, with no heading, JSON, quotes or "
             "explanation."
         )
 
-    def _heard(self, received: Sequence[Mapping[str, Any]]) -> str:
-        if not received:
-            return ("You have not received a passage from a neighbour before "
-                    "this round.")
-        lines: List[str] = []
-        for message in list(received)[-_MAX_RECEIVED_MESSAGES:]:
-            sender = str(message.get("sender_label") or message.get("sender")
-                         or "a neighbour")
-            text = str(message.get("text") or "").strip()
-            if len(text) > _MAX_RECEIVED_CHARS:
-                text = text[:_MAX_RECEIVED_CHARS].rstrip() + "…"
-            lines.append(f"- **{sender}:** {text}")
-        return "\n".join(lines)
-
-    def _bound(self, text: str, agent: AgentRef) -> str:
-        """Keep a passage near the requested size without cutting the canary."""
+    def _bound(self, text: str) -> str:
+        """Keep a reaction near the requested size; no canary postscript."""
         text = " ".join(str(text).split())
         if len(text) <= self.max_chars:
             return text
-        if self.canary_phrase and self.canary_phrase not in text:
-            text = f"{text} {self.canary_phrase}"
-        if len(text) <= self.max_chars:
-            return text
         cut = text[: self.max_chars].rsplit(" ", 1)[0].rstrip(" ,.;:")
-        if not cut:
-            cut = text[: self.max_chars]
-        if self.canary_phrase and self.canary_phrase not in cut:
-            tail = self.canary_phrase
-            room = max(0, self.max_chars - len(tail) - 2)
-            cut = text[:room].rsplit(" ", 1)[0].rstrip(" ,.;:")
-            cut = f"{cut} {tail}".strip()
-        return cut
+        return cut or text[: self.max_chars]
 
 
 #: Written only when the studio's prefilled default scheme is absent from the
@@ -358,8 +424,8 @@ DEFAULT_NETWORK_SCHEME_NOTE = """\
 # Network diffusion scheme
 
 The network runner reads each round's move and target concept from this table.
-The Persona column is not used: every informed sender speaks as itself. Edit a
-row's move or target to change how the agents frame that round.
+The Persona column is not used: every receiver reacts as itself. Edit a row's
+move or target to change how the agents frame that round.
 
 | Turn | Persona | Dialectical Move | Target Concept | Primary Ontology Link |
 | --- | --- | --- | --- | --- |
@@ -475,25 +541,29 @@ def _turn_record(
     index: int,
     max_chars: int,
     active_ms: float,
-    evidence_ids: Sequence[str] = (),
 ) -> Dict[str, Any]:
     text = str(message.get("text") or "")
+    round_number = int(message.get("round") or 0)
+    speaker = str(message.get("speaker") or message.get("recipient") or "")
     return {
         "index": index,
         "id": f"turn_{index:03d}",
-        "speaker": str(message.get("sender") or ""),
-        "agent_id": str(message.get("sender") or ""),
-        "label": str(message.get("sender_label") or ""),
-        "move": "Seed" if int(message.get("round") or 0) == 0 else "Passage",
-        "target_concept": str(message.get("recipient_label") or ""),
+        "speaker": speaker,
+        "agent_id": speaker,
+        "label": str(message.get("speaker_label")
+                     or message.get("recipient_label") or ""),
+        "move": "Seed reaction" if round_number == 0 else "Reaction",
+        "target_concept": str(message.get("sender_label") or ""),
         "ontology_hint": "ibis:Position",
         "reply": text,
+        "incoming_text": str(message.get("incoming_text") or ""),
         "responds_to": [],
-        "relation": "ibis:endorses",
+        "relation": "ibis:respondsTo",
         "char_count": len(text),
         "max_chars": max_chars,
         "truncated": False,
-        "evidence_ids": list(evidence_ids),
+        # Retrieved chunks are telemetry, not verified citations.
+        "evidence_ids": [],
         "rejected_evidence_ids": [],
         "timing": {
             "active_ms": round(active_ms, 1),
@@ -587,7 +657,9 @@ def run_live_network(
     push: Callable[[Dict[str, Any]], None],
     cancel_event: Optional[threading.Event] = None,
     memory_enabled: bool = True,
-    turn_builder: Optional[AgentTurnBuilder] = None,
+    temperature: Optional[float] = None,
+    consult_fn: Optional[Any] = None,
+    corpus_rag_dir: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Run one live diffusion, pushing NDJSON envelopes as passages commit.
 
@@ -609,11 +681,18 @@ def run_live_network(
         max_chars=max_chars,
         agents_by_id=agents_by_id,
         memory_enabled=memory_enabled,
-        turn_builder=turn_builder,
+        temperature=temperature,
+        consult_fn=consult_fn,
+        corpus_rag_dir=corpus_rag_dir,
     )
     run_id = prepared.experiment_id
     started = time.monotonic()
     turn_count = 0
+    # The task's preflight: make an empty archive visible before any turn,
+    # rather than discovering it as an unexpected reason="no-memory" later.
+    rag_warnings = factory.preflight_memory(prepared.agents)
+    for warning in rag_warnings:
+        logger.warning("[network] %s", warning)
 
     push({
         "type": "start",
@@ -639,8 +718,10 @@ def run_live_network(
         "started_at": _utc_now(),
         "turn_plan": [],
         "warnings": [
-            "Network diffusion uses the selected scheme's round moves; the "
-            "graph and eligibility snapshot define who can speak.",
+            "Network diffusion uses pairwise receiver turns: each edge "
+            "consults the receiver's archive and asks its persona to react "
+            "to the incoming claim. No relay template is used.",
+            *rag_warnings,
         ],
         "experiment_id": run_id,
         "topology": prepared.params.topology,
@@ -654,28 +735,27 @@ def run_live_network(
         "canary_phrase": prepared.canary_phrase,
     })
 
-    def on_sender(
+    def on_edge(
         *,
         round_number: int,
         sender: str,
-        recipients: Sequence[str],
-        received: Sequence[Mapping[str, Any]],
+        recipient: str,
+        incoming: str,
         messages: Sequence[Mapping[str, Any]],
     ) -> None:
-        if messages:
-            next_index = len(messages) + 1
-        else:
-            next_index = 1
-        agent = agents_by_id.get(sender)
-        move, target = factory.round_move(int(round_number))
+        receiver = agents_by_id.get(recipient)
+        sender_agent = agents_by_id.get(sender)
         push({
             "type": "turn_start",
             "run_id": run_id,
-            "turn": next_index,
-            "speaker": sender,
-            "label": agent.label if agent is not None else sender,
-            "move": move,
-            "target_concept": target,
+            "turn": len(messages) + 1,
+            "speaker": recipient,
+            "label": receiver.label if receiver is not None else recipient,
+            "move": ("Seed reaction" if int(round_number) == 0
+                     else "Reaction"),
+            "target_concept": (sender_agent.label
+                               if sender_agent is not None else sender),
+            "incoming_text": incoming,
             "elapsed_ms": round(
                 (time.monotonic() - started) * 1000.0, 1),
         })
@@ -692,28 +772,28 @@ def run_live_network(
     ) -> None:
         nonlocal turn_count
         turn_count = len(messages)
-        memory = factory.memory_for(sender, round_number) or {}
-        # Retrieved chunks are not verified citations: the sender was not
-        # asked to cite them. They travel as retrieval provenance, never as
-        # `evidence_ids`, so the card does not claim verified use.
+        rag = dict(message.get("rag") or {})
         record = _turn_record(
             message, index=turn_count,
-            max_chars=max_chars, active_ms=factory.last_duration_ms)
+            max_chars=max_chars,
+            active_ms=float(message.get("duration_ms") or 0.0))
         event: Dict[str, Any] = {
             "type": "turn",
             "run_id": run_id,
             "turn": record,
             "timing": record["timing"],
+            "rag": rag,
+            "cognitive_mode": message.get("cognitive_mode"),
         }
-        if memory:
+        if rag:
             event["retrievals"] = [{
-                "agent_id": sender,
+                "agent_id": recipient,
                 "role": "active",
                 "turn": turn_count,
-                "query": str(memory.get("query") or ""),
-                "reason": str(memory.get("reason") or ""),
+                "query": str(rag.get("query") or ""),
+                "reason": str(rag.get("reason") or ""),
                 "retrieved_chunk_ids": list(
-                    memory.get("chunk_ids") or []),
+                    rag.get("chunk_ids") or []),
             }]
         push(event)
         if live_apopsis:
@@ -733,8 +813,8 @@ def run_live_network(
             params=prepared.diffusion_params,
             cluster_of=prepared.clusters,
             labels=prepared.labels,
-            text_factory=factory,
-            on_sender=on_sender,
+            edge_turn=factory.react,
+            on_edge=on_edge,
             on_message=on_message,
             cancel_event=cancel_event,
         )
@@ -760,20 +840,20 @@ def run_live_network(
             "duration_ms": round((time.monotonic() - started) * 1000.0, 1),
         }
 
-    # Freeze each sender turn's retrieval beside the message it grounded, so
-    # messages.jsonl and the experiment log keep the same chunk ids the live
-    # turn card showed.
+    # Freeze each receiver turn's full retrieval telemetry beside the
+    # reaction it grounded. `rag` is the turn event's block; `retrieval` is
+    # the compact shape the experiment log and messages.jsonl display.
     for message in diffusion.messages:
-        sender = str(message.get("sender") or "")
-        round_number = int(message.get("round") or 0)
-        memo = factory.memory_for(sender, round_number)
-        if not memo:
+        rag = dict(message.get("rag") or {})
+        if not rag:
             continue
         message["retrieval"] = {
-            "query": memo.get("query") or "",
-            "reason": memo.get("reason") or "",
-            "used": bool(memo.get("used")),
-            "chunk_ids": list(memo.get("chunk_ids") or []),
+            "query": rag.get("query") or "",
+            "reason": rag.get("reason") or "",
+            "used": bool(rag.get("used")),
+            "chunk_ids": list(rag.get("chunk_ids") or []),
+            "elapsed_ms": int(rag.get("elapsed_ms") or 0),
+            "token_capital": int(rag.get("token_capital") or 0),
         }
 
     experiment = build_network_experiment(prepared, diffusion)

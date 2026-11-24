@@ -29,6 +29,7 @@ import {
 
 import {
   api,
+  type AgentUiAction,
   type CanvasChatMessage,
   type ExperimentNetworkGraphMeta,
   type ExperimentNetworkSummary,
@@ -41,7 +42,9 @@ import {
 } from '../api';
 import WorkflowAgentInspector from './WorkflowAgentInspector';
 import AgentWorkspace from './AgentWorkspace';
-import ExperimentConsole from './ExperimentConsole';
+import ExperimentConsole, {
+  type ConsoleTab,
+} from './ExperimentConsole';
 import DeliberationMonitor, {
   type DiffusionLaunch,
 } from './DeliberationMonitor';
@@ -65,6 +68,14 @@ export interface WorkflowStudioProps {
   user: string;
   project: string;
   onLog?: (message: string, level?: 'info' | 'warn') => void;
+  /** A navigation request from the global agent; seq makes repeated opens
+   *  of the same view observable. */
+  agentAction?: { seq: number; action: AgentUiAction } | null;
+  /** Publish the Studio's active canvas/schema to the global agent context. */
+  onExperimentContextChange?: (context: {
+    active_schema?: string;
+    active_canvas?: string;
+  }) => void;
 }
 
 /** Posted by the Talos Vis.js iframe when a node is clicked; the studio uses
@@ -186,7 +197,13 @@ function NoteTemplate({ onCopy, copied }: { onCopy: () => void; copied: boolean 
   );
 }
 
-export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioProps) {
+export default function WorkflowStudio({
+  user,
+  project,
+  onLog,
+  agentAction,
+  onExperimentContextChange,
+}: WorkflowStudioProps) {
   const [graph, setGraph] = useState<LoadedGraph | null>(null);
   const [selected, setSelected] = useState<GraphNodeData | null>(null);
   // Network graph nodes carry a compact run summary as systemPrompt; the spy
@@ -214,7 +231,7 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
   const [diffusionNotice, setDiffusionNotice] = useState<string | null>(null);
   const [diffusionError, setDiffusionError] = useState<string | null>(null);
   const [experimentTabRequest, setExperimentTabRequest] =
-    useState<'setup' | 'logs' | null>(null);
+    useState<ConsoleTab | null>(null);
   // Increments on every request so asking for the tab already in view still
   // re-applies it after the user has clicked elsewhere.
   const [experimentTabRequestSeq, setExperimentTabRequestSeq] = useState(0);
@@ -448,9 +465,24 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
       if (!list.ok) {
         throw new Error(list.error || 'The canvas folder could not be read.');
       }
-      const entries = list.canvases ?? [];
-      setCanvases(entries);
       const wanted = (requestedPath || '').trim();
+      let entries = list.canvases ?? [];
+      // The generic picker hides generated EXPERIMENTS/Networks/*.canvas
+      // files, but the experiment console opens one by exact path. Keep that
+      // path as a single selector option so the active run still has a label.
+      if (wanted && !entries.some(entry => entry.path === wanted)) {
+        const file = wanted.split('/').pop() || wanted;
+        const parent = wanted.split('/').slice(-2, -1)[0] || '';
+        entries = [...entries, {
+          name: parent
+            ? `${file.replace(/\.canvas$/i, '')} (${parent})`
+            : file.replace(/\.canvas$/i, ''),
+          path: wanted,
+          node_count: 0,
+          edge_count: 0,
+        }];
+      }
+      setCanvases(entries);
       // A broken canvas should not become the default just because its path
       // sorts first; only an explicit pick may open it for its error.
       const chosen = entries.find(entry => entry.path === wanted)
@@ -538,7 +570,7 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
   }, [user, project]);
 
   /** Open the experiment console on a requested tab. */
-  const requestExperimentTab = useCallback((tab: 'setup' | 'logs') => {
+  const requestExperimentTab = useCallback((tab: ConsoleTab) => {
     setExperimentTabRequest(tab);
     setExperimentTabRequestSeq(seq => seq + 1);
     setExperimentOpen(true);
@@ -573,6 +605,30 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
     setDiffusionError(null);
     void load();
   }, [load]);
+
+  // The agent can ask to open a report/log tab, a network run or a canvas.
+  // Screen switching is handled by App; this effect owns Studio-local view.
+  useEffect(() => {
+    if (!agentAction) return;
+    const action = agentAction.action;
+    if (action.kind === 'network_experiment') {
+      selectNetworkExperiment(action.experiment_id);
+      return;
+    }
+    if (action.kind === 'canvas') {
+      setCanvasView('spatial');
+      void loadSpatialCanvas(action.path);
+      return;
+    }
+    if (action.kind === 'experiment_tab') {
+      requestExperimentTab(action.tab);
+    }
+  }, [
+    agentAction,
+    selectNetworkExperiment,
+    loadSpatialCanvas,
+    requestExperimentTab,
+  ]);
 
   /** Open the multi-agent panel prefilled with the selected graph and start it.
    *
@@ -612,7 +668,7 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
     }
     if (final.status === 'stopped') {
       setDiffusionNotice(
-        `Diffusion stopped after ${final.turns_completed} passages.`);
+        `Diffusion stopped after ${final.turns_completed} reactions.`);
       return;
     }
     const summary = final.summary;
@@ -635,7 +691,7 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
     selectNetworkExperiment(experimentId);
     setDiffusionNotice(
       `Live diffusion complete · ${summary?.messages ?? final.turns_completed} `
-      + `passages · ${summary?.provider_calls ?? '—'} provider calls · `
+      + `reactions · ${summary?.provider_calls ?? '—'} provider calls · `
       + `${coverage == null ? '—' : `${(coverage * 100).toFixed(1)}%`} `
       + `coverage${apopsisText} · log saved`);
     onLogRef.current?.(
@@ -800,6 +856,20 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
     const entry = canvases.find(row => row.path === canvasPath);
     return entry?.draft ? '' : canvasPath;
   }, [canvasView, canvasPath, savedSchemaPath, draftSchemaPath, canvases]);
+
+  useEffect(() => {
+    onExperimentContextChange?.({
+      active_schema: experimentSchemaHint || undefined,
+      active_canvas: canvasView === 'spatial' && canvasPath
+        ? canvasPath
+        : undefined,
+    });
+  }, [
+    experimentSchemaHint,
+    canvasView,
+    canvasPath,
+    onExperimentContextChange,
+  ]);
   const spatialCanvasForView = useMemo(
     () => (spatialCanvas ? { ...spatialCanvas, edges: spatialEdges } : null),
     [spatialCanvas, spatialEdges],

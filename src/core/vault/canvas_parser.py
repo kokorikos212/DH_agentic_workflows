@@ -49,7 +49,14 @@ def discover_canvas_files(vault_path: Path) -> List[Path]:
             continue
         try:
             resolved = path.resolve()
+            relative = resolved.relative_to(vault)
         except (OSError, ValueError):
+            continue
+        # Hidden folders are application state, not authored canvases.
+        # In particular ``EXPERIMENTS/.trash`` holds archived run canvases;
+        # listing them made every deleted network run appear as a second
+        # canvas named "Network" in the spatial picker.
+        if any(part.startswith(".") for part in relative.parts):
             continue
         if resolved.is_relative_to(vault):
             canvases.append(resolved)
@@ -91,6 +98,31 @@ def resolve_canvas_file(vault_path: Path, requested: str) -> Path:
     if (exact is not None and exact.is_relative_to(vault)
             and exact.is_file() and exact.suffix == _CANVAS_SUFFIX):
         return exact
+
+    # Models and users often lowercase a path they copied from prose. Accept
+    # an unambiguous case-insensitive match; the exact path is still tried
+    # first and remains authoritative.
+    raw_parts = Path(raw.replace("\\", "/")).parts
+    if ".." not in raw_parts:
+        normalized = raw.replace("\\", "/").strip("/").lower()
+        ci_matches = []
+        for path in discover_canvas_files(vault):
+            relative = path.relative_to(vault)
+            names = {
+                relative.as_posix().lower(),
+                path.name.lower(),
+                path.stem.lower(),
+            }
+            if normalized in names:
+                ci_matches.append(path)
+        if len(ci_matches) == 1:
+            return ci_matches[0]
+        if len(ci_matches) > 1:
+            names = ", ".join(path.relative_to(vault).as_posix()
+                              for path in ci_matches)
+            raise CanvasParseError(
+                f"Canvas name '{raw}' is ambiguous by case ({names}); "
+                "use its exact path.")
 
     if "/" not in raw and "\\" not in raw:
         matches = [path for path in discover_canvas_files(vault)

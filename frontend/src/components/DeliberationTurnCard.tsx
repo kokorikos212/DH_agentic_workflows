@@ -105,6 +105,17 @@ export default function DeliberationTurnCard({
         <span className="text-[10px] font-mono text-slate-400">
           {turn.move} → {turn.target_concept}
         </span>
+        {record.cognitive_mode && (
+          <span
+            className={`${CHIP} ${
+              record.cognitive_mode === 'SYSTEM_2'
+                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                : 'border-slate-700 bg-slate-950 text-slate-400'
+            }`}
+          >
+            {record.cognitive_mode}
+          </span>
+        )}
         {typeof totalMs === 'number' && (
           <span className="ml-auto text-[9px] font-mono text-slate-500">
             {totalMs} ms
@@ -112,9 +123,31 @@ export default function DeliberationTurnCard({
         )}
       </header>
 
+      {turn.incoming_text && (
+        <div className="mt-2 rounded-md border border-slate-800 bg-slate-950/60 px-2 py-1.5">
+          <span className="text-[9px] font-mono uppercase tracking-wider text-slate-500">
+            incoming claim
+          </span>
+          <p className="mt-1 whitespace-pre-wrap text-[11px] leading-relaxed text-slate-400">
+            {turn.incoming_text}
+          </p>
+        </div>
+      )}
+
       <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-slate-200">
         {turn.reply}
       </p>
+
+      {record.rag && (
+        <div
+          data-rag-telemetry={record.rag.reason}
+          className="mt-2 flex flex-wrap items-center gap-1.5 text-[9px] font-mono text-slate-500"
+        >
+          <span>rag {record.rag.reason}</span>
+          <span>{record.rag.elapsed_ms} ms</span>
+          <span>capital {record.rag.token_capital ?? '—'}</span>
+        </div>
+      )}
 
       {respondsTo.length > 0 && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">

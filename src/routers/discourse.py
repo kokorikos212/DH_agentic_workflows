@@ -35,6 +35,7 @@ from ..core.experiment.network import (
     demo_graph_payload,
     load_network_graph,
 )
+from ..core.experiment.network_live import memory_ready_agent_ids
 from ..core.vault.canvas_parser import (
     CanvasParseError,
     ObsidianCanvasParser,
@@ -282,8 +283,13 @@ def api_workflow_graph(user_id: str = "researcher_alpha",
                 library = agent_library_dir(user_id)
             except Exception:  # noqa: BLE001 — the vault roster still works
                 library = None
+            try:
+                eligible = memory_ready_agent_ids(user_id)
+            except Exception:  # noqa: BLE001 — fall back to the full roster
+                eligible = None
             return demo_graph_payload(
-                vault_path, topology, library_dir=library)
+                vault_path, topology, library_dir=library,
+                eligible_agent_ids=eligible)
         except (NetworkExperimentError, OSError, ValueError) as exc:
             return {"ok": False, "error": str(exc)}
 
@@ -350,7 +356,16 @@ def api_obsidian_canvas(response: Response,
         return {"ok": False, "error": f"Vault path '{vault_path}' not found."}
 
     if not canvas.strip():
-        return {"ok": True, "canvases": list_canvases(vault_path)}
+        # Generated network-run canvases are all called Network.canvas. They
+        # are opened from the experiment console (which passes the exact
+        # path), not from the generic spatial layout picker, so listing them
+        # here produces a column of indistinguishable "Network" entries.
+        canvases = [
+            row for row in list_canvases(vault_path)
+            if not str(row.get("path", "")).startswith(
+                "EXPERIMENTS/Networks/")
+        ]
+        return {"ok": True, "canvases": canvases}
 
     try:
         canvas_path = resolve_canvas_file(vault_path, canvas)

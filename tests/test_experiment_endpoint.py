@@ -95,6 +95,17 @@ def test_schema_detail_returns_the_cast_without_a_scenario(env):
     assert data["closed_loop"] is True
 
 
+def test_schema_detail_accepts_a_lowercase_path(env):
+    data = _get(
+        "/api/discourse/experiments/schema",
+        schema="experiments/schemas/triad.canvas")
+
+    assert data["ok"] is True
+    assert data["path"] == "EXPERIMENTS/Schemas/triad.canvas"
+    assert [row["agent_id"] for row in data["agents"]] == [
+        "alpha", "beta", "gamma"]
+
+
 def test_schema_detail_reports_an_unknown_schema(env):
     data = _get("/api/discourse/experiments/schema", schema="missing")
     assert data["ok"] is False

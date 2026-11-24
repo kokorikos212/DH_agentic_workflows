@@ -349,6 +349,26 @@ def test_discovery_is_recursive_and_sorted(tmp_path):
     ]
 
 
+def test_discovery_skips_hidden_archive_canvases(tmp_path):
+    vault = tmp_path / "Verse" / "02.research_vault"
+    _write_canvas(vault / "04_Workflows" / "kept.canvas", [])
+    _write_canvas(
+        vault / "EXPERIMENTS" / "Networks" / "run-1" / "Network.canvas", [])
+    _write_canvas(
+        vault / "EXPERIMENTS" / ".trash" / "stamp-run"
+        / "EXPERIMENTS" / "Networks" / "run-1" / "Network.canvas", [])
+
+    paths = [
+        path.relative_to(vault).as_posix()
+        for path in discover_canvas_files(vault)
+    ]
+
+    assert paths == [
+        "04_Workflows/kept.canvas",
+        "EXPERIMENTS/Networks/run-1/Network.canvas",
+    ]
+
+
 def test_list_canvases_reports_a_broken_canvas_without_hiding_the_rest(tmp_path):
     vault = tmp_path / "Verse" / "02.research_vault"
     _write_canvas(vault / "good.canvas", [{"id": "a", "type": "group"}])

@@ -7,6 +7,16 @@ from .collection_tools import (
 )
 from .db_tools import ListDirectoryTool, QueryDatabaseTool
 from .dialogue_tools import RunDialogueExperimentTool
+from .experiment_tools import (
+    ExperimentAgentSearchTool,
+    ExperimentCreateScenarioTool,
+    ExperimentDeleteTool,
+    ExperimentInventoryTool,
+    ExperimentPreviewTool,
+    ExperimentSchemaDetailTool,
+    OpenViewTool,
+    PlatformCapabilitiesTool,
+)
 from .files_tools import ReadFileTool
 from .discourse_tools import (
     DescribeGraphTool,
@@ -20,6 +30,7 @@ from .parliament_tools import (
     ParliamentSearchSessionsTool,
     ParliamentSearchTranscriptTool,
 )
+from .project_tools import ProjectDeleteTool, ProjectWriteTool
 from .rag_tools import SearchPersonaMemoryTool
 from .research_tools import (
     WebFetchTool,
@@ -57,6 +68,16 @@ __all__ = [
     "PrepareComposerCollectionTool",
     "StartCollectionDownloadTool",
     "RunDialogueExperimentTool",
+    "PlatformCapabilitiesTool",
+    "ExperimentInventoryTool",
+    "ExperimentSchemaDetailTool",
+    "ExperimentAgentSearchTool",
+    "ExperimentPreviewTool",
+    "ExperimentCreateScenarioTool",
+    "ExperimentDeleteTool",
+    "OpenViewTool",
+    "ProjectWriteTool",
+    "ProjectDeleteTool",
     "ParliamentSearchDocumentsTool",
     "ParliamentGetDocumentTool",
     "ParliamentSearchSessionsTool",

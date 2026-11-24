@@ -19,6 +19,7 @@ from fastapi.responses import StreamingResponse
 from ..core.agent import artifacts as agent_artifacts
 from ..core.agent import runs as agent_runs
 from ..core.agent.context import reset_agent_context, set_agent_context
+from ..core.agent.grounding import ToolRecord, verify_agent_reply
 from ..core.agent.registry import TOOL_REGISTRY
 from ..core.agent.sandbox_write import build_write_file
 from ..core.agent.telemetry import (
@@ -35,6 +36,22 @@ logger = logging.getLogger("talos.routers.agent")
 router = APIRouter()
 
 _AGENT_SYSTEM_PROMPT: Optional[str] = None
+
+#: One model turn can call several tools; 16 iterations let an authoring or
+#: cleanup task inventory, inspect, dry-run, confirm and verify without the
+#: loop stopping mid-plan. It is intentionally double the previous budget.
+MAX_TOOL_ITERATIONS = 16
+
+#: Conversation carry-over is deliberately tiny. A long transcript plus the
+#: full tool manifest can exhaust the model's 24,576-token window before the
+#: current question is even sent. Keep only the two immediately previous
+#: messages; durable state belongs in tools and the UI context.
+HISTORY_MESSAGES = 2
+
+#: Tool results are capped at 4,000 chars each, but sixteen iterations could
+#: still add 64k chars. Keep the newest four intact and compact older results
+#: so a long cleanup/authoring loop cannot exhaust the context window.
+TOOL_CONTEXT_BUDGET_CHARS = 20_000
 
 #: Caps on the per-request context posted by the SPA. The corpus rides along
 #: with every agent message, so an accidental multi-megabyte paste must not
@@ -67,9 +84,8 @@ def _extract_yt_agent_prompt() -> str:
 def _build_agent_system_prompt() -> str:
     """Compose the studio agent prompt from the two project charters:
     Digital_Humanities (ontologist pipeline prompt) and yt-media-pipeline
-    (agent charter + skills), plus the live registry tool manifest."""
-    from src.tools import ALL_TOOL_DEFINITIONS  # Digital_Humanities
-
+    (agent charter + skills). The function-definition tool schemas are sent
+    separately, so the prompt does not duplicate them."""
     blocks = [
         "You are the Talos Discourse Studio agent, a conversational assistant "
         "for a computational social science workbench that turns deliberative "
@@ -88,16 +104,12 @@ def _build_agent_system_prompt() -> str:
         blocks.append("## YT-Media-Pipeline agent charter (capabilities & skills)\n"
                       + yt_prompt[:6000])
 
-    def _fmt_tools(defs) -> str:
-        return "\n".join(
-            f"- **{t.get('function', {}).get('name')}**: "
-            f"{t.get('function', {}).get('description', '').strip()}"
-            for t in defs)
-
-    blocks.append("## Callable tools\n"
-                  + _fmt_tools(ALL_TOOL_DEFINITIONS)
-                  + "\n\n## Studio tools\n"
-                  + _fmt_tools(TOOL_REGISTRY.get_definitions()))
+    blocks.append(
+        "## Callable tools\n"
+        "Your complete function-definition toolset is attached to this "
+        "request. Use those schemas directly; do not infer an absent tool. "
+        "Prefer experiment_* tools for experiment semantics and "
+        "project_write/project_delete for broad project file management.")
     blocks.append(
         "## Inspecting your own toolset\n"
         "When the answer must be precise, do not infer a tool's behavior from "
@@ -115,6 +127,72 @@ def _build_agent_system_prompt() -> str:
         "`src/core/parliament/wayback.py` and "
         "`src/core/discourse_graph/EXPERIMENTS/parliamentary_connection_test/"
         "parliament_scraper.py`.")
+    blocks.append(
+        "## Experiment assistant\n"
+        "You are also the high-level experiment assistant for this workbench. "
+        "Call `platform_capabilities` when you need the platform map. The "
+        "current canvas experiment is a one-lap **scenario + schema** pair: "
+        "the scenario note supplies the topic, the schema canvas supplies the "
+        "cast and pass order, and the files are independent. "
+        "`run_dialogue_experiment` is a legacy scheme-based experiment; do "
+        "not use it for a scenario/schema request unless the operator "
+        "explicitly asks for that mechanism.\n\n"
+        "For a create request: use any active experiment context supplied "
+        "with the conversation first; otherwise call `experiment_inventory`. "
+        "Ask only what cannot be discovered (normally the research question, "
+        "and which saved schema/cast to use). Use "
+        "`experiment_schema_detail` and `experiment_agent_search` rather than "
+        "guessing agent ids. Create the scenario with "
+        "`experiment_create_scenario`, then call `experiment_preview` and "
+        "report the scenario path, ordered cast, open/closed status and "
+        "provider-call estimate. Use `open_view` to bring the relevant "
+        "report, log, network run or canvas on screen.\n\n"
+        "For cleanup: call `experiment_inventory`, identify the exact "
+        "candidate run(s) with evidence (missing manifest/canvas/snapshot, "
+        "incomplete metrics, or a clearly redundant smaller duplicate), and "
+        "show the dry-run paths from `experiment_delete` before asking for "
+        "approval. Call `experiment_delete` with confirm=true only after the "
+        "operator explicitly approves. Deletion moves files to "
+        "`EXPERIMENTS/.trash`; it is never permanent. Never delete a scenario, "
+        "schema, persona or log that the operator did not name or approve. "
+        "`experiment_delete` is only for network run folders. To remove a "
+        "schema, scenario, persona, canvas, log or report, use "
+        "`project_delete` (dry run first, then confirm=true); it can also "
+        "move the file to the project trash and verify it. Network run "
+        "manifests do not necessarily name a schema: never infer that a run "
+        "is tied to one unless a tool result says so."
+    )
+    blocks.append(
+        "## Broad project control\n"
+        "`project_write` creates, replaces, appends, moves, copies and makes "
+        "directories for any UTF-8 project file; `project_delete` cleans any "
+        "project file or directory, including schemas, scenarios, personas, "
+        "canvases, logs, reports and experiment folders. Both are restricted "
+        "to the caller's project sandbox and return `verified` with a "
+        "read-back fingerprint. `replace` requires confirm=true; deletion is "
+        "a dry run until confirm=true and moves items to `.trash` (permanent "
+        "mode only purges paths already in a trash). Prefer the experiment-"
+        "specific tools for scenario/schema semantics. If `verified` is "
+        "false, report the failure exactly; never claim the action succeeded."
+    )
+    blocks.append(
+        "## Grounding rules\n"
+        "- Project state (schemas, scenarios, runs, logs, reports, agents, "
+        "counts) must come from a tool result or the supplied UI context. If "
+        "you did not check, say so instead of guessing.\n"
+        "- A past-tense action claim (created, saved, deleted, moved, opened, "
+        "started) requires a successful tool call. Quote the path, id or "
+        "navigation result the tool returned.\n"
+        "- Never claim a view was opened unless `open_view` returned a "
+        "navigation action. Never claim a run started without a run tool.\n"
+        "- If a tool fails or returns ok=false, report that failure; do not "
+        "substitute a plausible success or fabricate the missing result.\n"
+        "- After a mutation, re-read the inventory before describing what "
+        "remains. Copy exact ids, paths and counts from the evidence.\n"
+        "- When you are uncertain, say what you verified, what you did not, "
+        "and what the operator should check. A truthful limitation is better "
+        "than a polished guess. A deterministic grounding check will flag "
+        "unsupported action, path, id, count and navigation claims.")
     blocks.append(
         "## Web research & composer collections\n"
         "ONE-SHOT RULE: when the request concerns a composer's works — a "
@@ -296,6 +374,54 @@ def _stream_completion(client: Any, kwargs: Dict[str, Any],
     )
 
 
+def _fit_tool_results(messages: List[Dict[str, Any]]) -> None:
+    """Compact old tool results before an LLM call.
+
+    The latest four results stay intact because they are usually the evidence
+    the model is acting on. Earlier results keep their beginning, which is
+    enough to recall what was checked; the full evidence remains in the
+    grounding ledger and the UI. This is a context-window guard, not a safety
+    check.
+    """
+    indexes = [
+        index for index, message in enumerate(messages)
+        if message.get("role") == "tool"
+    ]
+    if not indexes:
+        return
+
+    def size() -> int:
+        return sum(
+            len(str(message.get("content") or ""))
+            for message in messages
+            if message.get("role") != "system"
+        )
+
+    def trim(index: int, limit: int) -> None:
+        content = str(messages[index].get("content") or "")
+        if len(content) <= limit:
+            return
+        messages[index]["content"] = (
+            content[:limit]
+            + "\n…[earlier tool result compacted for context]"
+        )
+
+    keep_full = set(indexes[-4:])
+    for index in indexes:
+        if index not in keep_full:
+            trim(index, 600)
+    if size() <= TOOL_CONTEXT_BUDGET_CHARS:
+        return
+    for index in indexes:
+        trim(index, 300)
+        if size() <= TOOL_CONTEXT_BUDGET_CHARS:
+            return
+    for index in indexes:
+        trim(index, 120)
+        if size() <= TOOL_CONTEXT_BUDGET_CHARS:
+            return
+
+
 def _serialize_tool_call(call: _StreamedToolCall) -> Dict[str, str]:
     """A queued tool call, small enough to keep in a pause checkpoint."""
     return {
@@ -407,6 +533,8 @@ def _run_agent(payload: Dict[str, Any],
     # context here keeps it visible to every tool in that thread too.
     corpus = payload.get("corpus") if isinstance(payload.get("corpus"), str) else ""
     ttl = payload.get("ttl") if isinstance(payload.get("ttl"), str) else ""
+    active_schema = str(payload.get("active_schema") or "").strip()
+    active_canvas = str(payload.get("active_canvas") or "").strip()
     context_token = set_agent_context(
         corpus=corpus[:_CONTEXT_CORPUS_MAX],
         ttl=ttl[:_CONTEXT_TTL_MAX],
@@ -421,6 +549,13 @@ def _run_agent(payload: Dict[str, Any],
             _agent_t0 -= max(0.0, resume.elapsed_seconds)
         tool_log: List[Dict[str, Any]] = (
             list(resume.tool_log) if resume is not None else [])
+        #: Structured navigation requests emitted by open_view. The stream's
+        #: final envelope carries them to the SPA, which owns the screen
+        #: state; a tool never changes the UI by itself.
+        ui_actions: List[Dict[str, Any]] = []
+        #: Exact tool results, kept for the deterministic grounding check at
+        #: the end of the run. Never sent to the provider again.
+        tool_records: List[ToolRecord] = []
         #: Ordered run trace mirroring the ``[agent]`` lines in the server log:
         #: each LLM call, each tool execution and the final reply, with
         #: timings. The SPA shows it in a collapsed telemetry panel.
@@ -481,8 +616,23 @@ def _run_agent(payload: Dict[str, Any],
                 "pending_tools": [call.get("name") for call in pending],
             })
         else:
-            messages = [{"role": "system", "content": get_agent_system_prompt()}]
-            for item in history[-8:]:
+            system_text = get_agent_system_prompt()
+            ui_context = []
+            if active_schema:
+                ui_context.append(f"- active saved schema: {active_schema}")
+            if active_canvas:
+                ui_context.append(f"- active Obsidian canvas: {active_canvas}")
+            if ui_context:
+                # Keep one system message: several providers (including the
+                # lab's vLLM chat template) require system content at the
+                # start and reject a second system turn.
+                system_text += (
+                    "\n\n## Current UI context\n"
+                    "Supplied by the Studio. Treat these as the user's "
+                    "current selections; verify paths with experiment tools "
+                    "before writing:\n" + "\n".join(ui_context))
+            messages = [{"role": "system", "content": system_text}]
+            for item in history[-HISTORY_MESSAGES:]:
                 role = item.get("role")
                 if role in ("user", "assistant") and item.get("content"):
                     messages.append({"role": role,
@@ -566,6 +716,17 @@ def _run_agent(payload: Dict[str, Any],
                 parsed_result = json.loads(result)
             except (TypeError, ValueError):
                 parsed_result = None
+            if isinstance(parsed_result, dict):
+                action = parsed_result.get("ui_action")
+                if isinstance(action, dict):
+                    ui_actions.append(action)
+            tool_records.append(ToolRecord(
+                name=name,
+                status=status,
+                arguments=dict(args) if isinstance(args, dict) else {},
+                result=result,
+                parsed=parsed_result,
+            ))
             collector.emit(TelemetryType.TOOL_RESULT, name, {
                 "iteration": iteration,
                 "status": status,
@@ -600,6 +761,28 @@ def _run_agent(payload: Dict[str, Any],
                 "content": result,
             })
 
+        def ground(reply_text: str) -> Dict[str, Any]:
+            """Run the deterministic evidence check for one final reply."""
+            history_text = "\n".join(
+                str(item.get("content") or "")
+                for item in history[-HISTORY_MESSAGES:]
+                if isinstance(item, dict)
+            )
+            allowed_context = "\n".join(part for part in (
+                active_schema,
+                active_canvas,
+                corpus[:50_000],
+                ttl[:100_000],
+            ) if part)
+            return verify_agent_reply(
+                reply_text,
+                tool_records,
+                ui_actions,
+                user_message=message,
+                history=history_text,
+                ui_context=allowed_context,
+            )
+
         # The model had already requested these calls before the pause; they
         # belong to the interrupted step, so finish the batch before asking
         # the model for anything new.
@@ -614,12 +797,13 @@ def _run_agent(payload: Dict[str, Any],
         if pending:
             start_iteration = saved_iteration + 1
 
-        for _iteration in range(start_iteration, 9):
+        for _iteration in range(start_iteration, MAX_TOOL_ITERATIONS + 1):
             if pause_event is not None and pause_event.is_set():
                 return _paused_result(
                     collector, tool_log=tool_log, telemetry=telemetry,
                     started=_agent_t0, iteration=_iteration,
                     payload=payload, messages=messages)
+            _fit_tool_results(messages)
             kwargs: dict = {
                 "model": model,
                 "messages": messages,
@@ -710,10 +894,13 @@ def _run_agent(payload: Dict[str, Any],
                     "tool_calls": len(tool_log),
                 })
                 collector.finish("completed")
+                reply_text = response_message.content or ""
                 return _result(
                     collector, ok=True,
-                    reply=response_message.content or "",
-                    tool_calls=tool_log, telemetry=telemetry)
+                    reply=reply_text,
+                    tool_calls=tool_log, telemetry=telemetry,
+                    ui_actions=ui_actions,
+                    grounding=ground(reply_text))
             messages.append(response_message.to_message())
             for call_index, tool_call in enumerate(tool_calls):
                 # A pause that arrived while the previous tool was running
@@ -733,17 +920,21 @@ def _run_agent(payload: Dict[str, Any],
             "seconds": round(time.monotonic() - _agent_t0, 3),
         })
         collector.emit(TelemetryType.WARNING, "Iteration limit reached", {
-            "limit": 8,
+            "limit": MAX_TOOL_ITERATIONS,
             "seconds": round(time.monotonic() - _agent_t0, 3),
         })
         collector.finish("completed")
+        limit_reply = (
+            "(Stopped after the maximum number of tool iterations, "
+            "so this answer may be incomplete. For a composer "
+            "catalogue, ask me to prepare the collection — that "
+            "does the research and matching in one step.)")
         return _result(
             collector, ok=True,
-            reply=("(Stopped after the maximum number of tool iterations, "
-                   "so this answer may be incomplete. For a composer "
-                   "catalogue, ask me to prepare the collection — that "
-                   "does the research and matching in one step.)"),
-            tool_calls=tool_log, telemetry=telemetry)
+            reply=limit_reply,
+            tool_calls=tool_log, telemetry=telemetry,
+            ui_actions=ui_actions,
+            grounding=ground(limit_reply))
     finally:
         unbind_collector(telemetry_token)
         reset_agent_context(context_token)

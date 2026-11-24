@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Build and run a small-world diffusion experiment over vault agents.
+"""Build a network graph and simulate diffusion coverage over vault agents.
 
 This is the CLI for :mod:`talos_src.core.experiment.network`. It enumerates
 the agents visible from a research vault, builds a Watts-Strogatz small world
-by iterative random attachment, adds the reusable control spy, runs three
-send/no-send rounds, and writes the result back into the vault as notes, a
-canvas and a JSON manifest.
+by iterative random attachment, adds the reusable control spy, simulates
+send/no-send reach, and writes the graph back into the vault as notes, a
+canvas and a JSON manifest. It does not call a provider: this is a graph
+preview. The studio's Start diffusion runs the pairwise receiver deliberation
+with RAG and live Apopsis.
 
 Usage::
 
@@ -86,9 +88,9 @@ def _parser() -> argparse.ArgumentParser:
         prog="small_world_experiment.py",
         description=(
             "Build a line, small-world, scale-free or modular network over "
-            "the agents visible from a research vault, run a seeded diffusion "
-            "experiment with a control spy, and write the graph back into the "
-            "vault."))
+            "the agents visible from a research vault, simulate seeded "
+            "diffusion coverage with a control spy, and write the graph back "
+            "into the vault (no provider calls)."))
     parser.add_argument("--vault", help="research vault path (02.research_vault)")
     parser.add_argument("--user", default="Panos",
                         help="user id used to resolve the project and library")
@@ -239,10 +241,12 @@ def _print_human(summary: Dict[str, Any]) -> None:
           f"({final['coverage']:.1%}); antipodal target reached in "
           f"{reached_text}")
     apopsis = summary.get("apopsis")
-    if apopsis:
+    if apopsis and apopsis.get("scored_positions"):
         print(f"apopsis: ACC {apopsis['acceptance_mean']} · "
               f"QUA {apopsis['quality_mean']} · "
               f"{apopsis['scored_positions']} positions")
+    else:
+        print("apopsis: graph preview (use Start diffusion for scores)")
     print(f"open: {summary['network']}")
     print(f"graph: {summary['canvas']}")
     print(f"log: {summary['log']}")

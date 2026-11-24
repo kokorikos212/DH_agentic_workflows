@@ -180,6 +180,116 @@ def test_context_never_leaks_into_a_later_request(fake_llm, tmp_path, monkeypatc
     assert "no corpus available" in second_tool_content
 
 
+def test_active_experiment_context_reaches_the_model(fake_llm):
+    fake = fake_llm([_response(content="Context received.")])
+
+    body = _post(
+        "use the schema I am looking at",
+        active_schema="EXPERIMENTS/Schemas/triad.canvas",
+        active_canvas="Workflows/triad.canvas",
+    ).json()
+
+    assert body["ok"] is True
+    system_messages = [
+        message["content"] for message in fake.requests[0]["messages"]
+        if message.get("role") == "system"
+    ]
+    context = "\n".join(system_messages)
+    assert "active saved schema: EXPERIMENTS/Schemas/triad.canvas" in context
+    assert "active Obsidian canvas: Workflows/triad.canvas" in context
+
+
+def test_agent_only_carries_two_previous_messages(fake_llm):
+    fake = fake_llm([_response(content="ok")])
+    history = [
+        {"role": "user", "content": "ancient-user"},
+        {"role": "assistant", "content": "ancient-assistant"},
+        {"role": "user", "content": "older-user"},
+        {"role": "assistant", "content": "older-assistant"},
+        {"role": "user", "content": "older-user-2"},
+        {"role": "assistant", "content": "older-assistant-2"},
+        {"role": "user", "content": "second-last"},
+        {"role": "assistant", "content": "last"},
+    ]
+
+    body = _post("current question", history=history).json()
+
+    assert body["ok"] is True
+    sent = [
+        message["content"]
+        for message in fake.requests[0]["messages"]
+        if message.get("role") in ("user", "assistant")
+    ]
+    assert sent == ["second-last", "last", "current question"]
+    assert "ancient-user" not in " ".join(
+        message.get("content") or ""
+        for message in fake.requests[0]["messages"])
+
+
+def test_old_tool_results_are_compacted_before_the_model_call():
+    from talos_src.routers.agent import (
+        TOOL_CONTEXT_BUDGET_CHARS,
+        _fit_tool_results,
+    )
+    messages = [{"role": "system", "content": "system"}]
+    messages.extend(
+        {"role": "tool", "content": "x" * 4000} for _ in range(16))
+
+    _fit_tool_results(messages)
+
+    assert len(messages[-1]["content"]) == 4000
+    assert len(messages[0]["content"]) < 4000
+    non_system = sum(
+        len(message["content"]) for message in messages[1:]
+    )
+    assert non_system <= TOOL_CONTEXT_BUDGET_CHARS + 50
+
+
+def test_tool_iteration_budget_is_double_the_previous_limit():
+    from talos_src.routers.agent import MAX_TOOL_ITERATIONS
+    assert MAX_TOOL_ITERATIONS == 16
+
+
+def test_grounding_flags_an_unsupported_action_claim(fake_llm):
+    fake_llm([_response(content="I deleted scale_free-deadbeef.")])
+
+    body = _post("delete scale_free-deadbeef", ).json()
+
+    assert body["ok"] is True
+    assert body["grounding"]["ok"] is False
+    assert body["grounding"]["severe"] is True
+    assert any("no successful delete tool" in warning
+               for warning in body["grounding"]["warnings"])
+
+
+def test_grounding_accepts_a_navigation_backed_claim(fake_llm):
+    fake_llm([
+        _response(tool_calls=[_tool_call(
+            "c1", "open_view", {"kind": "experiment_tab", "tab": "reports"})]),
+        _response(content="The Reports tab is now open."),
+    ])
+
+    body = _post("open the reports tab").json()
+
+    assert body["ok"] is True
+    assert body["grounding"]["ok"] is True
+    assert body["ui_actions"] == [
+        {"kind": "experiment_tab", "tab": "reports"}]
+
+
+def test_open_view_action_reaches_the_final_envelope(fake_llm):
+    fake_llm([
+        _response(tool_calls=[_tool_call(
+            "c1", "open_view", {"kind": "screen", "screen": 4})]),
+        _response(content="Opened the Studio."),
+    ])
+
+    body = _post("show me the Studio").json()
+
+    assert body["ok"] is True
+    assert body["ui_actions"] == [{"kind": "screen", "screen": 4}]
+
+
 def test_request_without_context_still_answers(fake_llm):
     fake_llm([_response(content="hello")])
     body = _post("hi").json()

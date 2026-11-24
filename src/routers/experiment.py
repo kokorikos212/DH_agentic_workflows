@@ -42,6 +42,7 @@ from ..core.experiment.network import (
 from ..core.experiment.network_live import (
     DEFAULT_NETWORK_SCHEME,
     ensure_network_scheme,
+    memory_ready_agent_ids,
     run_live_network,
 )
 from ..core.experiment.overview import write_overview
@@ -52,8 +53,8 @@ from ..core.experiment.runner import (
     run_experiment,
 )
 from ..core.experiment.types import DEFAULT_STATEMENT_CHARS, ExperimentError
+from ..core.experiment.service import create_experiment_scenario
 from ..core.experiment.vault import (
-    create_scenario_note,
     derive_cast,
     list_scenarios,
     load_schema,
@@ -90,7 +91,7 @@ _NETWORK_FIELDS = frozenset({
     "intra_cluster_prob", "inter_cluster_prob",
 })
 _NETWORK_LIVE_FIELDS = _NETWORK_FIELDS | {
-    "scheme", "max_chars", "apopsis_live", "memory_enabled",
+    "scheme", "max_chars", "apopsis_live", "memory_enabled", "temperature",
 }
 _NETWORK_STREAM_END = object()
 _NETWORK_LIVE_MAX_CHARS = 2000
@@ -330,6 +331,7 @@ async def api_create_network_experiment(request: Request):
             params=params,
             library_dir=agent_library_dir(user_id),
             project_root=Path(dh_config.project_root),
+            eligible_agent_ids=memory_ready_agent_ids(user_id),
         )
     except (NetworkExperimentError, FileExistsError, OSError,
             ValueError) as exc:
@@ -427,6 +429,20 @@ def _live_network_request(
         memory_enabled = payload.get("memory_enabled", True)
         if not isinstance(memory_enabled, bool):
             raise NetworkExperimentError("memory_enabled must be a bool")
+        raw_temperature = payload.get("temperature")
+        if raw_temperature in (None, ""):
+            temperature = None
+        elif isinstance(raw_temperature, bool):
+            raise NetworkExperimentError("temperature must be a number")
+        else:
+            try:
+                temperature = float(raw_temperature)
+            except (TypeError, ValueError) as exc:
+                raise NetworkExperimentError(
+                    "temperature must be a number") from exc
+            if not 0.0 <= temperature <= 2.0:
+                raise NetworkExperimentError(
+                    "temperature must be between 0 and 2")
         scheme = str(
             payload.get("scheme") or DEFAULT_NETWORK_SCHEME).strip()
         experiment_id = slugify_experiment_id(
@@ -463,6 +479,7 @@ def _live_network_request(
         "max_chars": max_chars,
         "apopsis_live": apopsis_live,
         "memory_enabled": memory_enabled,
+        "temperature": temperature,
     }, None
 
 
@@ -503,6 +520,7 @@ async def api_run_live_network(request: Request):
             library_dir=agent_library_dir(fields["user_id"]),
             project_root=Path(dh_config.project_root),
             live_passages=True,
+            eligible_agent_ids=memory_ready_agent_ids(fields["user_id"]),
         )
         scheme, scheme_path = ensure_network_scheme(
             fields["vault"], fields["scheme"])
@@ -541,6 +559,7 @@ async def api_run_live_network(request: Request):
                 max_chars=fields["max_chars"],
                 live_apopsis=fields["apopsis_live"],
                 memory_enabled=fields["memory_enabled"],
+                temperature=fields["temperature"],
                 push=push,
                 cancel_event=control.cancel_event,
             )
@@ -752,40 +771,19 @@ async def api_create_experiment_scenario(request: Request):
         return _error_response(vault_error)
 
     try:
-        targets = schema_note_targets(vault, fields["schema"])
-        for agent_id in fields["cast"]:
-            existing = find_agent_note(vault, agent_id)
-            target = targets.get(agent_id)
-            if existing is not None:
-                if target is not None and not target.exists():
-                    raise ExperimentError(
-                        f"agent '{agent_id}' is bound at "
-                        f"'{existing.relative_to(vault).as_posix()}' but the "
-                        f"schema expects '{target.relative_to(vault).as_posix()}'; "
-                        "move or remove the binding note, or point the "
-                        "canvas node at the note")
-                continue
-            ensure_binding_note(fields["user_id"], fields["project_id"],
-                                agent_id, note_path=target)
-        schema = load_schema(vault, fields["schema"],
-                             user_id=fields["user_id"])
-        schema_ids = {agent.agent_id for agent in schema.agents}
-        selected = set(fields["cast"])
-        if selected != schema_ids:
-            missing = sorted(schema_ids - selected)
-            extra = sorted(selected - schema_ids)
-            return _error_response(
-                "every schema agent must be selected and every deliberator "
-                "must be in the schema "
-                f"(missing: {missing or 'none'}, "
-                f"not in schema: {extra or 'none'})")
-        path = create_scenario_note(
-            vault, topic=fields["topic"], schema=fields["schema"],
-            cast=fields["cast"], max_chars=fields["max_chars"])
+        created = create_experiment_scenario(
+            fields["user_id"],
+            fields["project_id"],
+            topic=fields["topic"],
+            schema=fields["schema"],
+            cast=fields["cast"],
+            max_chars=fields["max_chars"],
+        )
     except (ExperimentError, AgentPromptError, CanvasParseError,
             FileNotFoundError, OSError, ValueError) as exc:
         return _error_response(str(exc))
-    return JSONResponse({"ok": True, "path": path}, headers=_NO_STORE)
+    return JSONResponse(
+        {"ok": True, "path": created["path"]}, headers=_NO_STORE)
 
 
 @router.post("/api/discourse/experiments/agents/bind")

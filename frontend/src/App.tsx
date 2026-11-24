@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import {
   Shield,
+  ShieldAlert,
   Key,
   FolderTree,
   FileText,
@@ -65,10 +66,12 @@ import {
 import {
   api,
   AgentCreatedFile,
+  AgentGrounding,
   AgentTelemetryEntry,
   AgentTelemetryEvent,
   AgentTelemetryType,
   AgentToolCallResult,
+  AgentUiAction,
   ChannelJobResult,
   DiscourseGenre,
   HealthReport,
@@ -171,6 +174,7 @@ interface AgentMessage {
   totalDurationMs?: number;
   apiKeyUsed?: string;
   providerUsed?: string;
+  grounding?: AgentGrounding;
 }
 
 const GENRE_LABELS: Record<DiscourseGenre, string> = {
@@ -1191,13 +1195,46 @@ export default function App() {
     height: document.documentElement.clientHeight || window.innerHeight
   });
 
+  // The latest navigation request from the agent. App owns the active screen;
+  // WorkflowStudio consumes the action through the sequenced prop below.
+  const [workflowAgentAction, setWorkflowAgentAction] = useState<{
+    seq: number;
+    action: AgentUiAction;
+  } | null>(null);
+  const workflowAgentActionSeqRef = useRef(0);
+  const [agentExperimentContext, setAgentExperimentContext] = useState<{
+    active_schema?: string;
+    active_canvas?: string;
+  }>({});
+
+  // The Studio owns the canvas selection; leaving the screen makes that
+  // context stale, so the agent must not keep citing it elsewhere.
+  useEffect(() => {
+    if (activeScreen !== 4) setAgentExperimentContext({});
+  }, [activeScreen]);
+
+  const applyAgentUiActions = (actions?: AgentUiAction[]) => {
+    for (const action of actions ?? []) {
+      if (action.kind === 'screen') {
+        setActiveScreen(action.screen);
+        continue;
+      }
+      setActiveScreen(4);
+      workflowAgentActionSeqRef.current += 1;
+      setWorkflowAgentAction({
+        seq: workflowAgentActionSeqRef.current,
+        action,
+      });
+    }
+  };
+
   const [agentMessages, setAgentMessages] = useState<AgentMessage[]>([
     {
       id: 'agent-welcome',
       role: 'agent',
       timestamp: 'Online',
-      content: `Greetings! I am your Talos Agentic Terminal, embedded directly into your active workspace.\n\nI have programmatic access to project files, multimodal ingestion pipelines, and SPARQL analytics—executing actions using your authenticated API enclave keys.\n\n**Common Commands:**\n• *"Create a file named debate_summary.ttl"*\n• *"Delete transcript_session_01.md"*\n• *"Ingest https://www.youtube.com/watch?v=parliament-live"*\n• *"List project files"* or *"Status"*\n\nHow can I assist your deliberation analysis?`,
-      providerUsed: 'DeepSeek Chat (V3)'
+      content: `Greetings! I am your Talos Agentic Terminal, embedded directly into your active workspace.\n\nI can inspect project files, plan and author experiments, navigate the Studio, clean up redundant experiment artifacts, and run the platform's ingestion, RAG and SPARQL tools.\n\n**Common Commands:**\n• *"Review my experiments and list failed or redundant runs"*\n• *"Create a scenario for real_test1 about ..."*\n• *"Open the experiment Reports tab"*\n• *"Move scale_free-5d3fc096 to trash"*\n• *"Ingest https://www.youtube.com/watch?v=parliament-live"*\n\nHow can I assist your deliberation analysis?`,
+      providerUsed: 'Configured model'
     }
   ]);
 
@@ -1470,7 +1507,10 @@ export default function App() {
     try {
       // Real DeepSeek agent with the Digital_Humanities pipeline tool map
       // (tagging, triples, conversation analysis, writer, graphs, Obsidian)
-      const history = agentMessages.slice(-8).map(m => ({
+      // Keep the model's context deliberately small: the current message
+      // plus the two immediately previous messages. Durable project state
+      // comes from tools and the active UI context, not the chat transcript.
+      const history = agentMessages.slice(-2).map(m => ({
         role: m.role === 'user' ? 'user' : 'assistant',
         content: m.content
       }));
@@ -1482,6 +1522,7 @@ export default function App() {
         {
           corpus: corpusBuffer.slice(0, AGENT_CORPUS_MAX),
           ttl: activeTtl,
+          ...agentExperimentContext,
         },
         {
           onStart: start => {
@@ -1524,8 +1565,10 @@ export default function App() {
         files: res.files ?? [],
         filesTotal: res.files_total ?? res.files?.length ?? 0,
         filesTruncated: res.files_truncated ?? false,
+        grounding: res.grounding,
         ...(finalEvents ? { events: finalEvents } : {}),
       });
+      applyAgentUiActions(res.ui_actions);
       if (wasPaused) {
         // The server checkpointed the loop; offer to re-enter it.
         if (res.cell_id) {
@@ -1679,7 +1722,9 @@ export default function App() {
         files: mergedFiles,
         filesTotal: Math.max(mergedFiles.length, mergedTotal),
         filesTruncated: mergedTruncated,
+        grounding: res.grounding,
       });
+      applyAgentUiActions(res.ui_actions);
       if (wasPaused) {
         setPausedAgentRun({
           replyId,
@@ -6245,6 +6290,8 @@ export default function App() {
             user={currentUser}
             project={activeProject}
             onLog={addLog}
+            agentAction={workflowAgentAction}
+            onExperimentContextChange={setAgentExperimentContext}
           />
         )}
       </main>
@@ -6644,6 +6691,32 @@ export default function App() {
                   {msg.content && (
                     <div className="whitespace-pre-wrap" data-agent-reply>
                       {renderReplyContent(msg)}
+                    </div>
+                  )}
+
+                  {msg.grounding && !msg.grounding.ok
+                    && msg.grounding.warnings.length > 0 && (
+                    <div
+                      data-agent-grounding="warnings"
+                      className="mt-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-[10px] text-amber-100"
+                    >
+                      <div className="flex items-center gap-1.5 font-semibold uppercase tracking-wide text-amber-300">
+                        <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                        <span>Grounding check</span>
+                        <span className="font-normal normal-case tracking-normal text-amber-200/70">
+                          · {msg.grounding.warnings.length} unsupported claim
+                          {msg.grounding.warnings.length === 1 ? '' : 's'}
+                        </span>
+                      </div>
+                      <ul className="mt-1.5 max-h-40 list-disc space-y-1 overflow-auto pl-4">
+                        {msg.grounding.warnings.map((warning, index) => (
+                          <li key={index}>{warning}</li>
+                        ))}
+                      </ul>
+                      <p className="mt-1.5 text-amber-200/70">
+                        Verify these items before acting on them. Tool results
+                        remain the source of truth.
+                      </p>
                     </div>
                   )}
 

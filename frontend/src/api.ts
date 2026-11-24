@@ -356,7 +356,21 @@ export interface AgentToolCallResult {
 export interface AgentRequestContext {
   corpus?: string;
   ttl?: string;
+  /** The saved schema the user is looking at, when on a schema canvas. */
+  active_schema?: string;
+  /** The active Obsidian canvas, when the spatial view is open. */
+  active_canvas?: string;
 }
+
+/** A navigation request emitted by the agent's open_view tool. The backend
+ *  carries it in the final envelope; the SPA, which owns screen state,
+ *  applies it. */
+export type AgentUiAction =
+  | { kind: 'screen'; screen: 1 | 2 | 3 | 4 }
+  | { kind: 'network_experiment'; experiment_id: string }
+  | { kind: 'canvas'; path: string }
+  | { kind: 'experiment_tab';
+      tab: 'setup' | 'telemetry' | 'turns' | 'logs' | 'reports' };
 
 /** One entry in the agent run trace returned by ``/api/agent``. It mirrors
  *  the server's ``[agent]`` log: LLM calls, tool executions, the final reply,
@@ -371,6 +385,17 @@ export interface AgentTelemetryEntry {
   status?: 'done' | 'error';
   chars?: number;
   message?: string;
+}
+
+/** Deterministic evidence check run against the agent's final reply. */
+export interface AgentGrounding {
+  ok: boolean;
+  severe: boolean;
+  warnings: string[];
+  actions?: Record<string, boolean>;
+  tool_calls?: number;
+  ui_actions?: AgentUiAction[];
+  evidence?: Array<Record<string, unknown>>;
 }
 
 export interface AgentResponse {
@@ -391,6 +416,10 @@ export interface AgentResponse {
   /** Uncapped count; `files` holds at most the server's report limit. */
   files_total?: number;
   files_truncated?: boolean;
+  /** Navigation requests emitted by open_view during this run. */
+  ui_actions?: AgentUiAction[];
+  /** Evidence check for claims made in the final reply. */
+  grounding?: AgentGrounding;
 }
 
 /** One artifact a run produced in the caller's project sandbox. */
@@ -704,6 +733,8 @@ export interface DeliberationTurn {
   target_concept: string;
   ontology_hint: string;
   reply: string;
+  /** A network reaction's incoming claim from the edge's sender. */
+  incoming_text?: string;
   responds_to: string[];
   relation: string;
   char_count: number;
@@ -733,6 +764,17 @@ export interface DeliberationTurnTiming {
   total_tokens: number | null;
 }
 
+/** The RAG telemetry a live network receiver turn reports. */
+export interface NetworkRagTelemetry {
+  used: boolean;
+  reason: string;
+  chunk_ids: string[];
+  elapsed_ms: number;
+  memory_count?: number | null;
+  query?: string;
+  token_capital?: number;
+}
+
 /** One committed turn and its timing: the workspace's turn-list entry.
  *
  * `timing` is optional so a server that reports none still parses; the UI
@@ -742,6 +784,10 @@ export interface DeliberationTurnRecord {
   timing?: Partial<DeliberationTurnTiming>;
   /** A live network turn's retrieval trace; deliberation reads run.json. */
   retrievals?: DeliberationMemoryRetrieval[];
+  /** Full per-edge RAG telemetry from a live network reaction. */
+  rag?: NetworkRagTelemetry;
+  /** SYSTEM_2 when retrieval was used, SYSTEM_1 otherwise. */
+  cognitive_mode?: string;
 }
 
 /** First event of a deliberation stream: the resolved configuration and the
@@ -1031,6 +1077,7 @@ export interface NetworkDiffusionRequest {
   max_chars: number;
   apopsis_live?: boolean;
   memory_enabled?: boolean;
+  temperature?: number | null;
   experiment_id?: string;
   k?: number;
   rewire_prob?: number;
@@ -1631,6 +1678,10 @@ function agentPayload(
     history,
     ...(context?.corpus ? { corpus: context.corpus } : {}),
     ...(context?.ttl ? { ttl: context.ttl } : {}),
+    ...(context?.active_schema
+      ? { active_schema: context.active_schema } : {}),
+    ...(context?.active_canvas
+      ? { active_canvas: context.active_canvas } : {}),
   };
 }
 

@@ -123,7 +123,10 @@ provider-backed run immediately. The selected topology, agents, seed passage,
 canary, rounds, send probability and Spy degree are prefilled; the panel adds
 editable fields for the seed passage, canary, scheme note, rounds, send
 probability, Spy neighbours, maximum passage length, the RAG-grounding toggle
-and the live-Apopsis toggle.
+and the live-Apopsis toggle. If the prefilled
+`EXPERIMENTS/Schemas/duet_scheme.md` does not exist in the active project's
+vault, the runner creates it with generic round moves; an existing note is
+never overwritten. A missing non-default scheme path is still an error.
 
 For every **sending** agent, the runner makes one Chat Completions call in
 that agent's persona. The reply is the passage delivered to all of the

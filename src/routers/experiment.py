@@ -41,7 +41,7 @@ from ..core.experiment.network import (
 )
 from ..core.experiment.network_live import (
     DEFAULT_NETWORK_SCHEME,
-    load_network_scheme,
+    ensure_network_scheme,
     run_live_network,
 )
 from ..core.experiment.overview import write_overview
@@ -504,7 +504,7 @@ async def api_run_live_network(request: Request):
             project_root=Path(dh_config.project_root),
             live_passages=True,
         )
-        scheme, scheme_path = load_network_scheme(
+        scheme, scheme_path = ensure_network_scheme(
             fields["vault"], fields["scheme"])
     except (NetworkExperimentError, FileExistsError, OSError,
             ValueError) as exc:

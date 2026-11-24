@@ -26,6 +26,8 @@ from talos_src.core.experiment.logbook import (  # noqa: E402
     parse_log,
 )
 from talos_src.core.experiment.network_live import (  # noqa: E402
+    DEFAULT_NETWORK_SCHEME_NOTE,
+    ensure_network_scheme,
     load_network_scheme,
     run_live_network,
 )
@@ -497,6 +499,30 @@ def test_create_topology_experiment_writes_a_run_and_scenario(tmp_path):
     assert "apopsis_snapshot:" in log_text
     parsed = parse_log(vault / logs[0].path, vault)
     assert parsed.runs[0].turns
+
+
+def test_ensure_network_scheme_creates_only_the_missing_default(tmp_path):
+    vault = _vault(tmp_path, count=4)
+    path = vault / "EXPERIMENTS" / "Schemas" / "duet_scheme.md"
+    assert not path.exists()
+
+    scheme, relative = ensure_network_scheme(
+        vault, "EXPERIMENTS/Schemas/duet_scheme.md")
+    assert path.is_file()
+    assert path.read_text() == DEFAULT_NETWORK_SCHEME_NOTE
+    assert relative == "EXPERIMENTS/Schemas/duet_scheme.md"
+    assert len(scheme.turns) == 3
+    assert scheme.turns[0].move.startswith("Opening")
+
+    # An existing note is the author's, even when it is not parseable.
+    path.write_text("authored, not a scheme", encoding="utf-8")
+    with pytest.raises(NetworkExperimentError):
+        ensure_network_scheme(vault, "EXPERIMENTS/Schemas/duet_scheme.md")
+    assert path.read_text() == "authored, not a scheme"
+
+    with pytest.raises(NetworkExperimentError):
+        ensure_network_scheme(
+            vault, "EXPERIMENTS/Schemas/some_other_scheme.md")
 
 
 def test_live_diffusion_uses_provider_calls_and_streams_live_apopsis(

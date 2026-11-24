@@ -351,13 +351,65 @@ class LivePassageFactory:
         return cut
 
 
+#: Written only when the studio's prefilled default scheme is absent from the
+#: active vault (each project owns its own vault). Existing files, including
+#: the authored duet scheme in another project, are never overwritten.
+DEFAULT_NETWORK_SCHEME_NOTE = """\
+# Network diffusion scheme
+
+The network runner reads each round's move and target concept from this table.
+The Persona column is not used: every informed sender speaks as itself. Edit a
+row's move or target to change how the agents frame that round.
+
+| Turn | Persona | Dialectical Move | Target Concept | Primary Ontology Link |
+| --- | --- | --- | --- | --- |
+| 1 | network_agent | Opening: the proposal | the proposal and who carries it | ibis:Position |
+| 2 | network_agent | Response: cost and evidence | the cost and the evidence | ibis:respondsTo |
+| 3 | network_agent | Closing: remedy and mandate | the remedy and the mandate | ibis:Position |
+"""
+
+
+def ensure_network_scheme(
+    vault: Path, scheme: str,
+) -> tuple[DeliberationScheme, str]:
+    """Parse the scheme, creating the prefilled default when it is absent.
+
+    A project's vault is self-contained, so switching from the project that
+    authored ``duet_scheme.md`` to another project leaves the prefilled path
+    missing. The default note is safe to create: it contains generic moves and
+    no personas, and an existing note is never overwritten. A non-default path
+    is still an explicit error when absent.
+    """
+    raw = str(scheme or "").strip() or DEFAULT_NETWORK_SCHEME
+    vault_root = Path(vault).resolve()
+    default_path = (vault_root / DEFAULT_NETWORK_SCHEME).resolve()
+    literal = Path(raw)
+    try:
+        requested = (literal if literal.is_absolute()
+                     else vault_root / literal).resolve()
+    except (OSError, ValueError) as exc:
+        raise NetworkExperimentError(
+            f"scheme note {raw!r} is not usable: {exc}") from exc
+    if requested == default_path and not requested.exists():
+        try:
+            requested.parent.mkdir(parents=True, exist_ok=True)
+            requested.write_text(
+                DEFAULT_NETWORK_SCHEME_NOTE, encoding="utf-8")
+        except OSError as exc:
+            raise NetworkExperimentError(
+                f"the default scheme note could not be created: {exc}"
+            ) from exc
+    return load_network_scheme(vault, scheme)
+
+
 def load_network_scheme(vault: Path, scheme: str) -> tuple[DeliberationScheme, str]:
     """Resolve and parse the scheme note the live run is prefilled with.
 
     The note only supplies the round moves and target concepts; the network
     topology remains the run's actual structure. A missing or malformed note
     is a request error, not a silent fallback, because the studio shows the
-    resolved scheme path before Start.
+    resolved scheme path before Start. :func:`ensure_network_scheme` is the
+    endpoint-facing wrapper that creates the default when it is absent.
     """
     raw = str(scheme or "").strip() or DEFAULT_NETWORK_SCHEME
     vault_root = Path(vault).resolve()

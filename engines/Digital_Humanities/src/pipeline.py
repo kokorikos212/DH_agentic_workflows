@@ -1,9 +1,10 @@
 """
 Agentic pipeline for ontological conversation analysis.
 
-Connects an LLM (DeepSeek) to a suite of linguistic and knowledge-graph
-tools.  The agent orchestrates: linguistic annotation → conversation
-analysis → triple generation → Obsidian note building → graph visualization.
+Connects an OpenAI-compatible LLM (the lab's Qwen server by default) to a
+suite of linguistic and knowledge-graph tools.  The agent orchestrates:
+linguistic annotation → conversation analysis → triple generation →
+Obsidian note building → graph visualization.
 
 Supports dynamic tool filtering via ``enabled_tools`` so the Gradio UI
 can let users select which tools to activate per run.
@@ -16,8 +17,6 @@ import os
 import sys
 import time
 from typing import Dict, List, Optional, Set, Any
-
-import openai
 
 from src.config import config
 from src.tools import (
@@ -100,36 +99,22 @@ def run_pipeline(
     tool_defs = filter_tool_definitions(tools_enabled)
     tool_map = _build_tool_map(tools_enabled)
 
-    # ── Resolve provider (user-saved → env → default) ─────────────────
-    from src.auth_keys import resolve_api_key, resolve_llm_provider
-    provider = resolve_llm_provider(user_id) or config.llm_provider
+    # ── Resolve profile (user-saved provider → LLM_PROFILE → default) ──
+    from src.llm import (
+        LLMConfigurationError, build_chat_client, resolve_llm_target,
+    )
 
-    # ── Resolve model ─────────────────────────────────────────────────
-    if model is None:
-        model = config.llm_model
-        if provider == "hf" and model == "deepseek-chat":
-            model = "Qwen/Qwen2.5-72B-Instruct"
-
-    # ── Resolve API key (user-saved → env → config fallback) ──────────
-    if provider == "hf":
-        active_key = (
-            resolve_api_key(user_id, "HF_TOKEN")
-            or config.hf_token
-            or config.llm_api_key
-        )
-        active_url = config.llm_base_url or "https://api-inference.huggingface.co/v1"
-    else:
-        active_key = resolve_api_key(user_id, "DEEPSEEK_KEY") or config.llm_api_key
-        active_url = config.llm_base_url or "https://api.deepseek.com"
-
-    if not active_key:
+    target = resolve_llm_target(user_id, model or "")
+    provider = target.provider
+    model = target.model
+    try:
+        client = build_chat_client(target)
+    except LLMConfigurationError:
         return (
-            f"Error: no API key available for provider '{provider}'. "
-            "Save an HF_TOKEN (hf provider) or DEEPSEEK_KEY in your settings."
+            f"Error: no {target.key_label} available for profile "
+            f"'{target.profile}'. Save an HF_TOKEN (hf provider) or the "
+            "generic LLM_API_KEY in your settings."
         )
-
-    # ── Create API client ─────────────────────────────────────────────
-    client = openai.OpenAI(api_key=active_key, base_url=active_url)
 
     # ── Messages ──────────────────────────────────────────────────────
     messages = [

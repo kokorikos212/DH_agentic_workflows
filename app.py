@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import importlib.util
 import logging
+import os
 import sys
 import time
 from pathlib import Path
@@ -81,7 +82,8 @@ from talos_src import paths  # noqa: E402
 paths.bind_engine_paths()
 
 # ── 2b. Engine configuration ─────────────────────────────────────────────────
-# The engines read DEEPSEEK_KEY / HF_TOKEN / YOUTUBE_API_KEY from
+# The engines read LLM_API_KEY (with DEEPSEEK_KEY as its legacy alias),
+# LLM_BASE_URL / LLM_MODEL and HF_TOKEN / YOUTUBE_API_KEY from
 # <PROJECT_ROOT>/.env — load_env() resolves that against project_root, which
 # bind_engine_paths() has just pinned to this repository. Without this call the
 # studio only ever saw keys the launching shell happened to export.
@@ -96,6 +98,27 @@ try:
                 engine_config.project_root / ".env")
 except Exception as _exc:  # noqa: BLE001 — a missing .env is not fatal
     logger.info("engine .env not loaded (%s); relying on the environment", _exc)
+
+
+# ── 2c. RAG overrides from .env ─────────────────────────────────────────────
+# RagSettings reads TALOS_RAG_* directly from os.environ, while the engine's
+# load_env() parses .env by hand without exporting it.  Export only those keys
+# here so the project .env can select the Granite persona-memory collection;
+# an explicit value in the launching shell still wins (setdefault).
+def _export_rag_env(env_file: Path) -> None:
+    try:
+        lines = env_file.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return
+    for line in lines:
+        line = line.strip()
+        if not line.startswith("TALOS_RAG_") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        os.environ.setdefault(key.strip(), value.strip())
+
+
+_export_rag_env(PROJECT_ROOT / ".env")
 
 from talos_src.routers import (  # noqa: E402
     agent as agent_router,

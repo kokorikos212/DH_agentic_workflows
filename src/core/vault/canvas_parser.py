@@ -274,6 +274,11 @@ def _summarize_canvas(canvas_path: Path, vault: Path) -> Dict[str, Any]:
             raise CanvasParseError("'nodes' and 'edges' must be lists.")
         summary["node_count"] = len(nodes)
         summary["edge_count"] = len(edges)
+        marker = raw_data.get("talos")
+        if isinstance(marker, dict) and marker.get("draft") is True:
+            # A generated temporary canvas is openable in the Studio but is
+            # not yet an experiment schema; the experiment picker hides it.
+            summary["draft"] = True
     except (OSError, UnicodeDecodeError, json.JSONDecodeError,
             CanvasParseError) as exc:
         logger.warning("Could not summarize canvas %s: %s", canvas_path, exc)

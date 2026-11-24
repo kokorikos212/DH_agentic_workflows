@@ -27,11 +27,15 @@ import { domSafe } from './domSafe';
 export interface CanvasNodePosition {
   x: number;
   y: number;
+  /** Authored canvas width/height overrides, in .canvas coordinates. */
+  width?: number;
+  height?: number;
 }
 
 export interface CanvasSpatialViewProps {
   canvas: ObsidianCanvasResponse;
-  /** Session-only position overrides; the .canvas file is never written. */
+  /** Session-only position and size overrides; the .canvas file is never
+   *  written. Reset restores the authored layout. */
   positions?: Record<string, CanvasNodePosition>;
   /** Agent ids whose chat cells are open; those cards carry a badge. */
   openChatIds?: string[];
@@ -41,8 +45,12 @@ export interface CanvasSpatialViewProps {
   renderChatCell?: (node: ObsidianCanvasNode) => ReactNode;
   /** Close one expanded cell. */
   onCloseChat?: (node: ObsidianCanvasNode) => void;
-  /** Commit the moved cards' new authored coordinates. */
+  /** Commit moved cards' coordinates and resized cards' dimensions. */
   onMoveNodes?: (moves: Record<string, CanvasNodePosition>) => void;
+  /** A connection was dragged from an agent card side to another agent. */
+  onCreateEdge?: (edge: ObsidianCanvasEdge) => void;
+  /** Remove a connection from this session's schema. */
+  onDeleteEdge?: (edge: ObsidianCanvasEdge) => void;
   /** Open, focus or close this agent's conversation cell. */
   onInterrogate: (node: ObsidianCanvasNode) => void;
   /** A plain click on an agent card opens that persona's integrated
@@ -70,6 +78,7 @@ interface Rect {
 
 interface EdgeGeometry {
   key: string;
+  edge: ObsidianCanvasEdge;
   path: string;
   label?: string;
   labelX: number;
@@ -82,7 +91,20 @@ const DRAG_THRESHOLD = 4;
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 3;
 const ZOOM_STEP = 0.25;
+/** A card may shrink to fit its header, but never to nothing. */
+const MIN_NODE_WIDTH = 140;
+const MIN_NODE_HEIGHT = 80;
 const EMPTY_POSITIONS: Record<string, CanvasNodePosition> = {};
+const EMPTY_EDGES: ObsidianCanvasEdge[] = [];
+
+/** The four connection anchors, at the midpoint of each card side. */
+const CONNECT_SIDES: ObsidianCanvasSide[] = ['top', 'right', 'bottom', 'left'];
+const CONNECT_ANCHOR_CLASS: Record<ObsidianCanvasSide, string> = {
+  top: 'left-1/2 top-0.5 -translate-x-1/2',
+  right: 'right-0.5 top-1/2 -translate-y-1/2',
+  bottom: 'left-1/2 bottom-0.5 -translate-x-1/2',
+  left: 'left-0.5 top-1/2 -translate-y-1/2',
+};
 const EMPTY_IDS: string[] = [];
 
 function clampZoom(value: number): number {
@@ -109,6 +131,29 @@ interface DragSession {
   /** Most negative offset allowed before a card would leave the content. */
   minDx: number;
   minDy: number;
+}
+
+interface ConnectionDraft {
+  pointerId: number;
+  fromNode: string;
+  fromSide: ObsidianCanvasSide;
+  startX: number;
+  startY: number;
+  x: number;
+  y: number;
+}
+
+interface ResizeSession {
+  pointerId: number;
+  nodeId: string;
+  startClientX: number;
+  startClientY: number;
+  scale: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  moved: boolean;
 }
 
 interface MarqueeRect {
@@ -187,11 +232,13 @@ function nodeRects(
     const position = positions[node.id];
     const x = position?.x ?? node.x;
     const y = position?.y ?? node.y;
+    const width = position?.width ?? node.width;
+    const height = position?.height ?? node.height;
     const rect = {
       left: offsetX + x * scale,
       top: offsetY + y * scale,
-      width: node.width * scale,
-      height: node.height * scale,
+      width: width * scale,
+      height: height * scale,
     };
     rects.set(node.id, rect);
     grownWidth = Math.max(grownWidth, rect.left + rect.width + VIEW_PADDING);
@@ -217,6 +264,36 @@ function sidePoint(rect: Rect, side: ObsidianCanvasSide): { x: number; y: number
     default:
       return { x: rect.left + rect.width, y: rect.top + rect.height / 2 };
   }
+}
+
+/** A dashed preview from the chosen side midpoint to the pointer. */
+function connectionPreviewPath(draft: ConnectionDraft): string {
+  const handle = Math.max(36, Math.min(150,
+    Math.hypot(draft.x - draft.startX, draft.y - draft.startY) * 0.38));
+  let c1x = draft.startX;
+  let c1y = draft.startY;
+  let c2x = draft.x;
+  let c2y = draft.y;
+  switch (draft.fromSide) {
+    case 'left':
+      c1x -= handle;
+      c2x += handle;
+      break;
+    case 'right':
+      c1x += handle;
+      c2x -= handle;
+      break;
+    case 'top':
+      c1y -= handle;
+      c2y += handle;
+      break;
+    default:
+      c1y += handle;
+      c2y -= handle;
+      break;
+  }
+  return `M ${draft.startX} ${draft.startY} C ${c1x} ${c1y}, `
+    + `${c2x} ${c2y}, ${draft.x} ${draft.y}`;
 }
 
 function sideOffset(
@@ -304,6 +381,7 @@ function buildEdgeGeometry(
 
     paths.push({
       key: edge.id || `${edge.fromNode}-${edge.toNode}-${index}`,
+      edge,
       path,
       label: edge.label,
       labelX: (start.x + end.x) / 2,
@@ -324,6 +402,31 @@ function nodeStyle(rect: Rect, zIndex: number): CSSProperties {
   };
 }
 
+function ResizeHandle({
+  onPointerDown,
+  onPointerMove,
+  onPointerUp,
+  onPointerCancel,
+}: {
+  onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
+  onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
+  onPointerUp: (event: ReactPointerEvent<HTMLElement>) => void;
+  onPointerCancel: (event: ReactPointerEvent<HTMLElement>) => void;
+}) {
+  return (
+    <span
+      data-resize-handle="true"
+      title="Drag to resize (Shift keeps the aspect ratio)"
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerCancel}
+      onClick={event => event.stopPropagation()}
+      className="absolute bottom-0.5 right-0.5 z-20 h-3.5 w-3.5 cursor-nwse-resize rounded-[3px] border border-fuchsia-300/80 bg-fuchsia-500/40 opacity-40 shadow-sm transition-opacity hover:opacity-100"
+    />
+  );
+}
+
 function NodeCard({
   node,
   rect,
@@ -333,12 +436,24 @@ function NodeCard({
   expanded,
   interrogateId,
   dragging,
+  resizing,
+  resizable,
+  connectable,
+  connectionTarget,
   onSelect,
   onInterrogate,
   onPointerDown,
   onPointerMove,
   onPointerUp,
   onPointerCancel,
+  onResizeStart,
+  onResizeMove,
+  onResizeUp,
+  onResizeCancel,
+  onConnectStart,
+  onConnectMove,
+  onConnectUp,
+  onConnectCancel,
 }: {
   node: ObsidianCanvasNode;
   rect: Rect;
@@ -349,12 +464,27 @@ function NodeCard({
   /** Unique per card: a second card for one persona must not reuse the id. */
   interrogateId: string;
   dragging: boolean;
+  resizing: boolean;
+  resizable: boolean;
+  connectable: boolean;
+  connectionTarget: boolean;
   onSelect: (event: ReactMouseEvent<HTMLElement>) => void;
   onInterrogate: () => void;
   onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
   onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
   onPointerUp: (event: ReactPointerEvent<HTMLElement>) => void;
   onPointerCancel: (event: ReactPointerEvent<HTMLElement>) => void;
+  onResizeStart: (event: ReactPointerEvent<HTMLElement>) => void;
+  onResizeMove: (event: ReactPointerEvent<HTMLElement>) => void;
+  onResizeUp: (event: ReactPointerEvent<HTMLElement>) => void;
+  onResizeCancel: (event: ReactPointerEvent<HTMLElement>) => void;
+  onConnectStart: (
+    event: ReactPointerEvent<HTMLElement>,
+    side: ObsidianCanvasSide,
+  ) => void;
+  onConnectMove: (event: ReactPointerEvent<HTMLElement>) => void;
+  onConnectUp: (event: ReactPointerEvent<HTMLElement>) => void;
+  onConnectCancel: (event: ReactPointerEvent<HTMLElement>) => void;
 }) {
   if (node.type === 'group') {
     return (
@@ -363,7 +493,7 @@ function NodeCard({
         data-node-id={node.id}
         data-node-type="group"
         data-spatial-draggable="true"
-        style={nodeStyle(rect, dragging ? 5 : 0)}
+        style={nodeStyle(rect, resizing ? 6 : dragging ? 5 : 0)}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -371,14 +501,24 @@ function NodeCard({
         className={`absolute touch-none select-none overflow-hidden rounded-2xl border border-dashed bg-fuchsia-500/[0.035] ${
           selectionMode ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'
         } ${
-          dragging
-            ? 'border-fuchsia-400/70 ring-2 ring-fuchsia-500/25'
-            : 'border-fuchsia-500/25'
+          resizing
+            ? 'border-fuchsia-400/80 ring-2 ring-fuchsia-400/40'
+            : dragging
+              ? 'border-fuchsia-400/70 ring-2 ring-fuchsia-500/25'
+              : 'border-fuchsia-500/25'
         }`}
       >
         <span className="absolute left-3 top-2 right-3 truncate text-[10px] font-semibold uppercase tracking-wider text-fuchsia-300/80">
           {node.label}
         </span>
+        {resizable && (
+          <ResizeHandle
+            onPointerDown={onResizeStart}
+            onPointerMove={onResizeMove}
+            onPointerUp={onResizeUp}
+            onPointerCancel={onResizeCancel}
+          />
+        )}
       </div>
     );
   }
@@ -411,18 +551,22 @@ function NodeCard({
       data-spatial-draggable="true"
       data-spatial-selected={selected ? 'true' : undefined}
       aria-selected={selected}
-      style={nodeStyle(rect, dragging ? 5 : 3)}
+      style={nodeStyle(rect, resizing ? 6 : dragging ? 5 : 3)}
       onClick={onSelect}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
-      className={`absolute touch-none select-none overflow-hidden rounded-xl border p-2.5 text-slate-200 transition-colors ${
+      className={`group absolute touch-none select-none overflow-hidden rounded-xl border p-2.5 text-slate-200 transition-colors ${
         selectionMode && !selected
           ? 'cursor-crosshair'
-          : dragging
-            ? 'cursor-grabbing'
-            : 'cursor-grab'
+          : resizing
+            ? 'cursor-nwse-resize'
+            : dragging
+              ? 'cursor-grabbing'
+              : 'cursor-grab'
+      } ${resizing ? 'ring-2 ring-fuchsia-400/50' : ''} ${
+        connectionTarget ? 'outline outline-2 outline-emerald-400/80' : ''
       } ${shellClass}`}
     >
       <div className="flex h-full min-h-0 flex-col">
@@ -533,6 +677,31 @@ function NodeCard({
           </div>
         )}
       </div>
+      {connectable && CONNECT_SIDES.map(side => (
+        <span
+          key={side}
+          data-connect-anchor={side}
+          title={`Draw a connection from the ${side} side`}
+          onPointerDown={event => onConnectStart(event, side)}
+          onPointerMove={onConnectMove}
+          onPointerUp={onConnectUp}
+          onPointerCancel={onConnectCancel}
+          onClick={event => event.stopPropagation()}
+          className={`absolute z-20 h-2.5 w-2.5 cursor-crosshair rounded-full border border-fuchsia-300/90 bg-slate-950 shadow-sm transition-opacity hover:bg-fuchsia-500 ${
+            selected
+              ? 'pointer-events-auto opacity-100'
+              : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100'
+          } ${CONNECT_ANCHOR_CLASS[side]}`}
+        />
+      ))}
+      {resizable && (
+        <ResizeHandle
+          onPointerDown={onResizeStart}
+          onPointerMove={onResizeMove}
+          onPointerUp={onResizeUp}
+          onPointerCancel={onResizeCancel}
+        />
+      )}
     </article>
   );
 }
@@ -545,6 +714,8 @@ export default function CanvasSpatialView({
   renderChatCell,
   onCloseChat,
   onMoveNodes,
+  onCreateEdge,
+  onDeleteEdge,
   onInterrogate,
   onOpenAgent,
   selectionMode = false,
@@ -561,8 +732,17 @@ export default function CanvasSpatialView({
   const panRef = useRef<PanSession | null>(null);
   const marqueeHandledClickRef = useRef(false);
   const dragRef = useRef<DragSession | null>(null);
+  const resizeRef = useRef<ResizeSession | null>(null);
+  const connectionRef = useRef<ConnectionDraft | null>(null);
   const suppressClickRef = useRef(false);
   const [draggingIds, setDraggingIds] = useState<string[]>([]);
+  const [resizingId, setResizingId] = useState<string | null>(null);
+  const [connectionDraft, setConnectionDraft] =
+    useState<ConnectionDraft | null>(null);
+  const [connectTargetId, setConnectTargetId] =
+    useState<string | null>(null);
+  const [selectedEdgeKey, setSelectedEdgeKey] =
+    useState<string | null>(null);
   const nodes = canvas.nodes || [];
   const edges = canvas.edges || [];
 
@@ -615,6 +795,42 @@ export default function CanvasSpatialView({
     () => buildEdgeGeometry(edges, geometry.rects),
     [edges, geometry.rects]
   );
+  const selectedEdge = useMemo(
+    () => (selectedEdgeKey
+      ? edgePaths.find(edge => edge.key === selectedEdgeKey) ?? null
+      : null),
+    [edgePaths, selectedEdgeKey]
+  );
+
+  // A different canvas (or a changed edge set) invalidates the selection.
+  useEffect(() => {
+    setSelectedEdgeKey(null);
+  }, [canvas]);
+
+  // Obsidian-style edge editing: click a connection to select it, then
+  // Delete/Backspace removes it. Escape clears the selection.
+  useEffect(() => {
+    if (!selectedEdgeKey) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setSelectedEdgeKey(null);
+        return;
+      }
+      if (event.key !== 'Delete' && event.key !== 'Backspace') return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) {
+        return;
+      }
+      const edge = edgePaths.find(item => item.key === selectedEdgeKey);
+      if (!edge) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onDeleteEdge?.(edge.edge);
+      setSelectedEdgeKey(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [edgePaths, onDeleteEdge, selectedEdgeKey]);
   // Groups are backgrounds: paint them first so every card contained in one
   // still receives its own pointer events.
   const orderedNodes = useMemo(
@@ -741,6 +957,7 @@ export default function CanvasSpatialView({
     node: ObsidianCanvasNode,
     additive: boolean
   ) => {
+    setSelectedEdgeKey(null);
     const next = additive
       ? (selectedIds.includes(node.id)
           ? selectedIds.filter(id => id !== node.id)
@@ -751,6 +968,7 @@ export default function CanvasSpatialView({
   };
 
   const startMarquee = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button === 0) setSelectedEdgeKey(null);
     const target = event.target as HTMLElement | null;
     const inControl = !!target?.closest(
       'button, a, input, textarea, select');
@@ -958,6 +1176,10 @@ export default function CanvasSpatialView({
       origins.set(candidate.id, {
         x: override?.x ?? candidate.x,
         y: override?.y ?? candidate.y,
+        // Carry the size overrides through a drag; resizing and moving share
+        // the same per-node record.
+        width: override?.width,
+        height: override?.height,
       });
       // Dragging may grow the scrollable content right and down, but no card
       // may disappear past the left or top edge where it cannot be grabbed.
@@ -996,7 +1218,11 @@ export default function CanvasSpatialView({
     const canvasDy = Math.max(dy / drag.scale, drag.minDy);
     const moves: Record<string, CanvasNodePosition> = {};
     drag.origins.forEach((origin, id) => {
-      moves[id] = { x: origin.x + canvasDx, y: origin.y + canvasDy };
+      moves[id] = {
+        ...origin,
+        x: origin.x + canvasDx,
+        y: origin.y + canvasDy,
+      };
     });
     event.preventDefault();
     onMoveNodes?.(moves);
@@ -1018,6 +1244,186 @@ export default function CanvasSpatialView({
     const target = event.currentTarget;
     if (target.hasPointerCapture?.(event.pointerId)) {
       target.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  const startResize = (
+    event: ReactPointerEvent<HTMLElement>,
+    node: ObsidianCanvasNode
+  ) => {
+    if (event.button !== 0 || !onMoveNodes) return;
+    const override = positions[node.id];
+    resizeRef.current = {
+      pointerId: event.pointerId,
+      nodeId: node.id,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      scale: geometry.scale,
+      x: override?.x ?? node.x,
+      y: override?.y ?? node.y,
+      width: override?.width ?? node.width,
+      height: override?.height ?? node.height,
+      moved: false,
+    };
+    setResizingId(node.id);
+    // Keep the press away from the card's drag handler and the marquee.
+    event.stopPropagation();
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const moveResize = (event: ReactPointerEvent<HTMLElement>) => {
+    const session = resizeRef.current;
+    if (!session || session.pointerId !== event.pointerId) return;
+    const dx = (event.clientX - session.startClientX) / session.scale;
+    const dy = (event.clientY - session.startClientY) / session.scale;
+    if (!session.moved) {
+      if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+      session.moved = true;
+    }
+    let width = Math.max(MIN_NODE_WIDTH, Math.round(session.width + dx));
+    let height = Math.max(MIN_NODE_HEIGHT, Math.round(session.height + dy));
+    // Shift preserves the authored aspect ratio, like a design tool.
+    if (event.shiftKey && session.width > 0 && session.height > 0) {
+      const ratio = session.width / session.height;
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        height = Math.max(MIN_NODE_HEIGHT, Math.round(width / ratio));
+      } else {
+        width = Math.max(MIN_NODE_WIDTH, Math.round(height * ratio));
+      }
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    onMoveNodes?.({
+      [session.nodeId]: {
+        x: session.x,
+        y: session.y,
+        width,
+        height,
+      },
+    });
+  };
+
+  const endResize = (event: ReactPointerEvent<HTMLElement>) => {
+    const session = resizeRef.current;
+    if (!session || session.pointerId !== event.pointerId) return;
+    resizeRef.current = null;
+    setResizingId(null);
+    if (session.moved) {
+      // The pointerup is followed by a click; a resize must not open the
+      // persona or add the card to a selection.
+      suppressClickRef.current = true;
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 0);
+    }
+    event.stopPropagation();
+    const target = event.currentTarget;
+    if (target.hasPointerCapture?.(event.pointerId)) {
+      target.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  /** The agent card under a client point, excluding the connection source. */
+  const agentAtPoint = (
+    clientX: number,
+    clientY: number,
+    sourceId: string,
+  ): ObsidianCanvasNode | null => {
+    const element = document.elementFromPoint(clientX, clientY) as
+      HTMLElement | null;
+    const nodeId = element?.closest('[data-node-id]')
+      ?.getAttribute('data-node-id');
+    if (!nodeId) return null;
+    const node = nodes.find(candidate => candidate.id === nodeId);
+    return node && node.is_agent && node.id !== sourceId ? node : null;
+  };
+
+  const startConnection = (
+    event: ReactPointerEvent<HTMLElement>,
+    node: ObsidianCanvasNode,
+    side: ObsidianCanvasSide,
+  ) => {
+    if (event.button !== 0 || !onCreateEdge || !node.is_agent) return;
+    const rect = geometry.rects.get(node.id);
+    if (!rect) return;
+    const point = sidePoint(rect, side);
+    const draft: ConnectionDraft = {
+      pointerId: event.pointerId,
+      fromNode: node.id,
+      fromSide: side,
+      startX: point.x,
+      startY: point.y,
+      x: point.x,
+      y: point.y,
+    };
+    connectionRef.current = draft;
+    setConnectionDraft(draft);
+    setConnectTargetId(null);
+    // Keep the press away from the card drag and the marquee.
+    event.stopPropagation();
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const moveConnection = (event: ReactPointerEvent<HTMLElement>) => {
+    const draft = connectionRef.current;
+    if (!draft || draft.pointerId !== event.pointerId) return;
+    const content = contentRef.current;
+    if (!content) return;
+    const bounds = content.getBoundingClientRect();
+    const next: ConnectionDraft = {
+      ...draft,
+      x: event.clientX - bounds.left,
+      y: event.clientY - bounds.top,
+    };
+    connectionRef.current = next;
+    setConnectionDraft(next);
+    setConnectTargetId(
+      agentAtPoint(event.clientX, event.clientY, draft.fromNode)?.id ?? null);
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  const endConnection = (event: ReactPointerEvent<HTMLElement>) => {
+    const draft = connectionRef.current;
+    if (!draft || draft.pointerId !== event.pointerId) return;
+    connectionRef.current = null;
+    setConnectionDraft(null);
+    setConnectTargetId(null);
+    const target = agentAtPoint(
+      event.clientX, event.clientY, draft.fromNode);
+    if (target) {
+      const sourceRect = geometry.rects.get(draft.fromNode);
+      const targetRect = geometry.rects.get(target.id);
+      const toSide = sourceRect && targetRect
+        ? nearestSides(sourceRect, targetRect)[1]
+        : undefined;
+      const already = (canvas.edges ?? EMPTY_EDGES).some(edge => (
+        edge.fromNode === draft.fromNode && edge.toNode === target.id
+      ));
+      if (!already) {
+        onCreateEdge?.({
+          id: `edge-${draft.fromNode}-${target.id}-`
+            + Date.now().toString(36),
+          fromNode: draft.fromNode,
+          fromSide: draft.fromSide,
+          toNode: target.id,
+          toSide,
+          label: 'passesOutputTo',
+        });
+        // The pointerup is followed by a click; the connection gesture must
+        // not also open the target's workspace.
+        suppressClickRef.current = true;
+        window.setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 0);
+      }
+    }
+    event.stopPropagation();
+    const targetEl = event.currentTarget;
+    if (targetEl.hasPointerCapture?.(event.pointerId)) {
+      targetEl.releasePointerCapture(event.pointerId);
     }
   };
 
@@ -1080,33 +1486,100 @@ export default function CanvasSpatialView({
               <path d="M 0 0 L 10 5 L 0 10 z" fill="#38BDF8" />
             </marker>
           </defs>
-          {edgePaths.map(edge => (
-            <g key={edge.key} data-spatial-edge={edge.key}>
+          {edgePaths.map(edge => {
+            const isSelected = edge.key === selectedEdgeKey;
+            return (
+              <g
+                key={edge.key}
+                data-spatial-edge={edge.key}
+                data-spatial-edge-selected={isSelected ? 'true' : undefined}
+              >
+                {/* A wide transparent stroke is the click target; the visual
+                    line stays thin and never intercepts card gestures. */}
+                <path
+                  d={edge.path}
+                  fill="none"
+                  stroke="transparent"
+                  strokeWidth={14}
+                  style={{ pointerEvents: 'stroke', cursor: 'pointer' }}
+                  onPointerDown={event => event.stopPropagation()}
+                  onClick={event => {
+                    event.stopPropagation();
+                    setSelectedEdgeKey(edge.key);
+                  }}
+                />
+                <path
+                  d={edge.path}
+                  fill="none"
+                  stroke={isSelected ? '#F0ABFC' : '#38BDF8'}
+                  strokeWidth={isSelected ? 2.4 : 1.4}
+                  strokeOpacity={isSelected ? 1 : 0.72}
+                  markerEnd="url(#spatial-edge-arrow)"
+                />
+                {edge.label && !isSelected && (
+                  <text
+                    x={edge.labelX}
+                    y={edge.labelY}
+                    textAnchor="middle"
+                    fontSize={9}
+                    fill="#7DD3FC"
+                    stroke="#020617"
+                    strokeWidth={3}
+                    paintOrder="stroke"
+                    style={{ fontFamily: 'ui-monospace, monospace' }}
+                  >
+                    {edge.label}
+                  </text>
+                )}
+                {isSelected && (
+                  <g
+                    data-spatial-edge-delete="true"
+                    transform={`translate(${edge.labelX} ${edge.labelY})`}
+                    style={{ pointerEvents: 'all', cursor: 'pointer' }}
+                    onPointerDown={event => event.stopPropagation()}
+                    onClick={event => {
+                      event.stopPropagation();
+                      onDeleteEdge?.(edge.edge);
+                      setSelectedEdgeKey(null);
+                    }}
+                  >
+                    <title>Delete connection</title>
+                    <circle
+                      r={7.5}
+                      fill="#0F172A"
+                      stroke="#F0ABFC"
+                      strokeWidth={1.2}
+                    />
+                    <path
+                      d="M -2.5 -2.5 L 2.5 2.5 M 2.5 -2.5 L -2.5 2.5"
+                      stroke="#F0ABFC"
+                      strokeWidth={1.4}
+                      strokeLinecap="round"
+                    />
+                  </g>
+                )}
+              </g>
+            );
+          })}
+          {connectionDraft && (
+            <g data-connection-draft="true">
               <path
-                d={edge.path}
+                d={connectionPreviewPath(connectionDraft)}
                 fill="none"
-                stroke="#38BDF8"
-                strokeWidth={1.4}
-                strokeOpacity={0.72}
-                markerEnd="url(#spatial-edge-arrow)"
+                stroke="#E879F9"
+                strokeWidth={1.6}
+                strokeDasharray="6 4"
+                strokeOpacity={0.9}
               />
-              {edge.label && (
-                <text
-                  x={edge.labelX}
-                  y={edge.labelY}
-                  textAnchor="middle"
-                  fontSize={9}
-                  fill="#7DD3FC"
-                  stroke="#020617"
-                  strokeWidth={3}
-                  paintOrder="stroke"
-                  style={{ fontFamily: 'ui-monospace, monospace' }}
-                >
-                  {edge.label}
-                </text>
-              )}
+              <circle
+                cx={connectionDraft.x}
+                cy={connectionDraft.y}
+                r={4}
+                fill="#E879F9"
+                fillOpacity={0.9}
+              />
             </g>
-          ))}
+          )}
         </svg>
 
         {orderedNodes.map(node => {
@@ -1125,6 +1598,10 @@ export default function CanvasSpatialView({
               interrogateId={interrogateIds.get(node.id)
                 ?? `spatial-interrogate-${domSafe(agentId)}`}
               dragging={draggingIds.includes(node.id)}
+              resizing={resizingId === node.id}
+              resizable={!!onMoveNodes}
+              connectable={!!onCreateEdge && !!node.is_agent}
+              connectionTarget={connectTargetId === node.id}
               onSelect={event => {
                 if (suppressClickRef.current || marqueeHandledClickRef.current) {
                   return;
@@ -1142,6 +1619,14 @@ export default function CanvasSpatialView({
               onPointerMove={moveDrag}
               onPointerUp={endDrag}
               onPointerCancel={endDrag}
+              onResizeStart={event => startResize(event, node)}
+              onResizeMove={moveResize}
+              onResizeUp={endResize}
+              onResizeCancel={endResize}
+              onConnectStart={(event, side) => startConnection(event, node, side)}
+              onConnectMove={moveConnection}
+              onConnectUp={endConnection}
+              onConnectCancel={endConnection}
             />
           );
         })}
@@ -1218,8 +1703,9 @@ export default function CanvasSpatialView({
           style={{ zIndex: 4 }}
         >
           {nodes.length} nodes · {edges.length}{' '}
-          {edges.length === 1 ? 'edge' : 'edges'} ·{' '}
-          {Math.round(geometry.scale * 100)}% fit
+          {edges.length === 1 ? 'edge' : 'edges'}
+          {selectedEdge ? ' · connection selected (Delete removes)' : ''}
+          {' · '}{Math.round(geometry.scale * 100)}% fit
         </div>
       </div>
 

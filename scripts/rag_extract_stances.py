@@ -37,7 +37,7 @@ from talos_src import paths  # noqa: E402
 
 paths.bind_engine_paths()
 
-# Mirrors app.py: the engine's .env carries DEEPSEEK_KEY/HF_TOKEN, and the
+# Mirrors app.py: the engine's .env carries LLM_API_KEY (or DEEPSEEK_KEY)/HF_TOKEN, and the
 # provider resolution falls back to config.llm_api_key when the user's
 # enclave has no saved key.
 try:

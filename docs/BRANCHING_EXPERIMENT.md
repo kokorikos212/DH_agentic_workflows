@@ -131,6 +131,12 @@ shorter replies); the run was kept at the specified five steps.
 | Max context | 2048 tokens |
 | Provider | DeepSeek chat via `resolve_chat_client` |
 
+> This table records the original run. New runs resolve through the active
+> `LLM_PROFILE` (lab Qwen 3.6 by default) and stamp `config.provider` with
+> the profile, endpoint and per-agent effective models into `report.json`.
+> A note still declaring `model: deepseek-chat` (Eleanor's) follows the
+> configured default model.
+
 ```bash
 TALOS_RAG_TOP_K=2 venv/bin/python scripts/branching_experiment.py \
   --user Panos --project branching_experiment \

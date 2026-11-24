@@ -24,7 +24,7 @@ export interface GraphEdgeData {
   source: string;
   target: string;
   label: string;
-  type: 'ibis:rebuts' | 'ibis:respondsTo' | 'ibis:asserts' | 'schema:about' | 'aif:conflicts' | 'schema:isBasedOn' | 'ibis:endorses' | 'aif:supports' | 'talos:passesOutputTo';
+  type: 'ibis:rebuts' | 'ibis:respondsTo' | 'ibis:asserts' | 'schema:about' | 'aif:conflicts' | 'schema:isBasedOn' | 'ibis:endorses' | 'aif:supports' | 'talos:passesOutputTo' | 'talos:linkedTo';
   /** Override the predicate palette for this edge (private-log stances). */
   color?: string;
 }
@@ -58,7 +58,10 @@ export const EDGE_COLOR_MAP: Record<string, string> = {
   'ibis:endorses': '#10B981',
   'aif:supports': '#10B981',
   // Workflow data-flow edge (agent A outputs to agent B).
-  'talos:passesOutputTo': '#38BDF8'
+  'talos:passesOutputTo': '#38BDF8',
+  // Small-world neighbour link (undirected in meaning, drawn with an arrow
+  // because Vis.js edges are directed).
+  'talos:linkedTo': '#38BDF8'
 };
 
 // ── Invariant IV: 3-7 word concise label abstraction ──────────────────────────

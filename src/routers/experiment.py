@@ -8,12 +8,16 @@ must never be served from a stale browser cache.
 
 from __future__ import annotations
 
+import asyncio
 import json
+import queue
+import threading
 import uuid
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any, Dict, Iterator, Optional, Tuple
+from typing import Any, AsyncIterator, Dict, Iterator, Optional, Tuple
 
+import frontmatter
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
@@ -22,6 +26,23 @@ from ..core.experiment.logbook import (
     parse_log,
     read_memory_sidecar,
     resolve_log_path,
+)
+from ..core.experiment.network import (
+    GraphTopologyParams,
+    NetworkExperimentError,
+    create_topology_experiment,
+    list_network_experiments,
+    list_topology_demos,
+    network_apopsis_summary,
+    network_log_relative_path,
+    prepare_topology_experiment,
+    slugify_experiment_id,
+    topology_demo,
+)
+from ..core.experiment.network_live import (
+    DEFAULT_NETWORK_SCHEME,
+    load_network_scheme,
+    run_live_network,
 )
 from ..core.experiment.overview import write_overview
 from ..core.experiment.runner import (
@@ -33,6 +54,7 @@ from ..core.experiment.runner import (
 from ..core.experiment.types import DEFAULT_STATEMENT_CHARS, ExperimentError
 from ..core.experiment.vault import (
     create_scenario_note,
+    derive_cast,
     list_scenarios,
     load_schema,
     prepare_plan,
@@ -61,6 +83,18 @@ _REQUEST_FIELDS = frozenset({
 _SCENARIO_FIELDS = frozenset({
     "user_id", "project_id", "topic", "schema", "cast", "max_chars"})
 _BIND_FIELDS = frozenset({"user_id", "project_id", "agent_id", "schema"})
+_NETWORK_FIELDS = frozenset({
+    "user_id", "project_id", "topology", "num_agents", "seed", "rounds",
+    "send_prob", "spy_degree", "seed_passage", "canary_phrase",
+    "experiment_id", "k", "rewire_prob", "m_edges", "num_clusters",
+    "intra_cluster_prob", "inter_cluster_prob",
+})
+_NETWORK_LIVE_FIELDS = _NETWORK_FIELDS | {
+    "scheme", "max_chars", "apopsis_live", "memory_enabled",
+}
+_NETWORK_STREAM_END = object()
+_NETWORK_LIVE_MAX_CHARS = 2000
+_NETWORK_LIVE_MIN_CHARS = 20
 
 
 def _vault(user_id: str, project_id: str) -> Tuple[Optional[Path], str]:
@@ -72,6 +106,24 @@ def _vault(user_id: str, project_id: str) -> Tuple[Optional[Path], str]:
 
 def _error_response(error: str) -> JSONResponse:
     return JSONResponse({"ok": False, "error": error}, headers=_NO_STORE)
+
+
+def _vault_json(vault: Path, relative: str) -> Optional[Any]:
+    """Read one vault-relative JSON file, refusing escapes and bad JSON."""
+    raw = str(relative or "").strip()
+    if not raw or Path(raw).is_absolute():
+        return None
+    base = Path(vault).resolve()
+    try:
+        path = (base / raw).resolve()
+    except (OSError, ValueError):
+        return None
+    if not path.is_relative_to(base) or not path.is_file():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
 
 
 def _rejection(error: str) -> StreamingResponse:
@@ -175,6 +227,372 @@ def _agent_rows(user_id: str, vault: Path) -> list:
     return rows
 
 
+def _number_field(payload: Dict[str, Any], key: str, default: Any,
+                  *, cast: Any = float) -> Any:
+    raw = payload.get(key)
+    if raw in (None, ""):
+        return default
+    try:
+        return cast(raw)
+    except (TypeError, ValueError) as exc:
+        raise NetworkExperimentError(f"{key} must be a number") from exc
+
+
+@router.post("/api/discourse/experiments/network")
+async def api_create_network_experiment(request: Request):
+    """Build and write one topology run from the setup form.
+
+    The default parameters come from the demo specification; a field in the
+    request overrides its default. The run is written under
+    ``EXPERIMENTS/Networks`` and the demo's scenario note is created if it is
+    missing. No model is called.
+    """
+    try:
+        payload = await request.json()
+    except ValueError:
+        return _error_response("request body must be valid JSON")
+    if not isinstance(payload, dict):
+        return _error_response("request body must be a JSON object")
+    unknown = sorted(set(payload) - _NETWORK_FIELDS)
+    if unknown:
+        return _error_response("unknown field(s): " + ", ".join(unknown))
+
+    user_id = str(payload.get("user_id") or "").strip()
+    project_id = str(payload.get("project_id") or "").strip()
+    if not user_id or not project_id:
+        return _error_response("user_id and project_id are required")
+    vault, error = _vault(user_id, project_id)
+    if vault is None:
+        return _error_response(error)
+
+    topology = str(payload.get("topology") or "small_world").strip()
+    try:
+        demo = topology_demo(topology)
+        demo_params = demo.get("params") or {}
+        num_agents = _number_field(
+            payload, "num_agents", demo["num_agents"], cast=int)
+        seed = _number_field(payload, "seed", demo["seed"], cast=int)
+        rounds = _number_field(payload, "rounds", demo["rounds"], cast=int)
+        send_prob = _number_field(
+            payload, "send_prob", demo["send_prob"])
+        spy_degree = _number_field(
+            payload, "spy_degree", demo["spy_degree"], cast=int)
+        k = _number_field(
+            payload, "k", demo_params.get("k", 4), cast=int)
+        rewire_prob = _number_field(
+            payload, "rewire_prob", demo_params.get("rewire_prob", 0.15))
+        m_edges = _number_field(
+            payload, "m_edges", demo_params.get("m_edges", 2), cast=int)
+        num_clusters = _number_field(
+            payload, "num_clusters",
+            demo_params.get("num_clusters", 2), cast=int)
+        intra_cluster_prob = _number_field(
+            payload, "intra_cluster_prob",
+            demo_params.get("intra_cluster_prob", 0.75))
+        inter_cluster_prob = _number_field(
+            payload, "inter_cluster_prob",
+            demo_params.get("inter_cluster_prob", 0.05))
+        seed_passage = str(
+            payload.get("seed_passage") or demo["seed_passage"]).strip()
+        canary_phrase = str(
+            payload.get("canary_phrase") or demo["canary_phrase"]).strip()
+        if not seed_passage:
+            raise NetworkExperimentError("the seed passage is empty")
+        if not canary_phrase:
+            raise NetworkExperimentError("the canary phrase is empty")
+        experiment_id = slugify_experiment_id(
+            str(payload.get("experiment_id")
+                or f"{topology}-{uuid.uuid4().hex[:8]}"))
+        params = GraphTopologyParams(
+            topology=topology,
+            seed=seed,
+            k=k,
+            rewire_prob=rewire_prob,
+            m_edges=m_edges,
+            num_clusters=num_clusters,
+            intra_cluster_prob=intra_cluster_prob,
+            inter_cluster_prob=inter_cluster_prob,
+        )
+        from src.config import config as dh_config
+        from ..core.agent.identity import agent_library_dir
+
+        experiment = create_topology_experiment(
+            vault=vault,
+            topology=topology,
+            num_agents=num_agents,
+            seed=seed,
+            rounds=rounds,
+            send_prob=send_prob,
+            spy_degree=spy_degree,
+            seed_passage=seed_passage,
+            canary_phrase=canary_phrase,
+            experiment_id=experiment_id,
+            params=params,
+            library_dir=agent_library_dir(user_id),
+            project_root=Path(dh_config.project_root),
+        )
+    except (NetworkExperimentError, FileExistsError, OSError,
+            ValueError) as exc:
+        return _error_response(str(exc))
+
+    return JSONResponse({
+        "ok": True,
+        "experiment_id": experiment.experiment_id,
+        "path": f"EXPERIMENTS/Networks/{experiment.experiment_id}",
+        "canvas_path": (
+            f"EXPERIMENTS/Networks/{experiment.experiment_id}/Network.canvas"),
+        "scenario_path": experiment.scenario_path,
+        "topology": experiment.params.get("topology"),
+        "log_path": network_log_relative_path(experiment),
+        "apopsis": network_apopsis_summary(experiment),
+        "summary": {
+            "nodes": experiment.metrics["num_nodes"],
+            "edges": experiment.metrics["num_edges"],
+            "shortcuts": experiment.metrics["shortcuts"],
+            "clustering": experiment.metrics["clustering"],
+            "rounds": experiment.params["rounds"],
+            "final_coverage": experiment.diffusion.final_coverage,
+        },
+    }, headers=_NO_STORE)
+
+
+def _live_network_request(
+    payload: Any,
+) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+    """Validate the live run body into the fields the topology runner needs."""
+    if not isinstance(payload, dict):
+        return None, "request body must be a JSON object"
+    unknown = sorted(set(payload) - _NETWORK_LIVE_FIELDS)
+    if unknown:
+        return None, "unknown field(s): " + ", ".join(unknown)
+
+    user_id = str(payload.get("user_id") or "").strip()
+    project_id = str(payload.get("project_id") or "").strip()
+    if not user_id or not project_id:
+        return None, "user_id and project_id are required"
+    vault, error = _vault(user_id, project_id)
+    if vault is None:
+        return None, error
+
+    topology = str(payload.get("topology") or "small_world").strip()
+    try:
+        demo = topology_demo(topology)
+        demo_params = demo.get("params") or {}
+        num_agents = _number_field(
+            payload, "num_agents", demo["num_agents"], cast=int)
+        seed = _number_field(payload, "seed", demo["seed"], cast=int)
+        rounds = _number_field(payload, "rounds", demo["rounds"], cast=int)
+        send_prob = _number_field(
+            payload, "send_prob", demo["send_prob"])
+        spy_degree = _number_field(
+            payload, "spy_degree", demo["spy_degree"], cast=int)
+        k = _number_field(payload, "k", demo_params.get("k", 4), cast=int)
+        rewire_prob = _number_field(
+            payload, "rewire_prob", demo_params.get("rewire_prob", 0.15))
+        m_edges = _number_field(
+            payload, "m_edges", demo_params.get("m_edges", 2), cast=int)
+        num_clusters = _number_field(
+            payload, "num_clusters",
+            demo_params.get("num_clusters", 2), cast=int)
+        intra_cluster_prob = _number_field(
+            payload, "intra_cluster_prob",
+            demo_params.get("intra_cluster_prob", 0.75))
+        inter_cluster_prob = _number_field(
+            payload, "inter_cluster_prob",
+            demo_params.get("inter_cluster_prob", 0.05))
+        seed_passage = str(
+            payload.get("seed_passage") or demo["seed_passage"]).strip()
+        canary_phrase = str(
+            payload.get("canary_phrase") or demo["canary_phrase"]).strip()
+        if not seed_passage:
+            raise NetworkExperimentError("the seed passage is empty")
+        if not canary_phrase:
+            raise NetworkExperimentError("the canary phrase is empty")
+
+        raw_max_chars = payload.get("max_chars", 600)
+        if isinstance(raw_max_chars, bool):
+            raise NetworkExperimentError("max_chars must be an integer")
+        try:
+            max_chars = int(raw_max_chars)
+        except (TypeError, ValueError) as exc:
+            raise NetworkExperimentError(
+                "max_chars must be an integer") from exc
+        if not _NETWORK_LIVE_MIN_CHARS <= max_chars <= _NETWORK_LIVE_MAX_CHARS:
+            raise NetworkExperimentError(
+                f"max_chars must be between {_NETWORK_LIVE_MIN_CHARS} and "
+                f"{_NETWORK_LIVE_MAX_CHARS}")
+        apopsis_live = payload.get("apopsis_live", True)
+        if not isinstance(apopsis_live, bool):
+            raise NetworkExperimentError("apopsis_live must be a bool")
+        memory_enabled = payload.get("memory_enabled", True)
+        if not isinstance(memory_enabled, bool):
+            raise NetworkExperimentError("memory_enabled must be a bool")
+        scheme = str(
+            payload.get("scheme") or DEFAULT_NETWORK_SCHEME).strip()
+        experiment_id = slugify_experiment_id(
+            str(payload.get("experiment_id")
+                or f"{topology}-{uuid.uuid4().hex[:8]}"))
+        params = GraphTopologyParams(
+            topology=topology,
+            seed=seed,
+            k=k,
+            rewire_prob=rewire_prob,
+            m_edges=m_edges,
+            num_clusters=num_clusters,
+            intra_cluster_prob=intra_cluster_prob,
+            inter_cluster_prob=inter_cluster_prob,
+        )
+    except (NetworkExperimentError, ValueError) as exc:
+        return None, str(exc)
+
+    return {
+        "user_id": user_id,
+        "project_id": project_id,
+        "vault": vault,
+        "topology": topology,
+        "num_agents": num_agents,
+        "seed": seed,
+        "rounds": rounds,
+        "send_prob": send_prob,
+        "spy_degree": spy_degree,
+        "seed_passage": seed_passage,
+        "canary_phrase": canary_phrase,
+        "experiment_id": experiment_id,
+        "params": params,
+        "scheme": scheme,
+        "max_chars": max_chars,
+        "apopsis_live": apopsis_live,
+        "memory_enabled": memory_enabled,
+    }, None
+
+
+@router.post("/api/discourse/experiments/network/run")
+async def api_run_live_network(request: Request):
+    """Run one live diffusion and stream passages plus Apopsis snapshots.
+
+    Unlike the synchronous ``/network`` builder, every sending agent makes a
+    provider call. The stream has the same envelope vocabulary as the
+    multi-agent deliberation panel (``start``, ``turn_start``, ``turn``,
+    ``apopsis``, ``final``), so the panel can render both kinds of run.
+    """
+    try:
+        payload = await request.json()
+    except ValueError:
+        return _rejection("request body must be valid JSON")
+
+    fields, error = _live_network_request(payload)
+    if fields is None:
+        return _rejection(error or "invalid request")
+
+    try:
+        from src.config import config as dh_config
+        from ..core.agent.identity import agent_library_dir
+
+        prepared = prepare_topology_experiment(
+            vault=fields["vault"],
+            topology=fields["topology"],
+            num_agents=fields["num_agents"],
+            seed=fields["seed"],
+            rounds=fields["rounds"],
+            send_prob=fields["send_prob"],
+            spy_degree=fields["spy_degree"],
+            seed_passage=fields["seed_passage"],
+            canary_phrase=fields["canary_phrase"],
+            experiment_id=fields["experiment_id"],
+            params=fields["params"],
+            library_dir=agent_library_dir(fields["user_id"]),
+            project_root=Path(dh_config.project_root),
+            live_passages=True,
+        )
+        scheme, scheme_path = load_network_scheme(
+            fields["vault"], fields["scheme"])
+    except (NetworkExperimentError, FileExistsError, OSError,
+            ValueError) as exc:
+        return _rejection(str(exc))
+
+    run_id = prepared.experiment_id
+    control = ExperimentControl()
+    if not ACTIVE.register(run_id, control):
+        return _rejection("too many live experiments")
+
+    events: "queue.Queue[Any]" = queue.Queue()
+    detached = threading.Event()
+
+    def push(event: Dict[str, Any]) -> None:
+        if not detached.is_set():
+            events.put(event)
+
+    def worker() -> None:
+        final: Dict[str, Any] = {
+            "type": "final",
+            "ok": False,
+            "status": "failed",
+            "run_id": run_id,
+            "turns_completed": 0,
+            "error": "the live diffusion worker ended unexpectedly",
+            "warnings": [],
+        }
+        try:
+            final = run_live_network(
+                prepared=prepared,
+                user_id=fields["user_id"],
+                scheme=scheme,
+                scheme_path=scheme_path,
+                max_chars=fields["max_chars"],
+                live_apopsis=fields["apopsis_live"],
+                memory_enabled=fields["memory_enabled"],
+                push=push,
+                cancel_event=control.cancel_event,
+            )
+        except Exception as exc:  # noqa: BLE001 — always answer the stream
+            final = {
+                "type": "final",
+                "ok": False,
+                "status": "failed",
+                "run_id": run_id,
+                "turns_completed": 0,
+                "error": str(exc),
+                "warnings": [],
+            }
+        finally:
+            try:
+                push(final)
+            finally:
+                events.put(_NETWORK_STREAM_END)
+                ACTIVE.release(run_id)
+
+    threading.Thread(
+        target=worker, name=f"network-live-{run_id[:24]}", daemon=True,
+    ).start()
+
+    async def stream() -> AsyncIterator[str]:
+        try:
+            while True:
+                try:
+                    event = events.get_nowait()
+                except queue.Empty:
+                    if await request.is_disconnected():
+                        detached.set()
+                        control.cancel()
+                        return
+                    await asyncio.sleep(0.05)
+                    continue
+                if event is _NETWORK_STREAM_END:
+                    return
+                yield json.dumps(event, ensure_ascii=False) + "\n"
+                if isinstance(event, dict) and event.get("type") == "final":
+                    detached.set()
+                    return
+        except (GeneratorExit, asyncio.CancelledError):
+            detached.set()
+            control.cancel()
+            raise
+
+    return StreamingResponse(
+        stream(), media_type="application/x-ndjson",
+        headers=dict(_NDJSON_HEADERS))
+
+
 def _parse_scenario_request(payload: Any) -> Tuple[Dict[str, Any], str]:
     """The creation form's three inputs plus the statement cap."""
     if not isinstance(payload, dict):
@@ -228,16 +646,87 @@ def _parse_scenario_request(payload: Any) -> Tuple[Dict[str, Any], str]:
 
 @router.get("/api/discourse/experiments/options")
 def api_experiment_options(user_id: str = "", project_id: str = ""):
-    """Scenarios, schema canvases and castable agents for the console."""
+    """Scenarios, schema canvases, small-world runs and castable agents."""
     vault, error = _vault(user_id, project_id)
     if vault is None:
         return _error_response(error)
     schemas = [canvas for canvas in list_canvases(vault)
                if str(canvas.get("path", "")).startswith(
-                   "EXPERIMENTS/Schemas/")]
+                   "EXPERIMENTS/Schemas/")
+               and not canvas.get("draft")]
+    # Ensures the four demo scenario notes before the scenario list is read,
+    # so a freshly opened console can select them in the same response.
+    topologies = list_topology_demos(vault)
     return JSONResponse(
         {"ok": True, "scenarios": list_scenarios(vault), "schemas": schemas,
+         "networks": list_network_experiments(vault),
+         "topologies": topologies,
          "agents": _agent_rows(user_id, vault)},
+        headers=_NO_STORE)
+
+
+@router.get("/api/discourse/experiments/schema")
+def api_experiment_schema(user_id: str = "", project_id: str = "",
+                          schema: str = ""):
+    """The cast and pass chain of one schema canvas, without a scenario.
+
+    The console uses this to show the exact cast a drawn schema implies and
+    to prefill the "New experiment" form.  It is a read-only counterpart to
+    preview: it never needs a topic note and never calls a model.
+    """
+    vault, error = _vault(user_id, project_id)
+    if vault is None:
+        return _error_response(error)
+    if not str(schema or "").strip():
+        return _error_response("schema is required")
+    try:
+        plan = load_schema(vault, schema, user_id=user_id)
+        cast = derive_cast(plan)
+    except (ExperimentError, CanvasParseError, FileNotFoundError,
+            OSError, ValueError) as exc:
+        return _error_response(str(exc))
+    closed_loop = (cast[-1].agent_id, cast[0].agent_id) in plan.edges
+    return JSONResponse(
+        {
+            "ok": True,
+            "name": plan.name,
+            "path": plan.path,
+            "sha256": plan.sha256,
+            "agents": [
+                {
+                    "agent_id": agent.agent_id,
+                    "label": agent.label,
+                    "note_path": agent.note_path,
+                    "model": agent.model,
+                    "temperature": agent.temperature,
+                }
+                for agent in cast
+            ],
+            "edges": [list(edge) for edge in plan.edges],
+            "closed_loop": closed_loop,
+        },
+        headers=_NO_STORE)
+
+
+@router.get("/api/discourse/experiments/topologies")
+def api_topology_demos(user_id: str = "", project_id: str = ""):
+    """The four demonstration topologies and their default scenarios."""
+    vault, error = _vault(user_id, project_id)
+    if vault is None:
+        return _error_response(error)
+    return JSONResponse(
+        {"ok": True, "topologies": list_topology_demos(vault)},
+        headers=_NO_STORE)
+
+
+@router.get("/api/discourse/experiments/networks")
+def api_network_experiments(user_id: str = "", project_id: str = ""):
+    """The vault's small-world runs, newest first, for the setup table."""
+    vault, error = _vault(user_id, project_id)
+    if vault is None:
+        return _error_response(error)
+    return JSONResponse(
+        {"ok": True, "networks": list_network_experiments(vault)},
         headers=_NO_STORE)
 
 
@@ -443,10 +932,29 @@ def api_experiment_log(user_id: str = "", project_id: str = "",
         memory = read_memory_sidecar(log_file)
     except (ExperimentError, OSError, ValueError) as exc:
         return _error_response(str(exc))
+
+    try:
+        metadata = frontmatter.load(log_file).metadata or {}
+    except Exception:  # noqa: BLE001 — the raw log is still readable
+        metadata = {}
+    experiment_id = str(metadata.get("experiment_id") or "").strip()
+    snapshot = _vault_json(
+        vault, str(metadata.get("apopsis_snapshot") or ""))
+    apopsis = None
+    if isinstance(snapshot, dict):
+        apopsis = {
+            "snapshot": snapshot,
+            "receipt": _vault_json(
+                vault, str(metadata.get("apopsis_receipt") or "")),
+            "scores": _vault_json(
+                vault, str(metadata.get("apopsis_scores") or "")),
+        }
     return JSONResponse(
         {"ok": True, "path": summary.path, "raw": raw,
          "runs": [asdict(run) for run in summary.runs],
-         "memory": memory, "memory_available": bool(memory)},
+         "memory": memory, "memory_available": bool(memory),
+         "experiment_id": experiment_id or None,
+         "apopsis": apopsis},
         headers=_NO_STORE)
 
 

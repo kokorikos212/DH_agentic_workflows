@@ -2,13 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import { FlaskConical, X } from 'lucide-react';
 import { api } from '../api';
 import type {
+  CreateNetworkExperimentRequest,
   ExperimentAgentSummary,
   ExperimentFinal,
+  ExperimentNetworkSummary,
   ExperimentOptionsResponse,
   ExperimentPreview,
   ExperimentScenarioSummary,
+  ExperimentSchemaAgent,
   ExperimentSchemaSummary,
   ExperimentTurnEvent,
+  TopologyDemoSummary,
+  TopologyDefaults,
 } from '../api';
 import ExperimentLauncher from './ExperimentLauncher';
 import type {
@@ -26,15 +31,42 @@ interface Props {
   project: string;
   onClose: () => void;
   onLog?: (message: string, level?: 'info' | 'warn') => void;
+  /** Load one small-world run into the parent's RDF Topology view. */
+  onOpenNetworkRdf?: (experimentId: string) => void;
+  /** Open one small-world run's Network.canvas in the parent's spatial view. */
+  onOpenNetworkCanvas?: (canvasPath: string) => void;
+  /** Prefill the topology form with the demo selected in the RDF view. */
+  topologyDefaults?: TopologyDefaults | null;
+  /** A tab the parent asks the console to show when it opens. */
+  requestedTab?: ConsoleTab;
+  /** Bumps on every request so the same tab can be re-applied. */
+  requestedTabSeq?: number;
+  /** The schema canvas the user launched from (a saved experiment schema).
+   *  It is selected on open and its cast prefills the new-scenario form. */
+  initialSchemaPath?: string;
 }
 
+export type ConsoleTab =
+  | 'setup' | 'telemetry' | 'turns' | 'logs' | 'reports';
+
 type Phase = 'idle' | 'running' | 'complete' | 'cancelled' | 'failed';
-type Tab = 'setup' | 'telemetry' | 'turns' | 'logs' | 'reports';
+type Tab = ConsoleTab;
 
 function pickFirstValid(
   response: ExperimentOptionsResponse
 ): ExperimentScenarioSummary | null {
   return (response.scenarios ?? []).find(row => !row.error) ?? null;
+}
+
+/** A schema row for a canvas the options endpoint just has not listed yet. */
+function schemaSummaryFor(path: string): ExperimentSchemaSummary {
+  const file = path.split('/').pop() || path;
+  return {
+    name: file.replace(/\.canvas$/i, ''),
+    path,
+    node_count: 0,
+    edge_count: 0,
+  };
 }
 
 /** The experiment console: setup, telemetry terminal and past logs.
@@ -48,14 +80,27 @@ export default function ExperimentConsole({
   project,
   onClose,
   onLog,
+  onOpenNetworkRdf,
+  onOpenNetworkCanvas,
+  topologyDefaults,
+  requestedTab,
+  requestedTabSeq,
+  initialSchemaPath = '',
 }: Props) {
   const [tab, setTab] = useState<Tab>('setup');
   const [scenarios, setScenarios] = useState<ExperimentScenarioSummary[]>([]);
   const [schemas, setSchemas] = useState<ExperimentSchemaSummary[]>([]);
+  const [networks, setNetworks] = useState<ExperimentNetworkSummary[]>([]);
+  const [topologies, setTopologies] = useState<TopologyDemoSummary[]>([]);
   const [agents, setAgents] = useState<ExperimentAgentSummary[]>([]);
   const [optionsError, setOptionsError] = useState<string | null>(null);
+  const [isRefreshingOptions, setIsRefreshingOptions] = useState(false);
   const [scenarioPath, setScenarioPath] = useState('');
   const [schemaPath, setSchemaPath] = useState('');
+  const [schemaCast, setSchemaCast] = useState<ExperimentSchemaAgent[]>([]);
+  const [schemaCastError, setSchemaCastError] = useState<string | null>(null);
+  const [schemaClosedLoop, setSchemaClosedLoop] = useState(false);
+  const [isLoadingSchema, setIsLoadingSchema] = useState(false);
   const [maxChars, setMaxChars] = useState(600);
   const [preview, setPreview] = useState<ExperimentPreview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
@@ -75,6 +120,48 @@ export default function ExperimentConsole({
   const runIdRef = useRef<string | null>(null);
   const previewSeqRef = useRef(0);
 
+  useEffect(() => {
+    if (open && requestedTab) setTab(requestedTab);
+  }, [open, requestedTab, requestedTabSeq]);
+
+  /** Apply one options response. ``preserve`` keeps the current pair when
+   *  it still exists (a manual refresh), instead of resetting to defaults. */
+  const applyOptions = (
+    response: ExperimentOptionsResponse,
+    preserve: boolean,
+  ) => {
+    const nextScenarios = response.scenarios ?? [];
+    let nextSchemas = response.schemas ?? [];
+    // The canvas the user launched from may not have reached the options
+    // response yet (or may be missing for a moment); keep it selectable.
+    if (initialSchemaPath
+        && !nextSchemas.some(row => row.path === initialSchemaPath)) {
+      nextSchemas = [schemaSummaryFor(initialSchemaPath), ...nextSchemas];
+    }
+    setScenarios(nextScenarios);
+    setSchemas(nextSchemas);
+    setNetworks(response.networks ?? []);
+    setTopologies(response.topologies ?? []);
+    setAgents(response.agents ?? []);
+
+    const fallback = pickFirstValid(response);
+    const keptScenario = preserve
+      ? nextScenarios.find(row => row.path === scenarioPath)
+      : null;
+    const scenario = keptScenario ?? fallback;
+    const preferredSchema = initialSchemaPath
+      ? nextSchemas.find(row => row.path === initialSchemaPath)
+      : undefined;
+    const schema = (preserve
+      ? nextSchemas.find(row => row.path === schemaPath)
+      : null) ?? preferredSchema ?? nextSchemas[0];
+    setScenarioPath(scenario?.path ?? '');
+    setSchemaPath(schema?.path ?? '');
+    // A refresh keeps an explicit statement-cap override for the scenario
+    // already selected; switching scenarios resets it from the note.
+    setMaxChars(keptScenario ? maxChars : scenario?.max_chars ?? 600);
+  };
+
   // Load the pickers whenever the console opens for a project.
   useEffect(() => {
     if (!open) return;
@@ -90,15 +177,7 @@ export default function ExperimentConsole({
           );
           return;
         }
-        const nextScenarios = response.scenarios ?? [];
-        const nextSchemas = response.schemas ?? [];
-        setScenarios(nextScenarios);
-        setSchemas(nextSchemas);
-        setAgents(response.agents ?? []);
-        const first = pickFirstValid(response);
-        setScenarioPath(first?.path ?? '');
-        setSchemaPath(nextSchemas[0]?.path ?? '');
-        setMaxChars(first?.max_chars ?? 600);
+        applyOptions(response, false);
       })
       .catch((exc: unknown) => {
         if (!cancelled) {
@@ -108,7 +187,91 @@ export default function ExperimentConsole({
     return () => {
       cancelled = true;
     };
-  }, [open, user, project]);
+    // The selection setters are intentionally not dependencies; only a new
+    // open or a new launch schema should reset the pickers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, user, project, initialSchemaPath]);
+
+  /** Re-read scenarios/schemas, e.g. after the platform agent wrote a
+   *  scenario note while this console was open. */
+  const refreshOptions = async () => {
+    if (isRefreshingOptions) return;
+    setIsRefreshingOptions(true);
+    setOptionsError(null);
+    try {
+      const response = await api.getExperimentOptions(user, project);
+      if (!response.ok) {
+        setOptionsError(
+          response.error ?? 'Could not read the experiment options.'
+        );
+        return;
+      }
+      applyOptions(response, true);
+    } catch (exc: unknown) {
+      setOptionsError(exc instanceof Error ? exc.message : String(exc));
+    } finally {
+      setIsRefreshingOptions(false);
+    }
+  };
+
+  // The schema owns the cast; fetch it whenever the selection changes. The
+  // "New experiment" form uses it to avoid asking the user to re-pick the
+  // same agents from the whole library.
+  useEffect(() => {
+    if (!open || !schemaPath) {
+      setSchemaCast([]);
+      setSchemaCastError(null);
+      setSchemaClosedLoop(false);
+      setIsLoadingSchema(false);
+      return;
+    }
+    let cancelled = false;
+    setIsLoadingSchema(true);
+    setSchemaCastError(null);
+    setSchemaClosedLoop(false);
+    setSchemaCast([]);
+    api
+      .getExperimentSchema(user, project, schemaPath)
+      .then(response => {
+        if (cancelled) return;
+        if (!response.ok) {
+          setSchemaCastError(
+            response.error ?? 'Could not read the schema cast.'
+          );
+          return;
+        }
+        setSchemaCast(response.agents ?? []);
+        setSchemaClosedLoop(!!response.closed_loop);
+      })
+      .catch((exc: unknown) => {
+        if (!cancelled) {
+          setSchemaCastError(
+            exc instanceof Error ? exc.message : String(exc)
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingSchema(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, user, project, schemaPath]);
+
+  // A topology chosen in the RDF view supplies the relevant default scenario
+  // for the one-lap form too, not only for the topology form.
+  useEffect(() => {
+    const path = topologyDefaults?.scenario_path;
+    if (!path) return;
+    const title = topologyDefaults?.scenario_title || path;
+    setScenarios(previous => (
+      previous.some(row => row.path === path)
+        ? previous
+        : [...previous, { title, path, max_chars: 600 }]
+    ));
+    setScenarioPath(path);
+    setMaxChars(600);
+  }, [topologyDefaults]);
 
   // Re-validate the pair, debounced. A stale response never overwrites a
   // newer one; the sequence ref is what makes that true.
@@ -262,6 +425,43 @@ export default function ExperimentConsole({
     } catch (exc) {
       const message = exc instanceof Error ? exc.message : String(exc);
       onLog?.(`Binding note failed: ${message}`, 'warn');
+      return { ok: false, error: message };
+    }
+  };
+
+  const generateTopology = async (
+    request: CreateNetworkExperimentRequest
+  ): Promise<ScenarioResult & { experiment_id?: string }> => {
+    try {
+      const result = await api.createNetworkExperiment(user, project, request);
+      if (!result.ok || !result.experiment_id) {
+        const message = result.error ?? 'Could not create the topology run.';
+        onLog?.(`Topology run failed: ${message}`, 'warn');
+        return { ok: false, error: message };
+      }
+      const experimentId = result.experiment_id;
+      const createdScenario = result.scenario_path;
+      if (createdScenario) {
+        const demo = topologies.find(
+          row => row.topology === request.topology);
+        setScenarios(previous => (
+          previous.some(row => row.path === createdScenario)
+            ? previous
+            : [...previous, {
+                title: demo?.scenario_title ?? request.topology,
+                path: createdScenario,
+                max_chars: 600,
+              }]
+        ));
+        setScenarioPath(createdScenario);
+        setMaxChars(600);
+      }
+      onLog?.(`Topology run ${experimentId} created.`);
+      onOpenNetworkRdf?.(experimentId);
+      return { ok: true, experiment_id: experimentId };
+    } catch (exc) {
+      const message = exc instanceof Error ? exc.message : String(exc);
+      onLog?.(`Topology run failed: ${message}`, 'warn');
       return { ok: false, error: message };
     }
   };
@@ -448,6 +648,16 @@ export default function ExperimentConsole({
               <ExperimentLauncher
                 scenarios={scenarios}
                 schemas={schemas}
+                networks={networks}
+                topologies={topologies}
+                topologyDefaults={topologyDefaults ?? null}
+                initialMode={initialSchemaPath ? 'new' : 'existing'}
+                schemaCast={schemaCast}
+                schemaCastError={schemaCastError}
+                schemaClosedLoop={schemaClosedLoop}
+                isLoadingSchema={isLoadingSchema}
+                onRefreshOptions={() => void refreshOptions()}
+                isRefreshingOptions={isRefreshingOptions}
                 agents={agents}
                 scenarioPath={scenarioPath}
                 schemaPath={schemaPath}
@@ -473,6 +683,13 @@ export default function ExperimentConsole({
                 onCreateOverview={() => void createOverview()}
                 onCreateScenario={createScenario}
                 onBindAgent={bindAgent}
+                onOpenNetworkRdf={onOpenNetworkRdf}
+                onOpenNetworkCanvas={onOpenNetworkCanvas}
+                onGenerateTopology={generateTopology}
+                onScenarioChange={path => {
+                  setScenarioPath(path);
+                  setMaxChars(600);
+                }}
                 onRevealScenarios={() => void revealVaultFolder('Senarios')}
                 onRevealSchemas={() => void revealVaultFolder('Schemas')}
                 disabled={phase === 'running'}

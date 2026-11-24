@@ -707,35 +707,22 @@ def _resolve_client(
     model: Optional[str],
     provider: Optional[str],
 ) -> Tuple[Any, str, str]:
-    from src.auth_keys import resolve_api_key, resolve_llm_provider
-    from src.config import config
+    from src.llm import (
+        LLMConfigurationError, build_chat_client, resolve_llm_target,
+    )
 
-    provider = (provider or resolve_llm_provider(user_id)
-                or config.llm_provider or "deepseek")
-    resolved_model = model or config.llm_model or "deepseek-chat"
-    if provider == "hf" and resolved_model == "deepseek-chat":
-        resolved_model = "Qwen/Qwen2.5-72B-Instruct"
+    target = resolve_llm_target(user_id, model or "", provider=provider or "")
     if client is not None:
-        return client, resolved_model, provider
+        return client, target.model, target.provider
 
-    if provider == "hf":
-        active_key = resolve_api_key(user_id, "HF_TOKEN") or config.llm_api_key
-    else:
-        active_key = (resolve_api_key(user_id, "DEEPSEEK_KEY")
-                      or config.llm_api_key)
-    if not active_key:
+    try:
+        # The assistant is a one-shot, low-latency caller: no retries, and
+        # a short timeout so a stalled endpoint cannot block the editor.
+        built = build_chat_client(target, timeout=60.0, max_retries=0)
+    except LLMConfigurationError as exc:
         raise RuntimeError(
-            "No API key is configured for the SPARQL assistant. Save a "
-            "DeepSeek key in the Client Key Enclave first.")
-    base_url = config.llm_base_url or (
-        "https://api-inference.huggingface.co/v1" if provider == "hf"
-        else "https://api.deepseek.com")
-
-    import openai
-
-    return (openai.OpenAI(api_key=active_key, base_url=base_url,
-                          timeout=60.0, max_retries=0),
-            resolved_model, provider)
+            f"{exc} Save one in the Client Key Enclave first.") from exc
+    return built, target.model, target.provider
 
 
 def _chat(client, model: str, messages: List[Dict[str, str]]) -> str:

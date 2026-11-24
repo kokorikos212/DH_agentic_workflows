@@ -1,8 +1,9 @@
 """Conversational agent endpoints, dispatched through the ToolRegistry.
 
-The DeepSeek loop is unchanged in behavior: DH pipeline tools (via its tool
-map) plus every registered studio tool, with the same reply/tool_calls JSON
-shapes the SPA expects.
+The tool loop targets any OpenAI-compatible endpoint (the lab's self-hosted
+vLLM servers by default): DH pipeline tools (via its tool map) plus every
+registered studio tool, with the same reply/tool_calls JSON shapes the SPA
+expects.
 """
 
 import json
@@ -258,7 +259,10 @@ def _stream_completion(client: Any, kwargs: Dict[str, Any],
             text = getattr(delta, "content", None)
             if text:
                 content.append(text)
-            thought = getattr(delta, "reasoning_content", None)
+            # DeepSeek names the chain-of-thought ``reasoning_content``;
+            # vLLM serves Qwen 3.x under ``reasoning``.  Read both.
+            thought = (getattr(delta, "reasoning_content", None)
+                       or getattr(delta, "reasoning", None))
             if thought:
                 reasoning.append(thought)
             for fragment in getattr(delta, "tool_calls", None) or []:
@@ -358,7 +362,7 @@ def _run_agent(payload: Dict[str, Any],
                pause_event: Optional[threading.Event] = None,
                resume: Optional[agent_runs.PausedRun] = None,
                ) -> Dict[str, Any]:
-    """Run the DeepSeek tool loop and record one telemetry cell.
+    """Run the LLM tool loop and record one telemetry cell.
 
     The JSON endpoint and the streaming endpoint share this function. The
     collector is bound to the current thread for the duration, so parliament
@@ -377,8 +381,7 @@ def _run_agent(payload: Dict[str, Any],
     the model is asked for its next step — so this is the same process
     continuing, not a new prompt that only remembers the transcript.
     """
-    from src.auth_keys import resolve_api_key, resolve_llm_provider  # DH
-    from src.config import config  # Digital_Humanities
+    from src.llm import build_chat_client, resolve_llm_target  # DH
     from src.pipeline import _build_tool_map  # Digital_Humanities
     from src.tools import ALL_TOOL_DEFINITIONS, filter_tool_definitions  # DH
 
@@ -443,32 +446,19 @@ def _run_agent(payload: Dict[str, Any],
                     "(context: corpus=%d chars, ttl=%d chars)",
                     message[:120], len(history), user_id, len(corpus), len(ttl))
 
-        provider = (resolve_llm_provider(user_id) or config.llm_provider
-                    or "deepseek")
-        model = config.llm_model or "deepseek-chat"
-        if provider == "hf" and model == "deepseek-chat":
-            model = "Qwen/Qwen2.5-72B-Instruct"
-        active_key = (
-            resolve_api_key(user_id, "HF_TOKEN") or config.llm_api_key
-            if provider == "hf"
-            else resolve_api_key(user_id, "DEEPSEEK_KEY") or config.llm_api_key
-        )
-        if not active_key:
-            error = ("No API key configured for the agent. Save a DeepSeek "
-                     "key in the Client Key Enclave (Screen 1) first.")
+        target = resolve_llm_target(user_id)
+        provider = target.provider
+        model = target.model
+        if not target.configured:
+            error = (f"No {target.key_label} configured for the agent. Save "
+                     "one in the Client Key Enclave (Screen 1) first.")
             collector.emit(TelemetryType.ERROR, "Agent unavailable",
                            {"error": error})
             collector.finish("failed")
             return _result(collector, ok=False, error=error, tool_calls=[],
                            telemetry=[])
 
-        import openai
-        client = openai.OpenAI(
-            api_key=active_key,
-            base_url=config.llm_base_url
-            or ("https://api-inference.huggingface.co/v1" if provider == "hf"
-                else "https://api.deepseek.com"),
-        )
+        client = build_chat_client(target)
 
         tool_defs = (filter_tool_definitions(set()) or ALL_TOOL_DEFINITIONS) \
             + TOOL_REGISTRY.get_definitions()
@@ -504,6 +494,8 @@ def _run_agent(payload: Dict[str, Any],
                 "history_turns": len(history),
                 "model": model,
                 "provider": provider,
+                "profile": target.profile,
+                "base_url": target.base_url,
             })
 
         def execute_tool(tool_call: _StreamedToolCall,
@@ -690,9 +682,11 @@ def _run_agent(payload: Dict[str, Any],
                     "tool_calls": len(tool_calls or []),
                 })
             # DeepSeek's reasoner exposes its chain-of-thought separately;
-            # chat models sometimes state a plan alongside their tool calls.
-            # Either is shown as a thought, never invented.
-            reasoning = getattr(response_message, "reasoning_content", None)
+            # vLLM serves Qwen 3.x under ``reasoning``; chat models sometimes
+            # state a plan alongside their tool calls.  Either is shown as a
+            # thought, never invented.
+            reasoning = (getattr(response_message, "reasoning_content", None)
+                         or getattr(response_message, "reasoning", None))
             if reasoning:
                 collector.emit(TelemetryType.THOUGHT, "Model reasoning",
                                {"text": reasoning})
@@ -809,9 +803,10 @@ def _run_agent_recording_files(
 
 @router.post("/api/agent")
 def api_agent(payload: Dict[str, Any] = Body(...)):
-    """Conversational agent backed by the real DeepSeek API, with tool-calling
-    over the Digital_Humanities pipeline tool map (the same tools the
-    agentic synthesis loop uses) plus the studio ToolRegistry.
+    """Conversational agent backed by the configured OpenAI-compatible
+    provider (the lab's Qwen server by default), with tool-calling over the
+    Digital_Humanities pipeline tool map (the same tools the agentic
+    synthesis loop uses) plus the studio ToolRegistry.
 
     The response also carries the run's telemetry cell (``cell_id`` and
     ``events``) for clients that do not stream, and the files the run wrote

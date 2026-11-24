@@ -92,20 +92,77 @@ export interface WorkflowGraphNode {
   model: string;
   /** Full note body (profile + system-prompt block) shown in the inspector. */
   systemPrompt: string;
+  /** Optional node colour; small-world runs use it for Louvain clusters. */
+  color?: string;
 }
 
-/** A directed data-flow edge, derived from an `outputs` wikilink. */
+/** A directed edge: an `outputs` wikilink or a small-world neighbour link. */
 export interface WorkflowGraphEdge {
   from: string;
   to: string;
   arrows: 'to';
-  label: 'passesOutputTo';
+  label: 'passesOutputTo' | 'linkedTo';
+  /** Bridge/shortcut edges are drawn in the warning colour. */
+  color?: string;
+}
+
+/** One topology demonstration offered by the RDF dropdown and setup form. */
+export interface TopologyDemoSummary {
+  topology: 'line' | 'small_world' | 'scale_free' | 'modular';
+  label: string;
+  title: string;
+  analog: string;
+  description: string;
+  num_agents: number;
+  rounds: number;
+  send_prob: number;
+  spy_degree: number;
+  seed: number;
+  seed_passage: string;
+  canary_phrase: string;
+  scenario_path: string;
+  scenario_title: string;
+  scenario_topic: string;
+  params: Record<string, number | string>;
+}
+
+/** The subset carried by a preview graph for prefilling the setup form. */
+export type TopologyDefaults =
+  Omit<TopologyDemoSummary, 'scenario_topic'>
+  & { scheme?: string };
+
+/** Run metrics carried beside a small-world RDF payload. */
+export interface ExperimentNetworkGraphMeta {
+  experiment_id: string;
+  topology?: string;
+  topology_label?: string;
+  kind?: 'run' | 'preview';
+  nodes: number;
+  edges: number;
+  clusters: number;
+  rounds: number;
+  final_coverage: number | null;
+  metrics: Record<string, unknown>;
+  params?: Record<string, unknown>;
+  log_path?: string | null;
+  seed_passage?: string | null;
+  canary_phrase?: string | null;
+  scenario_path?: string | null;
+  scenario_title?: string | null;
+  analog?: string | null;
+  description?: string | null;
+  defaults?: TopologyDefaults;
+  canvas_path: string;
+  manifest_path: string;
+  /** Palette entries for the RDF legend. */
+  legend?: Array<{ color: string; label: string }>;
 }
 
 export interface WorkflowGraphResponse {
   ok: boolean;
   nodes: WorkflowGraphNode[];
   edges: WorkflowGraphEdge[];
+  network?: ExperimentNetworkGraphMeta;
   error?: string;
 }
 
@@ -118,6 +175,8 @@ export interface ObsidianCanvasSummary {
   edge_count: number;
   /** Set when the file exists but could not be read as a canvas. */
   error?: string;
+  /** A generated temporary schema, not yet saved as an experiment. */
+  draft?: boolean;
 }
 
 export type ObsidianCanvasSide = 'top' | 'right' | 'bottom' | 'left';
@@ -167,6 +226,23 @@ export interface ObsidianCanvasListResponse {
   ok: boolean;
   canvases?: ObsidianCanvasSummary[];
   error?: string;
+}
+
+/** Result of materializing drawn connections as a draft schema canvas. */
+export interface CanvasSchemaResponse {
+  ok: boolean;
+  path?: string;
+  nodes?: number;
+  edges?: number;
+  error?: string;
+}
+
+/** Result of promoting a temporary draft into an experiment schema. */
+export interface CanvasSchemaSaveResponse extends CanvasSchemaResponse {
+  /** Agent cards incident to at least one saved connection. */
+  active_agents?: number;
+  /** True when a previously generated schema was replaced. */
+  overwritten?: boolean;
 }
 
 export interface ObsidianCanvasResponse {
@@ -664,6 +740,8 @@ export interface DeliberationTurnTiming {
 export interface DeliberationTurnRecord {
   turn: DeliberationTurn;
   timing?: Partial<DeliberationTurnTiming>;
+  /** A live network turn's retrieval trace; deliberation reads run.json. */
+  retrievals?: DeliberationMemoryRetrieval[];
 }
 
 /** First event of a deliberation stream: the resolved configuration and the
@@ -859,6 +937,7 @@ export interface ApopsisLiveSnapshot {
   quality_mean: number | null;
   scored_positions: number;
   unmatched: unknown[];
+  warnings?: string[];
   artifacts?: Record<string, string>;
 }
 
@@ -934,6 +1013,77 @@ export interface DeliberationHandlers {
   /** One live Apopsis snapshot, after each committed turn and at settle. */
   onApopsis?: (event: ApopsisLiveEvent) => void;
   onFinal?: (final: DeliberationFinal) => void;
+}
+
+// ── Network diffusion live stream ──────────────────────────────────────────
+
+/** The live diffusion form, including the scheme the run is prefilled with. */
+export interface NetworkDiffusionRequest {
+  topology: string;
+  num_agents: number;
+  seed: number;
+  rounds: number;
+  send_prob: number;
+  spy_degree: number;
+  seed_passage: string;
+  canary_phrase: string;
+  scheme: string;
+  max_chars: number;
+  apopsis_live?: boolean;
+  memory_enabled?: boolean;
+  experiment_id?: string;
+  k?: number;
+  rewire_prob?: number;
+  m_edges?: number;
+  num_clusters?: number;
+  intra_cluster_prob?: number;
+  inter_cluster_prob?: number;
+}
+
+/** Start envelope: the deliberation shape plus the topology run metadata. */
+export interface NetworkDiffusionStart extends DeliberationStart {
+  experiment_id?: string;
+  topology?: string;
+  topology_label?: string;
+  nodes?: number;
+  edges?: number;
+  rounds?: number;
+  send_prob?: number;
+  spy_degree?: number;
+  seed_passage?: string;
+  canary_phrase?: string;
+}
+
+/** Terminal envelope: the deliberation final plus the created run's paths. */
+export interface NetworkDiffusionFinal extends DeliberationFinal {
+  experiment_id?: string;
+  log_path?: string;
+  duration_ms?: number;
+  apopsis?: {
+    acceptance_mean: number | null;
+    quality_mean: number | null;
+    scored_positions: number;
+    snapshot_path: string;
+  } | null;
+  summary?: {
+    nodes: number;
+    edges: number;
+    rounds: number;
+    final_coverage: number;
+    informed: number;
+    subject_total: number;
+    messages: number;
+    provider_calls: number;
+  };
+}
+
+/** Callbacks for the live diffusion stream; event shapes are the panel's. */
+export interface NetworkDiffusionHandlers {
+  onStart?: (start: NetworkDiffusionStart) => void;
+  onTurnStart?: (event: DeliberationTurnStart) => void;
+  onTurn?: (record: DeliberationTurnRecord) => void;
+  onApopsis?: (event: ApopsisLiveEvent) => void;
+  onFinal?: (final: NetworkDiffusionFinal) => void;
 }
 
 /** A roster and turn plan resolved before any run exists.
@@ -1638,6 +1788,96 @@ export interface ExperimentSchemaSummary {
   error?: string;
 }
 
+/** One cast member implied by a schema canvas. */
+export interface ExperimentSchemaAgent {
+  agent_id: string;
+  label: string;
+  note_path: string;
+  model: string;
+  temperature?: number | null;
+}
+
+/** The cast and pass chain of a schema, independent of a scenario. */
+export interface ExperimentSchemaDetailResponse {
+  ok: boolean;
+  name?: string;
+  path?: string;
+  sha256?: string;
+  agents?: ExperimentSchemaAgent[];
+  edges?: string[][];
+  closed_loop?: boolean;
+  error?: string;
+}
+
+/** One small-world run under `EXPERIMENTS/Networks`. */
+export interface ExperimentNetworkSummary {
+  experiment_id: string;
+  path: string;
+  manifest_path: string;
+  canvas_path: string;
+  topology: string;
+  topology_label: string;
+  scenario_path: string | null;
+  scenario_title: string | null;
+  nodes: number;
+  edges: number;
+  shortcuts: number;
+  clusters: number;
+  clustering: number | null;
+  average_shortest_path: number | null;
+  diameter: number | null;
+  rounds: number;
+  send_prob: number | null;
+  final_coverage: number | null;
+  generated_at: string | null;
+  log_path?: string | null;
+  error?: string;
+}
+
+/** Body of the setup form's "Generate & view" action. */
+export interface CreateNetworkExperimentRequest {
+  topology: string;
+  num_agents: number;
+  seed: number;
+  rounds: number;
+  send_prob: number;
+  spy_degree: number;
+  seed_passage: string;
+  canary_phrase: string;
+  experiment_id?: string;
+  k?: number;
+  rewire_prob?: number;
+  m_edges?: number;
+  num_clusters?: number;
+  intra_cluster_prob?: number;
+  inter_cluster_prob?: number;
+}
+
+export interface CreateNetworkExperimentResponse {
+  ok: boolean;
+  error?: string;
+  experiment_id?: string;
+  path?: string;
+  canvas_path?: string;
+  scenario_path?: string;
+  topology?: string;
+  log_path?: string;
+  apopsis?: {
+    acceptance_mean: number | null;
+    quality_mean: number | null;
+    scored_positions: number;
+    snapshot_path: string;
+  } | null;
+  summary?: {
+    nodes: number;
+    edges: number;
+    shortcuts: number;
+    clustering: number;
+    rounds: number;
+    final_coverage: number;
+  };
+}
+
 /** One persona the experiment form can cast, with its archive footprint.
  *  `source` says where the prompt lives; a library-only agent reports
  *  `in_vault: false` and needs a binding note before a schema can use it. */
@@ -1656,6 +1896,8 @@ export interface ExperimentOptionsResponse {
   error?: string;
   scenarios: ExperimentScenarioSummary[];
   schemas: ExperimentSchemaSummary[];
+  networks: ExperimentNetworkSummary[];
+  topologies: TopologyDemoSummary[];
   agents: ExperimentAgentSummary[];
 }
 
@@ -1830,6 +2072,14 @@ export interface ExperimentLogDetail {
   memory?: ExperimentMemoryEntry[];
   /** False when the run predates memory traces (no sidecar file). */
   memory_available?: boolean;
+  /** The network run this log belongs to, when the log names one. */
+  experiment_id?: string | null;
+  /** The saved Apopsis snapshot and round-trip artifacts for a network run. */
+  apopsis?: {
+    snapshot?: ApopsisLiveSnapshot;
+    receipt?: DeliberationApopsisReceipt;
+    scores?: DeliberationApopsisScores;
+  } | null;
 }
 
 /** One branching report row. `path` is the opaque handle the viewer
@@ -1996,6 +2246,77 @@ async function streamDeliberation(
   return final;
 }
 
+/** Read one live network diffusion's NDJSON stream.
+ *
+ * The envelopes intentionally match the multi-agent monitor's vocabulary, so
+ * the same turn cards and live Apopsis view render both kinds of run. A
+ * request refused before the graph is built is a single `final` with
+ * `ok: false`, which keeps progress and rejection on one parser. */
+async function streamNetworkDiffusion(
+  body: Record<string, unknown>,
+  handlers: NetworkDiffusionHandlers,
+  signal?: AbortSignal
+): Promise<NetworkDiffusionFinal> {
+  const path = '/api/discourse/experiments/network/run';
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(`API ${res.status} on ${path}`);
+  }
+  if (!res.body) {
+    throw new Error('this browser cannot read a response stream');
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let final: NetworkDiffusionFinal | null = null;
+
+  const consume = (line: string) => {
+    const text = line.trim();
+    if (!text) return;
+    const envelope = JSON.parse(text) as
+      | NetworkDiffusionStart
+      | DeliberationTurnStart
+      | (DeliberationTurnRecord & { type: 'turn'; run_id: string })
+      | ApopsisLiveEvent
+      | NetworkDiffusionFinal;
+    if (envelope.type === 'start') {
+      handlers.onStart?.(envelope);
+    } else if (envelope.type === 'turn_start') {
+      handlers.onTurnStart?.(envelope);
+    } else if (envelope.type === 'turn') {
+      handlers.onTurn?.(envelope);
+    } else if (envelope.type === 'apopsis') {
+      handlers.onApopsis?.(envelope);
+    } else if (envelope.type === 'final') {
+      final = envelope;
+      handlers.onFinal?.(envelope);
+    }
+  };
+
+  for (;;) {
+    const { value, done } = await reader.read();
+    buffer += decoder.decode(value, { stream: !done });
+    let newline = buffer.indexOf('\n');
+    while (newline >= 0) {
+      consume(buffer.slice(0, newline));
+      buffer = buffer.slice(newline + 1);
+      newline = buffer.indexOf('\n');
+    }
+    if (done) break;
+  }
+  consume(buffer);
+  if (!final) {
+    throw new Error('the diffusion stream ended without a final envelope');
+  }
+  return final;
+}
+
 /** Read one experiment NDJSON stream: `start`, `append` per log chunk,
  *  `phase`/`turn` progress, ending with one `final`.
  *
@@ -2083,12 +2404,22 @@ export const api = {
   /** Load this project's Obsidian workflow vault as a Vis.js graph.
    *
    *  Each agent node carries the full note body as `systemPrompt`, so the
-   *  inspector needs no second request when a node is selected. */
-  workflowGraph: async (userId: string, projectId: string) => {
+   *  inspector needs no second request when a node is selected. Pass
+   *  `experiment` to load one small-world run instead, or `topology` to load
+   *  a read-only demo preview; both carry a `network` metadata block and
+   *  `linkedTo` neighbour edges. */
+  workflowGraph: async (
+    userId: string,
+    projectId: string,
+    experiment?: string,
+    topology?: string
+  ) => {
     const query = new URLSearchParams({
       user_id: userId,
       project_id: projectId,
     });
+    if (experiment) query.set('experiment', experiment);
+    if (topology) query.set('topology', topology);
     const res = await fetch(`/api/discourse/workflow-graph?${query}`);
     if (!res.ok) {
       throw new Error(`API ${res.status} on /api/discourse/workflow-graph`);
@@ -2130,6 +2461,45 @@ export const api = {
     }
     return (await res.json()) as ObsidianCanvasResponse;
   },
+
+  /** Write the current agent connections as a temporary schema canvas.
+   *
+   *  The backend keeps only agent file cards and agent-to-agent edges and
+   *  writes a marked draft under ``EXPERIMENTS/Schemas/draft-<canvas>.canvas``;
+   *  it is safe to overwrite and is never a user-authored schema. */
+  saveCanvasSchema: (
+    userId: string,
+    projectId: string,
+    canvas: string,
+    edges: ObsidianCanvasEdge[]
+  ) =>
+    post<CanvasSchemaResponse>('/api/discourse/canvas-schema', {
+      user_id: userId,
+      project_id: projectId,
+      canvas,
+      edges,
+    }),
+
+  /** Promote a temporary draft to a durable experiment schema.
+   *
+   *  The backend keeps only the active cast — agents incident to at least one
+   *  connection — under ``EXPERIMENTS/Schemas/<name>.canvas``. A generated
+   *  schema can be replaced with ``overwrite``; a hand-authored canvas with
+   *  the same name is never touched. */
+  saveExperimentSchema: (
+    userId: string,
+    projectId: string,
+    draft: string,
+    name: string,
+    overwrite = false
+  ) =>
+    post<CanvasSchemaSaveResponse>('/api/discourse/canvas-schema/save', {
+      user_id: userId,
+      project_id: projectId,
+      draft,
+      name,
+      overwrite,
+    }),
 
   /** Persist an edited persona prompt into the agent's Markdown note.
    *
@@ -2685,6 +3055,61 @@ export const api = {
     fetch(
       `/api/discourse/experiments/options?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}`
     ).then(r => r.json()) as Promise<ExperimentOptionsResponse>,
+
+  /** The cast and pass chain of one schema canvas, without a scenario. */
+  getExperimentSchema: (
+    userId: string,
+    projectId: string,
+    schema: string
+  ) =>
+    fetch(
+      `/api/discourse/experiments/schema?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}&schema=${encodeURIComponent(schema)}`
+    ).then(r => r.json()) as Promise<ExperimentSchemaDetailResponse>,
+
+  /** List the vault's small-world runs, newest first. */
+  listNetworkExperiments: (userId: string, projectId: string) =>
+    fetch(
+      `/api/discourse/experiments/networks?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}`
+    ).then(r => r.json()) as Promise<{
+    ok: boolean;
+    error?: string;
+    networks: ExperimentNetworkSummary[];
+  }>,
+
+  /** List the four demonstration topologies and their default scenarios. */
+  listTopologyDemos: (userId: string, projectId: string) =>
+    fetch(
+      `/api/discourse/experiments/topologies?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}`
+    ).then(r => r.json()) as Promise<{
+    ok: boolean;
+    error?: string;
+    topologies: TopologyDemoSummary[];
+  }>,
+
+  /** Build and write one topology run from the setup form. */
+  createNetworkExperiment: (
+    userId: string,
+    projectId: string,
+    request: CreateNetworkExperimentRequest
+  ) =>
+    post<CreateNetworkExperimentResponse>(
+      '/api/discourse/experiments/network',
+      { user_id: userId, project_id: projectId, ...request }
+    ),
+
+  /** Start a live diffusion and read real passages plus live Apopsis. */
+  startNetworkDiffusion: (
+    userId: string,
+    projectId: string,
+    request: NetworkDiffusionRequest,
+    handlers: NetworkDiffusionHandlers,
+    signal?: AbortSignal
+  ): Promise<NetworkDiffusionFinal> =>
+    streamNetworkDiffusion(
+      { user_id: userId, project_id: projectId, ...request },
+      handlers,
+      signal
+    ),
 
   /** Validate the scenario/schema pair and describe the pass chain. */
   previewExperiment: (

@@ -2565,11 +2565,20 @@ export default function App() {
     telemetryLine('In-memory rdflib SPARQL execution layer active.'),
     telemetryLine('Namespace Color Tokens: ibis:Issue(#F59E0B), ibis:Position(#10B981), ibis:rebuts(#EF4444), skos:Concept(#8B5CF6), schema:Person(#0EA5E9), schema:Organization(#14B8A6), aif:supports/ibis:endorses(#10B981).')
   ]);
-  const [isTelemetryOpen, setIsTelemetryOpen] = useState<boolean>(true);
+  // The global dock starts rolled up; the footer bar opens it on any screen.
+  const [isTelemetryOpen, setIsTelemetryOpen] = useState<boolean>(false);
+  const telemetryDockRef = useRef<HTMLDivElement | null>(null);
 
   const addLog = (msg: string, level: LogLevel = 'info') => {
     setTelemetryLogs(prev => [...prev.slice(-30), telemetryLine(msg, level)]);
   };
+
+  // A dock that is open should follow the newest line without stealing focus.
+  useEffect(() => {
+    if (!isTelemetryOpen) return;
+    const dock = telemetryDockRef.current;
+    if (dock) dock.scrollTop = dock.scrollHeight;
+  }, [isTelemetryOpen, telemetryLogs]);
 
   // Listen for Vis.js messages from iframe
   useEffect(() => {
@@ -3439,7 +3448,7 @@ export default function App() {
           and graph canvas use the whole viewport instead of being boxed into
           1280px. The gutter is kept at 8–12px rather than removed entirely, so
           cards never touch the window edge. */}
-      <main className="flex-1 flex flex-col px-2 py-2 md:px-3 md:py-3 w-full gap-5">
+      <main className="flex-1 flex flex-col px-2 pt-2 pb-14 md:px-3 md:pt-3 md:pb-14 w-full gap-5">
 
         {/* ========================================================================= */}
         {/* SCREEN 1: Workspace Gateway & API Vault (64209d055ec247849a89b203b74418af) */}
@@ -4877,32 +4886,6 @@ export default function App() {
               )}
             </div>
 
-            {/* Telemetry */}
-            <div className="bg-slate-950 border border-slate-800 rounded-xl overflow-hidden">
-              <button
-                onClick={() => setIsTelemetryOpen(!isTelemetryOpen)}
-                className="w-full bg-slate-900/80 px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-slate-300"
-              >
-                <div className="flex items-center gap-2">
-                  <Terminal className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Telemetry Dock & Pipeline Logs</span>
-                </div>
-                {isTelemetryOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-              </button>
-
-              {isTelemetryOpen && (
-                <div
-                  title="Drag the bottom-right corner to resize"
-                  className="p-3 bg-slate-950 border-t border-slate-800 font-mono text-[11px] text-slate-400 space-y-1 min-h-24 max-h-[26rem] overflow-y-auto resize-y"
-                >
-                  {telemetryLogs.map((log, i) => (
-                    <div key={i} className={LOG_LEVEL_CLASS[log.level]}>
-                      <span className="text-blue-400">&gt;</span> [{log.at}] {log.msg}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
           </div>
         )}
 
@@ -6266,20 +6249,66 @@ export default function App() {
         )}
       </main>
 
-      {/* Persistent Bottom Bar */}
-      <footer className="h-10 border-t border-slate-800 bg-slate-900/60 px-5 flex items-center justify-between text-[11px] text-slate-400 font-mono">
-        <div className="flex items-center gap-3">
-          <span className="flex items-center gap-1.5 text-emerald-400">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-            Authentic Talos Engine Online
+      {/* Persistent Bottom Bar — the telemetry dock occupies the last line on
+          every screen and expands upward from it. */}
+      <footer className="fixed bottom-0 left-0 right-0 z-40 border-t border-slate-800 bg-slate-900/95 backdrop-blur font-mono text-[11px] text-slate-400">
+        {isTelemetryOpen && (
+          <div
+            ref={telemetryDockRef}
+            id="telemetry-dock"
+            role="region"
+            aria-label="Telemetry and pipeline logs"
+            className="absolute bottom-full left-0 right-0 max-h-[38vh] overflow-y-auto border-t border-slate-700 bg-slate-950/95 px-5 py-2.5 shadow-2xl shadow-slate-950/60 space-y-1"
+          >
+            <div className="flex items-center gap-2 pb-1 text-slate-500">
+              <Terminal className="h-3 w-3 text-emerald-400" />
+              <span className="uppercase tracking-wide">
+                Telemetry Dock &amp; Pipeline Logs
+              </span>
+              <span className="text-slate-600">·</span>
+              <span>{telemetryLogs.length} entries</span>
+            </div>
+            {telemetryLogs.map((log, i) => (
+              <div key={i} className={LOG_LEVEL_CLASS[log.level]}>
+                <span className="text-blue-400">&gt;</span> [{log.at}] {log.msg}
+              </div>
+            ))}
+          </div>
+        )}
+        <button
+          type="button"
+          id="telemetry-dock-toggle"
+          onClick={() => setIsTelemetryOpen(previous => !previous)}
+          aria-expanded={isTelemetryOpen}
+          aria-controls="telemetry-dock"
+          title={isTelemetryOpen
+            ? 'Collapse the telemetry dock'
+            : 'Open the telemetry dock and pipeline logs'}
+          className="flex h-10 w-full items-center justify-between gap-3 px-5 text-left transition-colors hover:bg-slate-800/40 cursor-pointer"
+        >
+          <span className="flex min-w-0 items-center gap-3">
+            <span className="flex shrink-0 items-center gap-1.5 text-emerald-400">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              Authentic Talos Engine Online
+            </span>
+            <span className="shrink-0 text-slate-600">|</span>
+            <span className="min-w-0 truncate">
+              Vis.js / PyVis + in-memory rdflib SPARQL Layer
+            </span>
           </span>
-          <span className="text-slate-600">|</span>
-          <span>Vis.js / PyVis + in-memory rdflib SPARQL Layer</span>
-        </div>
-        <div className="flex items-center gap-4 text-slate-500">
-          <span>Invariants I–V Verified</span>
-          <span>W3C Turtle / AIF</span>
-        </div>
+          <span className="flex shrink-0 items-center gap-3 text-slate-500">
+            <span className="hidden lg:inline">Invariants I–V Verified</span>
+            <span className="hidden xl:inline">W3C Turtle / AIF</span>
+            <span className="flex items-center gap-1.5 rounded border border-slate-700 bg-slate-950/60 px-2 py-1 text-emerald-300">
+              <Terminal className="h-3 w-3" />
+              <span>Telemetry</span>
+              <span className="text-slate-500">{telemetryLogs.length}</span>
+              {isTelemetryOpen
+                ? <ChevronDown className="h-3 w-3" />
+                : <ChevronUp className="h-3 w-3" />}
+            </span>
+          </span>
+        </button>
       </footer>
 
       {/* ========================================================================= */}

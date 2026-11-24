@@ -6,6 +6,7 @@ import type {
   ExperimentLogSummary,
 } from '../api';
 import ExperimentTurnCard from './ExperimentTurnCard';
+import ApopsisLiveView from './ApopsisLiveView';
 
 interface Props {
   user: string;
@@ -34,8 +35,13 @@ export default function ExperimentLogBrowser({
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [detail, setDetail] = useState<ExperimentLogDetail | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
-  const [view, setView] = useState<'raw' | 'sources'>('raw');
+  const [view, setView] = useState<'raw' | 'sources' | 'apopsis'>('raw');
   const [localSeq, setLocalSeq] = useState(0);
+  const viewOptions: Array<'raw' | 'sources' | 'apopsis'> = (
+    detail?.apopsis?.snapshot
+      ? ['raw', 'sources', 'apopsis']
+      : ['raw', 'sources']
+  );
 
   const load = useCallback(async () => {
     setIsLoading(true);
@@ -72,6 +78,7 @@ export default function ExperimentLogBrowser({
         return;
       }
       setDetail(response);
+      setView(response.apopsis?.snapshot ? 'apopsis' : 'raw');
     } catch (exc) {
       setDetailError(exc instanceof Error ? exc.message : String(exc));
     }
@@ -177,7 +184,7 @@ export default function ExperimentLogBrowser({
               ))}
             </div>
             <div className="flex items-center gap-1">
-              {(['raw', 'sources'] as const).map(option => (
+              {viewOptions.map(option => (
                 <button
                   key={option}
                   type="button"
@@ -190,7 +197,11 @@ export default function ExperimentLogBrowser({
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  {option === 'raw' ? 'Raw' : 'Sources'}
+                  {option === 'raw'
+                    ? 'Raw'
+                    : option === 'sources'
+                      ? 'Sources'
+                      : 'Apopsis'}
                 </button>
               ))}
               <span className="ml-auto font-mono text-[9px] text-slate-500">
@@ -202,6 +213,22 @@ export default function ExperimentLogBrowser({
               <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-slate-800 bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-slate-200">
                 {detail.raw}
               </pre>
+            ) : view === 'apopsis' && detail.apopsis?.snapshot ? (
+              <div
+                id="experiment-log-apopsis"
+                className="min-h-0 flex-1 overflow-auto rounded-lg border border-slate-800 bg-slate-950 p-2"
+              >
+                <ApopsisLiveView
+                  snapshot={detail.apopsis.snapshot}
+                  issue={detail.apopsis.snapshot.issue.label}
+                  roster={detail.apopsis.snapshot.roster.agents}
+                  source="local"
+                  status="scored"
+                  warnings={detail.apopsis.snapshot.warnings ?? []}
+                  artifacts={
+                    detail.apopsis.snapshot.artifacts ?? null}
+                />
+              </div>
             ) : (
               <div
                 id="experiment-log-sources"

@@ -153,9 +153,13 @@ class TestProviderAwarePipeline:
     def test_deepseek_provider_keeps_response_format(self, monkeypatch):
         """DeepSeek provider still sends response_format json_object."""
         import openai
+        from src.config import config as dh_config
         from src.pipeline import run_pipeline
         from src.auth_keys import save_llm_provider, save_user_keys
 
+        # The model id is not what this test is about; pin it so the
+        # lab-default change cannot rewrite the expectation.
+        monkeypatch.setattr(dh_config, "llm_model", "deepseek-chat")
         save_llm_provider("provuser2", "deepseek")
         save_user_keys("provuser2", {"DEEPSEEK_KEY": "sk_secret"})
 

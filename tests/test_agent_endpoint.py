@@ -204,7 +204,8 @@ def test_telemetry_records_llm_tool_and_reply_timings(fake_llm):
         "llm", "tool", "llm", "reply"]
     first_llm, tool, second_llm, reply = telemetry
     assert first_llm["iteration"] == 1
-    assert first_llm["model"] == "deepseek-chat"
+    from src.config import config as dh_config
+    assert first_llm["model"] == dh_config.llm_model
     assert first_llm["tool_calls"] == 1
     assert first_llm["seconds"] >= 0
     assert tool["iteration"] == 1

@@ -2,7 +2,7 @@
 Pre-computed asset loader for benchmark examples.
 
 Maps benchmark example titles to pre-analyzed graph artifacts on disk,
-enabling instant UI population without live DeepSeek API calls.
+enabling instant UI population without live LLM calls.
 """
 
 from __future__ import annotations

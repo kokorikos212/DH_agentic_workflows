@@ -22,6 +22,13 @@ _YT_SRC = _PROJECT_ROOT / "engines" / "yt-media-pipeline"
 # own backend package is only ever imported as `talos_src`, so there is no
 # collision).
 os.environ.setdefault("TALOS_PROJECT_ROOT", str(_PROJECT_ROOT))
+# A developer's .env may select the Granite top-20 persona-memory collection;
+# app.py exports TALOS_RAG_* from it with setdefault.  Pin the offline suite
+# to the shipped defaults before any test imports app, so the suite neither
+# depends on that file nor loads a different embedding model.
+os.environ["TALOS_RAG_COLLECTION"] = "persona_memory"
+os.environ["TALOS_RAG_EMBEDDING_MODEL"] = (
+    "sentence-transformers/all-MiniLM-L6-v2")
 for _p in (_DH_SRC, _YT_SRC):
     _s = str(_p)
     if _s not in sys.path:

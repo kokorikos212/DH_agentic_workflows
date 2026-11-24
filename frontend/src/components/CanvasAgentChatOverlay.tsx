@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
-  ArrowLeftRight,
   ArrowRight,
   Check,
   FilePenLine,
@@ -111,6 +110,7 @@ interface ChatDomIds {
   voiceError: string;
   minimize: string;
   expand: string;
+  fullscreen: string;
 }
 
 function chatDomIds(prefix?: string): ChatDomIds {
@@ -134,6 +134,7 @@ function chatDomIds(prefix?: string): ChatDomIds {
       voiceError: 'canvas-chat-voice-error',
       minimize: 'canvas-chat-minimize',
       expand: 'canvas-chat-expand',
+      fullscreen: 'canvas-chat-fullscreen',
     };
   }
   return {
@@ -155,6 +156,7 @@ function chatDomIds(prefix?: string): ChatDomIds {
     voiceError: `${prefix}-voice-error`,
     minimize: `${prefix}-minimize`,
     expand: `${prefix}-expand`,
+    fullscreen: `${prefix}-fullscreen`,
   };
 }
 
@@ -237,10 +239,9 @@ export default function CanvasAgentChatOverlay({
   const [promptSaving, setPromptSaving] = useState(false);
   const [promptError, setPromptError] = useState<string | null>(null);
   const [promptNotice, setPromptNotice] = useState<string | null>(null);
-  // Labels of the other vault agents this one may consult. The start
-  // envelope carries them; reset on a node switch so a stale roster never
-  // describes the previous persona.
-  const [peerNames, setPeerNames] = useState<string[]>([]);
+  // The chat session can take over the viewport. Esc, the header toggle, or
+  // switching away from this leaf leaves it.
+  const [isChatFullscreen, setIsChatFullscreen] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const runIdRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
@@ -269,8 +270,26 @@ export default function CanvasAgentChatOverlay({
   }, [agent.systemPrompt, promptOpen]);
 
   useEffect(() => {
-    setPeerNames([]);
-  }, [agent.id]);
+    setIsChatFullscreen(false);
+  }, [agent.id, visible]);
+
+  useEffect(() => {
+    if (!isChatFullscreen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      // Exit the chat before the studio's own full-screen handler sees Esc.
+      event.stopImmediatePropagation();
+      setIsChatFullscreen(false);
+    };
+    window.addEventListener('keydown', onKey, true);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isChatFullscreen]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -393,9 +412,6 @@ export default function CanvasAgentChatOverlay({
         {
           onStart: start => {
             runIdRef.current = start.run_id;
-            if (mountedRef.current) {
-              setPeerNames((start.peers ?? []).map(peer => peer.label));
-            }
             if (stopRequestedRef.current) {
               // Stop landed before the run was named; release its worker so
               // an abort cannot leave a paused generator behind.
@@ -844,8 +860,20 @@ export default function CanvasAgentChatOverlay({
     <div
       id={ids.root}
       data-agent-id={agent.id}
-      className="flex flex-col h-full min-h-0"
+      data-fullscreen={isChatFullscreen ? 'true' : 'false'}
+      className={
+        isChatFullscreen
+          ? 'fixed inset-0 z-[120] flex h-screen w-screen flex-col bg-slate-950 p-3 sm:p-6'
+          : 'flex h-full min-h-0 flex-col'
+      }
     >
+      <div
+        className={
+          isChatFullscreen
+            ? 'mx-auto flex h-full min-h-0 w-full max-w-5xl flex-col rounded-xl border border-slate-800 bg-slate-900/90 p-3 shadow-2xl'
+            : 'flex h-full min-h-0 flex-col'
+        }
+      >
       <div className="border-b border-slate-800 pb-3 flex items-start justify-between gap-2">
         {embedded ? (
           <div className="flex min-w-0 items-center gap-2">
@@ -881,7 +909,7 @@ export default function CanvasAgentChatOverlay({
           </div>
         )}
         <div className="mt-0.5 flex shrink-0 items-center gap-1.5">
-          {!embedded && onSavePrompt && (
+          {onSavePrompt && (
             <button
               type="button"
               id={ids.promptEdit}
@@ -913,6 +941,25 @@ export default function CanvasAgentChatOverlay({
           >
             {statusLabel}
           </span>
+          <button
+            type="button"
+            id={ids.fullscreen}
+            onClick={() => setIsChatFullscreen(previous => !previous)}
+            aria-pressed={isChatFullscreen}
+            aria-label={isChatFullscreen
+              ? 'Exit full screen chat'
+              : 'Open chat full screen'}
+            title={isChatFullscreen
+              ? 'Leave full screen (Esc)'
+              : 'Open this conversation full screen'}
+            className="flex h-6 w-6 items-center justify-center rounded-md border border-slate-700 bg-slate-800 text-slate-300 transition-colors hover:bg-slate-700 hover:text-white cursor-pointer"
+          >
+            {isChatFullscreen ? (
+              <Minimize2 className="h-3 w-3" />
+            ) : (
+              <Maximize2 className="h-3 w-3" />
+            )}
+          </button>
           {onMinimize && (
             <button
               type="button"
@@ -1196,15 +1243,6 @@ export default function CanvasAgentChatOverlay({
           disabled={!user || !project}
           className="w-full resize-none rounded-lg bg-slate-950 border border-slate-800 focus:border-fuchsia-500/60 focus:outline-none p-2.5 text-[12px] text-slate-200 placeholder:text-slate-600 disabled:opacity-60"
         />
-        {peerNames.length > 0 && (
-          <p
-            data-peer-roster
-            className="flex items-center gap-1.5 text-[10px] text-slate-600"
-          >
-            <ArrowLeftRight className="h-3 w-3 shrink-0" />
-            <span>{agent.label} can message {peerNames.join(', ')}</span>
-          </p>
-        )}
         {voiceError && (
           <p
             id={ids.voiceError}
@@ -1324,6 +1362,7 @@ export default function CanvasAgentChatOverlay({
           )}
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

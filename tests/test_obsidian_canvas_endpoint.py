@@ -169,6 +169,46 @@ def test_serve_returns_positioned_agent_nodes(project_vault):
     assert payload["edges"][0]["label"] == "passesOutputTo"
 
 
+def test_serve_resolves_a_binding_note_to_its_canonical_prompt(
+        project_vault, tmp_path):
+    """A spatial card's inspector must show the card, not the pointer body."""
+    _write(project_vault / "Workflows" / "personas" / "binding_agent.md", """---
+type: agent-workflow-node
+agent_id: binding_agent
+title: Binding Agent
+model: default
+pipeline: dialogue_experiment
+---
+
+Canonical record: agents/binding_agent/agent.md
+""")
+    canonical = (tmp_path / "data" / "users" / "alice" / "agents"
+                 / "binding_agent")
+    _write(canonical / "agent.md", """---
+type: agent-workflow-node
+agent_id: binding_agent
+title: Canonical Agent Label
+model: canonical-model
+pipeline: dialogue_experiment
+---
+
+REAL CANONICAL PROMPT.
+""")
+    _write_canvas(project_vault / "Workflows" / "personas" / "binding.canvas", [{
+        "id": "binding_node",
+        "type": "file",
+        "file": "02.research_vault/Workflows/personas/binding_agent.md",
+    }])
+
+    payload = _get(canvas="Workflows/personas/binding.canvas")
+
+    node = next(item for item in payload["nodes"]
+                if item["id"] == "binding_node")
+    assert node["systemPrompt"].strip() == "REAL CANONICAL PROMPT."
+    assert node["label"] == "Canonical Agent Label"
+    assert node["model"] == "canonical-model"
+
+
 def test_serve_accepts_a_unique_canvas_name_without_the_suffix(project_vault):
     _seed_debate_canvas(project_vault)
 

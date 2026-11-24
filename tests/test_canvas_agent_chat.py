@@ -752,6 +752,31 @@ def test_an_agent_messages_a_peer_and_answers_with_its_reply(
     }
 
 
+def test_library_only_cards_are_not_offered_as_peers(
+        fake_llm, party_vault, project_root):
+    """The peer roster is the project cast, not the whole canonical library.
+
+    A user library can hold hundreds of persona cards; repeating all of them
+    in the peer tool schema would consume the model's whole context window.
+    The overlay must still supply the caller's canonical prompt.
+    """
+    library_only = (project_root / "data" / "users" / "alice" / "agents"
+                    / "library_only_agent")
+    library_only.mkdir(parents=True)
+    (library_only / "agent.md").write_text(
+        _note("library_only_agent", "Library Only",
+              "You are a library-only analyst.", model="default",
+              temperature="0.5"), encoding="utf-8")
+    fake_llm([_stream_text(["Answer."])])
+
+    lines = _post(agent_id="nd_party_agent", user_message="Who else is here?")
+
+    assert lines[0]["peers"] == [
+        {"agent_id": "pasok_party_agent", "label": "PASOK"},
+        {"agent_id": "syriza_party_agent", "label": "SYRIZA"},
+    ]
+
+
 def test_a_solo_agent_is_not_offered_peer_messaging(fake_llm, project_root):
     vault = (project_root / "data" / "users" / "alice" / "projects" / "thesis"
              / "Verse" / "02.research_vault")

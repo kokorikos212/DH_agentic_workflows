@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import logging
 import os
 import re
 import sys
@@ -34,8 +35,18 @@ from .vector_store import (
     reset_stores,
 )
 
+logger = logging.getLogger(__name__)
+
 MODES = frozenset({"merge", "replace", "remove_source", "remove_chunk"})
 _UNSAFE_FILENAME = re.compile(r"[^A-Za-z0-9._-]+")
+
+#: Hard ceiling for one ingested chunk.  The persona payload builder targets
+#: ~2,500 characters, but a handful of malformed exports carry whole 50k-85k
+#: character speeches.  Those make the local embedder attempt a multi-
+#: gigabyte tensor (a 40 GiB allocation was observed) and kill the process.
+#: Truncating keeps the record and its citable id; the corpus export remains
+#: the full source, and the truncation length is recorded in metadata.
+MAX_INGEST_CHUNK_CHARS = 8000
 
 
 class IngestError(ValueError):
@@ -78,6 +89,18 @@ def load_chunks(path: Path | str,
             raise IngestError(
                 f"duplicate chunk_id '{chunk.chunk_id}' in {file_path}")
         seen.add(chunk.chunk_id)
+        if len(chunk.text) > MAX_INGEST_CHUNK_CHARS:
+            original_length = len(chunk.text)
+            logger.warning(
+                "[ingest] truncating chunk %s from %d to %d chars "
+                "(file %s)", chunk.chunk_id, original_length,
+                MAX_INGEST_CHUNK_CHARS, file_path.name)
+            metadata = dict(chunk.metadata or {})
+            metadata["ingest_truncated_from_chars"] = original_length
+            chunk = chunk.model_copy(update={
+                "text": chunk.text[:MAX_INGEST_CHUNK_CHARS],
+                "metadata": metadata,
+            })
         chunks.append(chunk)
     return chunks
 

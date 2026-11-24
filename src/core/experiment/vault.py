@@ -540,7 +540,13 @@ def schema_note_targets(vault: Path, schema: str) -> Dict[str, Path]:
     return targets
 
 
-def _derive_cast(schema: SchemaPlan) -> Tuple[SchemaAgent, ...]:
+def derive_cast(schema: SchemaPlan) -> Tuple[SchemaAgent, ...]:
+    """Order the schema's agents along its one-lap pass chain.
+
+    The canvas array order is authoring order, not speaking order; the opener
+    is the only agent with no incoming edge (or the first agent for a closed
+    loop).  Raises when the schema branches or is disconnected.
+    """
     by_id = {agent.agent_id: agent for agent in schema.agents}
     incoming = {target for _, target in schema.edges}
     starts = [agent for agent in schema.agents
@@ -581,7 +587,7 @@ def build_plan(scenario: Scenario, schema: SchemaPlan,
             f"max_chars must be between {MIN_STATEMENT_CHARS} and "
             f"{MAX_STATEMENT_CHARS}.")
 
-    cast = _derive_cast(schema)
+    cast = derive_cast(schema)
 
     for agent in cast:
         if not agent.system_prompt.strip():

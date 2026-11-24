@@ -18,6 +18,7 @@ import app  # noqa: E402,F401 — binds talos_src
 
 from src.config import config as dh_config  # noqa: E402
 from talos_src.core.rag.ingest import (  # noqa: E402
+    MAX_INGEST_CHUNK_CHARS,
     IngestError,
     ingest_file,
     main,
@@ -75,6 +76,28 @@ def test_ingest_file_merges_and_stamps_source(tmp_path, monkeypatch):
     assert stance.is_file()
     assert json.loads(stance.read_text(encoding="utf-8"))[0]["chunk_id"] == (
         "alpha-01")
+
+
+def test_an_oversized_chunk_is_truncated_instead_of_embedded_whole(
+        tmp_path, monkeypatch):
+    """A malformed 50k-char chunk must not make the embedder allocate GiBs.
+
+    The payload builder targets ~2.5k characters, but a few exports carry a
+    whole speech in one chunk; the local embedder tried a 40 GiB tensor on
+    one.  The record and its citable id survive, with the source length
+    recorded in metadata.
+    """
+    _project_root(tmp_path, monkeypatch)
+    text = "λ" * (MAX_INGEST_CHUNK_CHARS + 5000)
+    path = _write_json(tmp_path / "speech.json",
+                       [_item("alpha-long", text=text)])
+
+    result = ingest_file(user_id="alice", path=path, source="speech-a")
+
+    assert result["ok"] is True
+    stored = _store("alice", "alpha").list_chunks("alpha")[0]
+    assert len(stored.text) == MAX_INGEST_CHUNK_CHARS
+    assert stored.metadata["ingest_truncated_from_chars"] == len(text)
 
 
 def test_reingesting_source_b_preserves_source_a(tmp_path, monkeypatch):

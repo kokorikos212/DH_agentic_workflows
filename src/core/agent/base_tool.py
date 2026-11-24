@@ -2,7 +2,7 @@
 
 Each tool owns three things in one place:
   • ``args_schema`` — a Pydantic model that auto-generates the JSON schema
-    sent to DeepSeek/OpenAI (no hand-written schema drift),
+    sent to the OpenAI-compatible provider (no hand-written schema drift),
   • ``run()`` — the sandboxed execution hook calling the backend engines,
   • ``name`` / ``description`` — the metadata shown to the LLM.
 """
@@ -25,7 +25,7 @@ class BaseAgentTool(ABC):
         """Execute the tool within the user/project sandbox."""
 
     def to_openai_tool(self) -> Dict[str, Any]:
-        """Auto-generate the function definition for DeepSeek/OpenAI."""
+        """Auto-generate the function definition for the provider."""
         schema = self.args_schema.model_json_schema()
         schema.pop("additionalProperties", None)
         return {

@@ -40,6 +40,7 @@ from talos_src.core.experiment.network import (  # noqa: E402
     GraphTopologyParams,
     NetworkExperimentError,
     RandomAgentPicker,
+    SPY_SYSTEM_PROMPT,
     SmallWorldParams,
     build_graph,
     build_small_world,
@@ -54,6 +55,7 @@ from talos_src.core.experiment.network import (  # noqa: E402
     run_diffusion,
     select_agents,
 )
+from talos_src.core.experiment.vault import load_scenario  # noqa: E402
 
 
 def _agent_note(path: Path, agent_id: str, label: str,
@@ -639,6 +641,16 @@ def test_create_topology_experiment_writes_a_run_and_scenario(tmp_path):
     assert "experiment_id: line-test" in log_text
     assert "apopsis_snapshot:" in log_text
     assert "Graph preview only" in log_text
+    # The scenario topic and the Spy's canonical prompt open the log, before
+    # the run's own metadata.
+    topic = load_scenario(vault, experiment.scenario_path).topic
+    assert "## Scenario topic" in log_text
+    assert f"> {topic.splitlines()[0]}" in log_text
+    assert "## Spy prompt" in log_text
+    assert f"> {SPY_SYSTEM_PROMPT.splitlines()[0]}" in log_text
+    assert (log_text.index("## Scenario topic")
+            < log_text.index("## Spy prompt")
+            < log_text.index("## Run ·"))
     parsed = parse_log(vault / logs[0].path, vault)
     assert parsed.runs[0].status == "complete"
     assert parsed.runs[0].turns == ()

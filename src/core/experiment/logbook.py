@@ -317,6 +317,8 @@ class Logbook:
             f"created: {self.started_at[:10]}\n"
             "---\n\n"
             f"# Deliberation log · {scenario.title} × {schema.name}\n\n"
+            "## Scenario topic\n\n"
+            f"{_quote(scenario.topic)}\n\n"
         )
 
     def _run_heading(self) -> str:

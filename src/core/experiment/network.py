@@ -46,6 +46,7 @@ import yaml
 
 from .logbook import slug
 from .types import LOG_DIR, LOG_TYPE
+from .vault import load_scenario
 
 logger = logging.getLogger(__name__)
 
@@ -2904,6 +2905,29 @@ def _append_network_log_index(vault: Path, experiment: NetworkExperiment,
             f"[[{Path(filename).stem}]] |\n")
 
 
+def _quote_block(text: str) -> str:
+    lines = str(text).splitlines() or [""]
+    return "\n".join(f"> {line}" if line else ">" for line in lines)
+
+
+def _scenario_topic(experiment: NetworkExperiment) -> str:
+    """Read the topic the scenario note supplied to the run, when available.
+
+    The log is written after the diffusion, so the scenario note may have
+    been moved or deleted in the meantime. Header metadata is best effort:
+    a missing note must not fail the write of the run's actual passages.
+    """
+    if not experiment.scenario_path:
+        return ""
+    try:
+        return load_scenario(Path(experiment.vault),
+                             experiment.scenario_path).topic.strip()
+    except Exception as exc:  # noqa: BLE001 — the log outlives its input
+        logger.warning("[network] could not read the scenario topic for %s: %s",
+                       experiment.experiment_id, exc)
+        return ""
+
+
 def write_network_log(experiment: NetworkExperiment) -> str:
     """Write the diffusion log the studio's Past logs tab reads.
 
@@ -2923,6 +2947,8 @@ def write_network_log(experiment: NetworkExperiment) -> str:
     scenario_link = (Path(experiment.scenario_path).stem
                      if experiment.scenario_path else experiment.experiment_id)
     run_id = experiment.experiment_id
+    scenario_topic = _scenario_topic(experiment)
+    spy_prompt = experiment.spy.system_prompt or SPY_SYSTEM_PROMPT
     max_messages = 500
     messages = list(experiment.diffusion.messages)
     included = messages[:max_messages]
@@ -2932,6 +2958,16 @@ def write_network_log(experiment: NetworkExperiment) -> str:
 
     lines: List[str] = [
         f"# Diffusion log · {scenario_label} × {topology_label}",
+        "",
+        "## Scenario topic",
+        "",
+        _quote_block(scenario_topic or
+                     "_(scenario topic not recorded)_"),
+        "",
+        "## Spy prompt",
+        "",
+        f"> [!quote] {experiment.spy.label} · system prompt",
+        _quote_block(spy_prompt),
         "",
         f"## Run · {experiment.generated_at} · {run_id}",
         "",

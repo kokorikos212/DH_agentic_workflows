@@ -166,6 +166,15 @@ def test_each_run_writes_its_own_log_file(tmp_path):
         assert text.count("## Run ·") == 1
 
 
+def test_header_prints_the_scenario_topic_before_the_run(tmp_path):
+    plan = _plan()
+    book, chunk = Logbook.begin(
+        vault=tmp_path, plan=plan, run_id="run1", started_at=STARTED)
+    text = book.path.read_text(encoding="utf-8")
+    assert "## Scenario topic\n\n> We are the cast." in text
+    assert chunk.index("## Scenario topic") < chunk.index("## Run ·")
+
+
 def test_callout_keeps_every_line_quoted(tmp_path):
     plan = _plan()
     book, _ = Logbook.begin(

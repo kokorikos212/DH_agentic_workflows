@@ -22,13 +22,22 @@ _YT_SRC = _PROJECT_ROOT / "engines" / "yt-media-pipeline"
 # own backend package is only ever imported as `talos_src`, so there is no
 # collision).
 os.environ.setdefault("TALOS_PROJECT_ROOT", str(_PROJECT_ROOT))
-# A developer's .env may select the Granite top-20 persona-memory collection;
+# A developer's .env may select the bge-m3/Granite persona-memory collection;
 # app.py exports TALOS_RAG_* from it with setdefault.  Pin the offline suite
-# to the shipped defaults before any test imports app, so the suite neither
-# depends on that file nor loads a different embedding model.
+# to MiniLM before any test imports app, so the suite neither depends on that
+# file nor downloads a 2 GB multilingual checkpoint.  MiniLM's cosine floor is
+# lower than bge-m3's cross-lingual floor, so pin 0.30 as well.
 os.environ["TALOS_RAG_COLLECTION"] = "persona_memory"
 os.environ["TALOS_RAG_EMBEDDING_MODEL"] = (
     "sentence-transformers/all-MiniLM-L6-v2")
+os.environ["TALOS_RAG_MIN_SCORE"] = "0.30"
+# The network-diffusion tuning sets TALOS_RAG_TOP_K=2 in a developer .env;
+# pin the shipped default here too, so RagSettings tests see code defaults.
+os.environ["TALOS_RAG_TOP_K"] = "4"
+# English stylometry must stay offline and deterministic in the suite.  The
+# stanza tests inject a fake pipeline explicitly; everything else uses the
+# zero-dependency fallback rather than downloading/loading an English model.
+os.environ["TALOS_STANZA_ENABLED"] = "0"
 for _p in (_DH_SRC, _YT_SRC):
     _s = str(_p)
     if _s not in sys.path:

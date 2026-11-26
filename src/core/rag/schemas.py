@@ -83,6 +83,9 @@ class RetrievalContext(BaseModel):
     query: str = ""
     chunks: List[RetrievedChunk] = Field(default_factory=list)
     used: bool = False
+    # True only when a cross-encoder actually rescored this retrieval's
+    # candidates; chunk scores are then [0, 1] relevance probabilities.
+    reranked: bool = False
     reason: str = ""
     # ``None`` means the gate never counted (disabled, blank query, error);
     # ``0`` means it counted and the agent has no stored records.

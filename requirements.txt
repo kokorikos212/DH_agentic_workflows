@@ -51,6 +51,13 @@ llama-index-core==0.14.25
 llama-index-vector-stores-qdrant==0.10.4
 llama-index-embeddings-huggingface==0.8.0
 
+# ── English stylometry (persona-fidelity validation) ────────────────────────
+# Optional at runtime: mining.py falls back to a deterministic regex
+# stylometer when the package or its English model pack is absent.  Fetch the
+# model pack once with `venv/bin/python -m stanza.download en`; the first
+# stanza.Pipeline("en") call otherwise tries to download it.
+stanza==1.15.1
+
 # ── MCP operator server (mcp_operator/) ─────────────────────────────────────
 # FastMCP is the mcp 1.x server API. The <2 cap is deliberate: mcp 2.x renamed
 # FastMCP to MCPServer and changed the decorator/transport surface. Launch

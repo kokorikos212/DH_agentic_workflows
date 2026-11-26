@@ -527,6 +527,8 @@ export interface MemorySearchTrace {
   via: 'automatic' | 'tool';
   query: string;
   used: boolean;
+  /** True when a cross-encoder reranked this search's candidates. */
+  reranked: boolean;
   reason: string;
   memory_count: number | null;
   elapsed_ms: number;

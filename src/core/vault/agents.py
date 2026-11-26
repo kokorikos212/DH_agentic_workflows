@@ -39,6 +39,10 @@ class VaultAgent:
     seed: Optional[int] = None
     top_p: Optional[float] = None
     max_tokens: Optional[int] = None
+    #: Frontmatter ``role``.  ``system_operator`` is the only value the
+    #: chat loop treats specially: it may open the talos-operator MCP
+    #: bridge.
+    role: str = ""
 
 
 @dataclass(frozen=True)
@@ -105,6 +109,7 @@ def _build_agent(graph, agent_id: str) -> VaultAgent:
         seed=seed,
         top_p=top_p,
         max_tokens=max_tokens,
+        role=str(graph.value(subject, TALOS_WF.role) or ""),
     )
 
 
@@ -212,6 +217,7 @@ def resolve_agent_note(
                 seed=canonical.seed,
                 top_p=canonical.top_p,
                 max_tokens=canonical.max_tokens,
+                role=canonical.role,
                 note_path=canonical_note,
                 source="library",
             )
@@ -232,6 +238,7 @@ def resolve_agent_note(
                     seed=legacy.seed,
                     top_p=legacy.top_p,
                     max_tokens=legacy.max_tokens,
+                    role=legacy.role,
                     note_path=vault_note,
                     source="vault",
                 )

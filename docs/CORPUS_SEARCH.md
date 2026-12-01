@@ -161,13 +161,13 @@ Ingestion tab rather than opening a competing modal.
   (speaker, record title/id, sitting date, chamber, source URL and the
   complete speech), in addition to the JSON bundle and optional
   entity/stylometry CSVs.
-- **Bottom Gini drawer** — the single shared `Main Session` chat across all
-  screens, collapsed to a 44px status bar and drag-resizable to 220–400px.
-  Each turn receives the active screen, query, scope, active speech id,
-  selected agent ids and entity filter as UI context.
+- **Floating Agentic Terminal** — the shared `Main Session` chat is opened
+  from the header button or the bottom-right launcher. It is a draggable,
+  edge-resizable floating window (maximizable to the viewport) and does not
+  reserve page height. Each turn receives the active screen, query, scope,
+  active speech id, selected agent ids and entity filter as UI context.
 - Layout state persists in `localStorage["talos.workbench.layout.v2"]`;
-  `talos.gini.drawer.v1` stores the drawer height and
-  `talos.gini.mainSession.v1` the shared session id. The Screen-2 workspace
+  `talos.gini.mainSession.v1` stores the shared session id. The Screen-2 workspace
   stays mounted while the operator visits the graph or workflow screens, so
   the query, results, selected speech and analysis are still there on return.
   Stylometry headers and metric/speaker columns are sticky; entity rows

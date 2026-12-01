@@ -1163,22 +1163,11 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isTerminalFullscreen]);
 
-  // Persistent Main-Session Gini drawer (global context across all screens).
-  // ``isAgentMinimized`` is the 44px collapsed state; the old floating window
-  // flags stay for the compatibility handlers but no longer create a second
-  // chat surface.
-  const [isAgentOpen, setIsAgentOpen] = useState<boolean>(true);
-  const [isAgentMinimized, setIsAgentMinimized] = useState<boolean>(true);
+  // Floating Agentic Terminal (global context across all screens). It is
+  // opened from the header button or the bottom-right launcher and does not
+  // reserve page height.
+  const [isAgentOpen, setIsAgentOpen] = useState<boolean>(false);
   const [isAgentMaximized, setIsAgentMaximized] = useState<boolean>(false);
-  const [giniDrawerHeight, setGiniDrawerHeight] = useState<number>(() => {
-    try {
-      const stored = Number(window.localStorage.getItem('talos.gini.drawer.v1'));
-      return Number.isFinite(stored) && stored >= 220 && stored <= 400
-        ? stored : 320;
-    } catch {
-      return 320;
-    }
-  });
   const [giniSessionId] = useState<string>(loadGiniSessionId);
   const [workbenchContext, setWorkbenchContext] = useState<WorkbenchAgentContext>(
     EMPTY_WORKBENCH_CONTEXT);
@@ -1299,10 +1288,10 @@ export default function App() {
   const collectionPollToken = useRef(0);
 
   useEffect(() => {
-    if (isAgentOpen && !isAgentMinimized) {
+    if (isAgentOpen) {
       agentMessagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [agentMessages, isAgentOpen, isAgentMinimized, isAgentThinking]);
+  }, [agentMessages, isAgentOpen, isAgentThinking]);
 
   // The composer is a textarea so Shift+Enter can add a line; grow it with
   // the draft up to a cap, then scroll, and shrink it again after sending.
@@ -1311,7 +1300,7 @@ export default function App() {
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
-  }, [agentInput, isAgentOpen, isAgentMinimized]);
+  }, [agentInput, isAgentOpen]);
 
   // Drag the floating terminal by its header. Buttons in the header keep
   // their own clicks; pointer capture keeps the drag alive when the cursor
@@ -1349,32 +1338,6 @@ export default function App() {
       top: Math.min(Math.max(e.clientY - drag.offsetY, 0), maxTop)
     });
   };
-
-  const startGiniResize = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const startY = e.clientY;
-    const startHeight = giniDrawerHeight;
-    const move = (moveEvent: PointerEvent) => {
-      const next = Math.max(220, Math.min(400,
-        startHeight + (startY - moveEvent.clientY)));
-      setGiniDrawerHeight(next);
-    };
-    const up = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-  };
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem('talos.gini.drawer.v1', String(giniDrawerHeight));
-    } catch {
-      // A blocked storage quota must not break the drawer.
-    }
-  }, [giniDrawerHeight]);
 
   const endAgentWindowDrag = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!agentDragRef.current) return;
@@ -3567,7 +3530,6 @@ export default function App() {
                     type="button"
                     onClick={() => {
                       setIsAgentOpen(true);
-                      setIsAgentMinimized(false);
                       setAgentInput('Ingest link: https://www.youtube.com/watch?v=parliament-assembly-live');
                       setTimeout(() => agentInputRef.current?.focus(), 50);
                     }}
@@ -3949,7 +3911,6 @@ export default function App() {
       id="talos-app"
       style={{
         ...(SCREEN_AMBIENCE[activeScreen] ?? SCREEN_AMBIENCE[1]),
-        '--gini-drawer-height': `${isAgentMinimized ? 44 : giniDrawerHeight}px`,
       } as React.CSSProperties}
       className="min-h-screen text-slate-100 flex flex-col font-sans selection:bg-blue-600 selection:text-white"
     >
@@ -4031,11 +3992,10 @@ export default function App() {
             type="button"
             onClick={() => {
               setIsAgentOpen(true);
-              setIsAgentMinimized(false);
               setTimeout(() => agentInputRef.current?.focus(), 50);
             }}
             className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer shadow-sm ${
-              isAgentOpen && !isAgentMinimized
+              isAgentOpen
                 ? 'bg-amber-500/20 border-amber-400 text-amber-300 ring-1 ring-amber-400/40 shadow-amber-500/10'
                 : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-white hover:border-amber-400/60'
             }`}
@@ -4045,8 +4005,8 @@ export default function App() {
             <div className="w-5 h-5 rounded-full border border-amber-400 bg-gradient-to-tr from-amber-500/30 to-indigo-600/30 flex items-center justify-center shrink-0 shadow-inner">
               <Star className="w-3 h-3 text-amber-400 fill-amber-400" />
             </div>
-            <span className="hidden sm:inline">Gini</span>
-            {isAgentOpen && !isAgentMinimized ? (
+            <span className="hidden sm:inline">Agentic Terminal</span>
+            {isAgentOpen ? (
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             ) : (
               <span className="w-2 h-2 rounded-full bg-amber-400/80" />
@@ -4067,14 +4027,7 @@ export default function App() {
           and graph canvas use the whole viewport instead of being boxed into
           1280px. The gutter is kept at 8–12px rather than removed entirely, so
           cards never touch the window edge. */}
-      <main
-        className="flex-1 flex flex-col px-2 pt-2 pb-14 md:px-3 md:pt-3 md:pb-14 w-full gap-5"
-        style={{
-          paddingBottom: activeScreen === 2
-            ? 0
-            : `calc(${isAgentMinimized ? 44 : giniDrawerHeight}px + 56px)`,
-        }}
-      >
+      <main className="flex-1 flex flex-col px-2 pt-2 pb-14 md:px-3 md:pt-3 md:pb-14 w-full gap-5">
 
         {/* ========================================================================= */}
         {/* SCREEN 1: Workspace Gateway & API Vault (64209d055ec247849a89b203b74418af) */}
@@ -4097,7 +4050,6 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     setIsAgentOpen(true);
-                    setIsAgentMinimized(false);
                     setTimeout(() => agentInputRef.current?.focus(), 50);
                   }}
                   className="bg-slate-950/90 hover:bg-slate-900 border border-amber-400/60 hover:border-amber-400 text-amber-300 text-xs font-semibold px-3.5 py-2.5 rounded-lg flex items-center gap-2 shadow-sm transition-all cursor-pointer"
@@ -5032,7 +4984,7 @@ export default function App() {
         {/* ========================================================================= */}
         <div
           id="screen-2-container"
-          className={`${activeScreen === 2 ? 'flex' : 'hidden'} h-[calc(100dvh-104px-var(--gini-drawer-height,44px))] flex-col gap-2 overflow-hidden animate-fadeIn`}
+          className={`${activeScreen === 2 ? 'flex' : 'hidden'} h-[calc(100dvh-104px)] flex-col gap-2 overflow-hidden animate-fadeIn`}
         >
             <IngestionSearchTabs
               userId={currentUser}
@@ -5217,7 +5169,6 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     setIsAgentOpen(true);
-                    setIsAgentMinimized(false);
                     setTimeout(() => agentInputRef.current?.focus(), 50);
                   }}
                   className="bg-slate-950 border border-amber-400/60 hover:border-amber-400 text-amber-300 text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 transition-all cursor-pointer shadow-sm"
@@ -6479,161 +6430,135 @@ export default function App() {
       {/* PERSISTENT AGENTIC TERMINAL OVERLAY & DOCK (Survives all page transitions) */}
       {/* ========================================================================= */}
 
-      {/* Bottom-docked Gini Main Session — collapsed 44px status bar. */}
-      {isAgentMinimized && (
-        <div
-          id="gini-main-session-collapsed"
-          className="fixed bottom-10 left-0 right-0 z-50 h-11 border-t border-amber-500/40 bg-slate-950/95 backdrop-blur-md"
-        >
-          <div className="mx-auto flex h-full max-w-[1800px] items-center gap-2 px-3">
-            <button
-              type="button"
-              onClick={() => {
-                setIsAgentMinimized(false);
-                window.setTimeout(() => agentInputRef.current?.focus(), 60);
-              }}
-              className="flex min-w-0 items-center gap-2 rounded-lg px-1.5 py-1 text-left hover:bg-slate-900"
-              title="Expand Gini Main Session"
-            >
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-amber-400 bg-amber-500/20">
-                <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+      {/* Floating Agentic Terminal launcher when the window is closed. */}
+      {!isAgentOpen && (
+        <div className="fixed bottom-5 right-5 z-40">
+          <button
+            id="btn-agent-floating-open"
+            type="button"
+            onClick={() => {
+              setIsAgentOpen(true);
+              setTimeout(() => agentInputRef.current?.focus(), 50);
+            }}
+            className="group flex items-center gap-3 rounded-full border border-amber-400/70 bg-slate-900/90 py-2.5 pl-3 pr-4 text-white shadow-2xl shadow-amber-500/10 backdrop-blur-md transition-all hover:scale-105 hover:border-amber-400 hover:bg-slate-900 active:scale-95"
+            title="Open Talos Agentic Terminal"
+          >
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-amber-400 bg-gradient-to-tr from-amber-500/30 to-indigo-600/30 shadow-inner transition-transform group-hover:rotate-12">
+              <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+            </div>
+            <div className="text-left">
+              <div className="flex items-center gap-1.5 text-xs font-bold leading-none text-amber-300">
+                <span>Talos Agentic Terminal</span>
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              </div>
+              <span className="mt-0.5 block font-mono text-[10px] leading-tight text-slate-400">
+                {activeProject}
               </span>
-              <span className="shrink-0 text-[11px] font-bold text-amber-300">Gini</span>
-              <span className="hidden shrink-0 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono text-[8px] uppercase text-amber-200 sm:inline">
-                Main Session
-              </span>
-            </button>
-            <span className="hidden rounded-full border border-slate-700 bg-slate-950 px-2 py-0.5 font-mono text-[8px] text-slate-400 sm:inline">
-              Scope: {activeScreen === 2 ? 'Workspace' : `Screen ${activeScreen}`}
-            </span>
-            <span className="hidden rounded-full border border-slate-700 bg-slate-950 px-2 py-0.5 font-mono text-[8px] text-slate-400 md:inline">
-              {workbenchContext.speech_count} speeches · {workbenchContext.speaker_count} agents
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setIsAgentMinimized(false);
-                window.setTimeout(() => agentInputRef.current?.focus(), 60);
-              }}
-              className="min-w-0 flex-1 truncate rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-1 text-left text-[10px] text-slate-500 hover:text-slate-300"
-            >
-              {workbenchContext.active_speech_id
-                ? `Ask Gini about ${workbenchContext.active_speech_id}…`
-                : 'Ask Gini about the active screen…'}
-            </button>
-            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${isAgentThinking ? 'animate-pulse bg-amber-400' : 'bg-emerald-400'}`} />
-            <span className="hidden shrink-0 font-mono text-[8px] uppercase text-slate-500 lg:inline">
-              {isAgentThinking ? 'running' : 'ready'}
-            </span>
-            <span className="hidden shrink-0 font-mono text-[8px] text-slate-600 xl:inline">{giniSessionId}</span>
-          </div>
+            </div>
+          </button>
         </div>
       )}
 
-      {/* Bottom-docked Gini Main Session drawer (220–400px expanded). */}
-      {isAgentOpen && !isAgentMinimized && (
+      {/* Floating Agentic Terminal window. */}
+      {isAgentOpen && (
         <div
-          id="gini-main-session-drawer"
+          id="talos-agentic-terminal-window"
           ref={agentWindowRef}
-          style={{ height: `${giniDrawerHeight}px` }}
-          className="fixed bottom-10 left-0 right-0 z-50 flex flex-col overflow-hidden border-t border-amber-500/50 bg-slate-950/98 shadow-2xl backdrop-blur-md"
+          style={!isAgentMaximized ? {
+            ...(agentWindowPos ? {
+              left: agentWindowPos.left,
+              top: agentWindowPos.top,
+            } : {}),
+            ...(agentWindowSize ? {
+              width: agentWindowSize.width,
+              height: agentWindowSize.height,
+            } : {}),
+          } : undefined}
+          className={`fixed z-50 flex flex-col overflow-hidden rounded-2xl border border-amber-500/50 bg-slate-950/95 shadow-2xl backdrop-blur-md ${
+            isAgentMaximized
+              ? 'inset-3 sm:inset-6'
+              : `w-[94vw] h-[600px] max-h-[85vh] sm:w-[560px] ${agentWindowPos ? '' : 'bottom-4 right-4'}`
+          } ${isAgentDragging ? 'select-none' : ''}`}
         >
           <div
-            onPointerDown={startGiniResize}
-            className="group flex h-1.5 shrink-0 cursor-row-resize touch-none items-center justify-center bg-slate-950"
-            title="Drag to resize the Gini drawer"
+            className="flex h-12 shrink-0 cursor-grab touch-none select-none items-center justify-between border-b border-slate-800 bg-slate-900/95 px-3.5 active:cursor-grabbing"
+            onPointerDown={startAgentWindowDrag}
+            onPointerMove={moveAgentWindow}
+            onPointerUp={endAgentWindowDrag}
           >
-            <GripHorizontal className="h-2 w-5 text-slate-700 group-hover:text-amber-400" />
-          </div>
-          <div className="flex h-10 shrink-0 select-none items-center justify-between border-b border-slate-800 bg-slate-900/95 px-3.5">
-          <div className="flex items-center gap-2.5">
-              {/* Mandatory Icon: little circle with a star inside */}
-              <div className="w-6 h-6 rounded-full border border-amber-400 bg-gradient-to-tr from-amber-500/30 to-indigo-600/30 flex items-center justify-center shrink-0 shadow-inner">
-                <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-amber-400 bg-gradient-to-tr from-amber-500/30 to-indigo-600/30 shadow-inner">
+                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
               </div>
-
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold tracking-tight text-amber-200">Gini</span>
+                  <span className="text-xs font-bold tracking-tight text-amber-200">Talos Agentic Terminal</span>
                   <span className="rounded border border-amber-800/80 bg-amber-950/80 px-1.5 py-0.2 font-mono text-[10px] font-semibold text-amber-300">
                     Main Session
                   </span>
                 </div>
-                <div className="text-[10px] font-mono text-slate-400 truncate max-w-[200px]">
-                  Scope: <span className="text-slate-200">{activeScreen === 2 ? 'Workspace' : `Screen ${activeScreen}`}</span> • {activeProject}
+                <div className="max-w-[220px] truncate font-mono text-[10px] text-slate-400">
+                  screen {activeScreen} • {activeProject}
                 </div>
               </div>
             </div>
 
-            {/* Window Controls: Minimize, Maximize/Restore, Close */}
-            <div className="flex items-center gap-1.5">
-              <span className="hidden sm:inline text-[10px] font-mono text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded border border-slate-700/60">
+            <div
+              className="flex items-center gap-1.5"
+              onPointerDown={event => event.stopPropagation()}
+            >
+              <span className="hidden rounded border border-slate-700/60 bg-slate-800/80 px-2 py-0.5 font-mono text-[10px] text-slate-400 sm:inline">
                 {llmProvider.split(' ')[0]}
               </span>
 
-              {/* The red safety button. Visible only while a run is active;
-                  its label is the first of the two stop states, and the
-                  message row settles on "paused" when the server confirms. */}
               {isAgentThinking && (
                 <button
                   id="btn-agent-stop"
                   type="button"
                   onClick={() => void handlePauseAgent()}
                   disabled={isAgentPausePending}
-                  className="h-7 pl-2 pr-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:bg-rose-900/70 disabled:text-rose-300/80 text-white flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide transition-colors cursor-pointer disabled:cursor-wait"
+                  className="flex h-7 cursor-pointer items-center gap-1.5 rounded-lg bg-rose-600 pl-2 pr-2.5 text-[10px] font-bold uppercase tracking-wide text-white transition-colors hover:bg-rose-500 disabled:cursor-wait disabled:bg-rose-900/70 disabled:text-rose-300/80"
                   title={isAgentPausePending
                     ? 'Pause pending — completing the current tool before stopping'
                     : 'Stop the agent at its next safe boundary (Ctrl+C in the empty composer)'}
                 >
-                  <Square className="w-3 h-3 fill-current" />
+                  <Square className="h-3 w-3 fill-current" />
                   <span className="hidden sm:inline">
                     {isAgentPausePending ? 'Pausing…' : 'Stop'}
                   </span>
                 </button>
               )}
 
-              {/* The green Continue button. A pause leaves a server-side
-                  checkpoint; this re-enters that loop instead of sending a
-                  fresh prompt, and settles back to "paused" if stopped again. */}
               {!isAgentThinking && pausedAgentRun && (
                 <button
                   id="btn-agent-continue"
                   type="button"
                   onClick={() => void handleContinueAgent()}
                   disabled={isAgentPausePending}
-                  className="h-7 pl-2 pr-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-emerald-900/70 disabled:text-emerald-300/80 text-white flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide transition-colors cursor-pointer disabled:cursor-wait"
+                  className="flex h-7 cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 pl-2 pr-2.5 text-[10px] font-bold uppercase tracking-wide text-white transition-colors hover:bg-emerald-500 disabled:cursor-wait disabled:bg-emerald-900/70 disabled:text-emerald-300/80"
                   title="Resume the paused agent run (Ctrl+C in the empty composer)"
                 >
-                  <Play className="w-3 h-3 fill-current" />
+                  <Play className="h-3 w-3 fill-current" />
                   <span className="hidden sm:inline">Continue</span>
                 </button>
               )}
 
               <button
                 type="button"
-                onClick={() => setIsAgentMinimized(true)}
-                className="w-7 h-7 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-                title="Minimize (Keep running across page changes)"
+                onClick={() => setIsAgentMaximized(!isAgentMaximized)}
+                className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-800/80 text-slate-300 transition-colors hover:bg-slate-700 hover:text-white"
+                title={isAgentMaximized ? 'Restore floating window' : 'Maximize to full screen'}
               >
-                <Minus className="w-3.5 h-3.5" />
+                {isAgentMaximized ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
               </button>
 
               <button
                 type="button"
-                onClick={() => setGiniDrawerHeight(previous => previous >= 380 ? 320 : 400)}
-                className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-800/80 text-slate-300 transition-colors hover:bg-slate-700 hover:text-white"
-                title="Expand the Gini drawer"
+                onClick={() => setIsAgentOpen(false)}
+                className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-800/80 text-slate-300 transition-colors hover:bg-rose-900/60 hover:text-rose-200"
+                title="Close the agent window"
               >
-                {giniDrawerHeight >= 380 ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsAgentMinimized(true)}
-                className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-800/80 text-slate-300 transition-colors hover:bg-slate-700 hover:text-white"
-                title="Collapse Gini to the bottom status bar"
-              >
-                <ChevronDown className="h-3.5 w-3.5" />
+                <X className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
@@ -6655,7 +6580,7 @@ export default function App() {
           </div>
 
           {/* Chat Messages Feed */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-3.5 font-mono text-xs select-text">
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 space-y-3.5 font-mono text-xs select-text">
             {agentMessages.map((msg) => (
               <div
                 key={msg.id}
@@ -7124,8 +7049,27 @@ export default function App() {
             </div>
           </div>
 
+          {!isAgentMaximized && ([
+            ['n', 'left-2 right-2 top-0 h-1.5 cursor-row-resize'],
+            ['s', 'left-2 right-2 bottom-0 h-1.5 cursor-row-resize'],
+            ['e', 'bottom-2 right-0 top-2 w-1.5 cursor-col-resize'],
+            ['w', 'bottom-2 left-0 top-2 w-1.5 cursor-col-resize'],
+            ['ne', 'right-0 top-0 h-3 w-3 cursor-nesw-resize'],
+            ['nw', 'left-0 top-0 h-3 w-3 cursor-nwse-resize'],
+            ['se', 'bottom-0 right-0 h-3 w-3 cursor-nwse-resize'],
+            ['sw', 'bottom-0 left-0 h-3 w-3 cursor-nesw-resize'],
+          ] as const).map(([dir, className]) => (
+            <div
+              key={dir}
+              onPointerDown={event => startAgentWindowResize(event, dir)}
+              onPointerMove={moveAgentWindowResize}
+              onPointerUp={endAgentWindowResize}
+              className={`absolute z-10 touch-none ${className}`}
+            />
+          ))}
         </div>
       )}
+
     </div>
   );
 }

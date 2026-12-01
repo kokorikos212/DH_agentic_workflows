@@ -230,6 +230,28 @@ def test_cached_pages_are_reused_without_rendering_again(tmp_path):
         "CACHED PAGE 11"
 
 
+def test_cached_pages_are_used_even_without_a_hf_token(tmp_path, monkeypatch):
+    """A resumed run must not refuse transcriptions it already owns."""
+    from src.config import config
+
+    pages = july_pages()
+    cache = ocr_cache(tmp_path)
+    first = pdf_ocr.fill_scanned_pages(
+        JULY_PDF, pages, max_pages=2, cache_dir=cache,
+        ocr_page=lambda image, page: f"CACHED PAGE {page}")
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    monkeypatch.delenv("HUGGINGFACE_HUB_TOKEN", raising=False)
+    monkeypatch.setattr(config, "hf_token", "")
+
+    second = pdf_ocr.fill_scanned_pages(
+        JULY_PDF, pages, max_pages=2, cache_dir=cache)
+
+    assert second.ocr_pages == first.ocr_pages == (11, 12)
+    assert second.pages[10] == "CACHED PAGE 11"
+    assert second.pages[11] == "CACHED PAGE 12"
+    assert all("HF_TOKEN" not in warning for warning in second.warnings)
+
+
 def test_missing_hf_token_is_one_warning_and_no_work(tmp_path, monkeypatch):
     from src.config import config
 

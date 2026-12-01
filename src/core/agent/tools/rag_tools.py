@@ -46,6 +46,42 @@ class SearchPersonaMemoryArgs(BaseModel):
         default="", description="Optional sitting-date filter (YYYY-MM-DD).")
 
 
+def _compact_memory_result(context: Any, limit: int = 3800) -> str:
+    """Serialize retrieval for the platform agent's 4,000-char tool cap.
+
+    The full ``MemoryChunk`` dump carries a multi-kilobyte speech. Three
+    chunks exceed the router's cap, which truncates the JSON mid-string and
+    invites the model to invent the missing ids. Keep the evidence fields
+    and a bounded text preview, and shed whole chunks rather than bytes when
+    the result is still too large.
+    """
+    chunks = []
+    for chunk in context.chunks:
+        data = chunk.model_dump()
+        data["text"] = str(data.get("text") or "")[:400]
+        metadata = data.get("metadata") or {}
+        data["metadata"] = {
+            key: metadata.get(key)
+            for key in ("chamber", "sitting_date", "party", "political_party",
+                        "source", "source_url", "debate_title", "activity_id")
+            if metadata.get(key) not in (None, "")
+        }
+        chunks.append(data)
+
+    payload = {
+        "ok": True,
+        "agent_id": context.agent_id,
+        "count": len(context.chunks),
+        "chunks": chunks,
+    }
+    while len(json.dumps(payload, ensure_ascii=False,
+                         separators=(",", ":"))) > limit and len(chunks) > 1:
+        chunks.pop()
+        payload["truncated"] = True
+        payload["returned"] = len(chunks)
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+
+
 class SearchPersonaMemoryTool(BaseAgentTool):
     name = "search_persona_memory"
     description = (
@@ -72,12 +108,7 @@ class SearchPersonaMemoryTool(BaseAgentTool):
             )
         except Exception as exc:  # noqa: BLE001 — reported to the model
             return json.dumps({"ok": False, "error": str(exc)})
-        return json.dumps({
-            "ok": True,
-            "agent_id": context.agent_id,
-            "count": len(context.chunks),
-            "chunks": [chunk.model_dump() for chunk in context.chunks],
-        })
+        return _compact_memory_result(context)
 
 
 def build_bound_memory_tool() -> dict[str, Any]:

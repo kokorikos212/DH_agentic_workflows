@@ -2,8 +2,9 @@
 
 The server lets an MCP-compatible operator assistant (chat-gini, Claude Code,
 Cursor, a Studio MCP client bridge, …) inspect and edit repository files,
-search the workspace, run project commands, and read studio health and persona
-dossiers.
+search the workspace, run project commands, read studio health and persona
+dossiers, ingest European Parliament speeches into a persona's memory, and
+run Screen-2 NER/stylometry over speeches, topic slices or speaker pairs.
 
 Run it with the project virtualenv::
 
@@ -21,18 +22,25 @@ Design rules:
   powerful: only expose this server to clients you trust, and keep the HTTP
   transport bound to loopback.
 * Embedded Qdrant is single-writer, so commands that mention ``rag/qdrant``
-  carry a warning while the studio is listening on port 7860.
+  carry a warning while the studio is listening on port 7860. Memory searches
+  and Screen-2 NLP bundles are routed through the Studio's loopback API when
+  it is live, so this process neither opens a second writer nor loads a
+  second copy of the embedding/reranking/stanza models.
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import re
 import socket
 import subprocess
+import sys
 import time
+import urllib.error
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -44,6 +52,7 @@ from mcp.server.fastmcp import FastMCP
 SERVER_NAME = "talos-operator"
 DEFAULT_HTTP_PORT = 8765
 STUDIO_PORT = 7860
+STUDIO_BASE_URL = f"http://127.0.0.1:{STUDIO_PORT}"
 LAB_ENDPOINTS: Tuple[Dict[str, Any], ...] = (
     {"name": "gemma", "host": "139.91.183.23", "port": 1234},
     {"name": "qwen", "host": "139.91.183.23", "port": 12345},
@@ -108,6 +117,29 @@ def _root() -> Path:
     return Path(PROJECT_ROOT)
 
 
+def _export_rag_env(env_file: Path) -> None:
+    """Publish only ``TALOS_RAG_*`` from ``.env`` (the engine loader does not).
+
+    The Studio does the same at boot.  Without it a local (Studio-down)
+    memory search could use a different checkpoint/collection than the one
+    the baseline was built with.  ``setdefault`` keeps an explicit shell
+    value, and only the RAG prefix is ever exported.
+    """
+    try:
+        lines = env_file.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return
+    for line in lines:
+        line = line.strip()
+        if not line.startswith("TALOS_RAG_") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        os.environ.setdefault(key.strip(), value.strip())
+
+
+_export_rag_env(_root() / ".env")
+
+
 # ── Small shared helpers ────────────────────────────────────────────────────
 
 
@@ -170,12 +202,64 @@ def _probe_tcp(host: str, port: int,
     }
 
 
+def _studio_available(timeout: float = 0.25) -> bool:
+    """True when this checkout's Studio is listening on its loopback port."""
+    return bool(_probe_tcp("127.0.0.1", STUDIO_PORT, timeout=timeout)
+                ["reachable"])
+
+
+def _studio_post(path: str, payload: Dict[str, Any], *,
+                 timeout: float = 180.0) -> Dict[str, Any]:
+    """POST one JSON body to the Studio's loopback API.
+
+    Used for work that must run where the embedded Qdrant clients and the
+    loaded models already live: the MCP process must not open a second
+    writer.  Only loopback is ever contacted.
+    """
+    request = urllib.request.Request(
+        f"{STUDIO_BASE_URL}{path}",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        body = response.read()
+    parsed = json.loads(body.decode("utf-8"))
+    if not isinstance(parsed, dict):
+        raise ValueError("Studio returned a non-object JSON response")
+    return parsed
+
+
 def _audit(entry: Dict[str, Any]) -> None:
-    """Append one JSON line to ``logs/operator_audit.jsonl``."""
+    """Append one JSON line to ``logs/operator_audit.jsonl``.
+
+    Tools can run on several worker threads, and a second transport may be a
+    separate process, so the append goes through the project's locked JSONL
+    writer.  The local fallback exists only for the bootstrap window in which
+    ``talos_src`` cannot be loaded yet (for example a broken checkout); it
+    still uses a blocking ``flock`` where available.
+    """
     log_path = _root() / "logs" / AUDIT_LOG_NAME
-    log_path.parent.mkdir(parents=True, exist_ok=True)
     record = {"ts": _now(), **entry}
+    try:
+        _talos_src()
+        from talos_src.core.jsonl import append_jsonl
+    except Exception:  # noqa: BLE001 — auditing must never fail a tool
+        append_jsonl = None
+    if append_jsonl is not None:
+        append_jsonl(log_path, record)
+        return
+    log_path.parent.mkdir(parents=True, exist_ok=True)
     with log_path.open("a", encoding="utf-8") as handle:
+        try:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        except (ImportError, OSError):
+            pass
         handle.write(json.dumps(record, ensure_ascii=False,
                                 default=str) + "\n")
 
@@ -186,10 +270,14 @@ mcp = FastMCP(
         "Operate the Talos discourse studio checkout. Read and edit project "
         "files (edits are backed up as .bak and audited under "
         "logs/operator_audit.jsonl), search the workspace, run project "
-        "commands, inspect experiment and persona-validation reports, and "
-        "read studio health and persona dossiers. Every path is confined to "
-        "the repository; the studio's embedded Qdrant is single-writer, so "
-        "stop port 7860 before writing to rag/qdrant."
+        "commands, inspect experiment and persona-validation reports, read "
+        "studio health and persona dossiers, search one persona's memory, "
+        "create isolated researcher session workspaces, and ingest European "
+        "Parliament speeches into a persona's searchable memory. Every path "
+        "is confined to the repository. The Studio's embedded Qdrant is "
+        "single-writer: when port 7860 is live, memory and NLP reads are "
+        "routed through its loopback API and store writes are staged rather "
+        "than opened a second time."
     ),
     host="127.0.0.1",
     port=DEFAULT_HTTP_PORT,
@@ -707,6 +795,735 @@ def _summarize_validation_report(
         "warnings": (data.get("warnings") or [])[:5],
     })
     return modified_ts, entry
+
+
+# ── European Parliament ingestion ───────────────────────────────────────────
+
+
+def _talos_src() -> Any:
+    """Load this checkout's ``src/`` package under its ``talos_src`` alias.
+
+    The MCP server itself is intentionally independent of the FastAPI app, so
+    it cannot rely on ``app.py`` having registered the alias.  Loading the
+    package by path is the same bootstrap the scripts use; the package's
+    imports remain lazy enough that Qdrant and torch are only touched when
+    the ingest tool actually runs.
+    """
+    module = sys.modules.get("talos_src")
+    if module is not None:
+        return module
+    package_root = Path(__file__).resolve().parent.parent
+    spec = importlib.util.spec_from_file_location(
+        "talos_src", package_root / "src" / "__init__.py",
+        submodule_search_locations=[str(package_root / "src")],
+    )
+    if spec is None or spec.loader is None:
+        raise RuntimeError("could not locate the talos_src package")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["talos_src"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _ep_project_cache(project_dir: str) -> Path:
+    """Resolve a project directory and return its EP cache folder."""
+    project = _resolve_inside_root(project_dir)
+    return project / "raw" / "europarl"
+
+
+def _user_from_project(project_dir: str) -> str:
+    """Infer the owner from a project path or its ``workspace.json``.
+
+    Researcher sessions live under ``data/projects/session_<slug>``, which
+    has no ``data/users/<user>`` component; their manifest records the agent
+    library owner instead, so memory calls can pass just the project path.
+    """
+    if not str(project_dir or "").strip():
+        return ""
+    try:
+        target = _resolve_inside_root(project_dir)
+    except (ValueError, OSError):
+        return ""
+    try:
+        relative = target.relative_to(_root())
+    except (ValueError, OSError):
+        relative = None
+    if relative is not None:
+        parts = relative.parts
+        if len(parts) >= 3 and parts[0] == "data" and parts[1] == "users":
+            return parts[2]
+    manifest = target / "workspace.json"
+    if manifest.is_file():
+        try:
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            payload = None
+        if isinstance(payload, dict):
+            owner = str(payload.get("user_id") or "").strip()
+            if owner:
+                return owner
+    return ""
+
+
+@mcp.tool()
+def search_europarl_meps(name_query: str, limit: int = 10,
+                         project_dir: str = "", refresh: bool = False) -> str:
+    """Find European Parliament members by name and return EP person ids.
+
+    The EP Open Data API has no name-search parameter; this tool scans the
+    MEP list (cached for 24 hours under ``data/cache/europarl`` or the
+    supplied project's ``raw/europarl`` directory) and matches folded Latin
+    and Greek names.  Use the returned ``person_id`` with
+    :func:`ingest_europarl_speaker`.
+
+    Args:
+        name_query: Full or partial name, e.g. ``"Nikos Androulakis"`` or
+            ``"Ανδρουλάκης"``.
+        limit: Maximum candidates to return (1-25).
+        project_dir: Optional project directory whose ``raw/europarl``
+            directory should hold the MEP cache.
+        refresh: Ignore the cached MEP list and re-query the EP API.
+
+    Returns:
+        JSON with ``ok``, ``query``, ``count``, ``candidates`` (person id,
+        label, names, EP source URL), and the cache path.
+    """
+    try:
+        query = str(name_query or "").strip()
+        if not query:
+            raise ValueError("name_query must not be blank")
+        limit = max(1, min(int(limit), 25))
+        if project_dir.strip():
+            cache_dir = _ep_project_cache(project_dir)
+        else:
+            cache_dir = _root() / "data" / "cache" / "europarl"
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        _talos_src()
+        from talos_src.core.parliament.europarl_client import (  # noqa: E402
+            EuroparlApiClient,
+        )
+
+        client = EuroparlApiClient(cache_dir=cache_dir)
+        try:
+            candidates = client.resolve_mep(
+                query, limit=limit, refresh=bool(refresh))
+        finally:
+            client.close()
+        payload = {
+            "ok": True,
+            "query": query,
+            "count": len(candidates),
+            "candidates": candidates,
+            "cache": _relative(cache_dir),
+            "next": ("Choose a person_id, then call "
+                     "ingest_europarl_speaker with the speaker's name or id; "
+                     "project_dir is optional and defaults automatically."),
+        }
+        _audit({
+            "tool": "search_europarl_meps", "ok": True, "query": query,
+            "count": len(candidates), "cache": _relative(cache_dir),
+        })
+        return json.dumps(payload, indent=2, ensure_ascii=False)
+    except Exception as exc:  # noqa: BLE001 — reported to the operator
+        payload = {
+            "ok": False,
+            "error": f"{type(exc).__name__}: {exc}",
+            "query": str(name_query or ""),
+        }
+        _audit({
+            "tool": "search_europarl_meps", "ok": False,
+            "query": str(name_query or ""), "error": payload["error"],
+        })
+        return json.dumps(payload, indent=2, ensure_ascii=False)
+
+
+@mcp.tool()
+def ingest_europarl_speaker(
+    agent_id: str,
+    person_id: str,
+    project_dir: str = "",
+    date_start: str = "",
+    date_end: str = "",
+    original_language: str = "",
+    prefer_language: str = "el",
+    display_name: str = "",
+    user_id: str = "",
+    refresh: bool = False,
+    max_speeches: int = 0,
+    batch_size: int = 64,
+    index_for_search: bool = True,
+) -> str:
+    """Fetch an MEP's EP speeches and make them searchable.
+
+    New speakers are expected.  A Greek or human-readable ``agent_id`` is
+    normalized automatically (``Αφροδίτη Λατινοπούλου`` ->
+    ``afroditi_latinopoulou_agent``) and the original is kept as
+    ``display_name``.  The tool writes project raw JSONL, project and
+    canonical persona cards, a project-scoped Qdrant store at
+    ``<project>/rag/qdrant`` and the per-agent store read by
+    ``search_persona_memory``.
+
+    Args:
+        agent_id: Target persona id or human/Greek name.  Normalization is
+            automatic; do not reject spaces or Greek characters.
+        person_id: Numeric EP person id from :func:`search_europarl_meps`.
+        project_dir: Optional project directory.  Omit to use
+            ``TALOS_EP_PROJECT_DIR`` or the only user library's
+            ``projects/europarl_ingest``.
+        date_start: Optional inclusive YYYY-MM-DD sitting-date start.
+        date_end: Optional inclusive YYYY-MM-DD sitting-date end.
+        original_language: Optional strict ISO 639-1 filter (drops other
+            original languages).  Leave blank for all speeches.
+        prefer_language: Preferred text language when available; defaults to
+            Greek and falls back to the original/English.  It does not filter
+            out speeches delivered in another language.
+        display_name: Original human name, e.g. ``Αφροδίτη Λατινοπούλου``.
+        user_id: Owner of the agent library; inferred when omitted.
+        refresh: Ignore the local speech cache and re-query the EP API.
+        max_speeches: Optional cap on records for a pilot (0 = all).
+        batch_size: Embedding/upsert batch size (1-256).
+        index_for_search: Append each full speech (before chunking) to the
+            Screen-2 SQLite/FTS catalogue in addition to Qdrant memory
+            (default true).
+
+    Returns:
+        JSON with normalized agent id, display name, speech/chunk counts,
+        oldest/newest dates, project and per-agent stores, persona paths and
+        ``searchable``.  A locked per-agent store returns ``staged`` and an
+        exact ``next_command``.
+    """
+    try:
+        raw_agent_id = str(agent_id or "").strip()
+        if not raw_agent_id:
+            raise ValueError("agent_id must not be blank")
+        if not str(person_id or "").strip().isdigit():
+            raise ValueError("person_id must be the numeric EP person id")
+        project = (_resolve_inside_root(project_dir)
+                   if str(project_dir or "").strip() else "")
+        _talos_src()
+        from talos_src.core.parliament.europarl_ingest import (  # noqa: E402
+            ingest_europarl_speaker as run_ingest,
+        )
+
+        result = run_ingest(
+            agent_id=raw_agent_id,
+            person_id=str(person_id).strip(),
+            project_dir=project,
+            user_id=str(user_id or "").strip(),
+            date_start=str(date_start or "").strip(),
+            date_end=str(date_end or "").strip(),
+            original_language=str(original_language or "").strip().lower(),
+            prefer_language=str(prefer_language or "el").strip().lower(),
+            display_name=str(display_name or "").strip(),
+            refresh=bool(refresh),
+            max_speeches=max(0, int(max_speeches)),
+            batch_size=max(1, min(int(batch_size), 256)),
+            index_for_search=bool(index_for_search),
+        )
+        _audit({
+            "tool": "ingest_europarl_speaker",
+            "ok": bool(result.get("ok")),
+            "agent_id": result.get("agent_id") or raw_agent_id,
+            "display_name": result.get("display_name"),
+            "person_id": str(person_id),
+            "project_dir": result.get("project_dir") or _relative(project),
+            "speeches": result.get("speeches"),
+            "chunks": result.get("chunks"),
+            "stored": result.get("stored"),
+            "staged": result.get("staged"),
+            "searchable": result.get("searchable"),
+            "search_indexed": result.get("search_indexed"),
+        })
+        return json.dumps(result, indent=2, ensure_ascii=False)
+    except Exception as exc:  # noqa: BLE001 — reported to the operator
+        payload = {
+            "ok": False,
+            "error": f"{type(exc).__name__}: {exc}",
+            "agent_id": str(agent_id or ""),
+            "person_id": str(person_id or ""),
+        }
+        _audit({
+            "tool": "ingest_europarl_speaker", "ok": False,
+            "agent_id": str(agent_id or ""),
+            "person_id": str(person_id or ""),
+            "error": payload["error"],
+        })
+        return json.dumps(payload, indent=2, ensure_ascii=False)
+
+
+# ── Screen-2 NER / stylometry analyst tools ─────────────────────────────────
+
+
+def _nlp_user(user_id: str, project_dir: str, *, required: bool = True) -> str:
+    owner = str(user_id or "").strip() or _user_from_project(project_dir)
+    if required and not owner:
+        raise ValueError(
+            "Pass user_id, or a project_dir under data/users/<user>/.")
+    return owner
+
+
+def _studio_nlp_endpoint(path: str,
+                         payload: Dict[str, Any]) -> Optional[str]:
+    """Run one NER/stylometry bundle inside the Studio when it is live.
+
+    The Studio already holds the stanza pipelines (and pays the model's RAM);
+    a second copy in the MCP process would double both.  The compact summary
+    is exactly the MCP tool's existing return shape.  Any transport failure
+    returns ``None`` and the caller falls back to its local implementation.
+    """
+    if not _studio_available():
+        return None
+    try:
+        result = _studio_post(path, {**payload, "compact": True})
+    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError,
+            OSError, ValueError):
+        return None
+    summary = result.get("summary")
+    return str(summary) if summary else None
+
+
+@mcp.tool()
+def inspect_speech_nlp(
+    chunk_ids: Optional[List[str]] = None,
+    agent_id: str = "",
+    user_id: str = "",
+    project_dir: str = "",
+    speech_ids: Optional[List[str]] = None,
+) -> str:
+    """Run NER and stylometry over explicit Screen-2 speech/chunk ids.
+
+    The bundle reports PER/ORG/LOC/LAW/NUM entities, an aggregated entity
+    table, per-speaker stylometry and the delta against the persona's mined
+    baseline when one exists.  The annotated HTML is omitted from this
+    compact tool result; the REST endpoint returns it for the UI.
+
+    Args:
+        chunk_ids: Screen-2 speech ids (or stored ``epar-*`` chunk ids).
+            The ``<speech_id>-full`` row id is accepted as well.
+        agent_id: Optional persona id whose mined baseline should be used.
+        user_id: Owner of the persona library; inferred from ``project_dir``
+            when omitted.
+        project_dir: Optional project directory used to infer the user.
+        speech_ids: Alias for ``chunk_ids`` kept for older Studio calls.
+
+    Returns:
+        JSON with ``ok``, speech count/ids, entity rows and stylometry rows.
+    """
+    try:
+        requested_ids = chunk_ids if chunk_ids is not None else speech_ids
+        ids = [str(item).strip() for item in (requested_ids or [])
+               if str(item).strip()]
+        if not ids:
+            raise ValueError("speech_ids must not be empty")
+        owner = _nlp_user(user_id, project_dir, required=False)
+        routed = _studio_nlp_endpoint("/api/search/nlp/inspect", {
+            "speech_ids": ids,
+            "user_id": owner,
+            "agent_id": str(agent_id or ""),
+        })
+        if routed is not None:
+            _audit({
+                "tool": "inspect_speech_nlp", "ok": True,
+                "speech_count": len(ids), "agent_id": str(agent_id or ""),
+                "user_id": owner, "routed": "studio",
+            })
+            return routed
+        _talos_src()
+        from talos_src.core.parliament.nlp_analyzer import (  # noqa: E402
+            inspect_speech_nlp as run_inspect,
+            bundle_summary,
+        )
+
+        bundle = run_inspect(ids, user_id=owner, agent_id=str(agent_id or ""))
+        _audit({
+            "tool": "inspect_speech_nlp", "ok": bundle.ok,
+            "speech_count": bundle.speech_count,
+            "agent_id": str(agent_id or ""), "user_id": owner,
+            "routed": "local",
+        })
+        return bundle_summary(bundle)
+    except Exception as exc:  # noqa: BLE001 — reported to the operator
+        payload = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        _audit({"tool": "inspect_speech_nlp", "ok": False,
+                "error": payload["error"]})
+        return json.dumps(payload, ensure_ascii=False)
+
+
+@mcp.tool()
+def analyze_query_slice_nlp(
+    agent_id: str,
+    query: str,
+    top_k: int = 8,
+    user_id: str = "",
+    project_dir: str = "",
+) -> str:
+    """Retrieve one persona's topic slice and run NER/stylometry on it.
+
+    Args:
+        agent_id: Persona whose searchable memory is queried.
+        query: Topic, argument or question defining the slice.
+        top_k: Maximum memory chunks to retrieve (1-10).
+        user_id: Owner of the persona library; inferred from ``project_dir``
+            when omitted.
+        project_dir: Optional project directory used to infer the user.
+
+    Returns:
+        JSON with entity rows, stylometry values and their mined baselines.
+    """
+    try:
+        agent = str(agent_id or "").strip()
+        topic = str(query or "").strip()
+        if not agent or not topic:
+            raise ValueError("agent_id and query are required")
+        owner = _nlp_user(user_id, project_dir)
+        limit = max(1, min(int(top_k), 10))
+        routed = _studio_nlp_endpoint("/api/search/nlp/slice", {
+            "agent_id": agent,
+            "query": topic,
+            "user_id": owner,
+            "top_k": limit,
+        })
+        if routed is not None:
+            _audit({
+                "tool": "analyze_query_slice_nlp", "ok": True,
+                "agent_id": agent, "query": topic, "user_id": owner,
+                "routed": "studio",
+            })
+            return routed
+        _talos_src()
+        from talos_src.core.parliament.nlp_analyzer import (  # noqa: E402
+            analyze_query_slice_nlp as run_slice,
+            bundle_summary,
+        )
+
+        bundle = run_slice(agent, topic, user_id=owner, top_k=limit)
+        _audit({
+            "tool": "analyze_query_slice_nlp", "ok": bundle.ok,
+            "agent_id": agent, "query": topic,
+            "speech_count": bundle.speech_count, "routed": "local",
+        })
+        return bundle_summary(bundle)
+    except Exception as exc:  # noqa: BLE001 — reported to the operator
+        payload = {
+            "ok": False, "error": f"{type(exc).__name__}: {exc}",
+            "agent_id": str(agent_id or ""), "query": str(query or ""),
+        }
+        _audit({"tool": "analyze_query_slice_nlp", "ok": False,
+                "error": payload["error"]})
+        return json.dumps(payload, ensure_ascii=False)
+
+
+@mcp.tool()
+def compare_speakers_nlp(
+    agent_ids: List[str],
+    topic_query: str,
+    top_k: int = 6,
+    user_id: str = "",
+    project_dir: str = "",
+) -> str:
+    """Compare two or more speakers on the same retrieved topic slice.
+
+    Args:
+        agent_ids: Two to six persona ids.
+        topic_query: Topic used to retrieve a comparable slice per speaker.
+        top_k: Maximum memory chunks retrieved per speaker (1-10).
+        user_id: Owner of the persona library; inferred from ``project_dir``
+            when omitted.
+        project_dir: Optional project directory used to infer the user.
+
+    Returns:
+        JSON with per-speaker entity/stylometry rows and baseline deltas.
+    """
+    try:
+        agents = [str(item).strip() for item in agent_ids
+                  if str(item).strip()]
+        topic = str(topic_query or "").strip()
+        if len(agents) < 2 or not topic:
+            raise ValueError(
+                "at least two agent_ids and a topic_query are required")
+        owner = _nlp_user(user_id, project_dir)
+        limit = max(1, min(int(top_k), 10))
+        routed = _studio_nlp_endpoint("/api/search/nlp/compare", {
+            "agent_ids": agents,
+            "topic_query": topic,
+            "user_id": owner,
+            "top_k": limit,
+        })
+        if routed is not None:
+            _audit({
+                "tool": "compare_speakers_nlp", "ok": True,
+                "agent_ids": agents, "topic_query": topic, "user_id": owner,
+                "routed": "studio",
+            })
+            return routed
+        _talos_src()
+        from talos_src.core.parliament.nlp_analyzer import (  # noqa: E402
+            compare_speakers_nlp as run_compare,
+            bundle_summary,
+        )
+
+        bundle = run_compare(agents, topic, user_id=owner, top_k=limit)
+        _audit({
+            "tool": "compare_speakers_nlp", "ok": bundle.ok,
+            "agent_ids": agents, "topic_query": topic,
+            "speech_count": bundle.speech_count, "routed": "local",
+        })
+        return bundle_summary(bundle)
+    except Exception as exc:  # noqa: BLE001 — reported to the operator
+        payload = {
+            "ok": False, "error": f"{type(exc).__name__}: {exc}",
+            "agent_ids": list(agent_ids or []),
+            "topic_query": str(topic_query or ""),
+        }
+        _audit({"tool": "compare_speakers_nlp", "ok": False,
+                "error": payload["error"]})
+        return json.dumps(payload, ensure_ascii=False)
+
+
+# ── Persona memory & researcher workspaces ─────────────────────────────────
+
+
+#: Metadata keys worth returning from a chunk: provenance and filters.
+_MEMORY_METADATA_KEYS = (
+    "chamber", "sitting_date", "party", "political_party", "source",
+    "source_url", "debate_title", "activity_id", "speaker_id",
+)
+MAX_MEMORY_RESULT_CHARS = 12_000
+
+
+def _compact_memory_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Trim a ``RetrievalContext`` dump for an MCP tool result.
+
+    Full speech chunks run to kilobytes each; an operator model needs the
+    ids, scores and a readable preview, not the whole transcript.  Whole
+    chunks are shed when the JSON would still exceed the cap, never bytes
+    from the middle of a string.
+    """
+    chunks: List[Dict[str, Any]] = []
+    for raw in payload.get("chunks") or []:
+        if not isinstance(raw, dict):
+            continue
+        metadata = raw.get("metadata") if isinstance(
+            raw.get("metadata"), dict) else {}
+        chunks.append({
+            "chunk_id": raw.get("chunk_id"),
+            "agent_id": raw.get("agent_id"),
+            "topic": raw.get("topic"),
+            "stance": raw.get("stance"),
+            "score": raw.get("score"),
+            "text": str(raw.get("text") or "")[:1200],
+            "metadata": {
+                key: metadata.get(key)
+                for key in _MEMORY_METADATA_KEYS
+                if metadata.get(key) not in (None, "")
+            },
+        })
+    compact: Dict[str, Any] = {
+        "ok": True,
+        "agent_id": payload.get("agent_id"),
+        "count": len(chunks),
+        "used": payload.get("used"),
+        "reranked": payload.get("reranked"),
+        "reason": payload.get("reason"),
+        "memory_count": payload.get("memory_count"),
+        "elapsed_ms": payload.get("elapsed_ms"),
+        "chunks": chunks,
+    }
+    if payload.get("source"):
+        compact["source"] = payload["source"]
+    while len(json.dumps(compact, ensure_ascii=False)) > \
+            MAX_MEMORY_RESULT_CHARS and len(compact["chunks"]) > 1:
+        compact["chunks"].pop()
+        compact["truncated"] = True
+        compact["returned"] = len(compact["chunks"])
+    return compact
+
+
+def _studio_memory_search(payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Try the Studio route; ``None`` means "fall back to local".
+
+    A 503 from the Studio is a *routing* failure (the store is locked in
+    another process), not something a local open can fix, so it is raised.
+    Connection/timeout errors fall back to the MCP process's own store.
+    """
+    if not _studio_available():
+        return None
+    try:
+        result = _studio_post("/api/rag/search", payload)
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", "replace")
+        detail = body
+        try:
+            parsed = json.loads(body)
+            if isinstance(parsed, dict) and parsed.get("detail"):
+                detail = str(parsed["detail"])
+        except ValueError:
+            pass
+        if exc.code == 503:
+            raise RuntimeError(detail) from exc
+        raise ValueError(
+            f"Studio memory search returned HTTP {exc.code}: {detail}"
+        ) from exc
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return None
+    result["source"] = "studio"
+    return result
+
+
+@mcp.tool()
+def search_persona_memory(
+    agent_id: str,
+    query: str,
+    top_k: int = 4,
+    topic: str = "",
+    political_party: str = "",
+    sitting_date: str = "",
+    user_id: str = "",
+    project_dir: str = "",
+) -> str:
+    """Search one persona's archived positions in the embedded memory.
+
+    When the Studio is listening on port 7860 the search runs through
+    ``POST /api/rag/search`` inside the process that already holds the
+    Qdrant client and the embedding model.  If it is not listening, this
+    server opens the store itself; a store locked by another process is
+    reported with the exact remedy instead of a raw Qdrant error.
+
+    Args:
+        agent_id: Persona whose memory is searched. Results never cross it.
+        query: Argument, question or topic to match.
+        top_k: Chunks to return (1-10).
+        topic: Optional topic payload filter.
+        political_party: Optional party filter.
+        sitting_date: Optional YYYY-MM-DD sitting-date filter.
+        user_id: Owner of the agent library; inferred from ``project_dir``.
+        project_dir: Optional project path used to infer ``user_id``.
+
+    Returns:
+        JSON with ``ok``, chunk ids/scores/previews, ``used``, ``reason``,
+        ``memory_count`` and ``source`` (``studio`` or ``local``).
+    """
+    payload: Dict[str, Any] = {}
+    try:
+        agent = str(agent_id or "").strip()
+        text = str(query or "").strip()
+        if not agent or not text:
+            raise ValueError("agent_id and query are required")
+        owner = _nlp_user(user_id, project_dir)
+        limit = max(1, min(int(top_k), 10))
+        payload = {
+            "user_id": owner,
+            "agent_id": agent,
+            "query": text,
+            "top_k": limit,
+            "topic": str(topic or "").strip(),
+            "political_party": str(political_party or "").strip(),
+            "sitting_date": str(sitting_date or "").strip(),
+        }
+        result = _studio_memory_search(payload)
+        if result is None:
+            _talos_src()
+            from talos_src.core.rag.service import (  # noqa: E402
+                search_memory,
+            )
+            # Let ``_ensure_open`` decide: a store this process already
+            # holds is reusable, while a directory locked by another process
+            # raises StoreLockedError with the routing hint.
+            context = search_memory(
+                user_id=owner, agent_id=agent, query=text,
+                top_k=limit,
+                topic=payload["topic"],
+                political_party=payload["political_party"],
+                sitting_date=payload["sitting_date"],
+            )
+            result = {**context.model_dump(), "source": "local"}
+        compact = _compact_memory_payload(result)
+        _audit({
+            "tool": "search_persona_memory", "ok": True,
+            "agent_id": agent, "user_id": owner, "query": text,
+            "top_k": limit, "count": compact.get("count"),
+            "source": compact.get("source"),
+        })
+        return json.dumps(compact, ensure_ascii=False)
+    except Exception as exc:  # noqa: BLE001 — reported to the operator
+        error = f"{type(exc).__name__}: {exc}"
+        _audit({
+            "tool": "search_persona_memory", "ok": False,
+            "agent_id": str(agent_id or ""),
+            "query": str(query or ""), "error": error,
+        })
+        return json.dumps({
+            "ok": False,
+            "agent_id": str(agent_id or ""),
+            "query": str(query or ""),
+            "error": error,
+            "source": payload.get("source", "studio" if _studio_available()
+                                     else "local"),
+        }, ensure_ascii=False)
+
+
+@mcp.tool()
+def create_or_select_researcher_workspace(
+    workspace_name: str,
+    user_id: str = "",
+    shared_baseline: str = "gender_immigration_shared",
+    project_dir: str = "",
+) -> str:
+    """Create or reuse one researcher's isolated session project.
+
+    The folder is ``data/projects/session_<slug>`` (or under
+    ``TALOS_RESEARCH_WORKSPACES_ROOT``).  The baseline project named by
+    ``shared_baseline`` is referenced and marked read-only; the researcher's
+    own raw records, persona cards, notes and experiment outputs go in the
+    session folder.  Read paths (``search_persona_memory``) share the owner's
+    agent library, so every session sees the pre-indexed baseline.
+
+    Args:
+        workspace_name: Human label, e.g. ``"Maria gender session"``.
+        user_id: Owner of the shared agent library.  Inferred from
+            ``project_dir``, ``TALOS_EP_USER`` or the single library when
+            omitted.
+        shared_baseline: Baseline project name under ``data/projects``.
+        project_dir: Optional existing project path used to infer ``user_id``.
+
+    Returns:
+        JSON manifest with ``project_dir``, ``user_id``, ``shared_baseline``,
+        ``baseline_read_only`` and ``created``.
+    """
+    try:
+        owner = str(user_id or "").strip() or _user_from_project(project_dir)
+        _talos_src()
+        from talos_src.core.parliament.workspaces import (  # noqa: E402
+            create_or_select_researcher_workspace as run_workspace,
+        )
+
+        manifest = run_workspace(
+            workspace_name,
+            user_id=owner,
+            root=_root(),
+            shared_baseline=shared_baseline,
+        )
+        _audit({
+            "tool": "create_or_select_researcher_workspace", "ok": True,
+            "workspace": manifest.get("slug"),
+            "user_id": manifest.get("user_id"),
+            "project_dir": _relative(Path(manifest["project_dir"])),
+            "created": manifest.get("created"),
+            "shared_baseline": manifest.get("shared_baseline"),
+        })
+        return json.dumps(manifest, indent=2, ensure_ascii=False)
+    except Exception as exc:  # noqa: BLE001 — reported to the operator
+        payload = {
+            "ok": False,
+            "workspace_name": str(workspace_name or ""),
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+        _audit({
+            "tool": "create_or_select_researcher_workspace", "ok": False,
+            "workspace_name": str(workspace_name or ""),
+            "error": payload["error"],
+        })
+        return json.dumps(payload, ensure_ascii=False)
 
 
 # ── Resources ───────────────────────────────────────────────────────────────

@@ -22,6 +22,8 @@ import math
 import threading
 from typing import Any, Dict, List, Optional, Sequence
 
+from ..runtime import apply_torch_threads
+
 logger = logging.getLogger("talos.rag")
 
 #: The multilingual reranker this project ships with.  Deliberately the same
@@ -32,7 +34,10 @@ _DEFAULT_BATCH_SIZE = 16
 
 _MODELS: Dict[str, Any] = {}
 _LOAD_ERRORS: Dict[str, str] = {}
-_LOCK = threading.Lock()
+#: Per-checkpoint load locks: failed/slow loads of one model never block
+#: another, and concurrent first calls still allocate exactly one copy.
+_LOAD_LOCKS: Dict[str, threading.Lock] = {}
+_REGISTRY_LOCK = threading.RLock()
 
 
 class RerankerUnavailable(RuntimeError):
@@ -44,11 +49,23 @@ def _load_cross_encoder(model_name: str) -> Any:
     from huggingface_hub.constants import HF_HUB_CACHE
     from sentence_transformers import CrossEncoder
 
-    return CrossEncoder(
+    model = CrossEncoder(
         model_name,
         device="cpu",
         cache_folder=HF_HUB_CACHE,
     )
+    # The import above pulled torch into the process; apply the budget now.
+    apply_torch_threads()
+    return model
+
+
+def _load_lock(model_name: str) -> threading.Lock:
+    with _REGISTRY_LOCK:
+        lock = _LOAD_LOCKS.get(model_name)
+        if lock is None:
+            lock = threading.Lock()
+            _LOAD_LOCKS[model_name] = lock
+        return lock
 
 
 def get_cross_encoder(model_name: str = DEFAULT_RERANK_MODEL) -> Any:
@@ -56,11 +73,17 @@ def get_cross_encoder(model_name: str = DEFAULT_RERANK_MODEL) -> Any:
 
     A failed load is remembered (not retried on every retrieval): without
     network or disk the load can take minutes, and the gate's contract is to
-    keep answering.  ``reset_rerankers`` clears the cache for tests and for a
-    deliberate reload.
+    keep answering.  The load itself happens under a per-checkpoint lock,
+    with the registry and the failure map checked again after acquiring it,
+    so simultaneous first requests cannot allocate two ~2.2 GB copies.
+    ``reset_rerankers`` clears the cache for tests and for a deliberate
+    reload.
     """
     name = (model_name or DEFAULT_RERANK_MODEL).strip()
-    with _LOCK:
+    cached = _MODELS.get(name)
+    if cached is not None:
+        return cached
+    with _load_lock(name):
         cached = _MODELS.get(name)
         if cached is not None:
             return cached
@@ -80,7 +103,7 @@ def get_cross_encoder(model_name: str = DEFAULT_RERANK_MODEL) -> Any:
 
 def reset_rerankers() -> None:
     """Forget loaded models and remembered failures (tests, reconfiguration)."""
-    with _LOCK:
+    with _REGISTRY_LOCK:
         _MODELS.clear()
         _LOAD_ERRORS.clear()
 

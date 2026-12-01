@@ -127,6 +127,8 @@ from talos_src.routers import (  # noqa: E402
     discourse as discourse_router,
     experiment as experiment_router,
     ingest as ingest_router,
+    rag as rag_router,
+    search as search_router,
     terminal as terminal_router,
 )
 
@@ -140,6 +142,8 @@ app.include_router(terminal_router.router)
 app.include_router(agent_router.router)
 app.include_router(deliberation_router.router)
 app.include_router(experiment_router.router)
+app.include_router(search_router.router)
+app.include_router(rag_router.router)
 
 # Shutdown: cancel every live deliberation and join its worker on one budget.
 app.add_event_handler(

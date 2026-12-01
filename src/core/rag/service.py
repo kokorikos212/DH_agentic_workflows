@@ -18,6 +18,8 @@ persona turn must answer even when its memory is unreadable.
 from __future__ import annotations
 
 import logging
+import os
+import threading
 import time
 from typing import Any, List, Optional, Tuple
 
@@ -68,7 +70,51 @@ def _elapsed_ms(started: float) -> int:
     return int((time.perf_counter() - started) * 1000)
 
 
+_SEARCH_GATE_LOCK = threading.Lock()
+_SEARCH_GATE: Optional[threading.BoundedSemaphore] = None
+_DEFAULT_MAX_CONCURRENT_SEARCHES = 4
+
+
+def _max_concurrent_searches() -> int:
+    raw = os.environ.get("TALOS_RAG_MAX_CONCURRENCY", "")
+    try:
+        value = int(raw) if str(raw).strip() else _DEFAULT_MAX_CONCURRENT_SEARCHES
+    except ValueError:
+        value = _DEFAULT_MAX_CONCURRENT_SEARCHES
+    return max(1, min(32, value))
+
+
+def _search_gate() -> threading.BoundedSemaphore:
+    """A process-wide cap on simultaneous embedding/reranking searches.
+
+    Four concurrent researchers each running an embedding and a cross-encoder
+    is the point where CPU context switching costs more than the parallelism
+    buys.  Extra requests queue on the semaphore (their HTTP workers wait)
+    instead of starting a fifth full-width inference.  The limit is read once,
+    at first use, so a running process has a stable budget.
+    """
+    global _SEARCH_GATE
+    with _SEARCH_GATE_LOCK:
+        if _SEARCH_GATE is None:
+            _SEARCH_GATE = threading.BoundedSemaphore(
+                _max_concurrent_searches())
+        return _SEARCH_GATE
+
+
 def _retrieve_chunks(
+    *, store: Any, agent_id: str, query: str, top_k: int,
+    topic: str = "", political_party: str = "", sitting_date: str = "",
+    settings: RagSettings,
+) -> Tuple[List[RetrievedChunk], bool, float]:
+    """Retrieve under the process-wide concurrency gate."""
+    with _search_gate():
+        return _retrieve_chunks_unlocked(
+            store=store, agent_id=agent_id, query=query, top_k=top_k,
+            topic=topic, political_party=political_party,
+            sitting_date=sitting_date, settings=settings)
+
+
+def _retrieve_chunks_unlocked(
     *, store: Any, agent_id: str, query: str, top_k: int,
     topic: str = "", political_party: str = "", sitting_date: str = "",
     settings: RagSettings,

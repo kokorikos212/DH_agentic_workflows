@@ -55,10 +55,12 @@ CORE SYSTEM CAPABILITIES & FUNCTIONS:
    • Unique execution batch architecture (BATCH_{UUID}) with manifest.json logging
      to process, track, and package bulk multimodal runs via a single ID.
 
-2. Multimodal Ingestion Deck
+2. Ingestion and Search
    • Media stream and YouTube harvesting via yt-dlp to 16kHz mono audio.
    • Multilingual speech-to-text transcription via Whisper (el, en, cs).
    • Vision-Language OCR for printed manifests, scanned flyers, and council acts.
+   • Concept-aware search over the parliamentary corpus and a read-only
+     explorer for the user database folder.
 
 3. Micro-Ontology Knowledge Graph Synthesis
    • Extracts natural language arguments into W3C-compliant RDF Turtle (.ttl):

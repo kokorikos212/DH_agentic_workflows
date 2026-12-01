@@ -96,7 +96,8 @@ class PlatformCapabilitiesTool(BaseAgentTool):
         return _json({
             "screens": {
                 1: "Workspace Gateway & API Vault: users, projects, model keys",
-                2: "Ingestion Deck: uploads, transcription, harvesting, corpus",
+                2: "Ingestion and Search: uploads, transcription, harvesting, "
+                   "corpus search, user database files",
                 3: "Discourse Graph Studio: RDF canvas, SPARQL, synthesis",
                 4: "Agentic Workflow Studio: agent vault, canvas experiments, "
                    "network experiments, logs/reports",
@@ -119,6 +120,10 @@ class PlatformCapabilitiesTool(BaseAgentTool):
                 "schemas": "EXPERIMENTS/Schemas (talos.draft files are temporary)",
                 "personas": "EXPERIMENTS/Personas plus the user's agent library",
                 "network_runs": "EXPERIMENTS/Networks/<experiment_id>",
+                "europarl_raw": "raw/europarl (project-scoped API cache)",
+                "persona_memory": (
+                    "data/users/<user>/agents/<agent>/rag/qdrant "
+                    "(per-agent, searched by search_persona_memory)"),
                 "logs": "EXPERIMENTS/Logs",
                 "reports": "project EXPERIMENTS/branching",
                 "trash": "EXPERIMENTS/.trash (deleted runs are recoverable)",
@@ -134,6 +139,81 @@ class PlatformCapabilitiesTool(BaseAgentTool):
                 "project_delete",
                 "open_view",
             ],
+            "europarl_tools": [
+                "search_europarl_meps",
+                "ingest_europarl_speaker",
+            ],
+            "analyst_tools": [
+                "inspect_speech_nlp",
+                "analyze_query_slice_nlp",
+                "compare_speakers_nlp",
+            ],
+            "subagents": {
+                "chat_gini": "Root supervisor; full ToolRegistry surface.",
+                "gini_chat_analyst": (
+                    "Screen-2 NER/stylometry, topic slices and speaker "
+                    "comparison. Read-only analysis; escalate mutations."),
+                "gini_chat_curator": (
+                    "European Parliament / persona ingestion and memory "
+                    "verification."),
+                "gini_chat_experimenter": (
+                    "Experiment inventory, authoring, preview and safe "
+                    "cleanup."),
+            },
+            "europarl": {
+                "search": (
+                    "search_europarl_meps(name_query) resolves an MEP name "
+                    "to an EP person_id; never guess the id. For a new "
+                    "speaker, call this directly; do not search the local "
+                    "roster first and do not abort when the roster is empty."
+                ),
+                "ingest": (
+                    "ingest_europarl_speaker(agent_id, person_id, "
+                    "date_start, date_end, original_language, "
+                    "prefer_language, display_name, max_speeches) works for "
+                    "brand-new speakers. A Greek/human agent_id is normalized "
+                    "automatically (<latin_snake>_agent) and the original is "
+                    "kept as display_name. It creates persona cards and "
+                    "indexes both the project store and the per-agent store."
+                ),
+                "language": (
+                    "Leave original_language blank to include every "
+                    "speech. prefer_language defaults to 'el': use Greek "
+                    "text when available, fall back to the original/English, "
+                    "and do not drop English-delivered interventions."
+                ),
+                "storage": (
+                    "Raw JSONL is cached under <project>/raw/europarl; the "
+                    "project store is <project>/rag/qdrant; the searchable "
+                    "per-agent store is what search_persona_memory reads. "
+                    "Persona cards are written to <project>/personas and the "
+                    "canonical agent library. The full speeches (not the RAG "
+                    "chunks) are appended to the Screen-2 SQLite/FTS "
+                    "catalogue for Parliament Search "
+                    "(chamber='European Parliament')."
+                ),
+                "verify": (
+                    "After a successful ingest, call search_persona_memory "
+                    "with the returned normalized agent_id and report the "
+                    "epar-* chunk ids, chamber, party, sitting_date, plus "
+                    "oldest_date/newest_date/chunks_indexed. Tell the user "
+                    "the records are also available in Ingestion and Search "
+                    "→ Parliament Search with the European Parliament "
+                    "Chamber filter. If the ingest result says staged, stop "
+                    "and give the user its next_command instead of claiming "
+                    "success."
+                ),
+                "confirmation": (
+                    "Once person_id is resolved and the user stated intent "
+                    "(all speeches, prefer Greek, dates), execute immediately "
+                    "without re-asking answered parameters or demanding an "
+                    "ASCII agent id/project path."
+                ),
+                "scope": (
+                    "The EP API covers the 9th and 10th parliamentary terms; "
+                    "older CRE archive material is a separate harvest."
+                ),
+            },
             "navigation": (
                 "open_view can switch screens, open a network experiment, "
                 "open a canvas, or open the experiment console's Setup, "
@@ -336,8 +416,10 @@ class ExperimentAgentSearchTool(BaseAgentTool):
             except Exception:  # noqa: BLE001 — row remains useful
                 source = "vault"
             try:
-                from ...rag.vector_store import memory_count_for
-                memory_count = memory_count_for(user, agent.agent_id)
+                # Read-only SQLite count: the Studio may hold the embedded
+                # store open, and the roster must still show the new agent.
+                from ...rag.vector_store import memory_count_hint
+                memory_count = memory_count_hint(user, agent.agent_id)
             except Exception:  # noqa: BLE001 — one broken store is not fatal
                 memory_count = None
             try:

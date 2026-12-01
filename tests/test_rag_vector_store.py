@@ -8,6 +8,7 @@ personas.
 """
 
 import json
+import sqlite3
 import sys
 from pathlib import Path
 from typing import Optional
@@ -20,7 +21,11 @@ sys.path.insert(0, str(PROJECT_ROOT))
 import app  # noqa: E402,F401 — binds talos_src
 
 from talos_src.core.rag.schemas import MemoryChunk  # noqa: E402
-from talos_src.core.rag.vector_store import PersonaMemoryStore  # noqa: E402
+from talos_src.core.rag.settings import RagSettings  # noqa: E402
+from talos_src.core.rag.vector_store import (  # noqa: E402
+    EmbeddingDimensionMismatch,
+    PersonaMemoryStore,
+)
 
 DATA = Path(__file__).parent / "data" / "dummy_persona_stances.json"
 
@@ -175,3 +180,80 @@ def test_point_id_is_deterministic_per_agent_and_chunk():
     assert node.node_id == again.node_id
     assert node.node_id != other_agent.node_id
     assert node.metadata["chunk_id"] == "zoe-01"
+
+
+def test_collection_dimension_is_detected_from_the_model(tmp_path, monkeypatch):
+    """A non-384 model must create a collection at its own dimension."""
+    from llama_index.core.embeddings.mock_embed_model import MockEmbedding
+
+    import talos_src.core.rag.vector_store as vector_store
+
+    monkeypatch.setattr(
+        vector_store, "get_embedding_model",
+        lambda model_name: MockEmbedding(embed_dim=8))
+    settings = RagSettings(
+        embedding_model="fake/eight-dimensional",
+        embedding_dim=8,
+        collection="persona_memory",
+    )
+    store = PersonaMemoryStore(tmp_path / "rag" / "qdrant", settings=settings)
+    store.replace_agent("zoe", [_chunk("zoe-01", text="public funding")])
+
+    assert store.stats()["size"] == 8
+    assert store.search("public funding", agent_id="zoe")[0].chunk_id == (
+        "zoe-01")
+    store.close()
+
+
+def test_a_model_change_is_refused_instead_of_mixing_vector_sizes(
+        tmp_path, monkeypatch):
+    from llama_index.core.embeddings.mock_embed_model import MockEmbedding
+
+    import talos_src.core.rag.vector_store as vector_store
+
+    monkeypatch.setattr(
+        vector_store, "get_embedding_model",
+        lambda model_name: MockEmbedding(embed_dim=8))
+    path = tmp_path / "rag" / "qdrant"
+    first = PersonaMemoryStore(
+        path, settings=RagSettings(
+            embedding_model="fake/eight-dimensional", embedding_dim=8,
+            collection="persona_memory"))
+    first.replace_agent("zoe", [_chunk("zoe-01", text="public funding")])
+    first.close()
+
+    changed = PersonaMemoryStore(
+        path, settings=RagSettings(
+            embedding_model="BAAI/bge-m3", embedding_dim=1024,
+            collection="persona_memory"))
+
+    with pytest.raises(EmbeddingDimensionMismatch, match="1024-d"):
+        changed.search("public funding", agent_id="zoe")
+    changed.close()
+
+
+def test_memory_count_hint_reads_sqlite_without_opening_qdrant(
+        tmp_path, monkeypatch):
+    import talos_src.core.rag.vector_store as vector_store
+
+    store = tmp_path / "store"
+    database = store / "collection" / "persona_memory" / "storage.sqlite"
+    database.parent.mkdir(parents=True)
+    connection = sqlite3.connect(database)
+    try:
+        connection.execute("CREATE TABLE points (id TEXT PRIMARY KEY, point BLOB)")
+        connection.executemany(
+            "INSERT INTO points (id, point) VALUES (?, ?)",
+            [(f"p{index}", b"x") for index in range(3)])
+        connection.commit()
+    finally:
+        connection.close()
+
+    monkeypatch.setattr(
+        vector_store, "agent_store_path", lambda user_id, agent_id: store)
+
+    assert vector_store.memory_count_hint("Panos", "a") == 3
+    monkeypatch.setattr(
+        vector_store, "agent_store_path",
+        lambda user_id, agent_id: tmp_path / "missing")
+    assert vector_store.memory_count_hint("Panos", "a") == 0

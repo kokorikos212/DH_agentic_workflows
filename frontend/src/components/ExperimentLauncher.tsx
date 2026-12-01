@@ -43,6 +43,9 @@ interface Props {
   /** Start on the scenario-creation form when the console was launched from
    *  a schema canvas. */
   initialMode?: 'existing' | 'new';
+  /** Prefill from the retrieval workbench handoff. */
+  initialTopic?: string;
+  initialCast?: string[];
   /** The cast implied by the selected schema canvas. */
   schemaCast?: ExperimentSchemaAgent[];
   schemaCastError?: string | null;
@@ -112,6 +115,8 @@ export default function ExperimentLauncher({
   topologies,
   topologyDefaults,
   initialMode = 'existing',
+  initialTopic,
+  initialCast,
   schemaCast = [],
   schemaCastError = null,
   schemaClosedLoop = false,
@@ -145,8 +150,9 @@ export default function ExperimentLauncher({
   const [mode, setMode] = useState<'existing' | 'new' | 'network'>(
     topologyDefaults ? 'network' : initialMode
   );
-  const [topic, setTopic] = useState('');
-  const [cast, setCast] = useState<string[]>([]);
+  const [topic, setTopic] = useState(initialTopic || '');
+  const [cast, setCast] = useState<string[]>(initialCast || []);
+  const initialCastKey = (initialCast || []).join('\u0000');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [bindingIds, setBindingIds] = useState<string[]>([]);
@@ -190,6 +196,17 @@ export default function ExperimentLauncher({
     setTopoIntra(Number(demo.params.intra_cluster_prob ?? 0.75));
     setTopoInter(Number(demo.params.inter_cluster_prob ?? 0.05));
   };
+
+  useEffect(() => {
+    if (initialTopic !== undefined) setTopic(initialTopic);
+  }, [initialTopic]);
+
+  useEffect(() => {
+    if (initialCastKey) {
+      setCast(initialCastKey.split('\u0000').filter(Boolean));
+      setMode('new');
+    }
+  }, [initialCastKey]);
 
   // The schema is the authority for the cast: when its details arrive,
   // mirror them into the new-scenario form instead of asking the user to

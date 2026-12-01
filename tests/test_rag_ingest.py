@@ -318,6 +318,21 @@ def test_remove_chunk_prunes_the_archived_record(tmp_path, monkeypatch,
     assert [record["chunk_id"] for record in stance] == ["alpha-02"]
 
 
+def test_progress_callback_reports_each_embedded_batch(tmp_path, monkeypatch):
+    _project_root(tmp_path, monkeypatch)
+    path = _write_json(
+        tmp_path / "a.json",
+        [_item(f"alpha-{index:02d}") for index in range(1, 6)])
+    events = []
+
+    ingest_file(user_id="alice", path=path, source="a", batch_size=2,
+                progress=lambda agent, done, total: events.append(
+                    (agent, done, total)))
+
+    assert events == [("alpha", 2, 5), ("alpha", 4, 5),
+                      ("alpha", 5, 5)]
+
+
 def test_replace_clears_the_agents_other_source_archives(tmp_path, monkeypatch):
     """A replaced store no longer holds the other sources, so neither does its folder."""
     _project_root(tmp_path, monkeypatch)

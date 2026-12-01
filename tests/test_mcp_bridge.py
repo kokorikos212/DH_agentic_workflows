@@ -72,6 +72,10 @@ def test_sync_bridge_discovers_and_reads(workspace):
         assert names == {
             "read_project_file", "edit_project_file", "search_workspace",
             "run_workspace_command", "inspect_experiment_reports",
+            "search_europarl_meps", "ingest_europarl_speaker",
+            "inspect_speech_nlp", "analyze_query_slice_nlp",
+            "compare_speakers_nlp", "search_persona_memory",
+            "create_or_select_researcher_workspace",
         }
         assert bridge.handles("read_project_file") is True
         assert bridge.handles("no_such_tool") is False

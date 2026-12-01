@@ -19,3 +19,12 @@ Anything importing this package must use the ``talos_src`` name, never
 this package is loaded under the alias by ``app.py``. ``tests/conftest.py``
 and each script under ``scripts/`` repeat that bootstrap for the same reason.
 """
+
+# Load-time CPU budget: native BLAS pools read these variables when their
+# library is imported, so they must be installed before torch (or any model
+# loader) is reached. This package is the first backend import in app.py,
+# the MCP server and every script; the call is idempotent and never overrides
+# an explicit operator value.
+from .core.runtime import configure_cpu_threads  # noqa: E402
+
+configure_cpu_threads()

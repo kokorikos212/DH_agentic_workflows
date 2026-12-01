@@ -40,6 +40,9 @@ class LoopbackState:
         self.active_calls = 0
         self.active_status = 200       # non-200 returns an OpenAI error body
         self.observer_status = 200
+        #: Reject a request carrying ``response_format`` with a 400, so a
+        #: provider without JSON mode exercises the network retry path.
+        self.reject_response_format = False
         self.drop_active = False       # close without a response
         self.drop_observer = False
         #: Zero-based observer call index whose ``usage`` object is omitted.
@@ -50,6 +53,11 @@ class LoopbackState:
                 "responds_to": ["topic"],
                 "relation": "ibis:respondsTo",
             }))
+        #: A fixed finish reason or a per-active-call callable. The latter lets
+        #: a test cut the first reply ("length") and complete the repair
+        #: ("stop") in the same run.
+        self.active_finish_reason: (
+            Callable[[int], str] | str) = "stop"
         self.observer_reply: Callable[[str, int], str] = (
             lambda prompt, n: json.dumps({
                 "stance": "conflict", "note": f"Private note {n}."}))
@@ -173,15 +181,31 @@ class _LoopbackHandler(BaseHTTPRequestHandler):
             if state.drop_active:
                 self._drop_connection()
                 return None
+            if (state.reject_response_format
+                    and payload.get("response_format") is not None):
+                return (400, {"error": {
+                    "message": "response_format is not supported by this "
+                               "provider",
+                    "type": "invalid_request_error",
+                    "param": "response_format", "code": None}}, index)
             if state.active_status != 200:
                 return (*self._error_body(state.active_status, "active"), index)
             content = state.active_reply(prompt, index)
             include_usage = True
-        return 200, self._completion_body(payload, content, include_usage), index
+        finish_reason = "stop"
+        if not is_observer:
+            configured = state.active_finish_reason
+            finish_reason = (configured(index) if callable(configured)
+                             else str(configured))
+        return (200,
+                self._completion_body(
+                    payload, content, include_usage, finish_reason),
+                index)
 
     @staticmethod
     def _completion_body(
         payload: Dict[str, Any], content: str, include_usage: bool,
+        finish_reason: str = "stop",
     ) -> Dict[str, Any]:
         prompt_text = json.dumps(payload.get("messages") or [])
         body: Dict[str, Any] = {
@@ -192,7 +216,7 @@ class _LoopbackHandler(BaseHTTPRequestHandler):
             "choices": [{
                 "index": 0,
                 "message": {"role": "assistant", "content": content},
-                "finish_reason": "stop",
+                "finish_reason": finish_reason,
             }],
         }
         if include_usage:

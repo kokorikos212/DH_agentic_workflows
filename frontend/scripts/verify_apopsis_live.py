@@ -207,9 +207,20 @@ async def run_local_live(cdp: CDP, base: str, root: Path,
     if not await cdp.evaluate(
             "document.querySelector('[data-apopsis-aspect]') !== null"):
         raise RuntimeError("no aspect tag is rendered")
+    if not await cdp.evaluate(
+            "document.querySelector('#apopsis-per-turn-scores') !== null"):
+        raise RuntimeError("the per-turn scores section is missing")
+    if not await cdp.evaluate(
+            "document.querySelector('#apopsis-per-turn-scores "
+            "[data-apopsis-chart=\"true\"]') !== null"):
+        raise RuntimeError("the per-turn scores chart is missing")
+    if not await cdp.evaluate(
+            "document.querySelectorAll('#apopsis-per-turn-scores "
+            "[data-apopsis-bar]').length > 0"):
+        raise RuntimeError("the per-turn scores chart has no bars")
     checks.append(
         "turn 2 reaches stage 2 with nested arguments, aspect tags, "
-        "clusters and six discourse metrics")
+        "clusters, six discourse metrics and the per-turn scores chart")
     await cdp.screenshot(SHOTS / "02-live-stage2.png")
 
     # The old provenance and Turns surfaces remain one click away.
@@ -230,7 +241,14 @@ async def run_local_live(cdp: CDP, base: str, root: Path,
         "Provenance and Turns tabs survive and turn cards use live scores")
     await cdp.screenshot(SHOTS / "03-tabs.png")
 
-    # Off is the read-only fallback panel, not a live event stream.
+    # Off is the read-only fallback panel, not a live event stream. The live
+    # run collapsed its settings, so reopen them before changing the toggle.
+    if await cdp.evaluate(
+            "document.querySelector('#deliberation-settings-toggle') !== null"):
+        await cdp.click("#deliberation-settings-toggle")
+        await wait_until(
+            cdp, "document.querySelector('#deliberation-apopsis-live-toggle')"
+            " !== null", timeout=30)
     await cdp.click("#deliberation-apopsis-live-toggle")
     await wait_until(
         cdp, "document.querySelector('#deliberation-apopsis-live-toggle')"

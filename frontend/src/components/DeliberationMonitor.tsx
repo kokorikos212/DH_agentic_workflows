@@ -100,7 +100,7 @@ export default function DeliberationMonitor({
   const [diffusionTopic, setDiffusionTopic] = useState('');
   const [diffusionCanary, setDiffusionCanary] = useState('');
   const [diffusionMemoryEnabled, setDiffusionMemoryEnabled] = useState(true);
-  const [diffusionTemperature, setDiffusionTemperature] = useState(0);
+  const [diffusionTemperature, setDiffusionTemperature] = useState(0.35);
   const [diffusionTopology, setDiffusionTopology] = useState('');
   const [diffusionExperiment, setDiffusionExperiment] = useState('');
   const [diffusionSummary, setDiffusionSummary] =
@@ -124,6 +124,13 @@ export default function DeliberationMonitor({
   const [runError, setRunError] = useState<string | null>(null);
   const startRef = useRef<DeliberationStart | null>(null);
 
+  useEffect(() => {
+    if (status === 'running' || status === 'completed'
+        || status === 'stopped') {
+      setShowSettings(false);
+    }
+  }, [status]);
+
   const [manifest, setManifest] = useState<DeliberationManifest | null>(null);
   const [manifestError, setManifestError] = useState<string | null>(null);
   const [manifestPending, setManifestPending] = useState(false);
@@ -137,6 +144,9 @@ export default function DeliberationMonitor({
   const [liveEnabled, setLiveEnabled] = useState(true);
   const [pane, setPane] = useState<'apopsis' | 'provenance' | 'turns'>(
     'apopsis');
+  // Settings are the central Setup surface; once a run has started, the live
+  // view takes the full width and Settings can be reopened from the header.
+  const [showSettings, setShowSettings] = useState(true);
   // Apopsis files are written by the CLI/campaign after (or beside) the run;
   // a serialized read keeps a late response from an old run out of the next.
   const apopsisQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -402,7 +412,7 @@ export default function DeliberationMonitor({
         : (launch.maxChars || DEFAULT_DIFFUSION_MAX_CHARS),
       apopsis_live: fromForm ? liveEnabled : true,
       memory_enabled: fromForm ? diffusionMemoryEnabled : true,
-      temperature: fromForm ? diffusionTemperature : 0,
+      temperature: fromForm ? diffusionTemperature : 0.35,
       ...(topology === 'small_world'
         ? {
             k: numberParam('k', 4),
@@ -655,25 +665,41 @@ export default function DeliberationMonitor({
               : `${user || '—'} / ${project || '—'}`}
           </p>
         </div>
-        <span
-          id="deliberation-status"
-          data-status={status}
-          className={`ml-auto rounded-full border px-2 py-0.5 text-[10px] font-mono ${
-            status === 'running'
-              ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
-              : status === 'completed'
-                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                : status === 'failed' || status === 'rejected'
-                  ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
-                  : 'border-slate-700 bg-slate-950 text-slate-400'
-          }`}
-        >
-          {status}
-        </span>
+        <div className="ml-auto flex items-center gap-1.5">
+          {!showSettings && (
+            <button
+              id="deliberation-settings-toggle"
+              type="button"
+              onClick={() => setShowSettings(true)}
+              className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-[10px] font-semibold text-slate-300 transition-colors hover:bg-slate-800 hover:text-white cursor-pointer"
+            >
+              Settings
+            </button>
+          )}
+          <span
+            id="deliberation-status"
+            data-status={status}
+            className={`rounded-full border px-2 py-0.5 text-[10px] font-mono ${
+              status === 'running'
+                ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                : status === 'completed'
+                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                  : status === 'failed' || status === 'rejected'
+                    ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
+                    : 'border-slate-700 bg-slate-950 text-slate-400'
+            }`}
+          >
+            {status}
+          </span>
+        </div>
       </header>
 
-      <div className="mt-3 grid grid-cols-1 gap-3 xl:grid-cols-12">
-        {liveMode ? (
+      <div
+        className={`mt-3 grid grid-cols-1 gap-3 ${
+          showSettings ? 'xl:grid-cols-12' : ''
+        }`}
+      >
+        {showSettings && (liveMode ? (
           <div className="xl:col-span-5">
             <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-2 py-1.5 text-[10px] font-mono text-amber-200">
               {diffusionTopology || 'topology'}
@@ -905,6 +931,19 @@ export default function DeliberationMonitor({
                 {diffusionSummary.messages} reactions ·{' '}
                 {diffusionSummary.provider_calls} provider calls · coverage{' '}
                 {(diffusionSummary.final_coverage * 100).toFixed(1)}%
+                {typeof diffusionSummary.structured_assertions === 'number'
+                  && (
+                    <>
+                      {' '}· {diffusionSummary.structured_assertions}{' '}
+                      asserted
+                      {diffusionSummary.assertion_fallbacks ? (
+                        <>
+                          {' '}· {diffusionSummary.assertion_fallbacks} prose
+                          fallback
+                        </>
+                      ) : null}
+                    </>
+                  )}
               </p>
             )}
           </div>
@@ -1100,9 +1139,9 @@ export default function DeliberationMonitor({
             )}
           </div>
         </div>
-        )}
+        ))}
 
-        <div className="xl:col-span-7">
+        <div className={showSettings ? 'xl:col-span-7' : ''}>
           <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
             <div className="flex flex-wrap items-center gap-2">
               <span

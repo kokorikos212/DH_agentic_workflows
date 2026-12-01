@@ -269,6 +269,16 @@ async def ensure_visible(cdp: CDP, selector: str) -> None:
         + ")?.scrollIntoView({block: 'center'})")
 
 
+async def open_deliberation_settings(cdp: CDP) -> None:
+    """Reopen the setup column after a run collapsed it for the live view."""
+    if await cdp.evaluate(
+            "document.querySelector('#deliberation-settings-toggle') !== null"):
+        await cdp.click("#deliberation-settings-toggle")
+        await cdp.wait_for(
+            "document.querySelector('#deliberation-topic') !== null",
+            timeout=30)
+
+
 async def duplicate_ids(cdp: CDP) -> list[str]:
     return await cdp.evaluate(
         "(() => { const ids = [...document.querySelectorAll("
@@ -428,6 +438,7 @@ async def run_stale_manifest(cdp: CDP, base: str,
                              checks: list[str]) -> None:
     """Force a previous run's delayed manifest read to race the next run."""
     await cdp.evaluate("window.__talosSlowReads = true")
+    await open_deliberation_settings(cdp)
     await cdp.click("#deliberation-memory-enabled")  # current on -> off
     await cdp.wait_for(
         "document.querySelector('#deliberation-preview-memory')"
@@ -448,6 +459,7 @@ async def run_stale_manifest(cdp: CDP, base: str,
         "const el = document.querySelector('#deliberation-digest');"
         "const d = el && el.dataset.digest;"
         "if (d) window.__talosDigestLog.push(d); }, 50);")
+    await open_deliberation_settings(cdp)
     await cdp.click("#deliberation-memory-enabled")  # off -> on
     await cdp.wait_for(
         "document.querySelector('#deliberation-preview-memory')"
@@ -566,6 +578,7 @@ async def run_deliberation_flow(
         "memory-off run completes and run.json records disabled traces")
 
     # ── memory-on run ──────────────────────────────────────────────────────
+    await open_deliberation_settings(cdp)
     first_run_id = await cdp.evaluate(
         "document.querySelector('#deliberation-monitor').dataset.runId")
     await cdp.click("#deliberation-memory-enabled")
@@ -653,6 +666,7 @@ async def run_deliberation_flow(
     await run_stale_manifest(cdp, base, checks)
 
     # ── negative: blank topic ──────────────────────────────────────────────
+    await open_deliberation_settings(cdp)
     await fill(cdp, "#deliberation-topic", "")
     if not await cdp.evaluate(
             "document.querySelector('#deliberation-start').disabled"):
@@ -689,6 +703,7 @@ async def run_deliberation_flow(
     checks.append("a refused run shows the server reason and no turns or digest")
 
     # ── negative: stop a live run ──────────────────────────────────────────
+    await open_deliberation_settings(cdp)
     await fill(cdp, "#deliberation-scheme", SCHEME_REL)
     state.active_delay = 1.5
     await cdp.click("#deliberation-start")
@@ -715,13 +730,13 @@ async def run_deliberation_flow(
 async def run_spatial(
     cdp: CDP, base: str, state: LoopbackState, checks: list[str]
 ) -> None:
-    # The open deliberation panel pushed the stage down; collapse it first.
+    # The experiment console owns the monitor now; close it before using the
+    # spatial canvas so the overlay does not cover the stage.
     if await cdp.evaluate(
-            "document.querySelector('#deliberation-panel')"
-            "?.hidden === false"):
-        await cdp.click("#workflow-deliberation-toggle")
+            "document.querySelector('#experiment-console') !== null"):
+        await cdp.click("#experiment-close")
         await cdp.wait_for(
-            "document.querySelector('#deliberation-panel')?.hidden === true")
+            "document.querySelector('#deliberation-monitor') === null")
     # Inline chat must come from the real provider; return plain text, not the
     # deliberation JSON, and make each reply name the question it answered.
     state.active_reply = lambda prompt, n: f"Reply to {prompt.strip()}"
@@ -953,7 +968,7 @@ async def run_spatial(
     await ensure_visible(cdp, "#workflow-deliberation-toggle")
     await cdp.click("#workflow-deliberation-toggle")
     await cdp.wait_for(
-        "document.querySelector('#deliberation-panel')?.hidden === false")
+        "document.querySelector('#deliberation-monitor') !== null")
     await cdp.wait_for(
         "document.querySelector('#deliberation-start').disabled === false",
         timeout=30)

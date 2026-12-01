@@ -11,6 +11,7 @@ fastapi==0.115.2
 starlette==0.37.2
 uvicorn>=0.30.0
 python-multipart>=0.0.9
+httpx==0.28.1                  # EP Open Data client + TestClient transport
 
 # ── Parliament archive clients ───────────────────────────────────────────────
 requests==2.32.5
@@ -63,3 +64,8 @@ stanza==1.15.1
 # FastMCP to MCPServer and changed the decorator/transport surface. Launch
 # with `venv/bin/python -m mcp_operator.server`; see mcp_operator/README.md.
 mcp==1.30.0
+
+# ── Browser proof harnesses (frontend/scripts/verify_*.py) ───────────────────
+# The CDP helpers drive a locally installed Chrome (`google-chrome` or
+# `chromium`) over WebSocket. Not imported by the app at runtime.
+websockets==16.1.1

@@ -26,7 +26,7 @@ import logging
 import math
 import random
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import (
@@ -39,12 +39,26 @@ from typing import (
     Sequence,
     Tuple,
 )
+from urllib.parse import quote
 
 import frontmatter
 import networkx as nx
 import yaml
 
-from .logbook import slug
+from ..agent.persona_prompt_compiler import (
+    StyleVector,
+    parse_metadata_mapping,
+    parse_style_vector,
+)
+from ..deliberation.assertion import (
+    ATTACK_ASPECTS,
+    STANCE_TO_VOTE,
+    relation_argument_mapping,
+    relation_stance,
+)
+from ..deliberation.types import ALLOWED_RELATIONS
+from ..vault.parser import strip_archived_dossier
+from .logbook import memory_callout, memory_sidecar_path, slug
 from .types import LOG_DIR, LOG_TYPE
 from .vault import load_scenario
 
@@ -125,6 +139,11 @@ class AgentRef:
     seed: Optional[int] = None
     top_p: Optional[float] = None
     max_tokens: Optional[int] = None
+    #: Mined parametric metadata; absent on legacy notes.
+    display_name: str = ""
+    persona_anchor: str = ""
+    style_vector: Optional[StyleVector] = None
+    mining_provenance: Dict[str, Any] = field(default_factory=dict)
 
 
 def _relative_to(path: Path, root: Optional[Path]) -> Optional[str]:
@@ -180,7 +199,9 @@ def _read_agent_note(path: Path, *, source: str, vault: Optional[Path],
     if not _valid_agent_id(agent_id):
         return None
 
-    system_prompt = note.content.strip()
+    # Refactored library notes keep their original dossier in a <details>
+    # appendix.  Obsidian should show it; the model must not receive it.
+    system_prompt = strip_archived_dossier(note.content).strip()
     if not system_prompt:
         return None
 
@@ -201,6 +222,11 @@ def _read_agent_note(path: Path, *, source: str, vault: Optional[Path],
         seed=_optional_int(metadata.get("seed")),
         top_p=_optional_float(metadata.get("top_p")),
         max_tokens=_optional_int(metadata.get("max_tokens")),
+        display_name=str(metadata.get("display_name") or "").strip(),
+        persona_anchor=str(metadata.get("persona_anchor") or "").strip(),
+        style_vector=parse_style_vector(metadata.get("style_vector")),
+        mining_provenance=parse_metadata_mapping(
+            metadata.get("mining_provenance")),
     )
 
 
@@ -1192,8 +1218,30 @@ def run_diffusion(
             "incoming_text": incoming,
             "kind": "seed_reaction" if round_number == 0 else "reaction",
             "rag": dict(reaction.get("rag") or {}),
+            # The full shared memory trace (query, gate decision, chunk text)
+            # travels with the message so the log sidecar and Sources view
+            # can show exactly what the receiver consulted.
+            "trace": reaction.get("trace"),
             "cognitive_mode": reaction.get("cognitive_mode"),
             "duration_ms": float(reaction.get("duration_ms") or 0.0),
+            "truncated": bool(reaction.get("truncated")),
+            "finish_reason": str(reaction.get("finish_reason") or ""),
+            "repair": str(reaction.get("repair") or ""),
+            "repair_error": str(reaction.get("repair_error") or ""),
+            "attempts": int(reaction.get("attempts") or 1),
+            "max_tokens": reaction.get("max_tokens"),
+            "output_contract_sha256": str(
+                reaction.get("output_contract_sha256") or ""),
+            "usage": dict(reaction.get("usage") or {}),
+            # The receiver's argumentation assertion. The payload builder
+            # reads these keys; an older graph-preview message has none.
+            "relation": reaction.get("relation"),
+            "aspect": reaction.get("aspect"),
+            "stance": reaction.get("stance"),
+            "assertion": dict(reaction.get("assertion") or {}),
+            "evidence_ids": list(reaction.get("evidence_ids") or []),
+            "rejected_evidence_ids": list(
+                reaction.get("rejected_evidence_ids") or []),
             "canary_preserved": bool(
                 canary_phrase and canary_phrase in text),
             "newly_informed": newly,
@@ -2881,9 +2929,51 @@ def network_log_relative_path(experiment: NetworkExperiment) -> str:
     return f"{LOG_DIR}/{network_log_filename(experiment)}"
 
 
+def _write_network_memory_sidecar(
+    path: Path, rows: Sequence[Dict[str, Any]],
+) -> None:
+    """Write the standard memory sidecar beside a network log.
+
+    The log browser's Sources view reads the same row shape as the standard
+    deliberate runner: run_id, phase, index, agent_id, label, target, text
+    and the full trace. A graph preview has no rows and no sidecar.
+    """
+    sidecar = memory_sidecar_path(path)
+    try:
+        if not rows:
+            if sidecar.exists():
+                sidecar.unlink()
+            return
+        rendered = "\n".join(
+            json.dumps(row, ensure_ascii=False, separators=(",", ":"))
+            for row in rows) + "\n"
+        sidecar.write_text(rendered, encoding="utf-8")
+    except OSError as exc:
+        logger.warning("[network] memory sidecar write failed for %s: %s",
+                       sidecar, exc)
+
+
 def _quote_block(text: str) -> str:
     lines = str(text).splitlines() or [""]
     return "\n".join(f"> {line}" if line else ">" for line in lines)
+
+
+def _scenario_topic(experiment: NetworkExperiment) -> str:
+    """Read the topic the scenario note supplied to the run, when available.
+
+    The log is written after the diffusion, so the scenario note may have
+    been moved or deleted in the meantime. Header metadata is best effort:
+    a missing note must not fail the write of the run's actual passages.
+    """
+    if not experiment.scenario_path:
+        return ""
+    try:
+        return load_scenario(Path(experiment.vault),
+                            experiment.scenario_path).topic.strip()
+    except Exception as exc:  # noqa: BLE001 — the log outlives its input
+        logger.warning("[network] could not read the scenario topic for %s: %s",
+                       experiment.experiment_id, exc)
+        return ""
 
 
 def _append_network_log_index(vault: Path, experiment: NetworkExperiment,
@@ -2903,29 +2993,6 @@ def _append_network_log_index(vault: Path, experiment: NetworkExperiment,
             f"| {experiment.generated_at} | [[{scenario_link}]] | "
             f"{topology_label} | {experiment.experiment_id} | complete | "
             f"[[{Path(filename).stem}]] |\n")
-
-
-def _quote_block(text: str) -> str:
-    lines = str(text).splitlines() or [""]
-    return "\n".join(f"> {line}" if line else ">" for line in lines)
-
-
-def _scenario_topic(experiment: NetworkExperiment) -> str:
-    """Read the topic the scenario note supplied to the run, when available.
-
-    The log is written after the diffusion, so the scenario note may have
-    been moved or deleted in the meantime. Header metadata is best effort:
-    a missing note must not fail the write of the run's actual passages.
-    """
-    if not experiment.scenario_path:
-        return ""
-    try:
-        return load_scenario(Path(experiment.vault),
-                             experiment.scenario_path).topic.strip()
-    except Exception as exc:  # noqa: BLE001 — the log outlives its input
-        logger.warning("[network] could not read the scenario topic for %s: %s",
-                       experiment.experiment_id, exc)
-        return ""
 
 
 def write_network_log(experiment: NetworkExperiment) -> str:
@@ -3015,9 +3082,27 @@ def write_network_log(experiment: NetworkExperiment) -> str:
                           (recipient if kind in ("reaction", "seed_reaction")
                            else sender))
             if kind in ("reaction", "seed_reaction"):
-                lines.extend([
+                lines.append(
                     f"#### Reaction · {_wikilink(experiment, speaker)} "
-                    f"reacts to {_wikilink(experiment, sender)}",
+                    f"reacts to {_wikilink(experiment, sender)}")
+                relation = str(message.get("relation") or "")
+                if relation:
+                    bits = [f"`{relation}`"]
+                    stance = str(message.get("stance") or "")
+                    if stance:
+                        bits.append(f"stance {stance}")
+                    aspect = str(message.get("aspect") or "")
+                    if aspect:
+                        bits.append(f"aspect `{aspect}`")
+                    assertion = message.get("assertion")
+                    if isinstance(assertion, dict) and assertion.get(
+                            "fallback"):
+                        bits.append("plain-text fallback")
+                    lines.extend([
+                        "",
+                        "> [!note] Assertion · " + " · ".join(bits),
+                    ])
+                lines.extend([
                     "",
                     "> [!quote] Incoming claim",
                     _quote_block(str(message.get("incoming_text") or "")),
@@ -3035,33 +3120,40 @@ def write_network_log(experiment: NetworkExperiment) -> str:
                     _quote_block(str(message.get("text") or "")),
                     "",
                 ])
-            rag = message.get("rag") or {}
-            chunk_ids = [str(value)
-                         for value in rag.get("chunk_ids") or []]
-            if rag:
-                bits = [
-                    str(message.get("cognitive_mode") or "SYSTEM_?"),
-                    f"reason {rag.get('reason') or '—'}",
-                    f"{int(rag.get('elapsed_ms') or 0)} ms",
-                ]
-                if chunk_ids:
-                    bits.append(
-                        "chunks " + ", ".join(
-                            f"`{value}`" for value in chunk_ids))
-                lines.extend([
-                    "> [!note] RAG " + " · ".join(bits),
-                    "",
-                ])
-            elif message.get("retrieval"):
-                retrieval = message.get("retrieval") or {}
-                chunk_ids = [
-                    str(value) for value in retrieval.get("chunk_ids") or []]
-                if chunk_ids:
+            trace = message.get("trace")
+            if isinstance(trace, dict) and trace:
+                lines.extend([memory_callout(trace), ""])
+            else:
+                # Older runs carry only the compact block; keep it readable
+                # rather than pretending a full trace exists.
+                rag = message.get("rag") or {}
+                chunk_ids = [str(value)
+                             for value in rag.get("chunk_ids") or []]
+                if rag:
+                    bits = [
+                        str(message.get("cognitive_mode") or "SYSTEM_?"),
+                        f"reason {rag.get('reason') or '—'}",
+                        f"{int(rag.get('elapsed_ms') or 0)} ms",
+                    ]
+                    if chunk_ids:
+                        bits.append(
+                            "chunks " + ", ".join(
+                                f"`{value}`" for value in chunk_ids))
                     lines.extend([
-                        "> [!note] Archive retrieved: "
-                        + ", ".join(f"`{value}`" for value in chunk_ids),
+                        "> [!note] RAG " + " · ".join(bits),
                         "",
                     ])
+                elif message.get("retrieval"):
+                    retrieval = message.get("retrieval") or {}
+                    chunk_ids = [
+                        str(value)
+                        for value in retrieval.get("chunk_ids") or []]
+                    if chunk_ids:
+                        lines.extend([
+                            "> [!note] Archive retrieved: "
+                            + ", ".join(f"`{value}`" for value in chunk_ids),
+                            "",
+                        ])
         if not round_messages:
             lines.extend(["(no passages delivered this round)", ""])
     if len(messages) > max_messages:
@@ -3078,6 +3170,7 @@ def write_network_log(experiment: NetworkExperiment) -> str:
         "|---|---|---|---|---|---|---|---|---|",
     ])
     row_index = 0
+    memory_rows: List[Dict[str, Any]] = []
     for message in included:
         if not str(message.get("text") or "").strip():
             continue
@@ -3099,7 +3192,24 @@ def write_network_log(experiment: NetworkExperiment) -> str:
             f"| {row_index} | {phase} | {speaker} | {target} | {chars} | "
             f"{int(float(message.get('duration_ms') or 0))} | "
             f"{rag.get('reason') or '—'} | "
-            f"{message.get('cognitive_mode') or '—'} | 1 |")
+            f"{message.get('cognitive_mode') or '—'} | "
+            f"{int(message.get('attempts') or 1)} |")
+        trace = message.get("trace")
+        if isinstance(trace, dict) and trace:
+            memory_rows.append({
+                "run_id": run_id,
+                "phase": ("seed_reaction" if
+                          int(message.get("round") or 0) == 0
+                          else "reaction"),
+                "index": row_index,
+                "agent_id": speaker,
+                "label": str(message.get("speaker_label") or speaker),
+                "target": str(
+                    (message.get("sender_label") if reaction
+                     else message.get("recipient_label")) or target),
+                "text": str(message.get("text") or ""),
+                "trace": trace,
+            })
     if row_index == 0:
         lines.append("| — | graph preview | — | — | 0 | 0 | — | — | 0 |")
     lines.extend(["", f"<!-- run:end {run_id} · complete -->", ""])
@@ -3117,6 +3227,7 @@ def write_network_log(experiment: NetworkExperiment) -> str:
         "apopsis_receipt": (
             f"{NETWORKS_DIR}/{run_id}/apopsis_receipt.json"),
     }, "\n".join(lines)), encoding="utf-8")
+    _write_network_memory_sidecar(path, memory_rows)
     _append_network_log_index(vault, experiment, filename)
     return f"{LOG_DIR}/{filename}"
 
@@ -3126,12 +3237,16 @@ def write_network_log(experiment: NetworkExperiment) -> str:
 # ---------------------------------------------------------------------------
 
 
+_APOPSIS_EVIDENCE_BASE = "https://talos.local/evidence/"
+
+
 def _apopsis_provenance(
     run_id: str, *,
     turn_index: int,
     agent_id: Optional[str],
     model: str = "default",
     temperature: Optional[float] = None,
+    evidence_ids: Sequence[str] = (),
 ) -> Dict[str, Any]:
     return {
         "run_id": run_id,
@@ -3142,7 +3257,7 @@ def _apopsis_provenance(
         "temperature": temperature,
         "prompt_sha256": None,
         "memory_snapshot_digest": None,
-        "evidence_ids": [],
+        "evidence_ids": list(evidence_ids),
         "scheme_sha256": None,
     }
 
@@ -3159,14 +3274,19 @@ def network_apopsis_payload(
     """A dialogue payload over the delivered edge turns.
 
     A pairwise turn's Position is the *receiver's* reaction, not the sender's
-    text: that is the utterance the deliberative engine produced. It responds
-    to the sender's most recent position (or the Issue for the seed edge).
-    The sender's later forwarding is an ``accept`` vote on the reaction, so
-    the score still tracks propagation, now over distinct arguments.
+    text: that is the utterance the deliberative engine produced. A reaction
+    that carries an :mod:`.assertion` marker becomes the agent's own
+    argumentation assertion:
 
-    Non-reaction messages (legacy or graph-preview) keep the old
-    sender-position mapping. The same builder serves the saved run and the
-    live stream, so the in-progress snapshot and the saved table agree.
+    * its ``relation`` selects the Argument mapping (support/attack/reframe)
+      and, for an attack, its ``aspect`` is preserved;
+    * its stance is a vote on the claim it answers (accept/reject/abstain),
+      attributed to the answered position and to that position's argument;
+    * forwarding is metadata, not a vote, so the score reads the semantic
+      judgement instead of the relay.
+
+    Legacy messages without the marker keep the original sender-position and
+    forwarding-vote mapping, so an older run recompiles as before.
     """
     issue_key = f"issue:{run_id}"
     labels = {agent.agent_id: agent.label for agent in agents}
@@ -3176,8 +3296,27 @@ def network_apopsis_payload(
     positions: List[Dict[str, Any]] = []
     arguments: List[Dict[str, Any]] = []
     votes: List[Dict[str, Any]] = []
+    annotations: List[Dict[str, Any]] = []
+    evidence: Dict[str, Dict[str, Any]] = {}
     informed_by: Dict[str, str] = {}
     position_by_agent: Dict[str, str] = {}
+    turn_index_by_position: Dict[str, int] = {}
+    argument_keys_by_position: Dict[str, List[str]] = {}
+    warnings: List[str] = []
+    any_assertion = False
+    seed_stance_unscored = False
+
+    def add_evidence(chunk_ids: Sequence[str],
+                     provenance: Mapping[str, Any]) -> None:
+        for chunk_id in chunk_ids:
+            evidence_key = f"evidence:{quote(chunk_id, safe='')}"
+            evidence.setdefault(evidence_key, {
+                "key": evidence_key,
+                "uri": _APOPSIS_EVIDENCE_BASE + quote(chunk_id, safe=""),
+                "type": "Evidence",
+                "chunk_id": chunk_id,
+                "provenance": dict(provenance),
+            })
 
     for index, message in enumerate(messages, start=1):
         sender = str(message.get("sender") or "")
@@ -3188,35 +3327,82 @@ def network_apopsis_payload(
         speaker = str(message.get("speaker") or
                       (recipient if reaction else sender))
         key = f"position:{run_id}:{index:03d}"
+        assertion_raw = message.get("assertion")
+        assertion = assertion_raw if isinstance(assertion_raw, Mapping) else {}
+        has_assertion = isinstance(assertion_raw, Mapping)
+        structured = bool(assertion.get("structured")) if has_assertion else False
+        any_assertion = any_assertion or has_assertion
+        message_evidence_ids = [
+            str(value) for value in message.get("evidence_ids") or ()
+            if isinstance(value, str) and str(value).strip()
+        ]
+
         if reaction:
             target_key = position_by_agent.get(sender, issue_key)
+            # A sender's utterance is snapshotted at the start of its round;
+            # if it also received a reaction earlier in that round, its
+            # newest position is not the one it sent. The incoming text
+            # identifies the position the receiver actually answered.
+            incoming_text = str(message.get("incoming_text") or "").strip()
+            if incoming_text:
+                for earlier in reversed(positions):
+                    if (earlier.get("agent_id") == sender
+                            and earlier.get("claim") == incoming_text):
+                        target_key = str(earlier["key"])
+                        break
             targets = ["topic" if target_key == issue_key else target_key]
             target_concept = labels.get(sender, sender)
-            relation = "ibis:respondsTo"
             move = "Seed reaction" if round_number == 0 else "Reaction"
             label = (
                 f"Round {round_number} · "
                 f"{labels.get(speaker, speaker)} reacts to "
                 f"{labels.get(sender, sender)}")
-            voter_id = sender
+            if has_assertion:
+                relation = str(message.get("relation") or "")
+                if relation not in ALLOWED_RELATIONS:
+                    if relation:
+                        warnings.append(
+                            f"turn {index}: unknown relation {relation!r}; "
+                            "using ibis:respondsTo")
+                    relation = "ibis:respondsTo"
+                mapping, annotation = relation_argument_mapping(relation)
+                stance = str(message.get("stance") or relation_stance(relation))
+                if stance not in STANCE_TO_VOTE and stance != "reframe":
+                    stance = relation_stance(relation)
+                aspect_value = message.get("aspect")
+                aspect = (
+                    str(aspect_value).strip().casefold()
+                    if isinstance(aspect_value, str) else None)
+                if aspect not in ATTACK_ASPECTS:
+                    aspect = None
+                argument_aspect = aspect if stance == "conflict" else None
+            else:
+                relation = "ibis:respondsTo"
+                mapping, annotation = "supports", None
+                stance, aspect, argument_aspect = "neutral", None, None
+            voter_id = sender if not has_assertion else speaker
         else:
             source_key = informed_by.get(sender)
             target_key = source_key or issue_key
             targets = ["topic" if source_key is None else source_key]
             target_concept = labels.get(recipient, recipient)
             relation = "ibis:endorses"
+            mapping, annotation = "supports", None
+            stance, aspect, argument_aspect = "neutral", None, None
             move = "Seed" if round_number == 0 else "Passage"
             label = (
                 f"Round {round_number} · {labels.get(sender, sender)} → "
                 f"{labels.get(recipient, recipient)}")
             voter_id = recipient
+
         speaker_ref = by_id.get(speaker)
         provenance = _apopsis_provenance(
             run_id, turn_index=index, agent_id=speaker or None,
             model=(speaker_ref.model if speaker_ref is not None else "default"),
             temperature=(speaker_ref.temperature
-                         if speaker_ref is not None else None))
-        positions.append({
+                         if speaker_ref is not None else None),
+            evidence_ids=message_evidence_ids)
+        position = {
             "key": key,
             "uri": f"urn:apopsis:position:{run_id}:{index:03d}",
             "type": "Position",
@@ -3231,19 +3417,29 @@ def network_apopsis_payload(
             "relations": [relation],
             "targets": targets,
             "ontology_hint": "ibis:Position",
-            "evidence_ids": [],
+            "evidence_ids": list(message_evidence_ids),
             "justification_weight": None,
             "duration_ms": float(message.get("duration_ms") or 0.0),
             "rag": dict(message.get("rag") or {}),
             "cognitive_mode": message.get("cognitive_mode"),
             "provenance": provenance,
-        })
+        }
+        if has_assertion:
+            position["stance"] = stance
+            position["assertion_fallback"] = not structured
+            position["forwarded"] = any(
+                int(value) > round_number
+                for value in sent_rounds.get(speaker, ()))
+            for warning in assertion.get("warnings") or ():
+                warnings.append(f"turn {index}: {warning}")
+        positions.append(position)
+        turn_index_by_position[key] = index
         position_by_agent[speaker] = key
         if not reaction:
             informed_by.setdefault(recipient, key)
 
         argument_key = f"argument:{run_id}:{index:03d}:source"
-        arguments.append({
+        argument = {
             "key": argument_key,
             "uri": f"urn:apopsis:argument:{run_id}:{index:03d}:source",
             "type": "Argument",
@@ -3251,18 +3447,88 @@ def network_apopsis_payload(
             "from_position": key,
             "to": target_key,
             "target": "topic" if target_key == issue_key else target_key,
-            "mapping": "supports",
+            "mapping": mapping,
             "source_relation": relation,
-            "annotation": None,
-            "aspect": None,
-            "evidence_ids": [],
+            "annotation": annotation,
+            "aspect": argument_aspect,
+            "evidence_ids": list(message_evidence_ids),
             "provenance": provenance,
-        })
+        }
+        if has_assertion:
+            argument["stance"] = stance
+        arguments.append(argument)
+        argument_keys_by_position.setdefault(key, []).append(argument_key)
+        add_evidence(message_evidence_ids, provenance)
 
+        voter_ref = by_id.get(voter_id)
+        voter_provenance = _apopsis_provenance(
+            run_id,
+            turn_index=(
+                turn_index_by_position.get(target_key, index)
+                if has_assertion and reaction else index),
+            agent_id=voter_id or None,
+            model=(voter_ref.model
+                   if voter_ref is not None else "default"),
+            temperature=(voter_ref.temperature
+                         if voter_ref is not None else None),
+        )
+        if reaction and has_assertion:
+            # The receiver's stance is its judgement of the claim it just
+            # answered, not of its own reaction.
+            if stance == "reframe":
+                annotation_turn = turn_index_by_position.get(target_key, index)
+                annotations.append({
+                    "key": (
+                        f"annotation:{run_id}:{index:03d}:"
+                        f"{speaker}:reframe"),
+                    "uri": (
+                        f"urn:apopsis:annotation:{run_id}:"
+                        f"{index:03d}:{quote(speaker, safe='')}:reframe"),
+                    "type": "Annotation",
+                    "kind": "reframe",
+                    "policy": "non_vote",
+                    "aspect": "reframe",
+                    "turn_index": annotation_turn,
+                    "agent_id": speaker,
+                    "username": labels.get(speaker, speaker),
+                    "fallback": not structured,
+                    "provenance": voter_provenance,
+                })
+                continue
+            if target_key == issue_key:
+                if stance != "neutral":
+                    seed_stance_unscored = True
+                continue
+            target_index = turn_index_by_position.get(target_key)
+            if target_index is None:
+                warnings.append(
+                    f"turn {index}: vote target {target_key!r} is not a "
+                    "position")
+                continue
+            votes.append({
+                "key": f"vote:{run_id}:{index:03d}:{speaker}",
+                "uri": (
+                    f"urn:apopsis:vote:{run_id}:{index:03d}:"
+                    f"{quote(speaker, safe='')}"),
+                "type": "Vote",
+                "turn_index": target_index,
+                "agent_id": speaker,
+                "username": labels.get(speaker, speaker),
+                "vote": STANCE_TO_VOTE.get(stance, "abstain"),
+                "stance": stance,
+                "aspect": aspect if stance == "conflict" else None,
+                "argument_keys": list(
+                    argument_keys_by_position.get(target_key, ())),
+                "fallback": not structured,
+                "provenance": voter_provenance,
+            })
+            continue
+
+        # Legacy messages without an assertion keep the original forwarding
+        # vote, so an older payload is reproduced byte for byte.
         forwarded = any(
             int(value) > round_number
             for value in sent_rounds.get(voter_id, ()))
-        voter_ref = by_id.get(voter_id)
         votes.append({
             "key": f"vote:{run_id}:{index:03d}:{voter_id}",
             "uri": f"urn:apopsis:vote:{run_id}:{index:03d}:{voter_id}",
@@ -3275,13 +3541,34 @@ def network_apopsis_payload(
             "aspect": None,
             "argument_keys": [argument_key],
             "fallback": False,
-            "provenance": _apopsis_provenance(
-                run_id, turn_index=index, agent_id=voter_id or None,
-                model=(voter_ref.model
-                       if voter_ref is not None else "default"),
-                temperature=(voter_ref.temperature
-                             if voter_ref is not None else None)),
+            "provenance": voter_provenance,
         })
+
+    # A later reaction supersedes an earlier stance on the same position, so
+    # one agent contributes at most one vote to each position. Legacy votes
+    # already have a unique turn per message and are unaffected.
+    latest_by_target_voter: Dict[Tuple[int, str], int] = {}
+    for position, vote in enumerate(votes):
+        key = (int(vote["turn_index"]), str(vote["agent_id"]))
+        latest_by_target_voter[key] = position
+    if len(latest_by_target_voter) < len(votes):
+        kept = set(latest_by_target_voter.values())
+        votes = [vote for index, vote in enumerate(votes) if index in kept]
+
+    if any_assertion:
+        warnings.append(
+            "network diffusion Apopsis: each receiver's assertion sets the "
+            "argument relation and attack aspect; the receiver's stance is a "
+            "vote on the claim it answered, and forwarding is metadata.")
+    else:
+        warnings.append(
+            "network diffusion Apopsis: each position is the receiver's "
+            "deliberative reaction to an incoming claim; an accept vote means "
+            "the claim's sender forwarded in a later round.")
+    if seed_stance_unscored:
+        warnings.append(
+            "a seed reaction's stance targets the Issue, which has no "
+            "position score; it is not counted as a vote")
 
     return {
         "version": "apopsis-bridge-v0",
@@ -3298,13 +3585,9 @@ def network_apopsis_payload(
         "positions": positions,
         "arguments": arguments,
         "votes": votes,
-        "annotations": [],
-        "evidence": [],
-        "warnings": [
-            "network diffusion Apopsis: each position is the receiver's "
-            "deliberative reaction to an incoming claim; an accept vote means "
-            "the claim's sender forwarded in a later round."
-        ],
+        "annotations": annotations,
+        "evidence": sorted(evidence.values(), key=lambda item: item["key"]),
+        "warnings": sorted(set(warnings)),
     }
 
 

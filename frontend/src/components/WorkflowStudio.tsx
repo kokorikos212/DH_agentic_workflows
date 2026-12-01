@@ -38,6 +38,7 @@ import {
   type ObsidianCanvasNode,
   type ObsidianCanvasResponse,
   type ObsidianCanvasSummary,
+  type StudioHandoff,
   type TopologyDemoSummary,
 } from '../api';
 import WorkflowAgentInspector from './WorkflowAgentInspector';
@@ -45,9 +46,7 @@ import AgentWorkspace from './AgentWorkspace';
 import ExperimentConsole, {
   type ConsoleTab,
 } from './ExperimentConsole';
-import DeliberationMonitor, {
-  type DiffusionLaunch,
-} from './DeliberationMonitor';
+import type { DiffusionLaunch } from './DeliberationMonitor';
 import AgentWorkspaceTabs from './AgentWorkspaceTabs';
 import SpatialBroadcastControls from './SpatialBroadcastControls';
 import CanvasAgentChatOverlay, {
@@ -71,6 +70,8 @@ export interface WorkflowStudioProps {
   /** A navigation request from the global agent; seq makes repeated opens
    *  of the same view observable. */
   agentAction?: { seq: number; action: AgentUiAction } | null;
+  /** Structured speech/agent selection handed over from the retrieval lab. */
+  studioHandoff?: StudioHandoff | null;
   /** Publish the Studio's active canvas/schema to the global agent context. */
   onExperimentContextChange?: (context: {
     active_schema?: string;
@@ -202,6 +203,7 @@ export default function WorkflowStudio({
   project,
   onLog,
   agentAction,
+  studioHandoff,
   onExperimentContextChange,
 }: WorkflowStudioProps) {
   const [graph, setGraph] = useState<LoadedGraph | null>(null);
@@ -235,16 +237,19 @@ export default function WorkflowStudio({
   // Increments on every request so asking for the tab already in view still
   // re-applies it after the user has clicked elsewhere.
   const [experimentTabRequestSeq, setExperimentTabRequestSeq] = useState(0);
+  useEffect(() => {
+    if (!studioHandoff) return;
+    setExperimentOpen(true);
+    setExperimentTabRequest('setup');
+    setExperimentTabRequestSeq(previous => previous + 1);
+  }, [studioHandoff?.generated_at]);
   const networkExperimentRef = useRef('');
   const topologyRef = useRef('');
   const isNetworkGraph = Boolean(networkExperimentId || selectedTopology);
   const isSpySelected = isNetworkGraph && (
     selected?.id === SPY_AGENT_ID || selected?.pipeline === 'network_control'
   );
-  // The monitor mounts on first open and is then hidden rather than
-  // unmounted, so collapsing the panel never aborts a live run.
-  const [deliberationOpen, setDeliberationOpen] = useState(false);
-  const [deliberationMounted, setDeliberationMounted] = useState(false);
+  // The experiment console owns every experiment's settings and results.
   const [canvases, setCanvases] = useState<ObsidianCanvasSummary[]>([]);
   const [canvasPath, setCanvasPath] = useState<string>('');
   const [spatialCanvas, setSpatialCanvas] =
@@ -645,13 +650,12 @@ export default function WorkflowStudio({
       maxChars: 600,
       autoStart: true,
     });
-    setDeliberationMounted(true);
-    setDeliberationOpen(true);
+    requestExperimentTab('deliberation');
     setCanvasView('rdf');
     setDiffusionRunning(true);
     setDiffusionNotice(null);
     setDiffusionError(null);
-  }, [networkGraphMeta, diffusionRunning]);
+  }, [networkGraphMeta, diffusionRunning, requestExperimentTab]);
 
   /** The live panel's terminal envelope: select the run and report it. */
   const handleDiffusionFinal = useCallback((final: NetworkDiffusionFinal) => {
@@ -698,18 +702,8 @@ export default function WorkflowStudio({
       `Diffusion ${experimentId} complete; log ${final.log_path ?? '—'}`);
   }, [loadNetworkExperiments, selectNetworkExperiment]);
 
-  // The live monitor renders below the graph; bring it into view when Start
-  // diffusion opens it, without stealing focus from the run.
-  useEffect(() => {
-    if (!deliberationOpen || !diffusionLaunch) return;
-    const timer = window.setTimeout(() => {
-      document.getElementById('deliberation-panel')?.scrollIntoView({
-        behavior: 'smooth',
-        block: 'start',
-      });
-    }, 80);
-    return () => window.clearTimeout(timer);
-  }, [deliberationOpen, diffusionLaunch?.seq]);
+  // The live monitor now lives in the full-screen experiment console; the
+  // launch token above is all this parent needs to keep.
 
   // A different user or project is a different vault: drop the old canvas
   // before the new request, so a failure cannot leave stale agents on screen.
@@ -1403,20 +1397,9 @@ export default function WorkflowStudio({
           <button
             id="workflow-deliberation-toggle"
             type="button"
-            aria-pressed={deliberationOpen}
-            onClick={() => {
-              setDeliberationMounted(true);
-              if (!deliberationOpen && !diffusionRunning) {
-                setDiffusionLaunch(null);
-              }
-              setDeliberationOpen(open => !open);
-            }}
-            title="Open the multi-agent deliberation monitor"
-            className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${
-              deliberationOpen
-                ? 'border-fuchsia-500/60 bg-fuchsia-600 text-white shadow-sm shadow-fuchsia-950/40'
-                : 'border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800 hover:text-white'
-            }`}
+            onClick={() => requestExperimentTab('deliberation')}
+            title="Open the experiment console at the deliberation tab"
+            className="flex items-center gap-1.5 rounded-md border border-fuchsia-500/40 bg-fuchsia-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-fuchsia-200 transition-colors hover:bg-fuchsia-500/20 cursor-pointer"
           >
             <FlaskConical className="w-3.5 h-3.5" />
             <span>Deliberation</span>
@@ -1687,20 +1670,6 @@ export default function WorkflowStudio({
                   : 'Verse/02.research_vault')}
             />
           </div>
-
-          {deliberationMounted && (
-            <div id="deliberation-panel" hidden={!deliberationOpen}>
-              <DeliberationMonitor
-                user={user}
-                project={project}
-                onLog={onLog}
-                diffusion={diffusionLaunch}
-                onDiffusionFinal={handleDiffusionFinal}
-                onRunStarted={(canvasPath, runId) => onLog?.(
-                  `Run ${runId} started; canvas ${canvasPath}`)}
-              />
-            </div>
-          )}
 
           {canvasView === 'rdf' && error && (
             <div className="bg-amber-500/10 border border-amber-500/40 rounded-lg px-3 py-2 text-xs text-amber-200 flex items-center gap-2">
@@ -2383,6 +2352,9 @@ export default function WorkflowStudio({
         requestedTab={experimentTabRequest ?? undefined}
         requestedTabSeq={experimentTabRequestSeq}
         initialSchemaPath={experimentSchemaHint || undefined}
+        studioHandoff={studioHandoff}
+        diffusion={diffusionLaunch}
+        onDiffusionFinal={handleDiffusionFinal}
         onOpenNetworkRdf={experimentId => {
           setExperimentOpen(false);
           void loadNetworkExperiments();

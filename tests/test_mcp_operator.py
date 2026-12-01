@@ -51,6 +51,13 @@ def test_server_name_and_tools_registered():
         "search_workspace",
         "run_workspace_command",
         "inspect_experiment_reports",
+        "search_europarl_meps",
+        "ingest_europarl_speaker",
+        "inspect_speech_nlp",
+        "analyze_query_slice_nlp",
+        "compare_speakers_nlp",
+        "search_persona_memory",
+        "create_or_select_researcher_workspace",
     }
     assert all(tool.description for tool in tools.values())
 
@@ -324,6 +331,148 @@ def test_inspect_reports_tolerates_malformed_json(workspace):
 
     payload = json.loads(operator.inspect_experiment_reports())
     assert "error" in payload["reports"][0]
+
+
+# ── European Parliament tools ───────────────────────────────────────────────
+
+
+def test_search_europarl_meps_tool_returns_candidates(workspace, monkeypatch):
+    import app  # noqa: F401 — binds talos_src for the imported client
+    from talos_src.core.parliament import europarl_client as ep_client
+
+    def fake_resolve(self, query, *, limit=10, refresh=False):
+        assert query == "Nikos Androulakis"
+        assert limit == 3
+        return [{"person_id": "125110", "label": "Nikos ANDROULAKIS"}]
+
+    monkeypatch.setattr(
+        ep_client.EuroparlApiClient, "resolve_mep", fake_resolve)
+    payload = json.loads(operator.search_europarl_meps(
+        "Nikos Androulakis", limit=3))
+    assert payload["ok"] is True
+    assert payload["candidates"][0]["person_id"] == "125110"
+    assert payload["cache"].startswith("data/cache/europarl")
+    assert _audit_entries(workspace)[-1]["tool"] == "search_europarl_meps"
+
+
+def test_ingest_europarl_speaker_tool_delegates(workspace, monkeypatch):
+    import app  # noqa: F401 — binds talos_src
+    from talos_src.core.parliament import europarl_ingest as ep_ingest
+
+    captured = {}
+
+    def fake_ingest(**kwargs):
+        captured.update(kwargs)
+        return {
+            "ok": True,
+            "agent_id": kwargs["agent_id"],
+            "speeches": 1,
+            "chunks": 2,
+            "stored": 2,
+            "staged": False,
+        }
+
+    monkeypatch.setattr(ep_ingest, "ingest_europarl_speaker", fake_ingest)
+    payload = json.loads(operator.ingest_europarl_speaker(
+        "nikolaos_androulakis_agent",
+        "125110",
+        "data/users/u/projects/pilot",
+        date_start="2021-01-01",
+        date_end="2021-12-31",
+        user_id="u",
+    ))
+    assert payload["ok"] is True
+    assert captured["agent_id"] == "nikolaos_androulakis_agent"
+    assert captured["person_id"] == "125110"
+    assert captured["user_id"] == "u"
+    assert captured["date_start"] == "2021-01-01"
+    assert captured["date_end"] == "2021-12-31"
+    assert captured["project_dir"].name == "pilot"
+    entry = _audit_entries(workspace)[-1]
+    assert entry["tool"] == "ingest_europarl_speaker"
+    assert entry["ok"] is True
+
+
+# ── persona memory and researcher workspaces ────────────────────────────────
+
+
+def test_search_persona_memory_routes_through_the_studio(workspace,
+                                                         monkeypatch):
+    import app  # noqa: F401 — binds talos_src
+
+    seen = {}
+
+    def fake_available(timeout=0.25):
+        return True
+
+    def fake_post(path, payload, *, timeout=180.0):
+        seen.update({"path": path, "payload": payload})
+        return {
+            "ok": True,
+            "agent_id": "zoe_agent",
+            "used": True,
+            "reason": "retrieved",
+            "memory_count": 2,
+            "chunks": [{
+                "chunk_id": "chunk-1",
+                "agent_id": "zoe_agent",
+                "topic": "Immigration",
+                "stance": "for",
+                "score": 0.81,
+                "text": "The policy is needed. " * 200,
+                "metadata": {"sitting_date": "2025-01-01",
+                             "source_url": "https://example.test/1"},
+            }],
+        }
+
+    monkeypatch.setattr(operator, "_studio_available", fake_available)
+    monkeypatch.setattr(operator, "_studio_post", fake_post)
+
+    payload = json.loads(operator.search_persona_memory(
+        "zoe_agent", "asylum policy", top_k=3, user_id="u"))
+
+    assert payload["ok"] is True
+    assert payload["source"] == "studio"
+    assert payload["count"] == 1
+    assert payload["chunks"][0]["chunk_id"] == "chunk-1"
+    assert len(payload["chunks"][0]["text"]) <= 1200
+    assert seen["path"] == "/api/rag/search"
+    assert seen["payload"]["top_k"] == 3
+    assert seen["payload"]["user_id"] == "u"
+
+
+def test_create_or_select_researcher_workspace_tool(workspace):
+    payload = json.loads(operator.create_or_select_researcher_workspace(
+        "Workshop Alice", user_id="u", shared_baseline="baseline_topic"))
+
+    project = Path(payload["project_dir"])
+    assert payload["created"] is True
+    assert project == workspace / "data" / "projects" / "session_workshop-alice"
+    assert (project / "workspace.json").is_file()
+    assert payload["shared_baseline"].endswith("baseline_topic")
+    assert payload["baseline_read_only"] is True
+    assert operator._user_from_project(
+        str(project.relative_to(workspace))) == "u"
+    entry = _audit_entries(workspace)[-1]
+    assert entry["tool"] == "create_or_select_researcher_workspace"
+    assert entry["ok"] is True
+
+
+def test_inspect_speech_nlp_routes_through_the_studio(workspace,
+                                                      monkeypatch):
+    monkeypatch.setattr(operator, "_studio_available",
+                        lambda timeout=0.25: True)
+    monkeypatch.setattr(
+        operator, "_studio_post",
+        lambda path, payload, *, timeout=180.0: {
+            "ok": True, "summary": '{"ok": true, "speech_count": 1}',
+        })
+    result = operator.inspect_speech_nlp(
+        ["speech-1"], user_id="u", agent_id="zoe_agent")
+    assert json.loads(result)["speech_count"] == 1
+    entry = _audit_entries(workspace)[-1]
+    assert entry["tool"] == "inspect_speech_nlp"
+    assert entry["routed"] == "studio"
 
 
 # ── talos://status/health ───────────────────────────────────────────────────

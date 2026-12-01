@@ -20,6 +20,11 @@ from rdflib import Graph, Namespace, URIRef
 from rdflib.namespace import RDF, RDFS
 
 from ..deliberation.artifacts import parse_personal_log
+from ..deliberation.assertion import (
+    ATTACK_ASPECTS,
+    ATTACK_RELATIONS,
+    STANCE_TO_VOTE,
+)
 
 PAYLOAD_VERSION = "apopsis-bridge-v0"
 APOPSIS_PAYLOAD_NAME = "apopsis_payload.json"
@@ -33,12 +38,6 @@ AIF = Namespace("http://www.arg.tech/aif#")
 SCHEMA = Namespace("https://schema.org/")
 TALOS = Namespace("http://talos.ai/ontology/deliberation#")
 EX = Namespace("http://example.org/ontology/")
-
-STANCE_TO_VOTE = {
-    "support": "accept",
-    "conflict": "reject",
-    "neutral": "abstain",
-}
 
 #: Relation URI → (Apopsis mapping, optional annotation kind).
 RELATION_MAP = {
@@ -330,6 +329,12 @@ def compile_apopsis_bundle(
                           for predicate, _target in relations]
         weight = _float(next(
             graph.objects(turn, EX.justificationWeight), None))
+        # The speaker's own attack aspect is part of the assertion; an older
+        # run has no such triple and keeps the observer-vote fallback.
+        turn_aspect = _literal(
+            graph, turn, TALOS.aspect).strip().casefold()
+        if turn_aspect not in ATTACK_ASPECTS:
+            turn_aspect = None
 
         position = {
             "key": key,
@@ -383,6 +388,9 @@ def compile_apopsis_bundle(
                 "mapping": mapping,
                 "source_relation": RELATION_NAMES[predicate],
                 "annotation": annotation,
+                "aspect": (
+                    turn_aspect
+                    if RELATION_NAMES[predicate] in ATTACK_RELATIONS else None),
                 "evidence_ids": evidence_ids,
                 "provenance": provenance,
             })

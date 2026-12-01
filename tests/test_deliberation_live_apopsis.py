@@ -17,7 +17,10 @@ from talos_src.core.apopsis_bridge import (  # noqa: E402
     APOPSIS_RECEIPT_NAME,
     SCORES_NAME,
 )
-from talos_src.core.apopsis_bridge.live import LiveApopsisSession  # noqa: E402
+from talos_src.core.apopsis_bridge.live import (  # noqa: E402
+    SNAPSHOT_NAME,
+    LiveApopsisSession,
+)
 from talos_src.core.deliberation.engine import run_deliberation  # noqa: E402
 from talos_src.core.deliberation.types import DeliberationOptions  # noqa: E402
 from talos_src.core.rag.vector_store import reset_stores  # noqa: E402
@@ -123,6 +126,7 @@ def test_apopsis_files_exist_before_the_run_ends(tmp_path):
         assert (run_dir / APOPSIS_PAYLOAD_NAME).is_file()
         assert (run_dir / APOPSIS_RECEIPT_NAME).is_file()
         assert (run_dir / SCORES_NAME).is_file()
+        assert (run_dir / SNAPSHOT_NAME).is_file()
         rest = list(stream)
     assert rest[-1]["type"] == "final"
     assert rest[-1]["status"] == "completed"

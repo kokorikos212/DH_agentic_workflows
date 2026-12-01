@@ -142,12 +142,25 @@ current utterance; the **receiver** is the agent that deliberates. For each
    `[SYSTEM CONTEXT - RETRIEVED PERSONA BELIEFS]` block with
    `rag_prompts.augment_system_prompt`;
 4. asks the receiver to evaluate, critique, endorse or reframe the claim from
-   its persona and retrieved beliefs, explicitly not to repeat the incoming
-   text; and
-5. keeps the resulting reply in that receiver's conversation history so its
+   its persona and retrieved beliefs, and to return that judgement as an
+   argumentation assertion, explicitly not to repeat the incoming text:
+   ```json
+   {"claim": "...", "relation": "ibis:rebuts",
+    "aspect": "insufficient", "evidence_ids": []}
+   ```
+   `relation` is one of the seven IBIS/AIF relations the deliberation protocol
+   uses; `aspect` (`incorrect`, `irrelevant`, `insufficient`) is required only
+   for an attack; `evidence_ids` names only retrieved records that the claim
+   actually relies on. The agent decides its stance first (support, conflict,
+   reframe or neutral) and then chooses the matching relation, so an agreeing
+   speech is not mislabelled as a rebuttal. The provider is asked for JSON
+   mode; a host that rejects it is retried once without it. Plain prose is
+   still accepted as a claim and recorded as a neutral fallback rather than
+   being discarded; and
+5. keeps the resulting claim in that receiver's conversation history so its
    next reaction advances the argument rather than repeating turn 1.
 
-The reply becomes the receiver's current utterance. When that agent is
+The claim becomes the receiver's current utterance. When that agent is
 selected to send in a later round, that utterance is what its neighbours
 receive. The send/no-send draw remains the seeded `--send-prob` decision, so
 the reach is reproducible; the speech is genuine. The Spy is a source only:
@@ -191,13 +204,15 @@ The stream uses the deliberation panel's envelope vocabulary:
 ```text
 start        the resolved graph, roster, scheme, warnings and settings
 turn_start   the receiver whose provider call is about to run
-turn         one committed receiver reaction + incoming claim + rag/mode
+turn         one committed receiver reaction, incoming claim, assertion, rag/mode
 apopsis      the per-reaction s-mDiCE snapshot
 final        status, run id, log path, artifacts and coverage
 ```
 
 The panel's **Turns** pane shows the incoming claim and the receiver's
-reaction as they arrive, with the cognitive-mode and RAG telemetry. The
+reaction as they arrive, with the asserted relation, attack aspect and a
+`prose fallback` chip when the provider ignored the schema, plus the
+cognitive-mode and RAG telemetry. The
 **Apopsis Live** pane scores each reaction before the next edge runs. A live
 run takes as long as its provider calls take; it is not an instant template
 pass. Provider failures end the stream with a visible error and do not write
@@ -293,13 +308,34 @@ the topology is unchanged and the run is reproducible from `--seed`.
 ## Apopsis evaluation
 
 A live run scores the receiver reactions. Each reaction is a Position
-authored by the receiver; it responds to the sender's previous position (or
-the Issue for the seed edge). The sender's later forwarding is an `accept`
-vote on the reaction, and abstention otherwise, so the score remains a read
-on propagation while the positions themselves are distinct, persona-authored
-arguments rather than relay text. A graph-preview run writes an explicitly
-empty snapshot (`scored_positions: 0`, status `preview`) instead of scoring
-empty template claims.
+authored by the receiver, and its assertion is compiled into the argument
+graph:
+
+| asserted relation | Argument mapping | aspect | vote on the answered claim |
+| --- | --- | --- | --- |
+| `aif:supports`, `ibis:endorses`, `schema:isBasedOn` | `supports` | — | accept |
+| `ibis:rebuts`, `aif:conflicts` | `objectsTo` | the speaker's aspect | reject, same aspect |
+| `ibis:reframes` | `respondsTo` + `reframe` annotation | — | no vote |
+| `ibis:respondsTo` | `respondsTo` | — | abstain |
+
+The reaction answers the sender's previous position (or the Issue for the
+seed edge). The receiver's stance is therefore a vote on the claim it
+answered, attributed to that position and to that position's outgoing
+argument — not a vote on the receiver's own reaction. Forwarding is recorded
+as `forwarded` metadata on the position; propagation is still measured by
+coverage. A seed reaction answers the Issue, which has no position score, so
+its stance is recorded without becoming a vote.
+
+This is what makes the s-mDiCE numbers semantic: a position attacked as
+`insufficient` loses acceptance in that aspect, a reframe is a non-vote
+annotation, and the `incorrect`/`irrelevant`/`insufficient` breakdown no
+longer reports the same support-only graph for every position. A prose reply
+from a provider that ignored the schema is marked `assertion_fallback: true`
+and defaults to the neutral `ibis:respondsTo` relation; the final summary
+reports `structured_assertions` and `assertion_fallbacks` so a run's
+compliance is visible. A graph-preview run writes an explicitly empty
+snapshot (`scored_positions: 0`, status `preview`) instead of scoring empty
+template claims.
 
 The evaluation writes `apopsis_payload.json`, `scores.json`,
 `apopsis_receipt.json` and `apopsis_snapshot.json` into the run folder. The

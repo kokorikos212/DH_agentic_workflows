@@ -19,6 +19,7 @@ from talos_src.core.apopsis_bridge import (  # noqa: E402
     SCORES_NAME,
 )
 from talos_src.core.apopsis_bridge.live import (  # noqa: E402
+    SNAPSHOT_NAME,
     LiveApopsisSession,
 )
 from talos_src.core.apopsis_bridge.local import ASPECTS  # noqa: E402
@@ -107,11 +108,12 @@ def _position(snapshot: dict, turn: int) -> dict:
                 if item["turn_index"] == turn)
 
 
-def test_local_sync_writes_payload_receipt_and_scores_per_turn(tmp_path):
+def test_local_sync_writes_payload_receipt_scores_and_snapshot_per_turn(tmp_path):
     run_dir, records = _drive(tmp_path, LiveApopsisSession)
 
     assert len(records) == 4
-    for name in (APOPSIS_PAYLOAD_NAME, APOPSIS_RECEIPT_NAME, SCORES_NAME):
+    for name in (APOPSIS_PAYLOAD_NAME, APOPSIS_RECEIPT_NAME, SCORES_NAME,
+                 SNAPSHOT_NAME):
         assert (run_dir / name).is_file(), name
     receipt = json.loads((run_dir / APOPSIS_RECEIPT_NAME).read_text())
     assert receipt["base_url"].startswith("http://127.0.0.1:")
@@ -121,6 +123,13 @@ def test_local_sync_writes_payload_receipt_and_scores_per_turn(tmp_path):
                for record in records)
     first = records[0]
     assert first["receipt"] and first["scores"]
+
+    saved = json.loads((run_dir / SNAPSHOT_NAME).read_text())
+    last = records[-1]["event"]
+    assert saved["run_id"] == last["run_id"]
+    assert saved["source"] == "local"
+    assert saved["positions"] == last["snapshot"]["positions"]
+    assert saved["warnings"] == last["snapshot"]["warnings"]
 
 
 def _conflict_incorrect(_prompt, _n):
@@ -208,7 +217,10 @@ def test_servlet_transport_syncs_through_the_servlet_stub(tmp_path):
             request for request in server.state.requests
             if request["path"].endswith("AttackCommentServlet")]
         assert attacks
-        assert attacks[0]["body"].get("aspect") == "incorrect"
+        # The speaker's own assertion is authoritative: the shared active
+        # fixture rebuts in the ``insufficient`` aspect, so that is the aspect
+        # sent even though the observers conflict as ``incorrect``.
+        assert attacks[0]["body"].get("aspect") == "insufficient"
 
 
 def test_remote_failure_is_a_warning(tmp_path):

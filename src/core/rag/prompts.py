@@ -38,7 +38,9 @@ CONTEXT_GUARD = (
 
 CONTEXT_INSTRUCTION = (
     "[INSTRUCTION]: Stay in your persona's voice and consistent with the "
-    "stored positions above."
+    "stored positions above. Treat them as analogical or historical evidence "
+    "for the question actually being discussed: do not switch the subject to "
+    "an old bill, and do not recite the records verbatim."
 )
 
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")

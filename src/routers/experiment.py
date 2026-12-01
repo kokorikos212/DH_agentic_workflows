@@ -62,7 +62,7 @@ from ..core.experiment.vault import (
     schema_note_targets,
     vault_root,
 )
-from ..core.rag.vector_store import memory_count_for
+from ..core.rag.vector_store import memory_count_hint
 from ..core.vault.agents import (
     ensure_binding_note,
     load_agents,
@@ -91,11 +91,14 @@ _NETWORK_FIELDS = frozenset({
     "intra_cluster_prob", "inter_cluster_prob",
 })
 _NETWORK_LIVE_FIELDS = _NETWORK_FIELDS | {
-    "scheme", "max_chars", "apopsis_live", "memory_enabled", "temperature",
+    "scheme", "max_chars", "max_output_tokens", "apopsis_live",
+    "memory_enabled", "temperature",
 }
 _NETWORK_STREAM_END = object()
 _NETWORK_LIVE_MAX_CHARS = 2000
 _NETWORK_LIVE_MIN_CHARS = 20
+_NETWORK_LIVE_MAX_TOKENS = 8192
+_NETWORK_LIVE_MIN_TOKENS = 32
 
 
 def _vault(user_id: str, project_id: str) -> Tuple[Optional[Path], str]:
@@ -207,7 +210,7 @@ def _agent_rows(user_id: str, vault: Path) -> list:
         except AgentPromptError:
             source, shown = "vault", ""
         try:
-            count: Optional[int] = memory_count_for(user_id, agent.agent_id)
+            count: Optional[int] = memory_count_hint(user_id, agent.agent_id)
         except Exception:  # noqa: BLE001 — one broken store, not one lost agent
             count = None
         try:
@@ -423,6 +426,24 @@ def _live_network_request(
             raise NetworkExperimentError(
                 f"max_chars must be between {_NETWORK_LIVE_MIN_CHARS} and "
                 f"{_NETWORK_LIVE_MAX_CHARS}")
+
+        raw_max_tokens = payload.get("max_output_tokens")
+        max_output_tokens: Optional[int] = None
+        if raw_max_tokens not in (None, ""):
+            if isinstance(raw_max_tokens, bool):
+                raise NetworkExperimentError(
+                    "max_output_tokens must be an integer")
+            try:
+                max_output_tokens = int(raw_max_tokens)
+            except (TypeError, ValueError) as exc:
+                raise NetworkExperimentError(
+                    "max_output_tokens must be an integer") from exc
+            if not (_NETWORK_LIVE_MIN_TOKENS <= max_output_tokens
+                    <= _NETWORK_LIVE_MAX_TOKENS):
+                raise NetworkExperimentError(
+                    "max_output_tokens must be between "
+                    f"{_NETWORK_LIVE_MIN_TOKENS} and "
+                    f"{_NETWORK_LIVE_MAX_TOKENS}")
         apopsis_live = payload.get("apopsis_live", True)
         if not isinstance(apopsis_live, bool):
             raise NetworkExperimentError("apopsis_live must be a bool")
@@ -431,7 +452,10 @@ def _live_network_request(
             raise NetworkExperimentError("memory_enabled must be a bool")
         raw_temperature = payload.get("temperature")
         if raw_temperature in (None, ""):
-            temperature = None
+            # Network diffusion benefits from a little controlled variation:
+            # at 0.0 the receiver copied the previous turn's syntax.  An
+            # explicit value (including 0.0) still wins.
+            temperature = 0.35
         elif isinstance(raw_temperature, bool):
             raise NetworkExperimentError("temperature must be a number")
         else:
@@ -477,6 +501,7 @@ def _live_network_request(
         "params": params,
         "scheme": scheme,
         "max_chars": max_chars,
+        "max_output_tokens": max_output_tokens,
         "apopsis_live": apopsis_live,
         "memory_enabled": memory_enabled,
         "temperature": temperature,
@@ -557,6 +582,7 @@ async def api_run_live_network(request: Request):
                 scheme=scheme,
                 scheme_path=scheme_path,
                 max_chars=fields["max_chars"],
+                max_output_tokens=fields["max_output_tokens"],
                 live_apopsis=fields["apopsis_live"],
                 memory_enabled=fields["memory_enabled"],
                 temperature=fields["temperature"],

@@ -7,6 +7,10 @@ from .collection_tools import (
 )
 from .db_tools import ListDirectoryTool, QueryDatabaseTool
 from .dialogue_tools import RunDialogueExperimentTool
+from .europarl_tools import (
+    IngestEuroparlSpeakerTool,
+    SearchEuroparlMepsTool,
+)
 from .experiment_tools import (
     ExperimentAgentSearchTool,
     ExperimentCreateScenarioTool,
@@ -18,6 +22,11 @@ from .experiment_tools import (
     PlatformCapabilitiesTool,
 )
 from .files_tools import ReadFileTool
+from .nlp_tools import (
+    AnalyzeQuerySliceNlpTool,
+    CompareSpeakersNlpTool,
+    InspectSpeechNlpTool,
+)
 from .discourse_tools import (
     DescribeGraphTool,
     QueryDiscourseGraphTool,
@@ -57,6 +66,9 @@ __all__ = [
     "ChannelPlaylistsTool",
     "ReadCurrentCorpusTool",
     "SearchPersonaMemoryTool",
+    "InspectSpeechNlpTool",
+    "AnalyzeQuerySliceNlpTool",
+    "CompareSpeakersNlpTool",
     "QueryDiscourseGraphTool",
     "DescribeGraphTool",
     "WebSearchTool",
@@ -68,6 +80,8 @@ __all__ = [
     "PrepareComposerCollectionTool",
     "StartCollectionDownloadTool",
     "RunDialogueExperimentTool",
+    "SearchEuroparlMepsTool",
+    "IngestEuroparlSpeakerTool",
     "PlatformCapabilitiesTool",
     "ExperimentInventoryTool",
     "ExperimentSchemaDetailTool",

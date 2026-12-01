@@ -243,35 +243,45 @@ def fill_scanned_pages(
     if not processed:
         return PageOcrResult(merged_pages, (), tuple(skipped), tuple(warnings))
 
-    if ocr_page is None:
-        if not _configured_token(user_id):
-            warnings.append(
-                f"{len(flagged)} page(s) have no text layer, but OCR needs a "
-                "Hugging Face token. Set HF_TOKEN or save it in the key "
-                "enclave, then call this tool again.")
-            return PageOcrResult(merged_pages, (), tuple(flagged),
-                                 tuple(warnings))
-        runner: Callable[[Path, int], str] = (
-            lambda image, page: hf_ocr_page(image, page, user_id=user_id))
-    else:
-        runner = ocr_page
-
-    if not shutil.which("pdftoppm"):
-        warnings.append(
-            "pdftoppm is not installed, so scanned pages could not be "
-            "rendered for OCR. Install poppler-utils and call this tool "
-            "again.")
-        return PageOcrResult(merged_pages, (), tuple(flagged), tuple(warnings))
+    runner: Optional[Callable[[Path, int], str]] = ocr_page
+    renderer_available: Optional[bool] = None
 
     ocr_pages: List[int] = []
     with tempfile.TemporaryDirectory(prefix="parliament-ocr-") as tmp:
         for position, page_number in enumerate(processed):
+            # A cached page is usable even when no HF token is configured:
+            # the expensive transcription already happened on an earlier
+            # call, and refusing it here would make a resumed run re-read
+            # pages it already owns.
             cached = _read_cached_page(cache_dir, page_number)
             if cached:
                 _notify_page(on_page, page_number, "cached")
                 merged_pages[page_number - 1] = cached
                 ocr_pages.append(page_number)
                 continue
+
+            if runner is None:
+                if not _configured_token(user_id):
+                    warnings.append(
+                        f"{len(processed) - position} page(s) have no text "
+                        "layer, but OCR needs a Hugging Face token. Set "
+                        "HF_TOKEN or save it in the key enclave, then call "
+                        "this tool again.")
+                    skipped.extend(processed[position:])
+                    break
+                runner = (
+                    lambda image, page: hf_ocr_page(
+                        image, page, user_id=user_id))
+            if renderer_available is None:
+                renderer_available = bool(shutil.which("pdftoppm"))
+            if not renderer_available:
+                warnings.append(
+                    "pdftoppm is not installed, so scanned pages could not "
+                    "be rendered for OCR. Install poppler-utils and call "
+                    "this tool again.")
+                skipped.extend(processed[position:])
+                break
+
             _notify_page(on_page, page_number, "start")
             try:
                 image = render_page(pdf_path, page_number, Path(tmp), dpi)

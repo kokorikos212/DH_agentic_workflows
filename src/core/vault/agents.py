@@ -8,9 +8,9 @@ the canvas and in a conversation.
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 import frontmatter
 from rdflib.namespace import RDF
@@ -19,6 +19,11 @@ from ..agent.identity import (
     AgentIdError,
     agent_library_dir,
     validate_agent_id,
+)
+from ..agent.persona_prompt_compiler import (
+    StyleVector,
+    parse_metadata_mapping,
+    parse_style_vector,
 )
 from .parser import TALOS_WF, ObsidianWorkflowParser
 from .prompt_writer import AgentPromptError, find_agent_note, write_agent_note
@@ -43,6 +48,12 @@ class VaultAgent:
     #: chat loop treats specially: it may open the talos-operator MCP
     #: bridge.
     role: str = ""
+    #: Mined parametric persona metadata.  Empty/missing values mean the
+    #: note predates mining and its body remains the active prompt.
+    display_name: str = ""
+    persona_anchor: str = ""
+    style_vector: Optional[StyleVector] = None
+    mining_provenance: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -110,6 +121,14 @@ def _build_agent(graph, agent_id: str) -> VaultAgent:
         top_p=top_p,
         max_tokens=max_tokens,
         role=str(graph.value(subject, TALOS_WF.role) or ""),
+        display_name=str(
+            graph.value(subject, TALOS_WF.displayName) or ""),
+        persona_anchor=str(
+            graph.value(subject, TALOS_WF.personaAnchor) or ""),
+        style_vector=parse_style_vector(
+            graph.value(subject, TALOS_WF.styleVector)),
+        mining_provenance=parse_metadata_mapping(
+            graph.value(subject, TALOS_WF.miningProvenance)),
     )
 
 
@@ -218,6 +237,10 @@ def resolve_agent_note(
                 top_p=canonical.top_p,
                 max_tokens=canonical.max_tokens,
                 role=canonical.role,
+                display_name=canonical.display_name,
+                persona_anchor=canonical.persona_anchor,
+                style_vector=canonical.style_vector,
+                mining_provenance=canonical.mining_provenance,
                 note_path=canonical_note,
                 source="library",
             )
@@ -239,6 +262,10 @@ def resolve_agent_note(
                     top_p=legacy.top_p,
                     max_tokens=legacy.max_tokens,
                     role=legacy.role,
+                    display_name=legacy.display_name,
+                    persona_anchor=legacy.persona_anchor,
+                    style_vector=legacy.style_vector,
+                    mining_provenance=legacy.mining_provenance,
                     note_path=vault_note,
                     source="vault",
                 )

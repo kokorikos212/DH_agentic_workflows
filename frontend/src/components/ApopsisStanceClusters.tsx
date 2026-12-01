@@ -21,7 +21,7 @@ export default function ApopsisStanceClusters({
   return (
     <div
       id="apopsis-stance-clusters"
-      className="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5"
+      className="min-w-0 self-start rounded-lg border border-slate-800 bg-slate-950/70 p-2.5"
     >
       <p className="text-[9px] font-mono uppercase tracking-wider text-slate-500">
         stance clusters
@@ -31,28 +31,40 @@ export default function ApopsisStanceClusters({
           No observer stances yet.
         </p>
       ) : (
-        <div className="mt-1.5 space-y-1.5">
+        <div className="mt-1.5 max-h-56 space-y-1.5 overflow-y-auto overflow-x-hidden pr-1">
           {turns.map(turn => (
             <div
               key={turn}
               id={`apopsis-cluster-turn-${domSafe(turn)}`}
-              className="flex flex-wrap items-center gap-1"
+              className="flex min-w-0 flex-wrap items-center gap-1"
             >
-              <span className="mr-1 text-[9px] font-mono text-slate-500">
+              <span className="mr-1 shrink-0 text-[9px] font-mono text-slate-500">
                 turn {turn}
               </span>
-              {CLUSTERS.map(cluster => {
+              {CLUSTERS.every(
+                cluster => (clusters[turn]?.[cluster] ?? []).length === 0) ? (
+                <span className="rounded-full border border-slate-800 bg-slate-950 px-1.5 py-0.5 text-[9px] font-mono text-slate-600">
+                  no votes
+                </span>
+              ) : CLUSTERS.map(cluster => {
                 const agents = clusters[turn]?.[cluster] ?? [];
+                const names = agents
+                  .map(agent => labels.get(agent) ?? agent)
+                  .join(', ');
                 return (
                   <span
                     key={cluster}
-                    className={`rounded-full border px-1.5 py-0.5 text-[9px] font-mono ${GROUPS[cluster]}`}
+                    title={names
+                      ? `${cluster} ${agents.length}: ${names}`
+                      : `${cluster} 0`}
+                    className={`flex min-w-0 max-w-full items-center rounded-full border px-1.5 py-0.5 text-[9px] font-mono ${GROUPS[cluster]}`}
                   >
-                    {cluster} {agents.length}
+                    <span className="shrink-0">
+                      {cluster} {agents.length}
+                    </span>
                     {agents.length > 0 && (
-                      <span className="ml-1 text-slate-400">
-                        {agents.map(agent => labels.get(agent) ?? agent)
-                          .join(', ')}
+                      <span className="ml-1 truncate text-slate-400">
+                        {names}
                       </span>
                     )}
                   </span>

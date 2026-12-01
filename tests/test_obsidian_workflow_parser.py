@@ -242,3 +242,53 @@ Body.
 
     assert graph.value(node, TALOS_WF.pipeline) == Literal("default")
     assert graph.value(node, TALOS_WF.model) == Literal("default")
+
+
+def test_archived_dossier_stays_on_disk_but_not_in_the_prompt(tmp_path):
+    """The refactoring archive is documentation, not model input."""
+    archived = """---
+type: agent-workflow-node
+agent_id: refactored_agent
+title: Refactored Agent
+---
+
+Είσαι ο/η **Refactored Agent** σε πολιτική διαβούλευση.
+
+---
+
+<details>
+<summary>Empirical Dossier (Archived)</summary>
+
+## IDENTITY AND EVIDENCE
+
+- Display name in the pack: Refactored Agent.
+- This full dossier must never reach the model.
+
+</details>
+"""
+    graph = _node(tmp_path, "refactored_agent.md", archived)
+    prompt = graph.value(TALOS_WF["refactored_agent"], TALOS_WF.systemPrompt)
+
+    assert prompt == Literal(
+        "Είσαι ο/η **Refactored Agent** σε πολιτική διαβούλευση.")
+    assert "IDENTITY AND EVIDENCE" not in str(prompt)
+
+
+def test_archive_without_separator_is_also_stripped(tmp_path):
+    body = """Lean prompt.
+
+<details>
+<summary>Empirical Dossier (Archived)</summary>
+Old dossier.
+</details>
+"""
+    note = f"""---
+type: agent-workflow-node
+agent_id: no_separator
+---
+
+{body}"""
+    graph = _node(tmp_path, "no_separator.md", note)
+
+    assert graph.value(TALOS_WF["no_separator"],
+                       TALOS_WF.systemPrompt) == Literal("Lean prompt.")

@@ -12,6 +12,8 @@ import type {
   ExperimentSchemaAgent,
   ExperimentSchemaSummary,
   ExperimentTurnEvent,
+  NetworkDiffusionFinal,
+  StudioHandoff,
   TopologyDemoSummary,
   TopologyDefaults,
 } from '../api';
@@ -20,6 +22,9 @@ import type {
   CreateScenarioRequest,
   ScenarioResult,
 } from './ExperimentLauncher';
+import DeliberationMonitor, {
+  type DiffusionLaunch,
+} from './DeliberationMonitor';
 import ExperimentLogBrowser from './ExperimentLogBrowser';
 import ExperimentReports from './ExperimentReports';
 import ExperimentTelemetryTerminal from './ExperimentTelemetryTerminal';
@@ -44,10 +49,16 @@ interface Props {
   /** The schema canvas the user launched from (a saved experiment schema).
    *  It is selected on open and its cast prefills the new-scenario form. */
   initialSchemaPath?: string;
+  /** Speech/agent selection handed over from the retrieval workbench. */
+  studioHandoff?: StudioHandoff | null;
+  /** A diffusion launch from the Studio's Start diffusion button. */
+  diffusion?: DiffusionLaunch | null;
+  /** The terminal diffusion envelope, for the Studio's notices. */
+  onDiffusionFinal?: (final: NetworkDiffusionFinal) => void;
 }
 
 export type ConsoleTab =
-  | 'setup' | 'telemetry' | 'turns' | 'logs' | 'reports';
+  | 'setup' | 'deliberation' | 'telemetry' | 'turns' | 'logs' | 'reports';
 
 type Phase = 'idle' | 'running' | 'complete' | 'cancelled' | 'failed';
 type Tab = ConsoleTab;
@@ -86,8 +97,13 @@ export default function ExperimentConsole({
   requestedTab,
   requestedTabSeq,
   initialSchemaPath = '',
+  studioHandoff = null,
+  diffusion = null,
+  onDiffusionFinal,
 }: Props) {
   const [tab, setTab] = useState<Tab>('setup');
+  const [setupMode, setSetupMode] = useState<'schema' | 'deliberation'>(
+    'schema');
   const [scenarios, setScenarios] = useState<ExperimentScenarioSummary[]>([]);
   const [schemas, setSchemas] = useState<ExperimentSchemaSummary[]>([]);
   const [networks, setNetworks] = useState<ExperimentNetworkSummary[]>([]);
@@ -121,8 +137,25 @@ export default function ExperimentConsole({
   const previewSeqRef = useRef(0);
 
   useEffect(() => {
-    if (open && requestedTab) setTab(requestedTab);
+    if (!open || !requestedTab) return;
+    if (requestedTab === 'deliberation') {
+      setTab('setup');
+      setSetupMode('deliberation');
+      return;
+    }
+    if (requestedTab === 'setup') {
+      setTab('setup');
+      setSetupMode('schema');
+      return;
+    }
+    setTab(requestedTab);
   }, [open, requestedTab, requestedTabSeq]);
+
+  // A live diffusion launch always belongs to the multi-agent mode; the
+  // monitor reads the launch token itself and starts once.
+  useEffect(() => {
+    if (diffusion) setSetupMode('deliberation');
+  }, [diffusion]);
 
   /** Apply one options response. ``preserve`` keeps the current pair when
    *  it still exists (a manual refresh), instead of resetting to defaults. */
@@ -608,8 +641,12 @@ export default function ExperimentConsole({
   };
 
   return (
-    <div className="fixed inset-0 z-[95] flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
-      <div className="flex h-[85vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 shadow-2xl">
+    <div className="fixed inset-0 z-[95] flex bg-slate-950">
+      <div
+        id="experiment-console"
+        data-fullscreen="true"
+        className="flex h-full w-full flex-col overflow-hidden bg-slate-950"
+      >
         <header className="flex items-center gap-3 border-b border-slate-800 px-4 py-3">
           <FlaskConical className="h-4 w-4 text-amber-300" />
           <h2 className="text-sm font-bold text-slate-100">
@@ -640,18 +677,46 @@ export default function ExperimentConsole({
               aria-labelledby="experiment-tab-setup"
               className="h-full overflow-auto"
             >
-              {optionsError && (
-                <p className="mb-3 rounded-md border border-red-500/40 bg-red-500/10 px-2 py-1.5 text-xs text-red-200">
-                  {optionsError}
-                </p>
-              )}
-              <ExperimentLauncher
+              <div
+                id="experiment-setup-mode"
+                className="mb-3 flex w-fit rounded-md border border-slate-800 bg-slate-950 p-0.5"
+              >
+                {([
+                  ['schema', 'Schema experiment'],
+                  ['deliberation', 'Multi-agent deliberation'],
+                ] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    id={`experiment-mode-${value}`}
+                    aria-pressed={setupMode === value}
+                    onClick={() => setSetupMode(value)}
+                    className={`rounded px-2.5 py-1 text-[10px] font-semibold transition-colors cursor-pointer ${
+                      setupMode === value
+                        ? 'bg-slate-800 text-slate-100'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {setupMode === 'schema' ? (
+                <>
+                  {optionsError && (
+                    <p className="mb-3 rounded-md border border-red-500/40 bg-red-500/10 px-2 py-1.5 text-xs text-red-200">
+                      {optionsError}
+                    </p>
+                  )}
+                  <ExperimentLauncher
                 scenarios={scenarios}
                 schemas={schemas}
                 networks={networks}
                 topologies={topologies}
                 topologyDefaults={topologyDefaults ?? null}
-                initialMode={initialSchemaPath ? 'new' : 'existing'}
+                initialMode={initialSchemaPath || studioHandoff ? 'new' : 'existing'}
+                initialTopic={studioHandoff?.query || undefined}
+                initialCast={studioHandoff?.agent_ids}
                 schemaCast={schemaCast}
                 schemaCastError={schemaCastError}
                 schemaClosedLoop={schemaClosedLoop}
@@ -699,6 +764,18 @@ export default function ExperimentConsole({
                   Last run: {final.status}
                   {final.log_path ? ` · ${final.log_path}` : ''}
                 </p>
+              )}
+                </>
+              ) : (
+                <DeliberationMonitor
+                  user={user}
+                  project={project}
+                  onLog={onLog}
+                  diffusion={diffusion}
+                  onDiffusionFinal={onDiffusionFinal}
+                  onRunStarted={(canvasPath, runId) => onLog?.(
+                    `Run ${runId} started; canvas ${canvasPath}`)}
+                />
               )}
             </div>
           )}

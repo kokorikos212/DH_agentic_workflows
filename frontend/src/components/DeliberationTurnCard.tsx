@@ -4,6 +4,7 @@ import type {
   DeliberationTurnRecord,
 } from '../api';
 import { formatApopsisScore } from './apopsisFormat';
+import MemoryTraceCell from './MemoryTraceCell';
 
 export interface DeliberationTurnCardProps {
   record: DeliberationTurnRecord;
@@ -18,6 +19,12 @@ export interface DeliberationTurnCardProps {
 const CHIP =
   'inline-flex max-w-full items-center truncate rounded-full border px-2 py-0.5 '
   + 'text-[9px] font-mono';
+
+const ASPECT_CLASS: Record<string, string> = {
+  incorrect: 'border-rose-500/40 bg-rose-500/10 text-rose-300',
+  irrelevant: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+  insufficient: 'border-sky-500/40 bg-sky-500/10 text-sky-300',
+};
 
 function chunkIds(rows: DeliberationMemoryRetrieval[]): string[] {
   return rows.flatMap(row => row.retrieved_chunk_ids);
@@ -105,6 +112,36 @@ export default function DeliberationTurnCard({
         <span className="text-[10px] font-mono text-slate-400">
           {turn.move} → {turn.target_concept}
         </span>
+        {turn.relation && (
+          <span
+            data-turn-relation={turn.relation}
+            title="Argumentation relation asserted by the speaker"
+            className={`${CHIP} border-violet-500/40 bg-violet-500/10 text-violet-300`}
+          >
+            {turn.relation}
+          </span>
+        )}
+        {turn.aspect && (
+          <span
+            data-turn-aspect={turn.aspect}
+            title="Aspect in which this claim attacks its target"
+            className={`${CHIP} ${
+              ASPECT_CLASS[turn.aspect]
+                ?? 'border-slate-600 bg-slate-900 text-slate-300'
+            }`}
+          >
+            {turn.aspect}
+          </span>
+        )}
+        {turn.assertion?.fallback && (
+          <span
+            data-turn-assertion-fallback="true"
+            title="The provider answered with prose; the relation defaulted to a neutral response."
+            className={`${CHIP} border-slate-700 bg-slate-950 text-slate-400`}
+          >
+            prose fallback
+          </span>
+        )}
         {record.cognitive_mode && (
           <span
             className={`${CHIP} ${
@@ -114,6 +151,26 @@ export default function DeliberationTurnCard({
             }`}
           >
             {record.cognitive_mode}
+          </span>
+        )}
+        {turn.truncated && (
+          <span
+            data-turn-truncated="true"
+            title={turn.repair_error
+              ? `Reply hit the output budget; repair failed: ${turn.repair_error}`
+              : 'Reply hit the output budget and could not be repaired.'}
+            className={`${CHIP} border-rose-500/40 bg-rose-500/10 text-rose-300`}
+          >
+            truncated
+          </span>
+        )}
+        {turn.repair && !turn.truncated && (
+          <span
+            data-turn-repair={turn.repair}
+            title={`Repaired after: ${turn.repair}`}
+            className={`${CHIP} border-amber-500/40 bg-amber-500/10 text-amber-300`}
+          >
+            repaired
           </span>
         )}
         {typeof totalMs === 'number' && (
@@ -147,6 +204,10 @@ export default function DeliberationTurnCard({
           <span>{record.rag.elapsed_ms} ms</span>
           <span>capital {record.rag.token_capital ?? '—'}</span>
         </div>
+      )}
+
+      {record.memory && record.memory.length > 0 && (
+        <MemoryTraceCell traces={record.memory} />
       )}
 
       {respondsTo.length > 0 && (

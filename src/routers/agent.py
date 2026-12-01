@@ -22,6 +22,13 @@ from ..core.agent.context import reset_agent_context, set_agent_context
 from ..core.agent.grounding import ToolRecord, verify_agent_reply
 from ..core.agent.registry import TOOL_REGISTRY
 from ..core.agent.sandbox_write import build_write_file
+from ..core.agent.subagent_registry import (
+    SUPERVISOR_PROMPT,
+    catalogue as subagent_catalogue,
+    filter_definitions as filter_subagent_definitions,
+    is_known as is_known_subagent,
+    resolve_subagent,
+)
 from ..core.agent.telemetry import (
     TelemetryCollector,
     TelemetryType,
@@ -36,6 +43,10 @@ logger = logging.getLogger("talos.routers.agent")
 router = APIRouter()
 
 _AGENT_SYSTEM_PROMPT: Optional[str] = None
+#: The prompt is static after the first build.  The lock only prevents two
+#: concurrent first turns from building it twice; it never holds per-request
+#: state, so browser tabs cannot overwrite each other's prompt.
+_AGENT_SYSTEM_PROMPT_LOCK = threading.Lock()
 
 #: One model turn can call several tools; 16 iterations let an authoring or
 #: cleanup task inventory, inspect, dry-run, confirm and verify without the
@@ -126,7 +137,54 @@ def _build_agent_system_prompt() -> str:
         "`src/core/parliament/documents.py`, "
         "`src/core/parliament/wayback.py` and "
         "`src/core/discourse_graph/EXPERIMENTS/parliamentary_connection_test/"
-        "parliament_scraper.py`.")
+        "parliament_scraper.py`. For European Parliament ingestion, read "
+        "`src/core/agent/tools/europarl_tools.py`, "
+        "`src/core/parliament/europarl_client.py`, and "
+        "`src/core/parliament/europarl_ingest.py`.")
+    blocks.append(
+        "## European Parliament ingestion\n"
+        "You can fetch official European Parliament speeches through the EP "
+        "Open Data API and add them to a persona's searchable memory.\n"
+        "1. **New speakers are expected.** Do not call "
+        "`experiment_agent_search` first and do not abort because the person "
+        "is absent from the local roster. Resolve the name with "
+        "`search_europarl_meps`; proceed when there is one clear candidate.\n"
+        "2. **Accept Greek and human-readable agent ids.** Pass the user's "
+        "name or id directly as `agent_id` (for example "
+        "\"Αφροδίτη Λατινοπούλου\"). The tool normalizes it to "
+        "`<latin_snake_case>_agent` and keeps the original as "
+        "`display_name`. Never ask the user to convert Greek characters, "
+        "remove spaces, or invent a Unix id.\n"
+        "3. **Do not re-ask answered parameters.** Once the person_id is "
+        "resolved and the user has stated intent (all speeches, prefer "
+        "Greek, a date range), call `ingest_europarl_speaker` immediately. "
+        "Omit `project_dir` to use the current project/default; do not block "
+        "on a filesystem path. Use `prefer_language=\"el\"` (default) for "
+        "Greek text when available without dropping English-delivered "
+        "speeches; leave `original_language` blank to include all records.\n"
+        "4. `ingest_europarl_speaker` creates the project and canonical "
+        "persona cards, writes `<project>/personas/<agent_id>.md`/`.json`, "
+        "updates `<project>/rag/qdrant` plus the per-agent Qdrant store, and "
+        "appends the full speeches (before chunking) to the Screen-2 "
+        "`Parliament Search` FTS catalogue under "
+        "`chamber=\"European Parliament\"`. It returns "
+        "`speeches_downloaded`, `chunks_indexed`, `oldest_date`, "
+        "`newest_date`, `display_name`, `searchable`, and `search_indexed`. If the per-agent "
+        "store is locked, the result says `staged: true`; report the exact "
+        "`next_command` and do not claim the records are searchable.\n"
+        "5. Tell the user the speeches are also in **Ingestion and Search → "
+        "Parliament Search**; use the `European Parliament` Chamber filter. "
+        "Then verify with `search_persona_memory` using the returned normalized "
+        "agent_id and a topic likely in the new record. Report the returned "
+        "`epar-*` chunk ids, `chamber`, `party`, `sitting_date`, plus the "
+        "returned `oldest_date`/`newest_date`/`chunks_indexed`; a zero-result "
+        "query is a failed verification, not a success.\n"
+        "6. **Strict grounding:** never cite an agent count, speech count, "
+        "date, person id or chunk id that was not explicitly returned by a "
+        "tool in this session.\n"
+        "The EP `/speeches` API covers the 9th and 10th terms only. Older "
+        "8th-term material requires the separate CRE archive harvest. Do not "
+        "invent records, dates or person ids when the API returns none.")
     blocks.append(
         "## Experiment assistant\n"
         "You are also the high-level experiment assistant for this workbench. "
@@ -162,6 +220,7 @@ def _build_agent_system_prompt() -> str:
         "manifests do not necessarily name a schema: never infer that a run "
         "is tied to one unless a tool result says so."
     )
+    blocks.append(SUPERVISOR_PROMPT)
     blocks.append(
         "## Broad project control\n"
         "`project_write` creates, replaces, appends, moves, copies and makes "
@@ -222,10 +281,13 @@ def _build_agent_system_prompt() -> str:
 
 
 def get_agent_system_prompt() -> str:
-    """Build the system prompt once, lazily (import-order safe)."""
+    """Build the system prompt once, lazily and under a lock."""
     global _AGENT_SYSTEM_PROMPT
-    if _AGENT_SYSTEM_PROMPT is None:
-        _AGENT_SYSTEM_PROMPT = _build_agent_system_prompt()
+    if _AGENT_SYSTEM_PROMPT is not None:
+        return _AGENT_SYSTEM_PROMPT
+    with _AGENT_SYSTEM_PROMPT_LOCK:
+        if _AGENT_SYSTEM_PROMPT is None:
+            _AGENT_SYSTEM_PROMPT = _build_agent_system_prompt()
     return _AGENT_SYSTEM_PROMPT
 
 
@@ -241,6 +303,16 @@ def api_agent_tools():
          "parameters": t.get("function", {}).get("parameters", {}).get("properties", {})}
         for t in (ALL_TOOL_DEFINITIONS + TOOL_REGISTRY.get_definitions())
     ]}
+
+
+@router.get("/api/agent/subagents")
+def api_agent_subagents():
+    """The hierarchical sub-agent catalogue and each allowlist."""
+    return {
+        "ok": True,
+        "root": "chat_gini",
+        "subagents": subagent_catalogue(),
+    }
 
 
 def _result(collector: TelemetryCollector, **payload: Any) -> Dict[str, Any]:
@@ -518,8 +590,22 @@ def _run_agent(payload: Dict[str, Any],
     message = payload.get("message", "").strip()
     if not message:
         return {"ok": False, "error": "Empty message."}
+    subagent_id = str(payload.get("subagent") or "").strip()
+    if subagent_id and not is_known_subagent(subagent_id):
+        return {
+            "ok": False,
+            "error": (f"Unknown sub-agent '{subagent_id}'. Use one of: "
+                      + ", ".join(
+                          item["agent_id"]
+                          for item in subagent_catalogue())),
+        }
+    subagent = resolve_subagent(subagent_id)
+    iteration_limit = (subagent.max_iterations if subagent is not None
+                       else MAX_TOOL_ITERATIONS)
     collector = collector or TelemetryCollector(
-        task_description=message)
+        task_description=message,
+        agent_id=(subagent.agent_id if subagent is not None
+                  else "talos-agent"))
     user_id = payload.get("user_id", "")
     history = payload.get("history", []) or []
 
@@ -535,6 +621,23 @@ def _run_agent(payload: Dict[str, Any],
     ttl = payload.get("ttl") if isinstance(payload.get("ttl"), str) else ""
     active_schema = str(payload.get("active_schema") or "").strip()
     active_canvas = str(payload.get("active_canvas") or "").strip()
+    active_speeches_requested = payload.get("active_speeches")
+    active_speeches: List[str] = (
+        [str(item).strip() for item in active_speeches_requested
+         if str(item).strip()][:16]
+        if isinstance(active_speeches_requested, list) else [])
+    session_id = str(payload.get("session_id") or "").strip()[:80]
+    workbench_query = str(payload.get("query") or "").strip()[:2000]
+    workbench_scope = str(payload.get("scope") or "").strip()[:40]
+    active_speech_id = str(payload.get("active_speech_id") or "").strip()[:200]
+    selected_agents_requested = payload.get("selected_agent_ids")
+    selected_agent_ids: List[str] = (
+        [str(item).strip() for item in selected_agents_requested
+         if str(item).strip()][:16]
+        if isinstance(selected_agents_requested, list) else [])
+    entity_type_filter = str(
+        payload.get("entity_type_filter") or "").strip()[:40]
+    active_screen = str(payload.get("screen") or "").strip()[:8]
     context_token = set_agent_context(
         corpus=corpus[:_CONTEXT_CORPUS_MAX],
         ttl=ttl[:_CONTEXT_TTL_MAX],
@@ -595,15 +698,25 @@ def _run_agent(payload: Dict[str, Any],
 
         client = build_chat_client(target)
 
-        tool_defs = (filter_tool_definitions(set()) or ALL_TOOL_DEFINITIONS) \
-            + TOOL_REGISTRY.get_definitions()
-        tool_map = _build_tool_map(set())
-        # The engine's writer is anchored to the shared output/ folder. In
-        # the Studio a run belongs to one project: keep the same tool
-        # contract but write inside the caller's sandbox, where the Files
-        # created list can report it and reveal can open its folder.
-        tool_map["write_file"] = build_write_file(
-            user_id, str(payload.get("project_id", "")).strip())
+        if subagent is not None:
+            # A specialist receives only its allowlist. The Digital
+            # Humanities pipeline tools are deliberately absent: an analyst
+            # turn is a bounded, read-mostly tool loop, not a platform
+            # mutation path.
+            tool_defs = filter_subagent_definitions(
+                TOOL_REGISTRY.get_definitions(), subagent.agent_id)
+            tool_map = {}
+        else:
+            tool_defs = (
+                filter_tool_definitions(set()) or ALL_TOOL_DEFINITIONS
+            ) + TOOL_REGISTRY.get_definitions()
+            tool_map = _build_tool_map(set())
+            # The engine's writer is anchored to the shared output/ folder.
+            # In the Studio a run belongs to one project: keep the same tool
+            # contract but write inside the caller's sandbox, where the Files
+            # created list can report it and reveal can open its folder.
+            tool_map["write_file"] = build_write_file(
+                user_id, str(payload.get("project_id", "")).strip())
 
         if saved_messages is not None:
             messages = [dict(item) for item in saved_messages]
@@ -616,12 +729,39 @@ def _run_agent(payload: Dict[str, Any],
                 "pending_tools": [call.get("name") for call in pending],
             })
         else:
-            system_text = get_agent_system_prompt()
+            system_text = (subagent.system_prompt if subagent is not None
+                           else get_agent_system_prompt())
             ui_context = []
             if active_schema:
                 ui_context.append(f"- active saved schema: {active_schema}")
             if active_canvas:
                 ui_context.append(f"- active Obsidian canvas: {active_canvas}")
+            if active_speeches:
+                ui_context.append(
+                    "- Screen-2 analyst working set (speech ids): "
+                    + ", ".join(active_speeches))
+            if workbench_query:
+                ui_context.append(f"- workbench query: {workbench_query}")
+            if workbench_scope:
+                ui_context.append(f"- workbench scope: {workbench_scope}")
+            if active_speech_id:
+                ui_context.append(
+                    f"- active transcript speech id: {active_speech_id}")
+            if selected_agent_ids:
+                ui_context.append(
+                    "- selected workbench agent ids: "
+                    + ", ".join(selected_agent_ids))
+            if entity_type_filter:
+                ui_context.append(
+                    f"- entity type filter: {entity_type_filter}")
+            if session_id:
+                ui_context.append(f"- main session id: {session_id}")
+            if active_screen:
+                ui_context.append(f"- active studio screen: {active_screen}")
+            if subagent is not None:
+                ui_context.append(
+                    f"- sub-agent: {subagent.agent_id} "
+                    f"({subagent.display_name}); reports to chat_gini")
             if ui_context:
                 # Keep one system message: several providers (including the
                 # lab's vLLM chat template) require system content at the
@@ -681,7 +821,10 @@ def _run_agent(payload: Dict[str, Any],
                     "arguments": _safe_arguments(args),
                 })
                 handler = tool_map.get(name)
-                if handler is None and name in TOOL_REGISTRY.names():
+                if (subagent is not None
+                        and name not in subagent.allowed_tools):
+                    handler = None
+                elif handler is None and name in TOOL_REGISTRY.names():
                     _project_id = payload.get("project_id", "")
 
                     def _call_registry_tool(**kwargs):
@@ -690,7 +833,13 @@ def _run_agent(payload: Dict[str, Any],
 
                     handler = _call_registry_tool
                 if handler is None:
-                    result, status = f"Unknown tool '{name}'.", "error"
+                    result, status = (
+                        (f"Tool '{name}' is not available to "
+                         f"{subagent.agent_id}; escalate to chat_gini."
+                         if subagent is not None
+                         and name not in subagent.allowed_tools
+                         else f"Unknown tool '{name}'."),
+                        "error")
                 else:
                     _tool_t0 = time.monotonic()
                     try:
@@ -797,7 +946,7 @@ def _run_agent(payload: Dict[str, Any],
         if pending:
             start_iteration = saved_iteration + 1
 
-        for _iteration in range(start_iteration, MAX_TOOL_ITERATIONS + 1):
+        for _iteration in range(start_iteration, iteration_limit + 1):
             if pause_event is not None and pause_event.is_set():
                 return _paused_result(
                     collector, tool_log=tool_log, telemetry=telemetry,
@@ -920,7 +1069,7 @@ def _run_agent(payload: Dict[str, Any],
             "seconds": round(time.monotonic() - _agent_t0, 3),
         })
         collector.emit(TelemetryType.WARNING, "Iteration limit reached", {
-            "limit": MAX_TOOL_ITERATIONS,
+            "limit": iteration_limit,
             "seconds": round(time.monotonic() - _agent_t0, 3),
         })
         collector.finish("completed")
@@ -1038,9 +1187,13 @@ def _stream_agent(payload: Dict[str, Any], *,
     if not message:
         return _final_only_stream({"ok": False, "error": "Empty message."})
 
+    requested_subagent = str(payload.get("subagent") or "").strip()
+    selected_subagent = resolve_subagent(requested_subagent)
     collector = TelemetryCollector(
         task_description=(resume.task_description if resume is not None
                           else message),
+        agent_id=(selected_subagent.agent_id if selected_subagent is not None
+                  else "talos-agent"),
         elapsed_offset=(resume.elapsed_seconds if resume is not None else 0.0))
     messages: queue.Queue = queue.Queue()
     collector.subscribe(lambda event: messages.put(("event", event)))
@@ -1072,6 +1225,7 @@ def _stream_agent(payload: Dict[str, Any], *,
                 "type": "start",
                 "cell_id": collector.cell_id,
                 "agent_id": collector.trace.agent_name,
+                "subagent": requested_subagent or None,
                 "task_description": collector.trace.task_description,
                 "status": "running",
             }, ensure_ascii=False) + "\n"

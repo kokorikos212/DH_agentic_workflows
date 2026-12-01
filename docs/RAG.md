@@ -293,6 +293,9 @@ so a restart is not needed to change them for a new request.
 | `TALOS_RAG_MAX_TOOL_CALLS` | `4` | bound memory-tool searches per chat turn (clamped 0–20) |
 | `TALOS_RAG_MIN_TOKEN_CAPITAL` | `1024` | below this, skip retrieval |
 | `TALOS_RAG_TOKEN_CAPITAL` | `6000` | estimated context budget for the capital calculation |
+| `TALOS_RAG_MAX_CONCURRENCY` | `4` | cap on simultaneous embedding+reranking searches (clamped 1–32) |
+| `TALOS_TORCH_THREADS` | `4` | per-process PyTorch/BLAS thread budget (`TORCH_NUM_THREADS` alias) |
+| `TALOS_RESEARCH_WORKSPACES_ROOT` | `data/projects` | root for `session_<slug>` researcher folders |
 
 Embedding weights are cached in the standard Hugging Face hub cache
 (`~/.cache/huggingface/hub`), shared with the Whisper dictation path — the
@@ -342,6 +345,11 @@ dictation.
 - **Retrieval never sees another persona's chunks.** The `agent_id` filter
   is applied in the store, not in the prompt builder, so isolation holds
   even for identical chunk text.
+- **European Parliament ingestion** is the one lock-aware exception: the
+  operator tool probes the *target agent's* `.lock` and writes directly when
+  that store is free, or stages `MemoryChunk` JSONL and returns a follow-up
+  command when it is held by the Studio. See
+  [EUROPARL_INGESTION.md](EUROPARL_INGESTION.md).
 
 ## 9. Phase B seams
 

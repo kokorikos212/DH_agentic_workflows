@@ -107,6 +107,9 @@ class TurnRecord:
     truncated: bool
     evidence_ids: tuple[str, ...] = ()
     rejected_evidence_ids: tuple[str, ...] = ()
+    #: The aspect of an attack (``incorrect``/``irrelevant``/``insufficient``);
+    #: None for every other relation and for an older log that lacks one.
+    aspect: Optional[str] = None
 
 
 @dataclass(frozen=True)

@@ -23,6 +23,7 @@ export default defineConfig(() => {
           fixture: path.resolve(__dirname, 'proof', 'turn-fixture.html'),
           workflow: path.resolve(__dirname, 'proof', 'workflow-proof.html'),
           apopsis: path.resolve(__dirname, 'proof', 'apopsis-panel.html'),
+          overview: path.resolve(__dirname, 'proof', 'debate-overview.html'),
         },
       },
     },

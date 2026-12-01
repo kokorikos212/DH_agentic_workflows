@@ -22,7 +22,7 @@ import re
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from pydantic import ValidationError
 
@@ -116,11 +116,14 @@ def ingest_file(
     remove_source_slug: str = "",
     remove_chunk_id: str = "",
     settings: Optional[RagSettings] = None,
+    batch_size: int = 64,
+    progress: Optional[Callable[[str, int, int], None]] = None,
 ) -> Dict[str, Any]:
     """Write, replace or remove records; returns one JSON-ready result.
 
     ``path`` is required by ``merge`` and ``replace``; a removal addresses an
     existing archive and needs only ``agent_id`` plus the source or chunk id.
+    ``progress(agent_id, done, total)`` is called after each embedded batch.
     """
     if mode not in MODES:
         raise IngestError(f"unknown ingest mode: {mode!r}")
@@ -144,7 +147,10 @@ def ingest_file(
             raise IngestError(
                 f"the file has no records for agent '{agent_id}'.")
         store = _store_for(user_id, agent_id, settings)
-        written = store.replace_agent(agent_id, owned)
+        written = store.replace_agent(
+            agent_id, owned, batch_size=batch_size,
+            progress=(lambda done, total: progress(agent_id, done, total))
+            if progress is not None else None)
         stance = _replace_stance(user_id, agent_id, stamp, owned)
         return _result("replace", written, {agent_id: written},
                        {agent_id: store.untargeted_count(agent_id)},
@@ -159,7 +165,11 @@ def ingest_file(
     stances: Dict[str, str] = {}
     for agent_id, owned in sorted(by_agent.items()):
         store = _store_for(user_id, agent_id, settings)
-        counts[agent_id] = store.merge_agent(agent_id, owned)
+        counts[agent_id] = store.merge_agent(
+            agent_id, owned, batch_size=batch_size,
+            progress=(lambda done, total, aid=agent_id:
+                      progress(aid, done, total))
+            if progress is not None else None)
         untargeted[agent_id] = store.untargeted_count(agent_id)
         stances[agent_id] = str(
             _write_stance(user_id, agent_id, stamp, owned))

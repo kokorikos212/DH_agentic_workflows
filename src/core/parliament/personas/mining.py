@@ -45,6 +45,7 @@ SHINGLE_SIZE = 8
 
 _SESSION_RE = re.compile(r"^(grpar-\d{8}-[0-9a-f]+)")
 _SPEECH_RE = re.compile(r"^(grpar-\d{8}-[0-9a-f]+-t\d+)")
+_EPAR_RE = re.compile(r"^(epar-\d{8})")
 _DATE_RE = re.compile(r"^grpar-(\d{4})(\d{2})(\d{2})")
 _WORD_RE = re.compile(
     r"[A-Za-zΑ-Ωα-ωΆ-Ώά-ώ0-9]+(?:['’\-][A-Za-zΑ-Ωα-ωΆ-Ώά-ώ0-9]+)*")
@@ -59,6 +60,86 @@ _BOILERPLATE = (
     ("κυριε", "υπουργε"),
     ("κυριεσ", "και", "κυριοι", "συναδελφοι"),
     ("κυριε", "προεδρε"),
+)
+
+#: Procedural chair/address/floor formulas removed from the text *before*
+#: 8-word shingles are computed.  The guard is a substantive-leakage check;
+#: a held-out speech and a train speech that both open with the same chair
+#: greeting are not a data leak.  The list is deliberately explicit and
+#: normalized (lowercase, no accents, punctuation already removed by
+#: ``_normalise``) so it cannot erase ordinary political vocabulary.
+_PROCEDURAL_PHRASES = (
+    # Greek chair and address formulas.
+    "κυριε προεδρε", "κυρια προεδρε",
+    "κυριε προεδρε του συμβουλιου",
+    "κυριε προεδρε του ευρωπαικου συμβουλιου",
+    "κυριε επιτροπε", "κυρια επιτροπε",
+    "κυριε υπουργε", "κυρια υπουργε",
+    "κυριε εκπροσωπε", "κυρια εκπροσωπε",
+    "κυριες και κυριοι συναδελφοι", "κυριοι συναδελφοι",
+    "κυριες συναδελφοι", "αγαπητοι συναδελφοι",
+    "αξιοτιμοι συναδελφοι", "αξιοτιμες κυριες", "αξιοτιμοι κυριοι",
+    "προεδρευων", "ο προεδρος", "η προεδρος",
+    "ο αντιπροεδρος", "η αντιπροεδρος",
+    # Thanks and permission formulas.
+    "ευχαριστω", "ευχαριστω πολυ", "σας ευχαριστω",
+    "σας ευχαριστω πολυ",
+    "ευχαριστω κυριε προεδρε", "ευχαριστω κυρια προεδρε",
+    "παρακαλω", "παρακαλω τον λογο",
+    "με την αδεια σας", "αν μου επιτρεπετε", "αν μου επιτρεψετε",
+    "επιτρεψτε μου", "θα ηθελα να", "θα ηθελα να πω",
+    "θα ηθελα να κανω", "θα ηθελα να αναφερθω",
+    # Floor management.
+    "το λογο εχει", "τον λογο εχει", "εχει τον λογο",
+    "εχετε τον λογο", "δινω τον λογο", "δινω το λογο",
+    "λαμβανετε τον λογο", "ο λογος στον",
+    "η συνεδριαση αρχιζει", "η συνεδριαση ληγει",
+    "η συνεδριαση διακοπτεται", "η συνεδριαση επαναλαμβανεται",
+    "διακοπη της συνεδριασης", "συνεχιζουμε", "συνεχιζουμε με",
+    "περναμε στο", "περναμε στην", "επομενη ομιλητρια",
+    "επομενος ομιλητης", "ο επομενος ομιλητης",
+    # Vote procedure.
+    "εξηγηση ψηφου", "εξηγησεις ψηφου",
+    "αιτιολογηση ψηφου", "αιτιολογησεις ψηφου",
+    "η ωρα των ψηφοφοριων", "προχωρουμε στην ψηφοφορια",
+    "ψηφοφορια", "ψηφοφοριες", "εγκρινεται", "απορριπτεται",
+    "το ψηφισμα εγκρινεται", "το κειμενο εγκρινεται",
+    "η εκθεση εγκρινεται", "η τροπολογια εγκρινεται",
+    # Verbatim-record editorial formulas and prime-minister address.
+    "σας ευχαριστω παρα πολυ", "ευχαριστω παρα πολυ", "παρα πολυ",
+    "κυριε πρωθυπουργε", "κυρια πρωθυπουργε",
+    "κυριε αρχηγε", "κυρια αρχηγε",
+    "για τα πρακτικα", "καταθετει για τα πρακτικα",
+    "στο σημειο αυτο", "βρισκεται στο αρχειο του τμηματοσ γραμματειασ",
+    "διευθυνσησ στενογραφιασ", "στενογραφιασ και πρακτικων",
+    "να μπουν οι σελ", "προαναφερθεντα εγγραφα",
+    "προαναφερθεισεσ νομοτεχνικεσ", "προαναφερθεν",
+    # English equivalents.
+    "mr president", "madam president", "dear president",
+    "dear colleagues", "ladies and gentlemen",
+    "thank you", "thank you very much",
+    "thank you mr president", "thank you madam president",
+    "mr commissioner", "madam commissioner",
+    "mr minister", "madam minister",
+    "the floor is yours", "you have the floor", "i give the floor",
+    "the sitting is opened", "the sitting is closed",
+    "the sitting is suspended", "we now move to", "the next speaker",
+    "with your permission", "if i may", "i would like to",
+    "i would like to say", "i would like to make",
+    "for the record", "submits for the record",
+    "at this point", "located in the archives",
+)
+_PROCEDURAL_PHRASES_SORTED = tuple(
+    sorted(_PROCEDURAL_PHRASES, key=len, reverse=True))
+
+#: A parenthetical editorial note is removed whole when its normalized text
+#: contains one of these markers.  The CRE verbatim record inserts notes such
+#: as "(Στο σημείο αυτό ο Υπουργός ... καταθέτει για τα Πρακτικά ...)" after
+#: many speakers; they are not speech content and repeat verbatim for years.
+_PROCEDURAL_PAREN_MARKERS = (
+    "στο σημειο αυτο", "καταθετει για τα πρακτικα",
+    "βρισκεται στο αρχειο του τμηματοσ", "να μπουν οι σελ",
+    "at this point", "submits for the record", "located in the archives",
 )
 
 _LEXICONS: Dict[str, Tuple[str, ...]] = {
@@ -116,6 +197,57 @@ def _normalise(text: str) -> str:
     return re.sub(r"[^a-zα-ω0-9]+", " ", without_marks).strip()
 
 
+#: Phrase literals must be normalized the same way as the text they match:
+#: Greek final sigma (``ς``) case-folds to ``σ``, and accents/punctuation
+#: disappear.  Building the matcher from raw literals silently missed every
+#: phrase that ended in a final sigma.
+_PROCEDURAL_PHRASES_NORMALIZED = tuple(sorted(
+    {_normalise(phrase) for phrase in _PROCEDURAL_PHRASES
+     if _normalise(phrase)},
+    key=len, reverse=True))
+
+
+def _strip_procedural_parentheticals(text: str) -> str:
+    """Remove balanced parentheticals whose content is an editorial note."""
+    output: List[str] = []
+    index = 0
+    length = len(text)
+    while index < length:
+        if text[index] == "(":
+            depth = 1
+            end = index + 1
+            while end < length and depth:
+                if text[end] == "(":
+                    depth += 1
+                elif text[end] == ")":
+                    depth -= 1
+                end += 1
+            inner = text[index:end]
+            if any(marker in _normalise(inner)
+                   for marker in _PROCEDURAL_PAREN_MARKERS):
+                output.append(" ")
+                index = end
+                continue
+        output.append(text[index])
+        index += 1
+    return "".join(output)
+
+
+def strip_procedural(text: str) -> str:
+    """Normalize *text* and remove explicit procedural formulas.
+
+    Used only for the 8-word shingle leakage guard, never for the text that
+    is mined or embedded.  Editorial parentheticals are removed first; then
+    token-bounded phrase removal handles chair greetings, floor-management
+    formulas and vote-procedure boilerplate.
+    """
+    normalised = _normalise(_strip_procedural_parentheticals(text))
+    for phrase in _PROCEDURAL_PHRASES_NORMALIZED:
+        normalised = re.sub(
+            rf"(?<!\S){re.escape(phrase)}(?!\S)", " ", normalised)
+    return re.sub(r"\s+", " ", normalised).strip()
+
+
 def _words(text: str) -> List[str]:
     return _WORD_RE.findall(text)
 
@@ -145,6 +277,9 @@ def session_key(chunk: Mapping[str, Any]) -> str:
         return str(metadata["session_id"]).strip()
     chunk_id = str(chunk.get("chunk_id") or "")
     match = _SESSION_RE.match(chunk_id)
+    if match:
+        return match.group(1)
+    match = _EPAR_RE.match(chunk_id)
     if match:
         return match.group(1)
     return str(chunk.get("topic") or chunk_id)
@@ -178,7 +313,7 @@ def _group_by_session(
 
 
 def _shingles(text: str, size: int = SHINGLE_SIZE) -> set[tuple[str, ...]]:
-    words = _normalise(text).split()
+    words = strip_procedural(text).split()
     if len(words) < size:
         return set()
     shingles = set()
@@ -230,6 +365,7 @@ def split_train_heldout(
     seed: int = DEFAULT_SEED,
     ratio: float = DEFAULT_RATIO,
     check_leakage: bool = True,
+    drop_leaky_heldout: bool = False,
 ) -> SessionSplit:
     """Deterministically split whole sessions into train and held-out sets."""
     if not 0.0 < float(ratio) < 1.0:
@@ -277,7 +413,13 @@ def split_train_heldout(
         warnings=tuple(warnings),
     )
     if check_leakage:
-        assert_no_leakage(split)
+        try:
+            assert_no_leakage(split)
+        except LeakageError:
+            if not drop_leaky_heldout:
+                raise
+            split = drop_leaky_heldout_chunks(split)
+            assert_no_leakage(split)
     return split
 
 
@@ -346,24 +488,98 @@ def assert_no_leakage(
             f"containment {worst_chunk[1]:.1%}; first: {example!r}")
 
 
+def drop_leaky_heldout_chunks(
+    split: SessionSplit,
+    *,
+    max_chunk_containment: float = 0.25,
+    max_shingle_overlap: float = 0.01,
+) -> SessionSplit:
+    """Drop held-out chunks that are near-duplicates of train text.
+
+    The 25% per-chunk and 1% corpus-wide shingle limits are leakage checks.
+    A real corpus can contain a speech repeated almost verbatim across
+    sessions; failing the whole persona hides every usable held-out chunk.
+    This calibration repeatedly removes the worst remaining held-out chunk
+    until both limits pass, records the removals in ``warnings``, and leaves
+    the train set and session disjointness intact.
+    """
+    train_shingles: set[tuple[str, ...]] = set()
+    for chunk in split.train_chunks:
+        train_shingles |= _shingles(str(chunk.get("text") or ""))
+    kept: List[Mapping[str, Any]] = list(split.held_out_chunks)
+    dropped: List[tuple[str, float]] = []
+    while kept:
+        shingles_by_chunk: List[tuple[float, Mapping[str, Any], set]] = []
+        held_union: set[tuple[str, ...]] = set()
+        for chunk in kept:
+            own = _shingles(str(chunk.get("text") or ""))
+            held_union |= own
+            containment = (len(own & train_shingles) / len(own)
+                           if own else 0.0)
+            shingles_by_chunk.append((containment, chunk, own))
+        corpus_ratio = (len(held_union & train_shingles) / len(held_union)
+                        if held_union else 0.0)
+        per_chunk_ok = all(
+            containment <= max_chunk_containment
+            for containment, _, _ in shingles_by_chunk)
+        if per_chunk_ok and corpus_ratio <= max_shingle_overlap:
+            break
+        worst_containment, worst_chunk, worst_own = max(
+            shingles_by_chunk,
+            key=lambda item: (item[0], len(item[2] & train_shingles)))
+        dropped.append((str(worst_chunk.get("chunk_id") or ""),
+                        worst_containment))
+        kept = [chunk for chunk in kept if chunk is not worst_chunk]
+    warnings = list(split.warnings)
+    if dropped:
+        sample = ", ".join(f"{cid} ({value:.0%})"
+                           for cid, value in dropped[:3])
+        warnings.append(
+            f"dropped {len(dropped)} near-duplicate held-out chunk(s) "
+            f"(per-chunk {max_chunk_containment:.0%}, corpus "
+            f"{max_shingle_overlap:.0%}): {sample}")
+    held_sessions = tuple(sorted({
+        session_key(chunk) for chunk in kept
+        if str(chunk.get("text") or "").strip()}))
+    return SessionSplit(
+        agent_id=split.agent_id, seed=split.seed, ratio=split.ratio,
+        train_chunks=split.train_chunks, held_out_chunks=tuple(kept),
+        train_sessions=split.train_sessions,
+        held_out_sessions=held_sessions,
+        warnings=tuple(warnings))
+
+
 # ---------------------------------------------------------------------------
 # Source loading and anchor extraction
 # ---------------------------------------------------------------------------
 
 def load_rag_chunks(agent_id: str,
-                    rag_root: Path = DEFAULT_RAG_ROOT) -> List[Dict[str, Any]]:
+                    rag_root: Path = DEFAULT_RAG_ROOT, *,
+                    cutoff_date: str = "") -> List[Dict[str, Any]]:
+    """Load one persona's RAG payload, optionally before an exclusive date.
+
+    ``cutoff_date`` is strict and exclusive: when it is set, only chunks
+    whose ``session_date`` is a real date strictly before it are returned.
+    Undated chunks are dropped too, so a temporal experiment cannot leak a
+    record whose date is unknown.
+    """
     path = Path(rag_root) / f"{agent_id}.json"
     if not path.is_file():
         raise FileNotFoundError(f"no RAG payload for {agent_id}: {path}")
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, list):
         raise ValueError(f"RAG payload for {agent_id} is not a list")
+    cutoff = str(cutoff_date or "").strip()
     chunks = []
     for chunk in data:
         if not isinstance(chunk, dict) or not str(chunk.get("text") or "").strip():
             continue
         if _metadata(chunk).get("is_presiding") is True:
             continue
+        if cutoff:
+            date = sitting_date(chunk)
+            if not date or date >= cutoff:
+                continue
         chunks.append(chunk)
     return chunks
 
@@ -1244,6 +1460,27 @@ def _judge_disagreements(deterministic: StyleVector,
     }
 
 
+def _pre_cutoff_anchor(agent_id: str, display_name: str) -> str:
+    """A safe English anchor for a temporal experiment.
+
+    The archived dossier is deliberately not read here: it was written from
+    the full record and can contain post-cutoff positions.  The prompt
+    distillation pass replaces this placeholder with evidence-grounded text.
+    """
+    if agent_id == "nikos_androulakis_agent":
+        role = (
+            f"Role and lens: {display_name}, a Greek MEP (S&D / PASOK-KINAL) "
+            "whose positions are grounded in his pre-cutoff European "
+            "Parliament record.")
+    else:
+        role = (
+            f"Role and lens: {display_name}, a member of the Hellenic "
+            "Parliament whose positions are grounded in the pre-cutoff "
+            "parliamentary record.")
+    return (role + " Signature move: argues from the retrieved pre-cutoff "
+            "record and names the concrete institution or procedure at issue.")
+
+
 def mine_profile(
     *,
     agent_id: str,
@@ -1253,14 +1490,18 @@ def mine_profile(
     seed: int = DEFAULT_SEED,
     ratio: float = DEFAULT_RATIO,
     use_llm_judge: bool = False,
+    drop_leaky_heldout: bool = False,
+    pre_cutoff_anchor: bool = False,
     judge_fn: Optional[Callable[..., JudgeResult]] = None,
 ) -> MinedProfile:
     note = load_note(note_path)
     split = split_train_heldout(
-        agent_id=agent_id, chunks=chunks, seed=seed, ratio=ratio)
+        agent_id=agent_id, chunks=chunks, seed=seed, ratio=ratio,
+        drop_leaky_heldout=drop_leaky_heldout)
     metrics = compute_style_metrics(agent_id, split.train_chunks)
     style_vector = score_style(metrics, calibration)
-    anchor = note["persona_anchor"]
+    anchor = (_pre_cutoff_anchor(agent_id, note["display_name"])
+              if pre_cutoff_anchor else note["persona_anchor"])
     judge = None
     if use_llm_judge:
         runner = judge_fn or judge_profile

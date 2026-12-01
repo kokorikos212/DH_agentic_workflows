@@ -7,8 +7,10 @@ import type {
   ApopsisLiveVote,
 } from '../api';
 import ApopsisAspectTable from './ApopsisAspectTable';
+import ApopsisScoreChart from './ApopsisScoreChart';
 import ApopsisStanceClusters from './ApopsisStanceClusters';
 import { formatApopsisScore, formatApopsisMean } from './apopsisFormat';
+import { APOPSIS_PANEL_CSS, AspectTag, scoreClass } from './apopsisUi';
 import { domSafe } from './domSafe';
 
 export type ApopsisLiveViewStatus = ApopsisLiveStatus | 'waiting' | 'off';
@@ -29,12 +31,6 @@ export interface ApopsisLiveViewProps {
   artifacts?: Record<string, string> | null;
 }
 
-const ASPECT_CLASS: Record<string, string> = {
-  incorrect: 'border-rose-500/40 bg-rose-500/10 text-rose-300',
-  irrelevant: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
-  insufficient: 'border-sky-500/40 bg-sky-500/10 text-sky-300',
-};
-
 const STATUS_CLASS: Record<ApopsisLiveViewStatus, string> = {
   waiting: 'border-slate-700 bg-slate-950 text-slate-400',
   submitted: 'border-sky-500/40 bg-sky-500/10 text-sky-300',
@@ -47,33 +43,12 @@ const STATUS_CLASS: Record<ApopsisLiveViewStatus, string> = {
 const CARD =
   'rounded-lg border border-slate-800 bg-slate-950/70 p-2.5';
 
-function AspectTag({ aspect }: { aspect: string | null | undefined }) {
-  if (!aspect) return null;
-  return (
-    <span
-      data-apopsis-aspect={aspect}
-      className={`rounded-full border px-1.5 py-0.5 text-[9px] font-mono ${
-        ASPECT_CLASS[aspect] ?? 'border-slate-600 bg-slate-900 text-slate-300'
-      }`}
-    >
-      {aspect}
-    </span>
-  );
-}
-
 function targetLabel(argument: ApopsisLiveArgument): string {
   const to = String(argument.to ?? '');
   const turn = to.match(/(\d+)$/);
   if (to.startsWith('position:') && turn) return `turn ${Number(turn[1])}`;
   if (to.startsWith('issue:')) return 'issue';
   return argument.target || 'target';
-}
-
-function scoreClass(scoreSource: string | null | undefined): string {
-  if (scoreSource === 'remote') return 'text-emerald-300';
-  if (scoreSource === 'local') return 'text-fuchsia-300';
-  if (scoreSource === 'analysis') return 'text-slate-400';
-  return 'text-slate-500';
 }
 
 function ArgumentCard({
@@ -356,13 +331,21 @@ export default function ApopsisLiveView({
     snapshot?.votes ?? []
   ).filter(item => item.turn_index === position.turn_index);
   const issueLabel = snapshot?.issue.label || issue || 'Deliberation';
+  const scoreRows = positions.map(position => ({
+    index: position.turn_index,
+    label: position.speaker || position.label
+      || `Turn ${position.turn_index}`,
+    acceptance: position.acceptance,
+    quality: position.quality,
+  }));
 
   return (
     <section
       id="apopsis-live"
       data-apopsis-live-status={status}
-      className="rounded-xl border border-cyan-900/50 bg-slate-950/80 p-3"
+      className="apopsis-panel rounded-xl border border-cyan-900/50 bg-slate-950/80 p-3"
     >
+      <style>{APOPSIS_PANEL_CSS}</style>
       <header className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-2">
         <span className="text-[9px] font-mono uppercase tracking-[0.2em] text-cyan-400/80">
           apopsis live
@@ -506,6 +489,29 @@ export default function ApopsisLiveView({
               {Object.entries(snapshot.metrics).map(([name, metric]) => (
                 <MetricCard key={name} name={name} metric={metric} />
               ))}
+            </div>
+          </div>
+
+          <div
+            id="apopsis-per-turn-scores"
+            className="mt-2 rounded-lg border border-slate-800 bg-slate-950/70 p-2.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[9px] font-mono uppercase tracking-wider text-slate-500">
+                per-turn scores
+              </p>
+              <span className="text-[8px] font-mono text-slate-500">
+                acceptance · quality
+              </span>
+            </div>
+            <div className="mt-1 overflow-x-auto">
+              <div
+                style={{
+                  minWidth: `${Math.max(320, scoreRows.length * 24)}px`,
+                }}
+              >
+                <ApopsisScoreChart rows={scoreRows} />
+              </div>
             </div>
           </div>
         </>

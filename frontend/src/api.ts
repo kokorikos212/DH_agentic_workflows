@@ -328,6 +328,366 @@ export interface AuthResponse {
   projects?: string[];
 }
 
+/** One directory row in the read-only user-database explorer. */
+export interface UserFileEntry {
+  name: string;
+  rel_path: string;
+  kind: 'directory' | 'file';
+  size: number | null;
+  modified: string;
+  previewable: boolean;
+}
+
+export interface UserFileListResponse {
+  ok: boolean;
+  error?: string;
+  user_id?: string;
+  root_label?: string;
+  rel_path?: string;
+  parent?: string | null;
+  entries?: UserFileEntry[];
+}
+
+export interface UserFileReadResponse {
+  ok: boolean;
+  error?: string;
+  rel_path?: string;
+  size?: number;
+  modified?: string;
+  binary?: boolean;
+  content?: string;
+}
+
+/** One concept the search bar resolved, with its optional expansion terms. */
+export interface CorpusSearchConcept {
+  id: string;
+  label: string;
+  terms?: string[];
+  count?: number;
+}
+
+export interface CorpusSearchFilters {
+  date_from?: string;
+  date_to?: string;
+  year?: number | null;
+  speaker_id?: string;
+  session_id?: string;
+  party?: string;
+  chamber?: string;
+  include_presiding?: boolean;
+}
+
+export interface CorpusSearchRequest {
+  user_id: string;
+  project_id: string;
+  query: string;
+  concepts?: string[];
+  mode: 'all' | 'any';
+  filters?: CorpusSearchFilters;
+  limit?: number;
+  offset?: number;
+  /** When set, return speeches similar to this speech instead of text hits. */
+  similar_to?: string;
+}
+
+export interface CorpusSearchSnippet {
+  concept?: string;
+  text: string;
+  highlights?: Array<{ start: number; end: number }>;
+}
+
+export interface CorpusSearchHit {
+  speech_id: string;
+  speaker: {
+    id?: string;
+    name: string;
+    role?: string;
+    party?: string;
+    party_id?: string;
+  };
+  session: {
+    id?: string;
+    title?: string;
+    date?: string;
+    year?: number;
+    url?: string;
+  };
+  snippets: CorpusSearchSnippet[];
+  /** Full speech text when the detail fixture/endpoint supplies it. */
+  full_text?: string;
+  score?: number;
+  coverage?: string[];
+  source_url?: string;
+  chamber?: string;
+  is_presiding?: boolean;
+  char_count?: number;
+}
+
+export interface CorpusSpeechDetail {
+  ok: boolean;
+  error?: string;
+  speech_id?: string;
+  speaker?: CorpusSearchHit['speaker'];
+  session?: CorpusSearchHit['session'];
+  snippets?: CorpusSearchSnippet[];
+  full_text?: string;
+  highlights?: Array<{ start: number; end: number }>;
+  context_before?: string[];
+  context_after?: string[];
+  source_url?: string;
+  chamber?: string;
+  is_presiding?: boolean;
+  char_count?: number;
+}
+
+export interface CorpusSearchResponse {
+  ok: boolean;
+  error?: string;
+  query?: string;
+  concepts?: CorpusSearchConcept[];
+  mode?: 'all' | 'any';
+  /** Per-concept and intersection counts, keyed by concept label/id. */
+  counts?: Record<string, number>;
+  results?: CorpusSearchHit[];
+  total?: number;
+  limit?: number;
+  offset?: number;
+  facets?: {
+    years?: Array<{ value: number; count: number }>;
+    speakers?: Array<{ id: string; label: string; count: number }>;
+    parties?: Array<{ id: string; label: string; count: number }>;
+    chambers?: Array<{ id: string; label: string; count: number }>;
+  };
+  elapsed_ms?: number;
+  index?: {
+    ready?: boolean;
+    chunk_count?: number;
+    speech_count?: number;
+    party_chunk_count?: number;
+    party_speech_count?: number;
+    party_coverage?: number;
+    europarl_row_count?: number;
+    europarl_chunk_count?: number;
+    europarl_speech_count?: number;
+    chambers?: Array<{
+      id: string;
+      label: string;
+      chunk_count: number;
+      speech_count: number;
+    }>;
+    model?: string;
+    coverage?: string;
+    built_at?: string;
+  };
+  /** Legacy compatibility flag; the live backend returns false. */
+  preview?: boolean;
+}
+
+// ── Screen 2 NER / NLP analyst workbench ────────────────────────────────────
+
+/** The five entity classes the deterministic analyser emits. */
+export type NlpEntityLabel = 'PER' | 'ORG' | 'LOC' | 'LAW' | 'NUM';
+
+export interface NlpEntitySpan {
+  speech_id: string;
+  label: NlpEntityLabel;
+  text: string;
+  start: number;
+  end: number;
+  source: 'stanza' | 'regex';
+  confidence: number;
+}
+
+export interface NlpEntityRow {
+  text: string;
+  label: NlpEntityLabel;
+  count: number;
+  speech_ids: string[];
+  speakers: string[];
+  sources: Array<'stanza' | 'regex'>;
+}
+
+export interface NlpStylometryCell {
+  speaker_id: string;
+  display_name: string;
+  value: number;
+  baseline: number | null;
+  delta: number | null;
+  /** `persona` when the delta uses a mined baseline; `none` when absent. */
+  baseline_scope?: 'persona' | 'corpus' | 'none';
+}
+
+export interface NlpStylometryRow {
+  metric: string;
+  label: string;
+  unit: 'rate' | 'tokens' | 'score';
+  engine: string;
+  values: NlpStylometryCell[];
+}
+
+export interface NlpAnnotatedSpeech {
+  speech_id: string;
+  speaker_id: string;
+  speaker_name: string;
+  session_date: string;
+  session_title: string;
+  text: string;
+  /** Server-rendered, HTML-escaped markup. It is the only HTML the panel
+   *  injects, and every non-mark character is escaped before it is stored. */
+  html: string;
+  char_count: number;
+}
+
+export interface NlpAnalysisBundle {
+  ok: boolean;
+  error?: string;
+  scope: 'speech' | 'query' | 'compare' | 'empty';
+  query?: string;
+  agent_ids: string[];
+  speech_count: number;
+  speech_ids: string[];
+  entity_table: NlpEntityRow[];
+  stylometry: NlpStylometryRow[];
+  annotated_speeches: NlpAnnotatedSpeech[];
+  entities: NlpEntitySpan[];
+  engine: string;
+  warnings: string[];
+  generated_at: string;
+}
+
+export interface NlpAnalysisRequest {
+  user_id: string;
+  project_id: string;
+  speech_ids?: string[];
+  agent_id?: string;
+  agent_ids?: string[];
+  query?: string;
+  topic_query?: string;
+  top_k?: number;
+}
+
+// ── Unified retrieval + NLP workbench ──────────────────────────────────────
+
+export type WorkbenchScope = 'hybrid' | 'slice' | 'speech' | 'agent';
+
+/** One resolved query group: the label and the basic terms it expanded to. */
+export interface WorkbenchTermGroup {
+  id: string;
+  label: string;
+  terms: string[];
+  count?: number;
+}
+
+export interface WorkbenchSnippet {
+  concept?: string;
+  text: string;
+  highlights?: Array<{ start: number; end: number }>;
+}
+
+export interface WorkbenchSpeechSummary {
+  speech_id: string;
+  speaker: CorpusSearchHit['speaker'];
+  session: CorpusSearchHit['session'];
+  chamber: string;
+  snippet: string;
+  snippet_concept?: string;
+  snippets?: WorkbenchSnippet[];
+  highlights: Array<{ start: number; end: number }>;
+  /** Expanded retrieval terms used for the matched-text marks. */
+  query_terms?: string[];
+  score: number;
+  sources: string[];
+  entity_counts: Partial<Record<NlpEntityLabel, number>>;
+  char_count: number;
+  has_full_text: boolean;
+  agent_id?: string;
+  source_url?: string;
+}
+
+export interface WorkbenchActiveSpeech {
+  speech_id: string;
+  speaker: CorpusSearchHit['speaker'];
+  session: CorpusSearchHit['session'];
+  chamber: string;
+  source_url?: string;
+  text: string;
+  html: string;
+  query_highlights: Array<{ start: number; end: number }>;
+  entities: NlpEntitySpan[];
+  char_count: number;
+}
+
+export interface WorkbenchRequest {
+  user_id: string;
+  project_id: string;
+  query: string;
+  scope: WorkbenchScope;
+  agent_ids?: string[];
+  speech_ids?: string[];
+  filters?: CorpusSearchFilters;
+  entity_types?: NlpEntityLabel[];
+  top_k?: number;
+  limit?: number;
+  offset?: number;
+  active_speech_id?: string;
+  /** Concept match mode: every resolved concept or any one of them. */
+  mode?: 'all' | 'any';
+  /** Analyze only these speech ids instead of the whole working set. */
+  analyze_speech_ids?: string[];
+  /** Run the optional NER/stylometry pass. Defaults to true server-side. */
+  analyze?: boolean;
+}
+
+export interface WorkbenchResponse {
+  ok: boolean;
+  error?: string;
+  query: string;
+  scope: WorkbenchScope | string;
+  generated_at: string;
+  engine: string;
+  analysis_enabled?: boolean;
+  match_mode?: 'all' | 'any';
+  analyzed_speech_ids?: string[];
+  highlight_terms?: string[];
+  query_breakdown?: WorkbenchTermGroup[];
+  retrieval: {
+    source: string;
+    source_counts: Record<string, number>;
+    elapsed_ms: number;
+    total: number;
+    returned: number;
+    speeches: WorkbenchSpeechSummary[];
+  };
+  active_speech_id: string;
+  active_speech: WorkbenchActiveSpeech;
+  stylometry: NlpStylometryRow[];
+  entities: NlpEntitySpan[];
+  entity_table: NlpEntityRow[];
+  summary_counts: {
+    speeches: number;
+    speakers: number;
+    entities_by_type: Partial<Record<NlpEntityLabel, number>>;
+    metrics: number;
+  };
+  warnings: string[];
+}
+
+/** Structured handoff from the retrieval workbench to the Studio. */
+export interface StudioHandoff {
+  kind: 'retrieval_selection';
+  label: string;
+  query: string;
+  scope: WorkbenchScope;
+  active_speech_id: string;
+  agent_ids: string[];
+  speech_ids: string[];
+  excerpts: string[];
+  /** Concat text passed to the legacy corpus-buffer consumer. */
+  text: string;
+  entity_filter?: string;
+  generated_at: string;
+}
+
 async function post<T>(path: string, body: unknown): Promise<T> {
   const res = await fetch(path, {
     method: 'POST',
@@ -360,6 +720,27 @@ export interface AgentRequestContext {
   active_schema?: string;
   /** The active Obsidian canvas, when the spatial view is open. */
   active_canvas?: string;
+  /** Route this turn to a domain sub-agent (for example
+   *  ``gini_chat_analyst``). Omitted means the chat-gini supervisor. */
+  subagent?: string;
+  /** Screen-2 speech ids the analyst should treat as its working set. */
+  active_speeches?: string[];
+  /** Speaker ids selected for a cross-speaker comparison. */
+  active_agent_ids?: string[];
+  /** Shared Main Session id for the bottom Gini drawer. */
+  session_id?: string;
+  /** Active top-level screen number. */
+  screen?: number;
+  /** Retrieval query currently on screen. */
+  query?: string;
+  /** Workbench scope currently selected. */
+  scope?: string;
+  /** Active transcript speech id. */
+  active_speech_id?: string;
+  /** Selected agent ids (workbench field). */
+  selected_agent_ids?: string[];
+  /** Entity type filter currently applied in the workbench. */
+  entity_type_filter?: string;
 }
 
 /** A navigation request emitted by the agent's open_view tool. The backend
@@ -483,6 +864,8 @@ export interface AgentStreamStart {
   type: 'start';
   cell_id: string;
   agent_id: string;
+  /** Set when the turn was routed to a domain sub-agent. */
+  subagent?: string | null;
   task_description: string;
   status: string;
 }
@@ -739,9 +1122,32 @@ export interface DeliberationTurn {
   incoming_text?: string;
   responds_to: string[];
   relation: string;
+  /** Why an attack attacks; absent for every other relation. */
+  aspect?: string | null;
+  /** The stance the relation expresses (`support`/`conflict`/...). */
+  stance?: string | null;
+  /** The assertion marker the network receiver stored beside its claim. */
+  assertion?: {
+    schema?: string;
+    structured?: boolean;
+    fallback?: boolean;
+    warnings?: string[];
+  };
   char_count: number;
   max_chars: number;
+  /** The provider cap the turn was generated under, when reported. */
+  max_tokens?: number | null;
   truncated: boolean;
+  /** Provider stop reason (`stop`, `length`) from the committed call. */
+  finish_reason?: string;
+  /** Why a repair was attempted (`length`, `over_chars`), empty if none. */
+  repair?: string;
+  /** Why the repair call itself failed, empty when it succeeded. */
+  repair_error?: string;
+  /** 1 for a clean turn, 2 when one repair call was made. */
+  attempts?: number;
+  /** Digest of the turn's output contract, for reproducibility. */
+  output_contract_sha256?: string;
   /** Structured evidence (Increment 2; an older server omits both arrays). */
   evidence_ids?: string[];
   rejected_evidence_ids?: string[];
@@ -786,6 +1192,8 @@ export interface DeliberationTurnRecord {
   timing?: Partial<DeliberationTurnTiming>;
   /** A live network turn's retrieval trace; deliberation reads run.json. */
   retrievals?: DeliberationMemoryRetrieval[];
+  /** The full shared trace for a live network reaction, when available. */
+  memory?: MemorySearchTrace[];
   /** Full per-edge RAG telemetry from a live network reaction. */
   rag?: NetworkRagTelemetry;
   /** SYSTEM_2 when retrieval was used, SYSTEM_1 otherwise. */
@@ -811,6 +1219,12 @@ export interface DeliberationStart {
     memory_enabled: boolean;
     /** Absent on a server that predates live Apopsis scoring. */
     apopsis_live?: boolean;
+    /** The live network's derived or explicit reply-token cap. */
+    max_output_tokens?: number;
+    /** Digest of the output contract appended to each receiver turn. */
+    output_contract_sha256?: string;
+    /** The argumentation assertion schema a live network requested. */
+    assertion_schema?: string;
   };
   roster: {
     participants: string[];
@@ -968,6 +1382,10 @@ export interface ApopsisLiveAspectBreakdown {
 
 /** The snapshot the server sends after each committed turn. */
 export interface ApopsisLiveSnapshot {
+  /** Saved-snapshot metadata; live events carry these on the envelope. */
+  run_id?: string;
+  source?: ApopsisLiveSource;
+  status?: ApopsisLiveStatus;
   stage: 1 | 2;
   issue: { key: string; label: string };
   roster: {
@@ -1077,6 +1495,8 @@ export interface NetworkDiffusionRequest {
   canary_phrase: string;
   scheme: string;
   max_chars: number;
+  /** Optional explicit provider cap; the server derives one from max_chars. */
+  max_output_tokens?: number;
   apopsis_live?: boolean;
   memory_enabled?: boolean;
   temperature?: number | null;
@@ -1097,6 +1517,8 @@ export interface NetworkDiffusionStart extends DeliberationStart {
   nodes?: number;
   edges?: number;
   rounds?: number;
+  /** The live network's derived or explicit reply-token cap. */
+  max_output_tokens?: number;
   send_prob?: number;
   spy_degree?: number;
   seed_passage?: string;
@@ -1123,6 +1545,14 @@ export interface NetworkDiffusionFinal extends DeliberationFinal {
     subject_total: number;
     messages: number;
     provider_calls: number;
+    /** Turns where one repair call was made. */
+    repair_attempts?: number;
+    /** Turns whose reply still could not be repaired within the budget. */
+    truncated_turns?: number;
+    /** Reactions that returned the JSON assertion schema. */
+    structured_assertions?: number;
+    /** Reactions that answered with prose and defaulted to a neutral relation. */
+    assertion_fallbacks?: number;
   };
 }
 
@@ -1565,6 +1995,30 @@ export interface DeliberationRunsResponse {
   runs?: DeliberationRunSummary[];
 }
 
+/** One saved deliberation run for the project-wide log browser. */
+export interface DebateRunSummary {
+  run_dir: string;
+  run_id: string;
+  topic: string;
+  status: string;
+  started_at: string;
+  finished_at: string | null;
+  turns: number;
+  agents: number;
+  has_snapshot: boolean;
+  acceptance_mean: number | null;
+  quality_mean: number | null;
+  scored_positions: number | null;
+  scheme: string;
+  warnings: number;
+}
+
+export interface DebateRunsResponse {
+  ok: boolean;
+  error?: string;
+  runs?: DebateRunSummary[];
+}
+
 /** One private observation parsed from `personal_obsidian_logs.md`. */
 export interface PersonalLogEntry {
   turn: number;
@@ -1684,6 +2138,21 @@ function agentPayload(
       ? { active_schema: context.active_schema } : {}),
     ...(context?.active_canvas
       ? { active_canvas: context.active_canvas } : {}),
+    ...(context?.subagent ? { subagent: context.subagent } : {}),
+    ...(context?.active_speeches?.length
+      ? { active_speeches: context.active_speeches } : {}),
+    ...(context?.active_agent_ids?.length
+      ? { active_agent_ids: context.active_agent_ids } : {}),
+    ...(context?.session_id ? { session_id: context.session_id } : {}),
+    ...(context?.screen ? { screen: context.screen } : {}),
+    ...(context?.query ? { query: context.query } : {}),
+    ...(context?.scope ? { scope: context.scope } : {}),
+    ...(context?.active_speech_id
+      ? { active_speech_id: context.active_speech_id } : {}),
+    ...(context?.selected_agent_ids?.length
+      ? { selected_agent_ids: context.selected_agent_ids } : {}),
+    ...(context?.entity_type_filter
+      ? { entity_type_filter: context.entity_type_filter } : {}),
   };
 }
 
@@ -2106,7 +2575,7 @@ export interface ExperimentLogSummary {
 /** One sidecar row: a turn's text and the memory trace recorded with it. */
 export interface ExperimentMemoryEntry {
   run_id: string;
-  phase: 'consideration' | 'statement';
+  phase: 'consideration' | 'statement' | 'reaction' | 'seed_reaction';
   index: number;
   agent_id: string;
   label: string;
@@ -2121,6 +2590,8 @@ export interface ExperimentLogDetail {
   path?: string;
   raw?: string;
   runs?: ExperimentLogRun[];
+  /** `debate-run` when this detail came from a saved deliberation run. */
+  kind?: 'experiment-log' | 'debate-run';
   /** Every memory sidecar row, in the order the run wrote them. */
   memory?: ExperimentMemoryEntry[];
   /** False when the run predates memory traces (no sidecar file). */
@@ -2133,6 +2604,20 @@ export interface ExperimentLogDetail {
     receipt?: DeliberationApopsisReceipt;
     scores?: DeliberationApopsisScores;
   } | null;
+  /** Browser-safe metadata for a saved deliberation run. */
+  debate?: {
+    run_id: string;
+    topic: string;
+    status: string;
+    started_at: string;
+    finished_at: string | null;
+    scheme_path: string;
+    turn_count: number;
+    agent_count: number;
+    warnings: string[];
+    artifacts: Record<string, string>;
+    snapshot_source: 'local' | 'remote' | null;
+  };
 }
 
 /** One branching report row. `path` is the opaque handle the viewer
@@ -2725,6 +3210,50 @@ export const api = {
     return (await res.json()) as DeliberationRunsResponse;
   },
 
+  /** List every saved deliberation run in the project, newest first.
+   *
+   * This is the log browser's project-wide source; unlike
+   * `listDeliberationRuns` it is not scoped to one observer. */
+  listDeliberationDebateRuns: async (
+    userId: string,
+    projectId: string
+  ) => {
+    const query = new URLSearchParams({
+      user_id: userId,
+      project_id: projectId,
+    });
+    const res = await fetch(
+      `/api/discourse/deliberation/debate-runs?${query}`);
+    if (!res.ok) {
+      throw new Error(
+        `API ${res.status} on /api/discourse/deliberation/debate-runs`);
+    }
+    return (await res.json()) as DebateRunsResponse;
+  },
+
+  /** Read one saved deliberation run in the experiment-log detail shape.
+   *
+   * `runDir` is the vault-relative handle from the list; the server builds a
+   * local snapshot on first read when the run predates snapshot persistence. */
+  getDeliberationDebateRun: async (
+    userId: string,
+    projectId: string,
+    runDir: string
+  ) => {
+    const query = new URLSearchParams({
+      user_id: userId,
+      project_id: projectId,
+      run_dir: runDir,
+    });
+    const res = await fetch(
+      `/api/discourse/deliberation/debate-run?${query}`);
+    if (!res.ok) {
+      throw new Error(
+        `API ${res.status} on /api/discourse/deliberation/debate-run`);
+    }
+    return (await res.json()) as ExperimentLogDetail;
+  },
+
   /** Read one agent's private log for a run folder from the `start` event.
    *
    * `runDir` is the vault-relative handle, never a host path. While a live
@@ -3014,6 +3543,157 @@ export const api = {
     }
     return res.json() as Promise<ReadFileResponse>;
   },
+
+  /** List one directory of the user's database folder (read-only). */
+  userFiles: async (userId: string, relPath = '') => {
+    const res = await fetch(
+      `/api/user/files?user_id=${encodeURIComponent(userId)}` +
+        `&rel_path=${encodeURIComponent(relPath)}`
+    );
+    if (!res.ok) {
+      throw new Error(`API ${res.status} on /api/user/files`);
+    }
+    return res.json() as Promise<UserFileListResponse>;
+  },
+
+  /** Preview a text file inside the user's database folder. */
+  readUserFile: async (userId: string, relPath: string) => {
+    const res = await fetch(
+      `/api/user/files/read?user_id=${encodeURIComponent(userId)}` +
+        `&rel_path=${encodeURIComponent(relPath)}`
+    );
+    if (!res.ok) {
+      throw new Error(`API ${res.status} on /api/user/files/read`);
+    }
+    return res.json() as Promise<UserFileReadResponse>;
+  },
+
+  /** Attachment link for one read-only user-database file. */
+  userFileDownloadUrl: (userId: string, relPath: string) =>
+    `/api/user/files/download?user_id=${encodeURIComponent(userId)}` +
+      `&rel_path=${encodeURIComponent(relPath)}`,
+
+  /** Corpus-wide parliamentary search (Phase 1 backend endpoint). */
+  searchSpeeches: (request: CorpusSearchRequest) =>
+    post<CorpusSearchResponse>('/api/search/speeches', request),
+
+  /** Available party facets for the party filter. */
+  searchFacets: async (userId: string, projectId: string) => {
+    const query = new URLSearchParams({
+      user_id: userId,
+      project_id: projectId,
+    });
+    const res = await fetch(`/api/search/facets?${query}`);
+    if (!res.ok) {
+      throw new Error(`API ${res.status} on /api/search/facets`);
+    }
+    return res.json() as Promise<{
+      ok: boolean;
+      error?: string;
+      facets?: CorpusSearchResponse['facets'];
+    }>;
+  },
+
+  /** Full speech and neighbouring turns for the selected search hit. */
+  searchSpeechDetail: async (
+    userId: string,
+    projectId: string,
+    speechId: string,
+    terms: string[] = [],
+  ) => {
+    const query = new URLSearchParams({
+      user_id: userId,
+      project_id: projectId,
+    });
+    terms.forEach(term => query.append('terms', term));
+    const res = await fetch(
+      `/api/search/speeches/${encodeURIComponent(speechId)}?${query}`
+    );
+    if (!res.ok) {
+      throw new Error(`API ${res.status} on /api/search/speeches/${speechId}`);
+    }
+    return res.json() as Promise<CorpusSpeechDetail>;
+  },
+
+  /** NER + stylometry for an explicit set of Screen-2 speeches. */
+  inspectSpeechNlp: (
+    request: NlpAnalysisRequest
+  ) =>
+    post<NlpAnalysisBundle>('/api/search/nlp/inspect', request),
+
+  /** Search one persona's memory for a topic slice, then analyse it. */
+  analyzeQuerySliceNlp: (
+    request: NlpAnalysisRequest
+  ) =>
+    post<NlpAnalysisBundle>('/api/search/nlp/slice', request),
+
+  /** Compare the same topic slice across two or more speakers. */
+  compareSpeakersNlp: (
+    request: NlpAnalysisRequest
+  ) =>
+    post<NlpAnalysisBundle>('/api/search/nlp/compare', request),
+
+  /** Unified retrieval + NLP analysis for the consolidated workbench. */
+  queryAndAnalyze: (request: WorkbenchRequest) =>
+    post<WorkbenchResponse>('/api/nlp/query-and-analyze', request),
+
+  /** Hydrate one summary row into its full annotated transcript. */
+  hydrateWorkbenchSpeech: (request: {
+    user_id: string;
+    project_id: string;
+    speech_id: string;
+    query?: string;
+    agent_id?: string;
+    terms?: string[];
+    analyze?: boolean;
+  }) =>
+    post<{ ok: boolean; error?: string; active_speech?: WorkbenchActiveSpeech }>(
+      '/api/nlp/hydrate',
+      request,
+    ),
+
+  /** Complete parliamentary record as an ODT download. */
+  exportSpeechOdt: async (request: {
+    user_id: string;
+    project_id: string;
+    speech_id: string;
+    query?: string;
+    agent_id?: string;
+  }) => {
+    const response = await fetch('/api/nlp/export/odt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+    });
+    if (!response.ok) {
+      let message = `API ${response.status} on /api/nlp/export/odt`;
+      try {
+        const payload = await response.json() as { error?: string };
+        if (payload.error) message = payload.error;
+      } catch {
+        // Keep the HTTP status if the body is not JSON.
+      }
+      throw new Error(message);
+    }
+    return response.blob();
+  },
+
+  /** Stream a turn from a domain sub-agent (default: gini_chat_analyst). */
+  subagentStream: (
+    message: string,
+    userId: string,
+    projectId: string,
+    history: Array<{ role: string; content: string }>,
+    context: AgentRequestContext,
+    handlers: AgentStreamHandlers = {},
+    signal?: AbortSignal
+  ): Promise<AgentStreamFinal> =>
+    streamAgent(
+      '/api/agent/stream',
+      agentPayload(message, userId, projectId, history, context),
+      handlers,
+      signal
+    ),
 
   getKeys: async (userId: string) => {
     const res = await fetch(`/api/keys?user_id=${encodeURIComponent(userId)}`);

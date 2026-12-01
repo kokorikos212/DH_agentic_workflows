@@ -24,6 +24,27 @@ from .documents import (
     safe_slug,
     save_document,
 )
+from .europarl_client import (
+    EuroparlApiClient,
+    EuroparlApiError,
+    EuroparlDateError,
+    display_name_for,
+    normalize_agent_id,
+    parse_xml_fragment,
+)
+from .nlp_analyzer import (
+    EntitySpan,
+    EntityTableRow,
+    NlpAnalysisBundle,
+    StylometryTableRow,
+    analyse_items,
+    analyze_query_slice_nlp,
+    compare_speakers_nlp,
+    extract_entities,
+    inspect_speech_nlp,
+    render_annotated_html,
+    resolve_overlaps,
+)
 from .sessions import (
     ParliamentParseError,
     ParliamentSessionRecord,
@@ -46,6 +67,23 @@ from .transparency import (
 
 __all__ = [
     "SOURCE",
+    "EuroparlApiClient",
+    "EuroparlApiError",
+    "EuroparlDateError",
+    "display_name_for",
+    "normalize_agent_id",
+    "parse_xml_fragment",
+    "EntitySpan",
+    "EntityTableRow",
+    "NlpAnalysisBundle",
+    "StylometryTableRow",
+    "analyse_items",
+    "analyze_query_slice_nlp",
+    "compare_speakers_nlp",
+    "extract_entities",
+    "inspect_speech_nlp",
+    "render_annotated_html",
+    "resolve_overlaps",
     "TransparencyClient",
     "ParliamentAPIError",
     "format_api_date",

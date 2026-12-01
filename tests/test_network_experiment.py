@@ -20,6 +20,18 @@ sys.path.insert(0, str(PROJECT_ROOT))
 import app  # noqa: E402,F401 — binds talos_src
 
 from tests.deliberation_stub import LoopbackServer  # noqa: E402
+from talos_src.core.agent.turn_budget import (  # noqa: E402
+    TurnBudget,
+    derive_max_tokens,
+)
+from talos_src.core.apopsis_bridge.local import (  # noqa: E402
+    LocalApopsisEngine,
+)
+from talos_src.core.experiment.assertion import (  # noqa: E402
+    ASSERTION_ENVELOPE_TOKENS,
+    ASSERTION_SCHEMA,
+    parse_reaction_assertion,
+)
 from talos_src.core.experiment.logbook import (  # noqa: E402
     list_logs,
     parse_log,
@@ -36,6 +48,7 @@ from talos_src.core.rag.schemas import (  # noqa: E402
 )
 from talos_src.core.rag.vector_store import agent_has_memory  # noqa: E402
 from talos_src.core.experiment.network import (  # noqa: E402
+    AgentRef,
     DiffusionParams,
     GraphTopologyParams,
     NetworkExperimentError,
@@ -51,6 +64,7 @@ from talos_src.core.experiment.network import (  # noqa: E402
     list_network_experiments,
     list_topology_demos,
     load_network_graph,
+    network_apopsis_payload,
     prepare_topology_experiment,
     run_diffusion,
     select_agents,
@@ -100,6 +114,29 @@ def _scheme_note(vault: Path) -> Path:
         "| 3 | agent_02 | Closing | the remedy | ibis:Position |\n",
         encoding="utf-8")
     return path
+
+
+def _one_edge_live_plan(tmp_path: Path, experiment_id: str):
+    """A line graph whose seed round has exactly one receiver turn."""
+    vault = _vault(tmp_path, count=3)
+    _scheme_note(vault)
+    prepared = prepare_topology_experiment(
+        vault=vault,
+        topology="line",
+        num_agents=3,
+        seed=42,
+        rounds=1,
+        send_prob=0.0,
+        spy_degree=1,
+        seed_passage="We must fund the retrofits.",
+        canary_phrase="CANARY",
+        experiment_id=experiment_id,
+        params=GraphTopologyParams(topology="line", seed=42),
+        project_root=PROJECT_ROOT,
+    )
+    scheme, scheme_path = load_network_scheme(
+        vault, "EXPERIMENTS/Schemas/duet_scheme.md")
+    return vault, prepared, scheme, scheme_path
 
 
 def _loopback_env(monkeypatch, tmp_path, stub):
@@ -741,6 +778,21 @@ def test_live_diffusion_uses_provider_calls_and_streams_live_apopsis(
     turn_events = [event for event in events if event["type"] == "turn"]
     assert all("rag" in event for event in turn_events)
     assert all("cognitive_mode" in event for event in turn_events)
+    # Every clean turn uses the derived cap and carries a real finish signal.
+    expected_tokens = TurnBudget.for_chars(
+        400,
+        max_tokens=(
+            derive_max_tokens(400) + ASSERTION_ENVELOPE_TOKENS)).max_tokens
+    assert all(turn["max_tokens"] == expected_tokens for turn in turns)
+    assert all(turn["truncated"] is False for turn in turns)
+    assert all(turn["repair"] == "" for turn in turns)
+    assert all(turn["finish_reason"] == "stop" for turn in turns)
+    # The stub returns prose, so every turn is a visible neutral fallback.
+    assert final["summary"]["structured_assertions"] == 0
+    assert final["summary"]["assertion_fallbacks"] == len(turns)
+    assert all(
+        request["max_tokens"] == expected_tokens
+        for request in stub.state.requests)
     # The stream really waited for the provider.
     assert elapsed >= 0.02 * final["summary"]["provider_calls"]
     apopsis_events = [
@@ -782,6 +834,457 @@ def test_live_diffusion_uses_provider_calls_and_streams_live_apopsis(
     assert "Live passage" in log_text
     assert "pairwise receiver reactions" in log_text
     assert "I heard this and I am passing it on" not in log_text
+
+
+def test_live_assertions_drive_semantic_apopsis_scores(
+        tmp_path, monkeypatch):
+    vault = _vault(tmp_path, count=6)
+    _scheme_note(vault)
+
+    def structured_reply(prompt, n):
+        if n % 2 == 0:
+            return json.dumps({
+                "claim": f"Support {n}: the proposal matters. CANARY.",
+                "relation": "aif:supports",
+                "evidence_ids": [],
+            })
+        return json.dumps({
+            "claim": f"Rebuttal {n}: the cost estimate is insufficient. CANARY.",
+            "relation": "ibis:rebuts",
+            "aspect": "insufficient",
+            "evidence_ids": [],
+        })
+
+    with LoopbackServer() as stub:
+        _loopback_env(monkeypatch, tmp_path, stub)
+        stub.state.active_reply = structured_reply
+        prepared = prepare_topology_experiment(
+            vault=vault,
+            topology="line",
+            num_agents=6,
+            seed=42,
+            rounds=2,
+            send_prob=1.0,
+            spy_degree=1,
+            seed_passage="We must fund the retrofits.",
+            canary_phrase="CANARY",
+            experiment_id="assertion-live",
+            params=GraphTopologyParams(topology="line", seed=42),
+            project_root=PROJECT_ROOT,
+        )
+        scheme, scheme_path = load_network_scheme(
+            vault, "EXPERIMENTS/Schemas/duet_scheme.md")
+        events: list[dict] = []
+        final = run_live_network(
+            prepared=prepared,
+            user_id="alice",
+            scheme=scheme,
+            scheme_path=scheme_path,
+            max_chars=400,
+            live_apopsis=True,
+            push=events.append,
+        )
+
+    assert final["ok"] is True, final
+    turns = [event["turn"] for event in events if event["type"] == "turn"]
+    assert turns
+    assert all(turn["assertion"]["structured"] for turn in turns)
+    assert final["summary"]["structured_assertions"] == len(turns)
+    assert final["summary"]["assertion_fallbacks"] == 0
+    assert {turn["relation"] for turn in turns} == {
+        "aif:supports", "ibis:rebuts"}
+    assert any(turn["aspect"] == "insufficient" for turn in turns)
+    assert all("{" not in turn["reply"] for turn in turns)
+
+    snapshot = [event for event in events if event["type"] == "apopsis"][-1][
+        "snapshot"]
+    assert snapshot["scored_positions"] == len(turns)
+    mappings = {argument["mapping"] for argument in snapshot["arguments"]}
+    assert {"supports", "objectsTo"} <= mappings
+    assert any(
+        argument["aspect"] == "insufficient"
+        for argument in snapshot["arguments"])
+    votes = snapshot["votes"]
+    assert any(
+        vote["vote"] == "reject" and vote["aspect"] == "insufficient"
+        for vote in votes)
+    assert any(vote["vote"] == "accept" for vote in votes)
+    assert snapshot["aspect_breakdown"]["insufficient"]["attacks"] >= 1
+    assert snapshot["aspect_breakdown"]["insufficient"]["reject"] >= 1
+    attacked = [
+        position for position in snapshot["positions"]
+        if position["aspects"]["insufficient"]["dlg"] < 0.5
+    ]
+    assert attacked
+
+    output = vault / "EXPERIMENTS" / "Networks" / "assertion-live"
+    messages = [
+        json.loads(line)
+        for line in (output / "messages.jsonl").read_text().splitlines()
+        if line
+    ]
+    assert messages
+    assert all(message["assertion"]["structured"] for message in messages)
+    assert all(message["relation"] for message in messages)
+    log_text = (vault / final["log_path"]).read_text()
+    assert "Assertion · `aif:supports`" in log_text
+    assert ("Assertion · `ibis:rebuts` · stance conflict · "
+            "aspect `insufficient`") in log_text
+
+
+def _assertion_marker(structured=True, warnings=()):
+    return {
+        "schema": ASSERTION_SCHEMA,
+        "structured": structured,
+        "fallback": not structured,
+        "warnings": list(warnings),
+    }
+
+
+def _assertion_message(
+    *, index_sender, index_recipient, round_number, kind, text,
+    relation, aspect=None, stance="neutral", structured=True,
+):
+    return {
+        "round": round_number,
+        "sender": index_sender,
+        "recipient": index_recipient,
+        "speaker": (
+            index_recipient
+            if kind in ("reaction", "seed_reaction") else index_sender),
+        "sender_label": index_sender,
+        "recipient_label": index_recipient,
+        "kind": kind,
+        "text": text,
+        "incoming_text": "incoming",
+        "relation": relation,
+        "aspect": aspect,
+        "stance": stance,
+        "assertion": _assertion_marker(structured=structured),
+        "evidence_ids": [],
+        "rejected_evidence_ids": [],
+        "duration_ms": 1.0,
+        "rag": {},
+    }
+
+
+def test_network_payload_compiles_assertions_into_arguments_and_votes():
+    agents = [
+        AgentRef("a", "Agent A", "vault", "a.md"),
+        AgentRef("b", "Agent B", "vault", "b.md"),
+    ]
+    spy = AgentRef("the_spy", "The Spy", "control", "spy.md")
+    messages = [
+        _assertion_message(
+            index_sender="the_spy", index_recipient="a", round_number=0,
+            kind="seed_reaction", text="I accept the seed.",
+            relation="aif:supports", stance="support"),
+        _assertion_message(
+            index_sender="a", index_recipient="b", round_number=1,
+            kind="reaction", text="The estimate is insufficient.",
+            relation="ibis:rebuts", aspect="insufficient", stance="conflict"),
+    ]
+
+    payload = network_apopsis_payload(
+        run_id="assertions-1",
+        issue_label="The seed",
+        agents=agents,
+        spy=spy,
+        messages=messages,
+        sent_rounds={"a": (0, 1), "b": ()},
+    )
+
+    positions = {position["turn_index"]: position
+                 for position in payload["positions"]}
+    assert positions[1]["relation"] == "aif:supports"
+    assert positions[1]["stance"] == "support"
+    assert positions[2]["relation"] == "ibis:rebuts"
+    assert positions[2]["stance"] == "conflict"
+
+    arguments = {argument["turn_index"]: argument
+                 for argument in payload["arguments"]}
+    assert arguments[1]["mapping"] == "supports"
+    assert arguments[1]["source_relation"] == "aif:supports"
+    assert arguments[2]["mapping"] == "objectsTo"
+    assert arguments[2]["aspect"] == "insufficient"
+    assert arguments[2]["to"] == arguments[1]["from_position"]
+
+    # The receiver's stance is a vote on the claim it answered, and it also
+    # applies to that claim's outgoing argument -- not to its own reaction.
+    assert len(payload["votes"]) == 1
+    vote = payload["votes"][0]
+    assert vote["turn_index"] == 1
+    assert vote["agent_id"] == "b"
+    assert vote["vote"] == "reject"
+    assert vote["stance"] == "conflict"
+    assert vote["aspect"] == "insufficient"
+    assert vote["argument_keys"] == [arguments[1]["key"]]
+
+    analysis = LocalApopsisEngine().score(payload)
+    scored = {row["turn_index"]: row for row in analysis["positions"]}
+    assert scored[1]["aspects"]["insufficient"]["dlg"] < 0.5
+    assert scored[2]["aspects"]["insufficient"]["dlg"] == 0.5
+    assert analysis["aspect_breakdown"]["insufficient"]["attacks"] == 1
+    # A vote contributes to its position and to the position's outgoing
+    # argument, so the summed reject count is twice the one observer vote.
+    assert analysis["aspect_breakdown"]["insufficient"]["reject"] >= 1
+
+
+def test_network_payload_marks_a_prose_reaction_as_a_neutral_fallback():
+    agents = [AgentRef("a", "Agent A", "vault", "a.md")]
+    spy = AgentRef("the_spy", "The Spy", "control", "spy.md")
+    message = _assertion_message(
+        index_sender="the_spy", index_recipient="a", round_number=0,
+        kind="seed_reaction", text="A prose reaction.",
+        relation="ibis:respondsTo", stance="neutral", structured=False)
+    message["assertion"]["warnings"] = [
+        "reaction is not a JSON assertion; the relation defaulted to "
+        "ibis:respondsTo"]
+
+    payload = network_apopsis_payload(
+        run_id="assertions-2", issue_label="The seed", agents=agents,
+        spy=spy, messages=[message], sent_rounds={})
+
+    assert payload["positions"][0]["assertion_fallback"] is True
+    assert payload["arguments"][0]["mapping"] == "respondsTo"
+    assert payload["votes"] == []
+    assert any(
+        "defaulted to ibis:respondsTo" in warning
+        for warning in payload["warnings"])
+
+
+def test_network_payload_without_assertions_keeps_the_legacy_vote():
+    agents = [AgentRef("a", "Agent A", "vault", "a.md")]
+    spy = AgentRef("the_spy", "The Spy", "control", "spy.md")
+    message = _assertion_message(
+        index_sender="the_spy", index_recipient="a", round_number=0,
+        kind="seed_reaction", text="A legacy reaction.",
+        relation="ibis:respondsTo")
+    message.pop("assertion")
+    message.pop("relation")
+    message.pop("stance")
+    message.pop("aspect")
+
+    payload = network_apopsis_payload(
+        run_id="assertions-3", issue_label="The seed", agents=agents,
+        spy=spy, messages=[message], sent_rounds={})
+
+    assert "stance" not in payload["positions"][0]
+    assert payload["arguments"][0]["mapping"] == "supports"
+    assert payload["votes"][0]["turn_index"] == 1
+    assert payload["votes"][0]["vote"] == "abstain"
+    assert any(
+        "forwarded in a later round" in warning
+        for warning in payload["warnings"])
+
+
+def test_a_later_stance_supersedes_an_earlier_vote_on_the_same_position():
+    agents = [
+        AgentRef("a", "Agent A", "vault", "a.md"),
+        AgentRef("b", "Agent B", "vault", "b.md"),
+    ]
+    spy = AgentRef("the_spy", "The Spy", "control", "spy.md")
+    messages = [
+        _assertion_message(
+            index_sender="the_spy", index_recipient="a", round_number=0,
+            kind="seed_reaction", text="A seed reaction.",
+            relation="aif:supports", stance="support"),
+        _assertion_message(
+            index_sender="a", index_recipient="b", round_number=1,
+            kind="reaction", text="I accept it.",
+            relation="aif:supports", stance="support"),
+        _assertion_message(
+            index_sender="a", index_recipient="b", round_number=2,
+            kind="reaction", text="On reflection it is incorrect.",
+            relation="aif:conflicts", aspect="incorrect", stance="conflict"),
+    ]
+
+    payload = network_apopsis_payload(
+        run_id="assertions-4", issue_label="The seed", agents=agents,
+        spy=spy, messages=messages, sent_rounds={})
+
+    votes = [vote for vote in payload["votes"] if vote["turn_index"] == 1]
+    assert len(votes) == 1
+    assert votes[0]["agent_id"] == "b"
+    assert votes[0]["vote"] == "reject"
+    assert votes[0]["aspect"] == "incorrect"
+    assert votes[0]["key"].startswith("vote:assertions-4:003:")
+
+
+def test_a_provider_without_json_mode_is_retried_and_still_answers(
+        tmp_path, monkeypatch):
+    with LoopbackServer() as stub:
+        _loopback_env(monkeypatch, tmp_path, stub)
+        stub.state.reject_response_format = True
+        stub.state.active_reply = lambda prompt, n: (
+            "A prose reaction that needs no repair. CANARY.")
+        vault, prepared, scheme, scheme_path = _one_edge_live_plan(
+            tmp_path, "no-json-mode")
+        events: list[dict] = []
+        final = run_live_network(
+            prepared=prepared,
+            user_id="alice",
+            scheme=scheme,
+            scheme_path=scheme_path,
+            max_chars=400,
+            live_apopsis=False,
+            push=events.append,
+        )
+
+    assert final["ok"] is True, final
+    # The first request carried response_format and was rejected; the retry
+    # omitted it and succeeded, without losing the turn.
+    assert len(stub.state.requests) == 2
+    assert stub.state.requests[0].get("response_format") == {
+        "type": "json_object"}
+    assert "response_format" not in stub.state.requests[1]
+    assert final["summary"]["provider_calls"] == 1
+    turn = next(
+        event["turn"] for event in events if event["type"] == "turn")
+    assert turn["reply"] == "A prose reaction that needs no repair. CANARY."
+    assert turn["assertion"]["fallback"] is True
+
+
+def test_live_turn_budget_repairs_a_provider_cut_and_records_it(
+        tmp_path, monkeypatch):
+    cut_reply = ("The proposal is unsound because costs compound " * 20).strip()
+    complete_reply = (
+        "The proposal is sound. It funds the work. Therefore I support it.")
+    with LoopbackServer() as stub:
+        _loopback_env(monkeypatch, tmp_path, stub)
+        stub.state.active_reply = lambda prompt, n: (
+            cut_reply if n == 0 else complete_reply)
+        stub.state.active_finish_reason = lambda n: (
+            "length" if n == 0 else "stop")
+        vault, prepared, scheme, scheme_path = _one_edge_live_plan(
+            tmp_path, "repair-live")
+        events: list[dict] = []
+        final = run_live_network(
+            prepared=prepared,
+            user_id="alice",
+            scheme=scheme,
+            scheme_path=scheme_path,
+            max_chars=600,
+            max_output_tokens=180,
+            live_apopsis=False,
+            push=events.append,
+        )
+
+    assert final["ok"] is True, final
+    assert final["summary"]["provider_calls"] == 2
+    assert len(stub.state.requests) == 2
+    assert [request["max_tokens"] for request in stub.state.requests] == [
+        180, 180]
+    user_text = "\n".join(
+        message["content"]
+        for request in stub.state.requests
+        for message in request["messages"]
+        if message["role"] == "user"
+    )
+    assert "OUTPUT CONTRACT" in user_text
+    assert "180 tokens" in user_text
+    assert "entire response must be one JSON object" in user_text
+    repair_prompt = stub.state.requests[1]["messages"][-1]["content"]
+    assert "Return exactly one JSON object" in repair_prompt
+
+    turns = [event["turn"] for event in events if event["type"] == "turn"]
+    assert len(turns) == 1
+    turn = turns[0]
+    assert turn["reply"] == complete_reply
+    assert turn["truncated"] is False
+    assert turn["finish_reason"] == "stop"
+    assert turn["repair"] == "length+over_chars"
+    assert turn["attempts"] == 2
+    assert turn["max_tokens"] == 180
+    assert turn["timing"]["active_attempt_count"] == 2
+    assert turn["timing"]["completion_tokens"] is not None
+    assert final["summary"]["repair_attempts"] == 1
+    assert final["summary"]["truncated_turns"] == 0
+
+    output = vault / "EXPERIMENTS" / "Networks" / "repair-live"
+    messages = [
+        json.loads(line)
+        for line in (output / "messages.jsonl").read_text().splitlines()
+        if line
+    ]
+    assert messages[0]["truncated"] is False
+    assert messages[0]["repair"] == "length+over_chars"
+    assert messages[0]["usage"]["completion_tokens"] is not None
+
+
+def test_live_turn_budget_repairs_a_near_cap_reply_without_a_conclusion(
+        tmp_path, monkeypatch):
+    # This is the observed failure shape: just under the 600-character
+    # ceiling, no terminal sentence, and the provider says "stop".
+    cut_reply = (
+        "The proposal is unsound because the costs compound " * 20
+    )[:596].rstrip(" ,.;:")
+    complete_reply = (
+        "The proposal is unsound. Its costs compound. Therefore I reject it.")
+    with LoopbackServer() as stub:
+        _loopback_env(monkeypatch, tmp_path, stub)
+        stub.state.active_reply = lambda prompt, n: (
+            cut_reply if n == 0 else complete_reply)
+        stub.state.active_finish_reason = "stop"
+        vault, prepared, scheme, scheme_path = _one_edge_live_plan(
+            tmp_path, "unterminated-live")
+        events: list[dict] = []
+        final = run_live_network(
+            prepared=prepared,
+            user_id="alice",
+            scheme=scheme,
+            scheme_path=scheme_path,
+            max_chars=600,
+            live_apopsis=False,
+            push=events.append,
+        )
+
+    assert len(cut_reply) == 596
+    assert final["ok"] is True, final
+    assert len(stub.state.requests) == 2
+    turn = next(
+        event["turn"] for event in events if event["type"] == "turn")
+    assert turn["reply"] == complete_reply
+    assert turn["truncated"] is False
+    assert turn["finish_reason"] == "stop"
+    assert turn["repair"] == "unterminated"
+    assert turn["attempts"] == 2
+    assert final["summary"]["repair_attempts"] == 1
+    assert final["summary"]["truncated_turns"] == 0
+
+
+def test_live_turn_budget_flags_a_reply_the_repair_cannot_fix(
+        tmp_path, monkeypatch):
+    cut_reply = "An opening sentence. " + "word " * 300
+    with LoopbackServer() as stub:
+        _loopback_env(monkeypatch, tmp_path, stub)
+        stub.state.active_reply = lambda prompt, n: cut_reply
+        stub.state.active_finish_reason = "length"
+        vault, prepared, scheme, scheme_path = _one_edge_live_plan(
+            tmp_path, "repair-failed-live")
+        events: list[dict] = []
+        final = run_live_network(
+            prepared=prepared,
+            user_id="alice",
+            scheme=scheme,
+            scheme_path=scheme_path,
+            max_chars=600,
+            live_apopsis=False,
+            push=events.append,
+        )
+
+    assert final["ok"] is True, final
+    assert len(stub.state.requests) == 2
+    turn = next(
+        event["turn"] for event in events if event["type"] == "turn")
+    assert turn["truncated"] is True
+    assert turn["reply"] == "An opening sentence."
+    assert len(turn["reply"]) <= 600
+    assert turn["finish_reason"] == "length"
+    assert turn["repair"] == "length+over_chars"
+    assert turn["attempts"] == 2
+    assert final["summary"]["repair_attempts"] == 1
+    assert final["summary"]["truncated_turns"] == 1
 
 
 def test_live_diffusion_consults_the_receiver_archive_per_edge(
@@ -896,7 +1399,23 @@ def test_live_diffusion_consults_the_receiver_archive_per_edge(
         "agent_00-01" in (message["rag"]["chunk_ids"] or [])
         for message in messages)
     log_text = (vault / final["log_path"]).read_text()
-    assert "RAG SYSTEM_2 · reason retrieved" in log_text
+    assert "> [!note] Memory · automatic · retrieved" in log_text
+    assert "agent_00-01" in log_text
+    # The Sources workbench reads the same sidecar shape as the standard
+    # deliberate runner: one row per reaction, with the full chunk text.
+    sidecar = (vault / final["log_path"]).with_suffix(".memory.jsonl")
+    assert sidecar.is_file()
+    rows = [json.loads(line) for line in sidecar.read_text().splitlines()
+            if line.strip()]
+    assert len(rows) == len(turns)
+    assert all(row["trace"]["used"] is True for row in rows)
+    assert all(
+        [chunk["chunk_id"] for chunk in row["trace"]["chunks"]]
+        == ["agent_00-01"]
+        for row in rows)
+    assert all(row["trace"]["chunks"][0]["text"]
+               == "ARCHIVED MEMORY SENTINEL: I backed the retrofit."
+               for row in rows)
     assert "ARCHIVED MEMORY SENTINEL" in provider_text
     assert not any(
         phrase in provider_text
@@ -905,3 +1424,29 @@ def test_live_diffusion_consults_the_receiver_archive_per_edge(
             "Hold on to the phrase",
             "Preserve the canary",
         ))
+
+
+def test_library_archive_never_reaches_the_network_prompt(tmp_path):
+    """The network's library reader strips the collapsible dossier too."""
+    library = tmp_path / "agents"
+    note = library / "archived_agent" / "agent.md"
+    note.parent.mkdir(parents=True)
+    note.write_text(
+        "---\n"
+        "type: agent-workflow-node\n"
+        "agent_id: archived_agent\n"
+        "title: Archived Agent\n"
+        "---\n\n"
+        "Lean Greek prompt.\n\n"
+        "---\n\n"
+        "<details>\n"
+        "<summary>Empirical Dossier (Archived)</summary>\n\n"
+        "## IDENTITY AND EVIDENCE\n"
+        "- This dossier must never reach a model.\n"
+        "</details>\n",
+        encoding="utf-8")
+
+    agents, _ = enumerate_agents(library_dir=library)
+
+    assert len(agents) == 1
+    assert agents[0].system_prompt == "Lean Greek prompt."

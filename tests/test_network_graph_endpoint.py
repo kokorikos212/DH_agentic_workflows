@@ -266,6 +266,7 @@ def test_live_network_endpoint_streams_real_passages_and_saves_the_run(
             "experiment_id": "api-live",
             "scheme": "EXPERIMENTS/Schemas/duet_scheme.md",
             "max_chars": 400,
+            "max_output_tokens": 220,
             "temperature": 0.0,
         },
     )
@@ -287,6 +288,12 @@ def test_live_network_endpoint_streams_real_passages_and_saves_the_run(
     assert final["experiment_id"] == "api-live"
     assert final["summary"]["provider_calls"] == len(stub.state.requests)
     assert final["summary"]["provider_calls"] > 0
+    assert all(
+        request["max_tokens"] == 220
+        for request in stub.state.requests)
+    start = events[0]
+    assert start["max_output_tokens"] == 220
+    assert start["options"]["max_output_tokens"] == 220
 
     turns = [event["turn"] for event in events if event["type"] == "turn"]
     turn_events = [event for event in events if event["type"] == "turn"]

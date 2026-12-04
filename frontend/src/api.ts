@@ -1,5 +1,6 @@
 // src/api.ts — typed client for the Talos FastAPI backend (/api/*).
 // Mirrors the shapes of the interfaces declared in App.tsx.
+import { apiFetch, apiUrl } from './apiConfig';
 
 export interface GraphNodeData {
   id: string;
@@ -689,7 +690,7 @@ export interface StudioHandoff {
 }
 
 async function post<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(path, {
+  const res = await apiFetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -2166,7 +2167,7 @@ async function streamAgent(
   handlers: AgentStreamHandlers,
   signal?: AbortSignal
 ): Promise<AgentStreamFinal> {
-  const res = await fetch(path, {
+  const res = await apiFetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -2229,7 +2230,7 @@ async function streamCanvasChat(
   signal?: AbortSignal
 ): Promise<CanvasChatFinal> {
   const path = '/api/discourse/canvas-agent-chat';
-  const res = await fetch(path, {
+  const res = await apiFetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -2722,7 +2723,7 @@ async function streamDeliberation(
   signal?: AbortSignal
 ): Promise<DeliberationFinal> {
   const path = '/api/discourse/deliberation/run';
-  const res = await fetch(path, {
+  const res = await apiFetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -2796,7 +2797,7 @@ async function streamNetworkDiffusion(
   signal?: AbortSignal
 ): Promise<NetworkDiffusionFinal> {
   const path = '/api/discourse/experiments/network/run';
-  const res = await fetch(path, {
+  const res = await apiFetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -2869,7 +2870,7 @@ async function streamExperiment(
   signal?: AbortSignal
 ): Promise<ExperimentFinal> {
   const path = '/api/discourse/experiments/run';
-  const res = await fetch(path, {
+  const res = await apiFetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -2958,7 +2959,7 @@ export const api = {
     });
     if (experiment) query.set('experiment', experiment);
     if (topology) query.set('topology', topology);
-    const res = await fetch(`/api/discourse/workflow-graph?${query}`);
+    const res = await apiFetch(`/api/discourse/workflow-graph?${query}`);
     if (!res.ok) {
       throw new Error(`API ${res.status} on /api/discourse/workflow-graph`);
     }
@@ -2975,7 +2976,7 @@ export const api = {
       user_id: userId,
       project_id: projectId,
     });
-    const res = await fetch(`/api/discourse/obsidian-canvas?${query}`);
+    const res = await apiFetch(`/api/discourse/obsidian-canvas?${query}`);
     if (!res.ok) {
       throw new Error(`API ${res.status} on /api/discourse/obsidian-canvas`);
     }
@@ -2993,7 +2994,7 @@ export const api = {
       project_id: projectId,
       canvas,
     });
-    const res = await fetch(`/api/discourse/obsidian-canvas?${query}`);
+    const res = await apiFetch(`/api/discourse/obsidian-canvas?${query}`);
     if (!res.ok) {
       throw new Error(`API ${res.status} on /api/discourse/obsidian-canvas`);
     }
@@ -3165,7 +3166,7 @@ export const api = {
       project_id: projectId,
       agent_id: agentId,
     });
-    const res = await fetch(`/api/discourse/agent-note?${query}`);
+    const res = await apiFetch(`/api/discourse/agent-note?${query}`);
     if (!res.ok) {
       throw new Error(`API ${res.status} on /api/discourse/agent-note`);
     }
@@ -3203,7 +3204,7 @@ export const api = {
       project_id: projectId,
       agent_id: agentId,
     });
-    const res = await fetch(`/api/discourse/deliberation/runs?${query}`);
+    const res = await apiFetch(`/api/discourse/deliberation/runs?${query}`);
     if (!res.ok) {
       throw new Error(`API ${res.status} on /api/discourse/deliberation/runs`);
     }
@@ -3222,7 +3223,7 @@ export const api = {
       user_id: userId,
       project_id: projectId,
     });
-    const res = await fetch(
+    const res = await apiFetch(
       `/api/discourse/deliberation/debate-runs?${query}`);
     if (!res.ok) {
       throw new Error(
@@ -3245,7 +3246,7 @@ export const api = {
       project_id: projectId,
       run_dir: runDir,
     });
-    const res = await fetch(
+    const res = await apiFetch(
       `/api/discourse/deliberation/debate-run?${query}`);
     if (!res.ok) {
       throw new Error(
@@ -3271,7 +3272,7 @@ export const api = {
       run_dir: runDir,
       agent_id: agentId,
     });
-    const res = await fetch(
+    const res = await apiFetch(
       `/api/discourse/deliberation/personal-log?${query}`
     );
     if (!res.ok) {
@@ -3299,7 +3300,7 @@ export const api = {
         : 'webm';
     form.append('audio', audio, `dictation.${extension}`);
     const path = '/api/discourse/canvas-agent-chat/transcribe';
-    const res = await fetch(path, { method: 'POST', body: form, signal });
+    const res = await apiFetch(path, { method: 'POST', body: form, signal });
     let payload: TranscribeResponse;
     try {
       payload = (await res.json()) as TranscribeResponse;
@@ -3346,7 +3347,7 @@ export const api = {
   /** The SPARQL assistant's curated use cases (including the six
    *  deliberative-quality metrics), used for the panel's example chips. */
   sparqlAssistantExamples: async () => {
-    const res = await fetch('/api/sparql/assistant/examples');
+    const res = await apiFetch('/api/sparql/assistant/examples');
     if (!res.ok) {
       throw new Error(`API ${res.status} on /api/sparql/assistant/examples`);
     }
@@ -3443,7 +3444,7 @@ export const api = {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 30_000);
     try {
-      const res = await fetch(`/api/jobs/${jobId}`, {
+      const res = await apiFetch(`/api/jobs/${jobId}`, {
         cache: 'no-store',
         signal: controller.signal,
       });
@@ -3464,7 +3465,7 @@ export const api = {
     jobId: string,
     action: 'stop' | 'continue'
   ): Promise<{ ok: boolean; changed: boolean; error?: string; job?: JobSnapshot }> => {
-    const res = await fetch(`/api/jobs/${jobId}/control`, {
+    const res = await apiFetch(`/api/jobs/${jobId}/control`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action }),
@@ -3485,7 +3486,7 @@ export const api = {
     fd.append('ocr_mode', opts.ocrMode ?? 'Original');
     fd.append('user_id', opts.userId);
     fd.append('project_id', opts.projectId);
-    const res = await fetch('/api/ingest/upload', { method: 'POST', body: fd });
+    const res = await apiFetch('/api/ingest/upload', { method: 'POST', body: fd });
     if (!res.ok) {
       throw new Error(`API ${res.status} on /api/ingest/upload`);
     }
@@ -3512,7 +3513,7 @@ export const api = {
     }),
 
   files: async (userId: string, projectId: string, relPath = '') => {
-    const res = await fetch(
+    const res = await apiFetch(
       `/api/files?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}` +
         `&rel_path=${encodeURIComponent(relPath)}`
     );
@@ -3524,17 +3525,21 @@ export const api = {
 
   /** Attachment link for one sandbox file (traversal-guarded server-side). */
   downloadUrl: (userId: string, projectId: string, relPath: string) =>
-    `/api/files/download?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}` +
-      `&rel_path=${encodeURIComponent(relPath)}`,
+    apiUrl(
+      `/api/files/download?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}` +
+        `&rel_path=${encodeURIComponent(relPath)}`
+    ),
 
   /** Attachment link packing a sandbox folder (a playlist) into one ZIP. */
   downloadZipUrl: (userId: string, projectId: string, relPath: string) =>
-    `/api/files/download_zip?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}` +
-      `&rel_path=${encodeURIComponent(relPath)}`,
+    apiUrl(
+      `/api/files/download_zip?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}` +
+        `&rel_path=${encodeURIComponent(relPath)}`
+    ),
 
   /** Read a text file from inside the project sandbox (traversal-guarded). */
   readFile: async (userId: string, projectId: string, relPath: string) => {
-    const res = await fetch(
+    const res = await apiFetch(
       `/api/files/read?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}` +
         `&rel_path=${encodeURIComponent(relPath)}`
     );
@@ -3546,7 +3551,7 @@ export const api = {
 
   /** List one directory of the user's database folder (read-only). */
   userFiles: async (userId: string, relPath = '') => {
-    const res = await fetch(
+    const res = await apiFetch(
       `/api/user/files?user_id=${encodeURIComponent(userId)}` +
         `&rel_path=${encodeURIComponent(relPath)}`
     );
@@ -3558,7 +3563,7 @@ export const api = {
 
   /** Preview a text file inside the user's database folder. */
   readUserFile: async (userId: string, relPath: string) => {
-    const res = await fetch(
+    const res = await apiFetch(
       `/api/user/files/read?user_id=${encodeURIComponent(userId)}` +
         `&rel_path=${encodeURIComponent(relPath)}`
     );
@@ -3570,8 +3575,10 @@ export const api = {
 
   /** Attachment link for one read-only user-database file. */
   userFileDownloadUrl: (userId: string, relPath: string) =>
-    `/api/user/files/download?user_id=${encodeURIComponent(userId)}` +
-      `&rel_path=${encodeURIComponent(relPath)}`,
+    apiUrl(
+      `/api/user/files/download?user_id=${encodeURIComponent(userId)}` +
+        `&rel_path=${encodeURIComponent(relPath)}`
+    ),
 
   /** Corpus-wide parliamentary search (Phase 1 backend endpoint). */
   searchSpeeches: (request: CorpusSearchRequest) =>
@@ -3583,7 +3590,7 @@ export const api = {
       user_id: userId,
       project_id: projectId,
     });
-    const res = await fetch(`/api/search/facets?${query}`);
+    const res = await apiFetch(`/api/search/facets?${query}`);
     if (!res.ok) {
       throw new Error(`API ${res.status} on /api/search/facets`);
     }
@@ -3606,7 +3613,7 @@ export const api = {
       project_id: projectId,
     });
     terms.forEach(term => query.append('terms', term));
-    const res = await fetch(
+    const res = await apiFetch(
       `/api/search/speeches/${encodeURIComponent(speechId)}?${query}`
     );
     if (!res.ok) {
@@ -3660,7 +3667,7 @@ export const api = {
     query?: string;
     agent_id?: string;
   }) => {
-    const response = await fetch('/api/nlp/export/odt', {
+    const response = await apiFetch('/api/nlp/export/odt', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(request),
@@ -3696,7 +3703,7 @@ export const api = {
     ),
 
   getKeys: async (userId: string) => {
-    const res = await fetch(`/api/keys?user_id=${encodeURIComponent(userId)}`);
+    const res = await apiFetch(`/api/keys?user_id=${encodeURIComponent(userId)}`);
     if (!res.ok) throw new Error(`API ${res.status} on /api/keys`);
     return res.json() as Promise<{
       ok: boolean;
@@ -3785,7 +3792,7 @@ export const api = {
 
   /** List the experiment scenarios and schema canvases in the vault. */
   getExperimentOptions: (userId: string, projectId: string) =>
-    fetch(
+    apiFetch(
       `/api/discourse/experiments/options?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}`
     ).then(r => r.json()) as Promise<ExperimentOptionsResponse>,
 
@@ -3795,13 +3802,13 @@ export const api = {
     projectId: string,
     schema: string
   ) =>
-    fetch(
+    apiFetch(
       `/api/discourse/experiments/schema?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}&schema=${encodeURIComponent(schema)}`
     ).then(r => r.json()) as Promise<ExperimentSchemaDetailResponse>,
 
   /** List the vault's small-world runs, newest first. */
   listNetworkExperiments: (userId: string, projectId: string) =>
-    fetch(
+    apiFetch(
       `/api/discourse/experiments/networks?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}`
     ).then(r => r.json()) as Promise<{
     ok: boolean;
@@ -3811,7 +3818,7 @@ export const api = {
 
   /** List the four demonstration topologies and their default scenarios. */
   listTopologyDemos: (userId: string, projectId: string) =>
-    fetch(
+    apiFetch(
       `/api/discourse/experiments/topologies?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}`
     ).then(r => r.json()) as Promise<{
     ok: boolean;
@@ -3850,7 +3857,7 @@ export const api = {
     projectId: string,
     request: { scenario: string; schema?: string; max_chars?: number }
   ) =>
-    fetch(
+    apiFetch(
       `/api/discourse/experiments/preview?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}&scenario=${encodeURIComponent(request.scenario)}&schema=${encodeURIComponent(request.schema ?? '')}&max_chars=${request.max_chars ?? 0}`
     ).then(r => r.json()) as Promise<ExperimentPreview>,
 
@@ -3921,7 +3928,7 @@ export const api = {
 
   /** Every experiment log, newest run first. */
   listExperimentLogs: (userId: string, projectId: string) =>
-    fetch(
+    apiFetch(
       `/api/discourse/experiments/logs?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}`
     ).then(r => r.json()) as Promise<{
     ok: boolean;
@@ -3931,13 +3938,13 @@ export const api = {
 
   /** One experiment log's raw Markdown plus its parsed runs. */
   getExperimentLog: (userId: string, projectId: string, path: string) =>
-    fetch(
+    apiFetch(
       `/api/discourse/experiments/log?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}&path=${encodeURIComponent(path)}`
     ).then(r => r.json()) as Promise<ExperimentLogDetail>,
 
   /** Every branching report under this project, newest first. */
   listExperimentReports: (userId: string, projectId: string) =>
-    fetch(
+    apiFetch(
       `/api/discourse/experiments/reports?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}`
     ).then(r => r.json()) as Promise<{
     ok: boolean;
@@ -3947,7 +3954,7 @@ export const api = {
 
   /** One branching report's parsed JSON. `path` comes from the listing. */
   getExperimentReport: (userId: string, projectId: string, path: string) =>
-    fetch(
+    apiFetch(
       `/api/discourse/experiments/report?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}&path=${encodeURIComponent(path)}`
     ).then(r => r.json()) as Promise<{
     ok: boolean;
@@ -3957,7 +3964,7 @@ export const api = {
   }>,
 
   agentTools: () =>
-    fetch('/api/agent/tools').then(r => r.json()) as Promise<{
+    apiFetch('/api/agent/tools').then(r => r.json()) as Promise<{
       ok: boolean;
       tools: Array<{ name: string; description: string }>;
     }>,

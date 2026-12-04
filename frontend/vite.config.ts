@@ -5,8 +5,15 @@ import {defineConfig} from 'vite';
 
 // The Vite project root is this directory (frontend/); the compiled SPA is
 // emitted to the repository-root dist/, which the FastAPI backend serves.
+//
+// GitHub Pages serves the site under /<repo>/, so CI passes BASE_PATH and
+// every emitted asset URL (JS, CSS, public files, proof pages) carries that
+// prefix. A locally built or FastAPI-served bundle keeps '/'.
+const basePath = process.env.BASE_PATH || '/';
+
 export default defineConfig(() => {
   return {
+    base: basePath,
     root: __dirname,
     build: {
       // outDir sits outside the Vite root, so Vite will not empty it unless

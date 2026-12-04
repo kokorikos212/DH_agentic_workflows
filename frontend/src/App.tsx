@@ -83,6 +83,7 @@ import {
   StudioHandoff,
   WorkbenchScope,
 } from './api';
+import { STATIC_DEMO } from './apiConfig';
 import LoggingPage from './components/LoggingPage';
 import IngestionSearchTabs from './components/IngestionSearchTabs';
 import WorkflowStudio from './components/WorkflowStudio';
@@ -3924,6 +3925,15 @@ export default function App() {
             <div className="flex items-center gap-2">
               <span className="font-semibold tracking-tight text-white text-base">Talos Studio</span>
               <span className="text-[11px] font-mono uppercase bg-blue-950 text-blue-400 border border-blue-800/60 px-1.5 py-0.5 rounded">Vis.js / PyVis</span>
+              {STATIC_DEMO && (
+                <span
+                  id="static-preview-badge"
+                  title="This build has no backend connected; actions report that the server is offline."
+                  className="text-[11px] font-mono uppercase bg-amber-950 text-amber-300 border border-amber-800/60 px-1.5 py-0.5 rounded"
+                >
+                  Static preview
+                </span>
+              )}
             </div>
             <p className="text-xs text-slate-400">Authentic RDF Viewer & In-Memory SPARQL Engine</p>
           </div>

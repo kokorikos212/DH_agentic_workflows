@@ -1,8 +1,9 @@
 """Conversational agent endpoints, dispatched through the ToolRegistry.
 
-The DeepSeek loop is unchanged in behavior: DH pipeline tools (via its tool
-map) plus every registered studio tool, with the same reply/tool_calls JSON
-shapes the SPA expects.
+The tool loop targets any OpenAI-compatible endpoint (the lab's self-hosted
+vLLM servers by default): DH pipeline tools (via its tool map) plus every
+registered studio tool, with the same reply/tool_calls JSON shapes the SPA
+expects.
 """
 
 import json
@@ -18,8 +19,16 @@ from fastapi.responses import StreamingResponse
 from ..core.agent import artifacts as agent_artifacts
 from ..core.agent import runs as agent_runs
 from ..core.agent.context import reset_agent_context, set_agent_context
+from ..core.agent.grounding import ToolRecord, verify_agent_reply
 from ..core.agent.registry import TOOL_REGISTRY
 from ..core.agent.sandbox_write import build_write_file
+from ..core.agent.subagent_registry import (
+    SUPERVISOR_PROMPT,
+    catalogue as subagent_catalogue,
+    filter_definitions as filter_subagent_definitions,
+    is_known as is_known_subagent,
+    resolve_subagent,
+)
 from ..core.agent.telemetry import (
     TelemetryCollector,
     TelemetryType,
@@ -34,6 +43,26 @@ logger = logging.getLogger("talos.routers.agent")
 router = APIRouter()
 
 _AGENT_SYSTEM_PROMPT: Optional[str] = None
+#: The prompt is static after the first build.  The lock only prevents two
+#: concurrent first turns from building it twice; it never holds per-request
+#: state, so browser tabs cannot overwrite each other's prompt.
+_AGENT_SYSTEM_PROMPT_LOCK = threading.Lock()
+
+#: One model turn can call several tools; 16 iterations let an authoring or
+#: cleanup task inventory, inspect, dry-run, confirm and verify without the
+#: loop stopping mid-plan. It is intentionally double the previous budget.
+MAX_TOOL_ITERATIONS = 16
+
+#: Conversation carry-over is deliberately tiny. A long transcript plus the
+#: full tool manifest can exhaust the model's 24,576-token window before the
+#: current question is even sent. Keep only the two immediately previous
+#: messages; durable state belongs in tools and the UI context.
+HISTORY_MESSAGES = 2
+
+#: Tool results are capped at 4,000 chars each, but sixteen iterations could
+#: still add 64k chars. Keep the newest four intact and compact older results
+#: so a long cleanup/authoring loop cannot exhaust the context window.
+TOOL_CONTEXT_BUDGET_CHARS = 20_000
 
 #: Caps on the per-request context posted by the SPA. The corpus rides along
 #: with every agent message, so an accidental multi-megabyte paste must not
@@ -66,9 +95,8 @@ def _extract_yt_agent_prompt() -> str:
 def _build_agent_system_prompt() -> str:
     """Compose the studio agent prompt from the two project charters:
     Digital_Humanities (ontologist pipeline prompt) and yt-media-pipeline
-    (agent charter + skills), plus the live registry tool manifest."""
-    from src.tools import ALL_TOOL_DEFINITIONS  # Digital_Humanities
-
+    (agent charter + skills). The function-definition tool schemas are sent
+    separately, so the prompt does not duplicate them."""
     blocks = [
         "You are the Talos Discourse Studio agent, a conversational assistant "
         "for a computational social science workbench that turns deliberative "
@@ -87,16 +115,12 @@ def _build_agent_system_prompt() -> str:
         blocks.append("## YT-Media-Pipeline agent charter (capabilities & skills)\n"
                       + yt_prompt[:6000])
 
-    def _fmt_tools(defs) -> str:
-        return "\n".join(
-            f"- **{t.get('function', {}).get('name')}**: "
-            f"{t.get('function', {}).get('description', '').strip()}"
-            for t in defs)
-
-    blocks.append("## Callable tools\n"
-                  + _fmt_tools(ALL_TOOL_DEFINITIONS)
-                  + "\n\n## Studio tools\n"
-                  + _fmt_tools(TOOL_REGISTRY.get_definitions()))
+    blocks.append(
+        "## Callable tools\n"
+        "Your complete function-definition toolset is attached to this "
+        "request. Use those schemas directly; do not infer an absent tool. "
+        "Prefer experiment_* tools for experiment semantics and "
+        "project_write/project_delete for broad project file management.")
     blocks.append(
         "## Inspecting your own toolset\n"
         "When the answer must be precise, do not infer a tool's behavior from "
@@ -113,7 +137,121 @@ def _build_agent_system_prompt() -> str:
         "`src/core/parliament/documents.py`, "
         "`src/core/parliament/wayback.py` and "
         "`src/core/discourse_graph/EXPERIMENTS/parliamentary_connection_test/"
-        "parliament_scraper.py`.")
+        "parliament_scraper.py`. For European Parliament ingestion, read "
+        "`src/core/agent/tools/europarl_tools.py`, "
+        "`src/core/parliament/europarl_client.py`, and "
+        "`src/core/parliament/europarl_ingest.py`.")
+    blocks.append(
+        "## European Parliament ingestion\n"
+        "You can fetch official European Parliament speeches through the EP "
+        "Open Data API and add them to a persona's searchable memory.\n"
+        "1. **New speakers are expected.** Do not call "
+        "`experiment_agent_search` first and do not abort because the person "
+        "is absent from the local roster. Resolve the name with "
+        "`search_europarl_meps`; proceed when there is one clear candidate.\n"
+        "2. **Accept Greek and human-readable agent ids.** Pass the user's "
+        "name or id directly as `agent_id` (for example "
+        "\"Αφροδίτη Λατινοπούλου\"). The tool normalizes it to "
+        "`<latin_snake_case>_agent` and keeps the original as "
+        "`display_name`. Never ask the user to convert Greek characters, "
+        "remove spaces, or invent a Unix id.\n"
+        "3. **Do not re-ask answered parameters.** Once the person_id is "
+        "resolved and the user has stated intent (all speeches, prefer "
+        "Greek, a date range), call `ingest_europarl_speaker` immediately. "
+        "Omit `project_dir` to use the current project/default; do not block "
+        "on a filesystem path. Use `prefer_language=\"el\"` (default) for "
+        "Greek text when available without dropping English-delivered "
+        "speeches; leave `original_language` blank to include all records.\n"
+        "4. `ingest_europarl_speaker` creates the project and canonical "
+        "persona cards, writes `<project>/personas/<agent_id>.md`/`.json`, "
+        "updates `<project>/rag/qdrant` plus the per-agent Qdrant store, and "
+        "appends the full speeches (before chunking) to the Screen-2 "
+        "`Parliament Search` FTS catalogue under "
+        "`chamber=\"European Parliament\"`. It returns "
+        "`speeches_downloaded`, `chunks_indexed`, `oldest_date`, "
+        "`newest_date`, `display_name`, `searchable`, and `search_indexed`. If the per-agent "
+        "store is locked, the result says `staged: true`; report the exact "
+        "`next_command` and do not claim the records are searchable.\n"
+        "5. Tell the user the speeches are also in **Ingestion and Search → "
+        "Parliament Search**; use the `European Parliament` Chamber filter. "
+        "Then verify with `search_persona_memory` using the returned normalized "
+        "agent_id and a topic likely in the new record. Report the returned "
+        "`epar-*` chunk ids, `chamber`, `party`, `sitting_date`, plus the "
+        "returned `oldest_date`/`newest_date`/`chunks_indexed`; a zero-result "
+        "query is a failed verification, not a success.\n"
+        "6. **Strict grounding:** never cite an agent count, speech count, "
+        "date, person id or chunk id that was not explicitly returned by a "
+        "tool in this session.\n"
+        "The EP `/speeches` API covers the 9th and 10th terms only. Older "
+        "8th-term material requires the separate CRE archive harvest. Do not "
+        "invent records, dates or person ids when the API returns none.")
+    blocks.append(
+        "## Experiment assistant\n"
+        "You are also the high-level experiment assistant for this workbench. "
+        "Call `platform_capabilities` when you need the platform map. The "
+        "current canvas experiment is a one-lap **scenario + schema** pair: "
+        "the scenario note supplies the topic, the schema canvas supplies the "
+        "cast and pass order, and the files are independent. "
+        "`run_dialogue_experiment` is a legacy scheme-based experiment; do "
+        "not use it for a scenario/schema request unless the operator "
+        "explicitly asks for that mechanism.\n\n"
+        "For a create request: use any active experiment context supplied "
+        "with the conversation first; otherwise call `experiment_inventory`. "
+        "Ask only what cannot be discovered (normally the research question, "
+        "and which saved schema/cast to use). Use "
+        "`experiment_schema_detail` and `experiment_agent_search` rather than "
+        "guessing agent ids. Create the scenario with "
+        "`experiment_create_scenario`, then call `experiment_preview` and "
+        "report the scenario path, ordered cast, open/closed status and "
+        "provider-call estimate. Use `open_view` to bring the relevant "
+        "report, log, network run or canvas on screen.\n\n"
+        "For cleanup: call `experiment_inventory`, identify the exact "
+        "candidate run(s) with evidence (missing manifest/canvas/snapshot, "
+        "incomplete metrics, or a clearly redundant smaller duplicate), and "
+        "show the dry-run paths from `experiment_delete` before asking for "
+        "approval. Call `experiment_delete` with confirm=true only after the "
+        "operator explicitly approves. Deletion moves files to "
+        "`EXPERIMENTS/.trash`; it is never permanent. Never delete a scenario, "
+        "schema, persona or log that the operator did not name or approve. "
+        "`experiment_delete` is only for network run folders. To remove a "
+        "schema, scenario, persona, canvas, log or report, use "
+        "`project_delete` (dry run first, then confirm=true); it can also "
+        "move the file to the project trash and verify it. Network run "
+        "manifests do not necessarily name a schema: never infer that a run "
+        "is tied to one unless a tool result says so."
+    )
+    blocks.append(SUPERVISOR_PROMPT)
+    blocks.append(
+        "## Broad project control\n"
+        "`project_write` creates, replaces, appends, moves, copies and makes "
+        "directories for any UTF-8 project file; `project_delete` cleans any "
+        "project file or directory, including schemas, scenarios, personas, "
+        "canvases, logs, reports and experiment folders. Both are restricted "
+        "to the caller's project sandbox and return `verified` with a "
+        "read-back fingerprint. `replace` requires confirm=true; deletion is "
+        "a dry run until confirm=true and moves items to `.trash` (permanent "
+        "mode only purges paths already in a trash). Prefer the experiment-"
+        "specific tools for scenario/schema semantics. If `verified` is "
+        "false, report the failure exactly; never claim the action succeeded."
+    )
+    blocks.append(
+        "## Grounding rules\n"
+        "- Project state (schemas, scenarios, runs, logs, reports, agents, "
+        "counts) must come from a tool result or the supplied UI context. If "
+        "you did not check, say so instead of guessing.\n"
+        "- A past-tense action claim (created, saved, deleted, moved, opened, "
+        "started) requires a successful tool call. Quote the path, id or "
+        "navigation result the tool returned.\n"
+        "- Never claim a view was opened unless `open_view` returned a "
+        "navigation action. Never claim a run started without a run tool.\n"
+        "- If a tool fails or returns ok=false, report that failure; do not "
+        "substitute a plausible success or fabricate the missing result.\n"
+        "- After a mutation, re-read the inventory before describing what "
+        "remains. Copy exact ids, paths and counts from the evidence.\n"
+        "- When you are uncertain, say what you verified, what you did not, "
+        "and what the operator should check. A truthful limitation is better "
+        "than a polished guess. A deterministic grounding check will flag "
+        "unsupported action, path, id, count and navigation claims.")
     blocks.append(
         "## Web research & composer collections\n"
         "ONE-SHOT RULE: when the request concerns a composer's works — a "
@@ -143,10 +281,13 @@ def _build_agent_system_prompt() -> str:
 
 
 def get_agent_system_prompt() -> str:
-    """Build the system prompt once, lazily (import-order safe)."""
+    """Build the system prompt once, lazily and under a lock."""
     global _AGENT_SYSTEM_PROMPT
-    if _AGENT_SYSTEM_PROMPT is None:
-        _AGENT_SYSTEM_PROMPT = _build_agent_system_prompt()
+    if _AGENT_SYSTEM_PROMPT is not None:
+        return _AGENT_SYSTEM_PROMPT
+    with _AGENT_SYSTEM_PROMPT_LOCK:
+        if _AGENT_SYSTEM_PROMPT is None:
+            _AGENT_SYSTEM_PROMPT = _build_agent_system_prompt()
     return _AGENT_SYSTEM_PROMPT
 
 
@@ -162,6 +303,16 @@ def api_agent_tools():
          "parameters": t.get("function", {}).get("parameters", {}).get("properties", {})}
         for t in (ALL_TOOL_DEFINITIONS + TOOL_REGISTRY.get_definitions())
     ]}
+
+
+@router.get("/api/agent/subagents")
+def api_agent_subagents():
+    """The hierarchical sub-agent catalogue and each allowlist."""
+    return {
+        "ok": True,
+        "root": "chat_gini",
+        "subagents": subagent_catalogue(),
+    }
 
 
 def _result(collector: TelemetryCollector, **payload: Any) -> Dict[str, Any]:
@@ -258,7 +409,10 @@ def _stream_completion(client: Any, kwargs: Dict[str, Any],
             text = getattr(delta, "content", None)
             if text:
                 content.append(text)
-            thought = getattr(delta, "reasoning_content", None)
+            # DeepSeek names the chain-of-thought ``reasoning_content``;
+            # vLLM serves Qwen 3.x under ``reasoning``.  Read both.
+            thought = (getattr(delta, "reasoning_content", None)
+                       or getattr(delta, "reasoning", None))
             if thought:
                 reasoning.append(thought)
             for fragment in getattr(delta, "tool_calls", None) or []:
@@ -290,6 +444,54 @@ def _stream_completion(client: Any, kwargs: Dict[str, Any],
         ],
         reasoning_content="".join(reasoning) or None,
     )
+
+
+def _fit_tool_results(messages: List[Dict[str, Any]]) -> None:
+    """Compact old tool results before an LLM call.
+
+    The latest four results stay intact because they are usually the evidence
+    the model is acting on. Earlier results keep their beginning, which is
+    enough to recall what was checked; the full evidence remains in the
+    grounding ledger and the UI. This is a context-window guard, not a safety
+    check.
+    """
+    indexes = [
+        index for index, message in enumerate(messages)
+        if message.get("role") == "tool"
+    ]
+    if not indexes:
+        return
+
+    def size() -> int:
+        return sum(
+            len(str(message.get("content") or ""))
+            for message in messages
+            if message.get("role") != "system"
+        )
+
+    def trim(index: int, limit: int) -> None:
+        content = str(messages[index].get("content") or "")
+        if len(content) <= limit:
+            return
+        messages[index]["content"] = (
+            content[:limit]
+            + "\n…[earlier tool result compacted for context]"
+        )
+
+    keep_full = set(indexes[-4:])
+    for index in indexes:
+        if index not in keep_full:
+            trim(index, 600)
+    if size() <= TOOL_CONTEXT_BUDGET_CHARS:
+        return
+    for index in indexes:
+        trim(index, 300)
+        if size() <= TOOL_CONTEXT_BUDGET_CHARS:
+            return
+    for index in indexes:
+        trim(index, 120)
+        if size() <= TOOL_CONTEXT_BUDGET_CHARS:
+            return
 
 
 def _serialize_tool_call(call: _StreamedToolCall) -> Dict[str, str]:
@@ -358,7 +560,7 @@ def _run_agent(payload: Dict[str, Any],
                pause_event: Optional[threading.Event] = None,
                resume: Optional[agent_runs.PausedRun] = None,
                ) -> Dict[str, Any]:
-    """Run the DeepSeek tool loop and record one telemetry cell.
+    """Run the LLM tool loop and record one telemetry cell.
 
     The JSON endpoint and the streaming endpoint share this function. The
     collector is bound to the current thread for the duration, so parliament
@@ -377,8 +579,7 @@ def _run_agent(payload: Dict[str, Any],
     the model is asked for its next step — so this is the same process
     continuing, not a new prompt that only remembers the transcript.
     """
-    from src.auth_keys import resolve_api_key, resolve_llm_provider  # DH
-    from src.config import config  # Digital_Humanities
+    from src.llm import build_chat_client, resolve_llm_target  # DH
     from src.pipeline import _build_tool_map  # Digital_Humanities
     from src.tools import ALL_TOOL_DEFINITIONS, filter_tool_definitions  # DH
 
@@ -389,8 +590,22 @@ def _run_agent(payload: Dict[str, Any],
     message = payload.get("message", "").strip()
     if not message:
         return {"ok": False, "error": "Empty message."}
+    subagent_id = str(payload.get("subagent") or "").strip()
+    if subagent_id and not is_known_subagent(subagent_id):
+        return {
+            "ok": False,
+            "error": (f"Unknown sub-agent '{subagent_id}'. Use one of: "
+                      + ", ".join(
+                          item["agent_id"]
+                          for item in subagent_catalogue())),
+        }
+    subagent = resolve_subagent(subagent_id)
+    iteration_limit = (subagent.max_iterations if subagent is not None
+                       else MAX_TOOL_ITERATIONS)
     collector = collector or TelemetryCollector(
-        task_description=message)
+        task_description=message,
+        agent_id=(subagent.agent_id if subagent is not None
+                  else "talos-agent"))
     user_id = payload.get("user_id", "")
     history = payload.get("history", []) or []
 
@@ -404,6 +619,25 @@ def _run_agent(payload: Dict[str, Any],
     # context here keeps it visible to every tool in that thread too.
     corpus = payload.get("corpus") if isinstance(payload.get("corpus"), str) else ""
     ttl = payload.get("ttl") if isinstance(payload.get("ttl"), str) else ""
+    active_schema = str(payload.get("active_schema") or "").strip()
+    active_canvas = str(payload.get("active_canvas") or "").strip()
+    active_speeches_requested = payload.get("active_speeches")
+    active_speeches: List[str] = (
+        [str(item).strip() for item in active_speeches_requested
+         if str(item).strip()][:16]
+        if isinstance(active_speeches_requested, list) else [])
+    session_id = str(payload.get("session_id") or "").strip()[:80]
+    workbench_query = str(payload.get("query") or "").strip()[:2000]
+    workbench_scope = str(payload.get("scope") or "").strip()[:40]
+    active_speech_id = str(payload.get("active_speech_id") or "").strip()[:200]
+    selected_agents_requested = payload.get("selected_agent_ids")
+    selected_agent_ids: List[str] = (
+        [str(item).strip() for item in selected_agents_requested
+         if str(item).strip()][:16]
+        if isinstance(selected_agents_requested, list) else [])
+    entity_type_filter = str(
+        payload.get("entity_type_filter") or "").strip()[:40]
+    active_screen = str(payload.get("screen") or "").strip()[:8]
     context_token = set_agent_context(
         corpus=corpus[:_CONTEXT_CORPUS_MAX],
         ttl=ttl[:_CONTEXT_TTL_MAX],
@@ -418,6 +652,13 @@ def _run_agent(payload: Dict[str, Any],
             _agent_t0 -= max(0.0, resume.elapsed_seconds)
         tool_log: List[Dict[str, Any]] = (
             list(resume.tool_log) if resume is not None else [])
+        #: Structured navigation requests emitted by open_view. The stream's
+        #: final envelope carries them to the SPA, which owns the screen
+        #: state; a tool never changes the UI by itself.
+        ui_actions: List[Dict[str, Any]] = []
+        #: Exact tool results, kept for the deterministic grounding check at
+        #: the end of the run. Never sent to the provider again.
+        tool_records: List[ToolRecord] = []
         #: Ordered run trace mirroring the ``[agent]`` lines in the server log:
         #: each LLM call, each tool execution and the final reply, with
         #: timings. The SPA shows it in a collapsed telemetry panel.
@@ -443,42 +684,39 @@ def _run_agent(payload: Dict[str, Any],
                     "(context: corpus=%d chars, ttl=%d chars)",
                     message[:120], len(history), user_id, len(corpus), len(ttl))
 
-        provider = (resolve_llm_provider(user_id) or config.llm_provider
-                    or "deepseek")
-        model = config.llm_model or "deepseek-chat"
-        if provider == "hf" and model == "deepseek-chat":
-            model = "Qwen/Qwen2.5-72B-Instruct"
-        active_key = (
-            resolve_api_key(user_id, "HF_TOKEN") or config.llm_api_key
-            if provider == "hf"
-            else resolve_api_key(user_id, "DEEPSEEK_KEY") or config.llm_api_key
-        )
-        if not active_key:
-            error = ("No API key configured for the agent. Save a DeepSeek "
-                     "key in the Client Key Enclave (Screen 1) first.")
+        target = resolve_llm_target(user_id)
+        provider = target.provider
+        model = target.model
+        if not target.configured:
+            error = (f"No {target.key_label} configured for the agent. Save "
+                     "one in the Client Key Enclave (Screen 1) first.")
             collector.emit(TelemetryType.ERROR, "Agent unavailable",
                            {"error": error})
             collector.finish("failed")
             return _result(collector, ok=False, error=error, tool_calls=[],
                            telemetry=[])
 
-        import openai
-        client = openai.OpenAI(
-            api_key=active_key,
-            base_url=config.llm_base_url
-            or ("https://api-inference.huggingface.co/v1" if provider == "hf"
-                else "https://api.deepseek.com"),
-        )
+        client = build_chat_client(target)
 
-        tool_defs = (filter_tool_definitions(set()) or ALL_TOOL_DEFINITIONS) \
-            + TOOL_REGISTRY.get_definitions()
-        tool_map = _build_tool_map(set())
-        # The engine's writer is anchored to the shared output/ folder. In
-        # the Studio a run belongs to one project: keep the same tool
-        # contract but write inside the caller's sandbox, where the Files
-        # created list can report it and reveal can open its folder.
-        tool_map["write_file"] = build_write_file(
-            user_id, str(payload.get("project_id", "")).strip())
+        if subagent is not None:
+            # A specialist receives only its allowlist. The Digital
+            # Humanities pipeline tools are deliberately absent: an analyst
+            # turn is a bounded, read-mostly tool loop, not a platform
+            # mutation path.
+            tool_defs = filter_subagent_definitions(
+                TOOL_REGISTRY.get_definitions(), subagent.agent_id)
+            tool_map = {}
+        else:
+            tool_defs = (
+                filter_tool_definitions(set()) or ALL_TOOL_DEFINITIONS
+            ) + TOOL_REGISTRY.get_definitions()
+            tool_map = _build_tool_map(set())
+            # The engine's writer is anchored to the shared output/ folder.
+            # In the Studio a run belongs to one project: keep the same tool
+            # contract but write inside the caller's sandbox, where the Files
+            # created list can report it and reveal can open its folder.
+            tool_map["write_file"] = build_write_file(
+                user_id, str(payload.get("project_id", "")).strip())
 
         if saved_messages is not None:
             messages = [dict(item) for item in saved_messages]
@@ -491,8 +729,50 @@ def _run_agent(payload: Dict[str, Any],
                 "pending_tools": [call.get("name") for call in pending],
             })
         else:
-            messages = [{"role": "system", "content": get_agent_system_prompt()}]
-            for item in history[-8:]:
+            system_text = (subagent.system_prompt if subagent is not None
+                           else get_agent_system_prompt())
+            ui_context = []
+            if active_schema:
+                ui_context.append(f"- active saved schema: {active_schema}")
+            if active_canvas:
+                ui_context.append(f"- active Obsidian canvas: {active_canvas}")
+            if active_speeches:
+                ui_context.append(
+                    "- Screen-2 analyst working set (speech ids): "
+                    + ", ".join(active_speeches))
+            if workbench_query:
+                ui_context.append(f"- workbench query: {workbench_query}")
+            if workbench_scope:
+                ui_context.append(f"- workbench scope: {workbench_scope}")
+            if active_speech_id:
+                ui_context.append(
+                    f"- active transcript speech id: {active_speech_id}")
+            if selected_agent_ids:
+                ui_context.append(
+                    "- selected workbench agent ids: "
+                    + ", ".join(selected_agent_ids))
+            if entity_type_filter:
+                ui_context.append(
+                    f"- entity type filter: {entity_type_filter}")
+            if session_id:
+                ui_context.append(f"- main session id: {session_id}")
+            if active_screen:
+                ui_context.append(f"- active studio screen: {active_screen}")
+            if subagent is not None:
+                ui_context.append(
+                    f"- sub-agent: {subagent.agent_id} "
+                    f"({subagent.display_name}); reports to chat_gini")
+            if ui_context:
+                # Keep one system message: several providers (including the
+                # lab's vLLM chat template) require system content at the
+                # start and reject a second system turn.
+                system_text += (
+                    "\n\n## Current UI context\n"
+                    "Supplied by the Studio. Treat these as the user's "
+                    "current selections; verify paths with experiment tools "
+                    "before writing:\n" + "\n".join(ui_context))
+            messages = [{"role": "system", "content": system_text}]
+            for item in history[-HISTORY_MESSAGES:]:
                 role = item.get("role")
                 if role in ("user", "assistant") and item.get("content"):
                     messages.append({"role": role,
@@ -504,6 +784,8 @@ def _run_agent(payload: Dict[str, Any],
                 "history_turns": len(history),
                 "model": model,
                 "provider": provider,
+                "profile": target.profile,
+                "base_url": target.base_url,
             })
 
         def execute_tool(tool_call: _StreamedToolCall,
@@ -539,7 +821,10 @@ def _run_agent(payload: Dict[str, Any],
                     "arguments": _safe_arguments(args),
                 })
                 handler = tool_map.get(name)
-                if handler is None and name in TOOL_REGISTRY.names():
+                if (subagent is not None
+                        and name not in subagent.allowed_tools):
+                    handler = None
+                elif handler is None and name in TOOL_REGISTRY.names():
                     _project_id = payload.get("project_id", "")
 
                     def _call_registry_tool(**kwargs):
@@ -548,7 +833,13 @@ def _run_agent(payload: Dict[str, Any],
 
                     handler = _call_registry_tool
                 if handler is None:
-                    result, status = f"Unknown tool '{name}'.", "error"
+                    result, status = (
+                        (f"Tool '{name}' is not available to "
+                         f"{subagent.agent_id}; escalate to chat_gini."
+                         if subagent is not None
+                         and name not in subagent.allowed_tools
+                         else f"Unknown tool '{name}'."),
+                        "error")
                 else:
                     _tool_t0 = time.monotonic()
                     try:
@@ -574,6 +865,17 @@ def _run_agent(payload: Dict[str, Any],
                 parsed_result = json.loads(result)
             except (TypeError, ValueError):
                 parsed_result = None
+            if isinstance(parsed_result, dict):
+                action = parsed_result.get("ui_action")
+                if isinstance(action, dict):
+                    ui_actions.append(action)
+            tool_records.append(ToolRecord(
+                name=name,
+                status=status,
+                arguments=dict(args) if isinstance(args, dict) else {},
+                result=result,
+                parsed=parsed_result,
+            ))
             collector.emit(TelemetryType.TOOL_RESULT, name, {
                 "iteration": iteration,
                 "status": status,
@@ -608,6 +910,28 @@ def _run_agent(payload: Dict[str, Any],
                 "content": result,
             })
 
+        def ground(reply_text: str) -> Dict[str, Any]:
+            """Run the deterministic evidence check for one final reply."""
+            history_text = "\n".join(
+                str(item.get("content") or "")
+                for item in history[-HISTORY_MESSAGES:]
+                if isinstance(item, dict)
+            )
+            allowed_context = "\n".join(part for part in (
+                active_schema,
+                active_canvas,
+                corpus[:50_000],
+                ttl[:100_000],
+            ) if part)
+            return verify_agent_reply(
+                reply_text,
+                tool_records,
+                ui_actions,
+                user_message=message,
+                history=history_text,
+                ui_context=allowed_context,
+            )
+
         # The model had already requested these calls before the pause; they
         # belong to the interrupted step, so finish the batch before asking
         # the model for anything new.
@@ -622,12 +946,13 @@ def _run_agent(payload: Dict[str, Any],
         if pending:
             start_iteration = saved_iteration + 1
 
-        for _iteration in range(start_iteration, 9):
+        for _iteration in range(start_iteration, iteration_limit + 1):
             if pause_event is not None and pause_event.is_set():
                 return _paused_result(
                     collector, tool_log=tool_log, telemetry=telemetry,
                     started=_agent_t0, iteration=_iteration,
                     payload=payload, messages=messages)
+            _fit_tool_results(messages)
             kwargs: dict = {
                 "model": model,
                 "messages": messages,
@@ -690,9 +1015,11 @@ def _run_agent(payload: Dict[str, Any],
                     "tool_calls": len(tool_calls or []),
                 })
             # DeepSeek's reasoner exposes its chain-of-thought separately;
-            # chat models sometimes state a plan alongside their tool calls.
-            # Either is shown as a thought, never invented.
-            reasoning = getattr(response_message, "reasoning_content", None)
+            # vLLM serves Qwen 3.x under ``reasoning``; chat models sometimes
+            # state a plan alongside their tool calls.  Either is shown as a
+            # thought, never invented.
+            reasoning = (getattr(response_message, "reasoning_content", None)
+                         or getattr(response_message, "reasoning", None))
             if reasoning:
                 collector.emit(TelemetryType.THOUGHT, "Model reasoning",
                                {"text": reasoning})
@@ -716,10 +1043,13 @@ def _run_agent(payload: Dict[str, Any],
                     "tool_calls": len(tool_log),
                 })
                 collector.finish("completed")
+                reply_text = response_message.content or ""
                 return _result(
                     collector, ok=True,
-                    reply=response_message.content or "",
-                    tool_calls=tool_log, telemetry=telemetry)
+                    reply=reply_text,
+                    tool_calls=tool_log, telemetry=telemetry,
+                    ui_actions=ui_actions,
+                    grounding=ground(reply_text))
             messages.append(response_message.to_message())
             for call_index, tool_call in enumerate(tool_calls):
                 # A pause that arrived while the previous tool was running
@@ -739,17 +1069,21 @@ def _run_agent(payload: Dict[str, Any],
             "seconds": round(time.monotonic() - _agent_t0, 3),
         })
         collector.emit(TelemetryType.WARNING, "Iteration limit reached", {
-            "limit": 8,
+            "limit": iteration_limit,
             "seconds": round(time.monotonic() - _agent_t0, 3),
         })
         collector.finish("completed")
+        limit_reply = (
+            "(Stopped after the maximum number of tool iterations, "
+            "so this answer may be incomplete. For a composer "
+            "catalogue, ask me to prepare the collection — that "
+            "does the research and matching in one step.)")
         return _result(
             collector, ok=True,
-            reply=("(Stopped after the maximum number of tool iterations, "
-                   "so this answer may be incomplete. For a composer "
-                   "catalogue, ask me to prepare the collection — that "
-                   "does the research and matching in one step.)"),
-            tool_calls=tool_log, telemetry=telemetry)
+            reply=limit_reply,
+            tool_calls=tool_log, telemetry=telemetry,
+            ui_actions=ui_actions,
+            grounding=ground(limit_reply))
     finally:
         unbind_collector(telemetry_token)
         reset_agent_context(context_token)
@@ -809,9 +1143,10 @@ def _run_agent_recording_files(
 
 @router.post("/api/agent")
 def api_agent(payload: Dict[str, Any] = Body(...)):
-    """Conversational agent backed by the real DeepSeek API, with tool-calling
-    over the Digital_Humanities pipeline tool map (the same tools the
-    agentic synthesis loop uses) plus the studio ToolRegistry.
+    """Conversational agent backed by the configured OpenAI-compatible
+    provider (the lab's Qwen server by default), with tool-calling over the
+    Digital_Humanities pipeline tool map (the same tools the agentic
+    synthesis loop uses) plus the studio ToolRegistry.
 
     The response also carries the run's telemetry cell (``cell_id`` and
     ``events``) for clients that do not stream, and the files the run wrote
@@ -852,9 +1187,13 @@ def _stream_agent(payload: Dict[str, Any], *,
     if not message:
         return _final_only_stream({"ok": False, "error": "Empty message."})
 
+    requested_subagent = str(payload.get("subagent") or "").strip()
+    selected_subagent = resolve_subagent(requested_subagent)
     collector = TelemetryCollector(
         task_description=(resume.task_description if resume is not None
                           else message),
+        agent_id=(selected_subagent.agent_id if selected_subagent is not None
+                  else "talos-agent"),
         elapsed_offset=(resume.elapsed_seconds if resume is not None else 0.0))
     messages: queue.Queue = queue.Queue()
     collector.subscribe(lambda event: messages.put(("event", event)))
@@ -886,6 +1225,7 @@ def _stream_agent(payload: Dict[str, Any], *,
                 "type": "start",
                 "cell_id": collector.cell_id,
                 "agent_id": collector.trace.agent_name,
+                "subagent": requested_subagent or None,
                 "task_description": collector.trace.task_description,
                 "status": "running",
             }, ensure_ascii=False) + "\n"

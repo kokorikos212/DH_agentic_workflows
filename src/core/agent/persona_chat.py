@@ -18,6 +18,12 @@ agent subsystem already streams:
 
 Every rejection before the model call is a single ``final`` envelope on the
 same stream, so the browser has one parser and one place to show the error.
+
+Operator personas (``chat_gini`` or ``role: system_operator``) additionally
+receive the ``talos-operator`` MCP tools for the turn and a live health
+snapshot in the system prompt. They may chain up to 8 tool rounds; every
+other persona keeps the standard memory/peer tool set and never spawns the
+MCP server.
 """
 
 from __future__ import annotations
@@ -47,6 +53,22 @@ _USER_MESSAGE_CHARS = 8000
 #: tools, so a model that keeps wanting to consult still has to answer with
 #: what it already knows.
 _MAX_TOOL_ROUNDS = 4
+
+#: An operator persona may chain more rounds in one turn: inspect a file,
+#: edit it, run the focused tests, then read a failure. Ordinary
+#: parliamentary personas keep the tighter budget above.
+_OPERATOR_MAX_TOOL_ROUNDS = 8
+
+#: Agent ids and roles allowed to open the ``talos-operator`` MCP bridge.
+#: This is an authorization boundary — such an agent can edit repository
+#: files and run shell commands — so only trusted notes may declare it.
+_OPERATOR_AGENT_IDS = frozenset({"chat_gini"})
+_OPERATOR_ROLE = "system_operator"
+
+#: Keep one operator tool result from filling the model's context. The tool
+#: itself already bounds its output; this is the second, chat-side bound. A
+#: truncated result tells the model to read a narrower range or re-run.
+_OPERATOR_TOOL_OUTPUT_CHARS = 20_000
 
 #: The longest a paused stream may hold its worker. Nobody can keep a
 #: generation slot forever: after this budget the stream is released and the
@@ -177,6 +199,20 @@ def _error(agent_id: str, error: str) -> str:
         "agent_id": agent_id,
         "error": error,
     })
+
+
+def is_operator_agent(agent: Any) -> bool:
+    """True when *agent* may use the ``talos-operator`` MCP bridge.
+
+    ``chat_gini`` is the shipped operator card; ``role: system_operator``
+    lets another trusted card opt in explicitly. Every other persona —
+    parliamentary or otherwise — keeps the standard memory/peer tool set and
+    never spawns the MCP server.
+    """
+    if str(getattr(agent, "agent_id", "") or "") in _OPERATOR_AGENT_IDS:
+        return True
+    role = str(getattr(agent, "role", "") or "").strip().casefold()
+    return role == _OPERATOR_ROLE
 
 
 def _agent_message(message_id: str, direction: str, *, from_agent: str,
@@ -321,17 +357,18 @@ def resolve_chat_model(requested_model: str, *, user_id: str = "") -> str:
     user-scoped, exactly as it is for the client: a Hugging Face user's
     ``deepseek-chat`` must be mapped to a Hub model id, or the client would
     ask the Hub endpoint for a model it does not serve.
-    """
-    from src.auth_keys import resolve_llm_provider
-    from src.config import config
 
-    provider = (resolve_llm_provider(user_id) or config.llm_provider
-                or "deepseek")
-    model = (requested_model if requested_model not in ("", "default")
-             else (config.llm_model or "deepseek-chat"))
-    if provider == "hf" and model == "deepseek-chat":
-        model = "Qwen/Qwen2.5-72B-Instruct"
-    return model
+    A note written when ``deepseek-chat`` was the studio default follows the
+    configured default model once the studio is pointed at a different
+    endpoint (the lab's Qwen server, by default).  Explicit non-default
+    models — ``deepseek-reasoner`` and self-hosted ids — are sent verbatim.
+
+    Delegates to :func:`src.llm.resolve_llm_target`, the single resolution
+    seam shared with the agent loop, SPARQL assistant and experiment CLIs.
+    """
+    from src.llm import resolve_llm_target
+
+    return resolve_llm_target(user_id, requested_model).model
 
 
 def resolve_chat_client(
@@ -339,30 +376,19 @@ def resolve_chat_client(
     """Build an OpenAI-compatible client using the studio's saved settings.
 
     Mirrors the agent loop's provider/key resolution so a key saved in the
-    Client Key Enclave works identically in both surfaces.
+    Client Key Enclave works identically in both surfaces.  The endpoint and
+    model come from the active profile (the lab's Qwen server by default);
+    no vendor URL is forced, and any OpenAI-compatible model id is passed
+    through unchanged.
     """
-    from src.auth_keys import resolve_api_key, resolve_llm_provider
-    from src.config import config
+    from src.llm import build_chat_client, resolve_llm_target
 
-    provider = (resolve_llm_provider(user_id) or config.llm_provider
-                or "deepseek")
-    model = resolve_chat_model(requested_model, user_id=user_id)
-    key_name = "HF_TOKEN" if provider == "hf" else "DEEPSEEK_KEY"
-    active_key = resolve_api_key(user_id, key_name) or config.llm_api_key
-    if not active_key:
+    target = resolve_llm_target(user_id, requested_model)
+    if not target.configured:
         raise PersonaUnavailable(
-            "No API key configured for this agent. Save a "
-            f"{'Hugging Face token' if provider == 'hf' else 'DeepSeek key'} "
-            "in the Client Key Enclave (Screen 1) first.")
-
-    import openai
-    client = openai.OpenAI(
-        api_key=active_key,
-        base_url=config.llm_base_url
-        or ("https://api-inference.huggingface.co/v1" if provider == "hf"
-            else "https://api.deepseek.com"),
-    )
-    return client, model
+            f"No {target.key_label} configured for this agent. Save one in "
+            "the Client Key Enclave (Screen 1) first.")
+    return build_chat_client(target), target.model
 
 
 def stream_canvas_agent_response(*, user_id: str, project_id: str,
@@ -421,8 +447,14 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
         yield _error(agent_id, f"Vault path '{vault_path}' not found.")
         return
 
-    # One parse answers both questions: who is speaking, and whom may they
-    # message. A peer without a persona cannot answer, so it is not offered.
+    # The vault parse answers who is speaking and whom they may message.
+    # The canonical library is overlaid so a card's prompt is the one on
+    # disk, but the *peer roster* is the project's own cast: the
+    # library can hold the whole persona catalog (hundreds of cards), and
+    # repeating that roster inside the peer tool schema would consume the
+    # model's entire context window before the first message.
+    project_ids = {
+        agent.agent_id for agent in load_agents(vault_path)}
     agents = load_agents(vault_path, user_id=user_id)
     caller = next((agent for agent in agents
                    if agent.agent_id == agent_id), None)
@@ -439,6 +471,7 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
         return
     peers = [agent for agent in agents
              if agent.agent_id != caller.agent_id
+             and agent.agent_id in project_ids
              and agent.system_prompt.strip()]
 
     try:
@@ -467,11 +500,10 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
         tool_schemas.append(build_peer_tool(peers))
     if memory_turn.tool_available:
         tool_schemas.append(build_bound_memory_tool())
-    tools = tool_schemas or None
 
-    messages = build_messages(memory_turn.prompt, history or [], message)
     run_id = uuid.uuid4().hex
     gate = register_run(run_id)
+    operator_bridge: Optional[Any] = None
 
     parts: List[str] = []
     peer_calls = 0
@@ -479,6 +511,37 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
     memory_traces: List[Dict[str, Any]] = [trace]
     round_index = 0
     try:
+        system_prompt = memory_turn.prompt
+        if is_operator_agent(caller):
+            # Open the bridge only after the caller is known to be an
+            # operator. A parliamentary persona never reaches this branch,
+            # so its tool list and model requests stay exactly as before.
+            try:
+                from .mcp_bridge import SyncMcpOperatorBridge
+
+                bridge = SyncMcpOperatorBridge()
+                bridge.open()
+            except Exception as exc:  # noqa: BLE001 — report, do not crash
+                logger.warning("[operator] bridge unavailable for %s: %s",
+                               caller.agent_id, exc)
+                yield _error(
+                    caller.agent_id,
+                    f"Operator tool bridge failed to start: {exc}")
+                return
+            operator_bridge = bridge
+            tool_schemas.extend(bridge.tools)
+            health = (bridge.health_text or "").strip()
+            if health:
+                system_prompt = (
+                    system_prompt.rstrip()
+                    + "\n\n[OPERATOR ENVIRONMENT — live]\n" + health)
+
+        tools = tool_schemas or None
+        max_tool_rounds = (
+            _OPERATOR_MAX_TOOL_ROUNDS if operator_bridge is not None
+            else _MAX_TOOL_ROUNDS)
+        messages = build_messages(system_prompt, history or [], message)
+
         yield _envelope({
             "type": "start",
             "run_id": run_id,
@@ -504,7 +567,8 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
         while True:
             # The last permitted request is made without tools, so a model
             # that keeps wanting to consult cannot extend the turn forever.
-            allow_tools = tools is not None and round_index < _MAX_TOOL_ROUNDS
+            allow_tools = (tools is not None
+                           and round_index < max_tool_rounds)
             round_index += 1
 
             # Stop is checked before starting another generation. Pause is
@@ -670,6 +734,31 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
                     messages.append(_tool_result(call_id, result))
                     continue
 
+                if operator_bridge is not None and operator_bridge.handles(
+                        name):
+                    try:
+                        output = operator_bridge.call_tool(
+                            name, entry["function"]["arguments"])
+                    except Exception as exc:  # noqa: BLE001 — tool errors answer
+                        logger.warning("[operator] %s failed: %s", name, exc)
+                        messages.append(_tool_result(call_id, {
+                            "ok": False,
+                            "tool": name,
+                            "error": f"{name} failed: {exc}",
+                        }))
+                    else:
+                        if len(output) > _OPERATOR_TOOL_OUTPUT_CHARS:
+                            output = (
+                                output[:_OPERATOR_TOOL_OUTPUT_CHARS]
+                                + "\n... [operator tool output truncated; "
+                                  "read a narrower range or re-run]")
+                        messages.append(_tool_result(call_id, {
+                            "ok": True,
+                            "tool": name,
+                            "output": output,
+                        }))
+                    continue
+
                 target_id = ""
                 text = ""
                 error = ""
@@ -782,6 +871,12 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
             "memory": memory_traces,
         })
     finally:
+        if operator_bridge is not None:
+            try:
+                operator_bridge.close()
+            except Exception:  # noqa: BLE001 — cleanup must not mask the turn
+                logger.warning("[operator] bridge close failed",
+                               exc_info=True)
         # Releasing wakes a stream that is being torn down while paused, and
         # makes a late pause request report ``not-running``.
         release_run(run_id)

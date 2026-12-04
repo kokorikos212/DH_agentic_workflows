@@ -32,6 +32,7 @@ from .compiler import APOPSIS_PAYLOAD_NAME, compile_apopsis_bundle
 from .local import ASPECTS, LocalApopsisEngine, LocalApopsisServer
 
 METRICS_NAME = "conversation_metrics.ttl"
+SNAPSHOT_NAME = "apopsis_snapshot.json"
 
 #: A per-turn sync must not let one slow host hold the deliberation stream.
 #: The final settle is allowed the configured timeout; per-turn calls are not.
@@ -238,6 +239,8 @@ class LiveApopsisSession:
             snapshot = self._snapshot(
                 payload=payload, analysis=analysis, metrics=metrics,
                 receipt=receipt, warnings=warnings)
+            self._write_snapshot(
+                snapshot, run_id=run_id, status=status)
             return {
                 "type": "apopsis",
                 "run_id": run_id,
@@ -261,6 +264,55 @@ class LiveApopsisSession:
                 "snapshot": _empty_snapshot(str(exc)),
                 "warnings": sorted(set(warnings)),
             }
+
+    def snapshot_from_artifacts(self) -> Optional[Mapping[str, Any]]:
+        """Build and persist the snapshot from a finished run's artifacts.
+
+        Live scoring writes the snapshot as it goes. A run whose live scoring
+        was off, or an older run that predates snapshot persistence, still has
+        the canonical payload, the local analysis and the discourse metrics in
+        its folder; this method uses the same local path to materialise the
+        snapshot on first read. It never submits to a remote host.
+        """
+        if self.run_dir is None or self._closed:
+            return None
+        warnings: List[str] = []
+        payload = self._read_payload()
+        if payload is None or not payload.get("positions"):
+            payload = self._compile(warnings)
+        if payload is None or not payload.get("positions"):
+            return None
+        analysis = self._engine.score(payload)
+        metrics, metric_warnings = self._metrics()
+        warnings.extend(
+            self._sanitize_text(str(item))
+            for item in payload.get("warnings") or ())
+        warnings.extend(metric_warnings)
+        warnings.extend(
+            self._sanitize_text(str(item))
+            for item in analysis.get("warnings") or ())
+        receipt = self._read_receipt()
+        if receipt is not None:
+            warnings.extend(
+                self._sanitize_text(str(item))
+                for item in receipt.warnings)
+
+        # This is always the local analysis, even when the environment names
+        # a remote host: backfill must not drop a score merely because the
+        # remote did not return one.
+        previous_source = self.source
+        self.source = "local"
+        try:
+            snapshot = self._snapshot(
+                payload=payload, analysis=analysis, metrics=metrics,
+                receipt=receipt, warnings=warnings)
+        finally:
+            self.source = previous_source
+        run_id = str(payload.get("run_id") or "")
+        status = receipt.status if receipt is not None else "scored"
+        self._write_snapshot(snapshot, run_id=run_id, status=status,
+                             source="local")
+        return snapshot
 
     def close(self) -> None:
         """Stop the local loopback server, if this session started one."""
@@ -365,6 +417,20 @@ class LiveApopsisSession:
             return {}
         return data if isinstance(data, Mapping) else {}
 
+    def _read_payload(self) -> Optional[Mapping[str, Any]]:
+        """The saved canonical payload, when the run already has one.
+
+        Backfill prefers it over recompiling so a read does not rewrite an
+        artifact the run already produced; an absent or unusable payload
+        falls through to the compiler.
+        """
+        path = self.run_dir / APOPSIS_PAYLOAD_NAME
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return data if isinstance(data, Mapping) else None
+
     def _metrics(self):
         warnings: List[str] = []
         try:
@@ -400,6 +466,38 @@ class LiveApopsisSession:
         if not report.get("ok"):
             warnings.append("discourse metric presets returned no rows yet")
         return metrics, warnings
+
+    def _write_snapshot(
+        self, snapshot: Mapping[str, Any], *,
+        run_id: str,
+        status: str,
+        source: Optional[str] = None,
+    ) -> None:
+        """Atomically persist the browser snapshot beside the run artifacts.
+
+        Writing is best-effort: a read-only folder or a race with the engine
+        must not turn a scored turn into a failed one.
+        """
+        if self.run_dir is None:
+            return
+        document = dict(snapshot)
+        document["run_id"] = run_id
+        document["source"] = source or self.source
+        document["status"] = status
+        path = self.run_dir / SNAPSHOT_NAME
+        temporary = path.with_name(f".{path.name}.tmp")
+        try:
+            temporary.write_text(
+                json.dumps(
+                    document, indent=2, sort_keys=True,
+                    ensure_ascii=False) + "\n",
+                encoding="utf-8")
+            os.replace(temporary, path)
+        except OSError:
+            try:
+                temporary.unlink()
+            except OSError:
+                pass
 
     def _snapshot(
         self, *, payload: Mapping[str, Any], analysis: Mapping[str, Any],
@@ -499,6 +597,7 @@ class LiveApopsisSession:
             "scored_positions": len(acceptance_values),
             "unmatched": list(scores_data.get("unmatched") or ()),
             "artifacts": artifacts,
+            "warnings": sorted(set(warnings)),
         }
 
     def _read_run(self) -> Mapping[str, Any]:

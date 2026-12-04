@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import {
   Shield,
+  ShieldAlert,
   Key,
   FolderTree,
   FileText,
@@ -65,10 +66,12 @@ import {
 import {
   api,
   AgentCreatedFile,
+  AgentGrounding,
   AgentTelemetryEntry,
   AgentTelemetryEvent,
   AgentTelemetryType,
   AgentToolCallResult,
+  AgentUiAction,
   ChannelJobResult,
   DiscourseGenre,
   HealthReport,
@@ -76,9 +79,13 @@ import {
   JobSnapshot,
   ProcessedVideo,
   SparqlAssistantExample,
-  SparqlAssistantResponse
+  SparqlAssistantResponse,
+  StudioHandoff,
+  WorkbenchScope,
 } from './api';
+import { STATIC_DEMO } from './apiConfig';
 import LoggingPage from './components/LoggingPage';
+import IngestionSearchTabs from './components/IngestionSearchTabs';
 import WorkflowStudio from './components/WorkflowStudio';
 import {
   TYPE_COLOR_MAP,
@@ -171,6 +178,41 @@ interface AgentMessage {
   totalDurationMs?: number;
   apiKeyUsed?: string;
   providerUsed?: string;
+  grounding?: AgentGrounding;
+}
+
+interface WorkbenchAgentContext {
+  query: string;
+  scope: WorkbenchScope;
+  active_speech_id: string;
+  selected_agent_ids: string[];
+  entity_type_filter: string;
+  speech_count: number;
+  speaker_count: number;
+}
+
+const EMPTY_WORKBENCH_CONTEXT: WorkbenchAgentContext = {
+  query: '',
+  scope: 'hybrid',
+  active_speech_id: '',
+  selected_agent_ids: [],
+  entity_type_filter: 'ALL',
+  speech_count: 0,
+  speaker_count: 0,
+};
+
+const GINI_SESSION_KEY = 'talos.gini.mainSession.v1';
+
+function loadGiniSessionId(): string {
+  try {
+    const existing = window.localStorage.getItem(GINI_SESSION_KEY);
+    if (existing) return existing;
+    const created = `main-${crypto.randomUUID()}`;
+    window.localStorage.setItem(GINI_SESSION_KEY, created);
+    return created;
+  } catch {
+    return `main-${Date.now()}`;
+  }
 }
 
 const GENRE_LABELS: Record<DiscourseGenre, string> = {
@@ -1122,10 +1164,15 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isTerminalFullscreen]);
 
-  // Persistent Agentic Terminal State (Global context across all page views)
+  // Floating Agentic Terminal (global context across all screens). It is
+  // opened from the header button or the bottom-right launcher and does not
+  // reserve page height.
   const [isAgentOpen, setIsAgentOpen] = useState<boolean>(false);
-  const [isAgentMinimized, setIsAgentMinimized] = useState<boolean>(false);
   const [isAgentMaximized, setIsAgentMaximized] = useState<boolean>(false);
+  const [giniSessionId] = useState<string>(loadGiniSessionId);
+  const [workbenchContext, setWorkbenchContext] = useState<WorkbenchAgentContext>(
+    EMPTY_WORKBENCH_CONTEXT);
+  const [studioHandoff, setStudioHandoff] = useState<StudioHandoff | null>(null);
   const [agentInput, setAgentInput] = useState<string>('');
   const [isAgentThinking, setIsAgentThinking] = useState<boolean>(false);
   // The red button's intermediate state: the pause reached the server and the
@@ -1191,13 +1238,46 @@ export default function App() {
     height: document.documentElement.clientHeight || window.innerHeight
   });
 
+  // The latest navigation request from the agent. App owns the active screen;
+  // WorkflowStudio consumes the action through the sequenced prop below.
+  const [workflowAgentAction, setWorkflowAgentAction] = useState<{
+    seq: number;
+    action: AgentUiAction;
+  } | null>(null);
+  const workflowAgentActionSeqRef = useRef(0);
+  const [agentExperimentContext, setAgentExperimentContext] = useState<{
+    active_schema?: string;
+    active_canvas?: string;
+  }>({});
+
+  // The Studio owns the canvas selection; leaving the screen makes that
+  // context stale, so the agent must not keep citing it elsewhere.
+  useEffect(() => {
+    if (activeScreen !== 4) setAgentExperimentContext({});
+  }, [activeScreen]);
+
+  const applyAgentUiActions = (actions?: AgentUiAction[]) => {
+    for (const action of actions ?? []) {
+      if (action.kind === 'screen') {
+        setActiveScreen(action.screen);
+        continue;
+      }
+      setActiveScreen(4);
+      workflowAgentActionSeqRef.current += 1;
+      setWorkflowAgentAction({
+        seq: workflowAgentActionSeqRef.current,
+        action,
+      });
+    }
+  };
+
   const [agentMessages, setAgentMessages] = useState<AgentMessage[]>([
     {
       id: 'agent-welcome',
       role: 'agent',
       timestamp: 'Online',
-      content: `Greetings! I am your Talos Agentic Terminal, embedded directly into your active workspace.\n\nI have programmatic access to project files, multimodal ingestion pipelines, and SPARQL analytics—executing actions using your authenticated API enclave keys.\n\n**Common Commands:**\n• *"Create a file named debate_summary.ttl"*\n• *"Delete transcript_session_01.md"*\n• *"Ingest https://www.youtube.com/watch?v=parliament-live"*\n• *"List project files"* or *"Status"*\n\nHow can I assist your deliberation analysis?`,
-      providerUsed: 'DeepSeek Chat (V3)'
+      content: `Greetings! I am your Talos Agentic Terminal, embedded directly into your active workspace.\n\nI can inspect project files, plan and author experiments, navigate the Studio, clean up redundant experiment artifacts, and run the platform's ingestion, RAG and SPARQL tools.\n\n**Common Commands:**\n• *"Review my experiments and list failed or redundant runs"*\n• *"Create a scenario for real_test1 about ..."*\n• *"Open the experiment Reports tab"*\n• *"Move scale_free-5d3fc096 to trash"*\n• *"Ingest https://www.youtube.com/watch?v=parliament-live"*\n\nHow can I assist your deliberation analysis?`,
+      providerUsed: 'Configured model'
     }
   ]);
 
@@ -1209,10 +1289,10 @@ export default function App() {
   const collectionPollToken = useRef(0);
 
   useEffect(() => {
-    if (isAgentOpen && !isAgentMinimized) {
+    if (isAgentOpen) {
       agentMessagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [agentMessages, isAgentOpen, isAgentMinimized, isAgentThinking]);
+  }, [agentMessages, isAgentOpen, isAgentThinking]);
 
   // The composer is a textarea so Shift+Enter can add a line; grow it with
   // the draft up to a cap, then scroll, and shrink it again after sending.
@@ -1221,7 +1301,7 @@ export default function App() {
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
-  }, [agentInput, isAgentOpen, isAgentMinimized]);
+  }, [agentInput, isAgentOpen]);
 
   // Drag the floating terminal by its header. Buttons in the header keep
   // their own clicks; pointer capture keeps the drag alive when the cursor
@@ -1470,7 +1550,10 @@ export default function App() {
     try {
       // Real DeepSeek agent with the Digital_Humanities pipeline tool map
       // (tagging, triples, conversation analysis, writer, graphs, Obsidian)
-      const history = agentMessages.slice(-8).map(m => ({
+      // Keep the model's context deliberately small: the current message
+      // plus the two immediately previous messages. Durable project state
+      // comes from tools and the active UI context, not the chat transcript.
+      const history = agentMessages.slice(-2).map(m => ({
         role: m.role === 'user' ? 'user' : 'assistant',
         content: m.content
       }));
@@ -1482,6 +1565,15 @@ export default function App() {
         {
           corpus: corpusBuffer.slice(0, AGENT_CORPUS_MAX),
           ttl: activeTtl,
+          ...agentExperimentContext,
+          ...(activeScreen === 2 ? { subagent: 'gini_chat_analyst' } : {}),
+          session_id: giniSessionId,
+          screen: activeScreen,
+          query: workbenchContext.query,
+          scope: workbenchContext.scope,
+          active_speech_id: workbenchContext.active_speech_id,
+          selected_agent_ids: workbenchContext.selected_agent_ids,
+          entity_type_filter: workbenchContext.entity_type_filter,
         },
         {
           onStart: start => {
@@ -1524,8 +1616,10 @@ export default function App() {
         files: res.files ?? [],
         filesTotal: res.files_total ?? res.files?.length ?? 0,
         filesTruncated: res.files_truncated ?? false,
+        grounding: res.grounding,
         ...(finalEvents ? { events: finalEvents } : {}),
       });
+      applyAgentUiActions(res.ui_actions);
       if (wasPaused) {
         // The server checkpointed the loop; offer to re-enter it.
         if (res.cell_id) {
@@ -1679,7 +1773,9 @@ export default function App() {
         files: mergedFiles,
         filesTotal: Math.max(mergedFiles.length, mergedTotal),
         filesTruncated: mergedTruncated,
+        grounding: res.grounding,
       });
+      applyAgentUiActions(res.ui_actions);
       if (wasPaused) {
         setPausedAgentRun({
           replyId,
@@ -2565,11 +2661,20 @@ export default function App() {
     telemetryLine('In-memory rdflib SPARQL execution layer active.'),
     telemetryLine('Namespace Color Tokens: ibis:Issue(#F59E0B), ibis:Position(#10B981), ibis:rebuts(#EF4444), skos:Concept(#8B5CF6), schema:Person(#0EA5E9), schema:Organization(#14B8A6), aif:supports/ibis:endorses(#10B981).')
   ]);
-  const [isTelemetryOpen, setIsTelemetryOpen] = useState<boolean>(true);
+  // The global dock starts rolled up; the footer bar opens it on any screen.
+  const [isTelemetryOpen, setIsTelemetryOpen] = useState<boolean>(false);
+  const telemetryDockRef = useRef<HTMLDivElement | null>(null);
 
   const addLog = (msg: string, level: LogLevel = 'info') => {
     setTelemetryLogs(prev => [...prev.slice(-30), telemetryLine(msg, level)]);
   };
+
+  // A dock that is open should follow the newest line without stealing focus.
+  useEffect(() => {
+    if (!isTelemetryOpen) return;
+    const dock = telemetryDockRef.current;
+    if (dock) dock.scrollTop = dock.scrollHeight;
+  }, [isTelemetryOpen, telemetryLogs]);
 
   // Listen for Vis.js messages from iframe
   useEffect(() => {
@@ -3319,10 +3424,495 @@ export default function App() {
     );
   }
 
+  const renderIngestionDeck = () => (
+            <div className="bg-gradient-to-r from-slate-900 via-slate-900 to-emerald-800/60 p-5 rounded-2xl border border-slate-800 space-y-4">
+              <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div>
+                  <h1 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
+                    <Radio className="w-5 h-5 text-emerald-400" />
+                    Ingestion
+                  </h1>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Download and transcribe YouTube or stream audio, upload speech and
+                    transcripts, OCR document scans, and harvest channels. Completed
+                    transcripts are staged for the Studio.
+                  </p>
+                </div>
+
+                {/* Segmented Control Switcher */}
+                <div className="flex bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs font-medium shrink-0">
+                  <button
+                    onClick={() => setIngestMode('video')}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
+                      ingestMode === 'video' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <Tv className="w-3.5 h-3.5" />
+                    <span> Video / Stream Feed</span>
+                  </button>
+
+                  <button
+                    onClick={() => setIngestMode('audio')}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
+                      ingestMode === 'audio' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <Mic className="w-3.5 h-3.5" />
+                    <span> Audio Speech</span>
+                  </button>
+
+                  <button
+                    onClick={() => setIngestMode('scan')}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
+                      ingestMode === 'scan' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    <span> Document / PDF Scan</span>
+                  </button>
+
+                  <button
+                    onClick={() => setIngestMode('channel')}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
+                      ingestMode === 'channel' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <FolderTree className="w-3.5 h-3.5" />
+                    <span>🌐 Channel Harvest</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Below Mode Selector: Upload File for Transcription Toolbar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-950/80 border border-slate-800/80 px-4 py-3 rounded-xl">
+                <div className="flex items-center gap-2.5 text-xs text-slate-300">
+                  <FileAudio className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <div>
+                    <span className="font-semibold text-white">Speech, Scan & Transcript Ingestion: </span>
+                    <span className="text-slate-400">Upload audio (.mp3, .wav, .m4a) or text transcripts (.txt, .md, .vtt) for Whisper ASR, or document scans and PDFs (.png, .jpg, .pdf) for VLM OCR. The matching panel opens automatically.</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  {uploadedFile && (
+                    <div className="flex items-center gap-1.5 bg-slate-900 border border-slate-800 px-2.5 py-1 rounded-lg text-xs font-mono text-slate-300">
+                      <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+                      <span className="truncate max-w-[160px] text-white font-medium">{uploadedFile.name}</span>
+                      <span className="text-slate-500 text-[11px]">({uploadedFile.size})</span>
+                      <button
+                        onClick={() => {
+                          setUploadedFile(null);
+                          addLog('Removed staged upload file.');
+                        }}
+                        className="text-slate-500 hover:text-slate-300 p-0.5 rounded ml-1"
+                        title="Remove file"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
+
+                  <button
+                    id="btn-upload-file-transcription-below-mode"
+                    onClick={() => {
+                      // The panel is chosen by handleFileUpload once the file is
+                      // known — switching here would force audio on every pick.
+                      setTimeout(() => audioFileInputRef.current?.click(), 50);
+                    }}
+                    className={`${GREEN_ACTION} active:scale-95 text-xs font-semibold px-4 py-2 rounded-xl flex items-center gap-2 cursor-pointer`}
+                    title="Upload audio, text transcript, scan or PDF for transcription"
+                  >
+                    <Upload className="w-4 h-4" />
+                    <span>Upload File for Transcription</span>
+                  </button>
+
+                  <button
+                    id="btn-ingestion-agentic-terminal"
+                    type="button"
+                    onClick={() => {
+                      setIsAgentOpen(true);
+                      setAgentInput('Ingest link: https://www.youtube.com/watch?v=parliament-assembly-live');
+                      setTimeout(() => agentInputRef.current?.focus(), 50);
+                    }}
+                    className="bg-slate-900 hover:bg-slate-800 active:scale-95 border border-amber-400/60 hover:border-amber-400 text-amber-300 text-xs font-semibold px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all cursor-pointer shadow-sm"
+                    title="Ask Agent to Ingest via Link or Stream"
+                  >
+                    <div className="w-4 h-4 rounded-full border border-amber-400 bg-amber-500/20 flex items-center justify-center shrink-0">
+                      <Star className="w-2.5 h-2.5 text-amber-400 fill-amber-400" />
+                    </div>
+                    <span>Agent Link Ingestion</span>
+                  </button>
+
+                  {/* Hidden File Input */}
+                  <input
+                    ref={audioFileInputRef}
+                    id="audio-file-transcription-input"
+                    type="file"
+                    accept="audio/*,video/*,image/*,.mp3,.wav,.m4a,.ogg,.flac,.aac,.webm,.txt,.md,.json,.vtt,.srt,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,.pdf"
+                    onChange={e => {
+                      if (e.target.files && e.target.files.length > 0) {
+                        handleFileUpload(e.target.files[0]);
+                      }
+                    }}
+                    className="hidden"
+                  />
+                </div>
+              </div>
+
+              {/* Mode Controls */}
+              <div className="bg-slate-950 p-4 rounded-xl border border-slate-800/80">
+                {ingestMode === 'video' && (
+                  <div className="flex flex-col md:flex-row gap-3">
+                    <div className="flex-1">
+                      <label className="text-xs text-slate-400 block mb-1">YouTube URL or Video ID (AudioDownloader queue)</label>
+                      <input
+                        type="text"
+                        value={streamUrl}
+                        onChange={e => setStreamUrl(e.target.value)}
+                        placeholder="https://www.youtube.com/watch?v=... or dQw4w9WgXcQ"
+                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                      />
+                    </div>
+                    <div className="w-32">
+                      <label className="text-xs text-slate-400 block mb-1">Format</label>
+                      <select
+                        value={streamFormat}
+                        onChange={e => setStreamFormat(e.target.value)}
+                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white"
+                      >
+                        <option value="mp3">MP3 Audio</option>
+                        <option value="wav">WAV Lossless</option>
+                      </select>
+                    </div>
+                    <div className="flex items-end">
+                      <button
+                        onClick={handleRunIngestion}
+                        disabled={isHarvesting}
+                        className={`${GREEN_ACTION} disabled:opacity-50 text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-1.5`}
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Harvest Stream</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {ingestMode === 'channel' && (
+                  <div className="flex flex-col md:flex-row gap-3">
+                    <div className="flex-1">
+                      <label className="text-xs text-slate-400 block mb-1">YouTube Channel URL, @handle or UC id</label>
+                      <input
+                        type="text"
+                        value={channelInput}
+                        onChange={e => setChannelInput(e.target.value)}
+                        placeholder="https://www.youtube.com/@channel or UCxxxxxxxxxxxxxxxxxxxxxx"
+                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                      />
+                      <span className="text-[10px] text-slate-500 block mt-1">
+                        Registers the channel + every video in the project SQL DB (databases/), then runs the full pipeline on the first N videos.
+                      </span>
+                    </div>
+                    <div className="w-28">
+                      <label className="text-xs text-slate-400 block mb-1">Pipeline Videos (0 = all)</label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={channelMaxVideos > 0 ? channelMaxVideos : ''}
+                        onChange={e => setChannelMaxVideos(Number(e.target.value) || 0)}
+                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                      />
+                    </div>
+                    <div className="flex items-end">
+                      <button
+                        onClick={handleRunIngestion}
+                        disabled={isHarvesting}
+                        className={`${GREEN_ACTION} disabled:opacity-50 text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-1.5`}
+                      >
+                        <FolderTree className="w-3.5 h-3.5" />
+                        <span>Register Channel & Run Pipeline</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Staging dropzone — shared by the Audio and Scan panels, which
+                    differ only in the engine that consumes the same staged file,
+                    so it lives outside both and follows the file type instead. */}
+                {(ingestMode === 'audio' || ingestMode === 'scan') && (
+                    <div
+                      id="file-upload-dropzone"
+                      onDragOver={handleDragOver}
+                      onDragLeave={handleDragLeave}
+                      onDrop={handleDrop}
+                      className={`border-2 border-dashed rounded-xl p-4 transition-all ${
+                        isDraggingFile
+                          ? 'border-emerald-500 bg-emerald-950/40 text-emerald-200'
+                          : 'border-slate-800 hover:border-slate-700 bg-slate-950/60'
+                      }`}
+                    >
+                      {uploadedFile ? (
+                        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 bg-slate-900/90 border border-slate-800 rounded-lg p-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="p-2 bg-indigo-950/80 border border-indigo-800/60 rounded-lg text-indigo-400">
+                              {stagedIsScan ? <Camera className="w-5 h-5" /> : <FileAudio className="w-5 h-5" />}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-medium text-white truncate max-w-xs">{uploadedFile.name}</span>
+                                <span className="text-[10px] bg-indigo-900/60 text-indigo-300 px-2 py-0.5 rounded-full font-mono">
+                                  {uploadedFile.size}
+                                </span>
+                                <span className="text-[10px] bg-emerald-950 text-emerald-400 border border-emerald-800/60 px-2 py-0.5 rounded-full font-medium">
+                                  {stagedEngineLabel}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-400 mt-0.5">
+                                {stagedIsScan
+                                  ? 'Ready for VLM document OCR — extracted text feeds the corpus buffer'
+                                  : 'Ready to transcribe with speech diarization & timestamping'}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 w-full md:w-auto justify-end">
+                            {uploadedFile.url && (stagedIsScan ? (
+                              <img
+                                src={uploadedFile.url}
+                                alt={uploadedFile.name}
+                                className="h-12 max-w-[120px] rounded border border-slate-700 object-cover"
+                              />
+                            ) : (
+                              <audio controls className="h-7 max-w-[200px]" src={uploadedFile.url}>
+                                Your browser does not support the audio element.
+                              </audio>
+                            ))}
+                            <button
+                              id="btn-replace-upload-file"
+                              onClick={() => audioFileInputRef.current?.click()}
+                              className="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs px-2.5 py-1.5 rounded-lg flex items-center gap-1"
+                            >
+                              <Upload className="w-3 h-3" />
+                              <span>Change</span>
+                            </button>
+                            <button
+                              id="btn-remove-upload-file"
+                              onClick={() => setUploadedFile(null)}
+                              className="bg-slate-800 hover:bg-red-900/60 text-slate-400 hover:text-red-200 text-xs p-1.5 rounded-lg"
+                              title="Remove file"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col items-center justify-center py-4 text-center">
+                          <UploadCloud className="w-8 h-8 text-emerald-400 mb-2" />
+                          <p className="text-xs font-medium text-slate-300">
+                            Drag & drop a document scan, PDF, audio recording or transcript file here
+                          </p>
+                          <p className="text-[11px] text-slate-500 mt-0.5 mb-3">
+                            MP3, WAV, M4A, OGG, FLAC, WebM, TXT/MD — or PNG, JPG, WebP, TIFF, PDF for document OCR
+                          </p>
+                          <button
+                            id="btn-upload-file-transcription"
+                            onClick={() => audioFileInputRef.current?.click()}
+                            className={`${GREEN_ACTION} text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-2`}
+                          >
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>Upload File for Transcription</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                )}
+
+                {ingestMode === 'audio' && (
+                  <div className="space-y-4">
+                    {/* Pre-loaded Sandboxed Audio Samples */}
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="text-[11px] text-slate-400">Sample recordings:</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUploadedFile({
+                            name: 'assembly_audio_ex.mp3',
+                            size: '3.4 MB',
+                            type: 'audio/mpeg'
+                          });
+                          addLog('Loaded sample: assembly_audio_ex.mp3 staged for Whisper ASR.');
+                        }}
+                        className={`px-2.5 py-1 rounded-md text-[11px] border font-mono transition-all ${
+                          uploadedFile?.name === 'assembly_audio_ex.mp3'
+                            ? 'bg-emerald-900/50 border-emerald-500 text-emerald-200'
+                            : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        assembly_audio_ex.mp3 (3.4 MB)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUploadedFile({
+                            name: 'parliament_debate_session_04.wav',
+                            size: '8.1 MB',
+                            type: 'audio/wav'
+                          });
+                          addLog('Loaded sample: parliament_debate_session_04.wav staged for Whisper ASR.');
+                        }}
+                        className={`px-2.5 py-1 rounded-md text-[11px] border font-mono transition-all ${
+                          uploadedFile?.name === 'parliament_debate_session_04.wav'
+                            ? 'bg-emerald-900/50 border-emerald-500 text-emerald-200'
+                            : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        parliament_debate_session_04.wav (8.1 MB)
+                      </button>
+                    </div>
+
+                    {/* Pipeline Configuration and Trigger */}
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+                      <div>
+                        <label className="text-xs text-slate-400 block mb-1">Language</label>
+                        <select
+                          value={audioLanguage}
+                          onChange={e => setAudioLanguage(e.target.value)}
+                          className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white"
+                        >
+                          <option value="Greek">Greek (el - Parliamentary)</option>
+                          <option value="English">English (en)</option>
+                          <option value="Czech">Czech (cs)</option>
+                          <option value="Auto-Detect">Auto-Detect</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-xs text-slate-400 block mb-1">Task Mode</label>
+                        <select
+                          value={audioTask}
+                          onChange={e => setAudioTask(e.target.value as any)}
+                          className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white"
+                        >
+                          <option value="transcribe">Transcribe Speech (Original Language)</option>
+                          <option value="translate">Translate to English</option>
+                        </select>
+                      </div>
+                      <div className="flex items-end">
+                        <button
+                          id="btn-run-whisper-transcribe"
+                          onClick={handleRunIngestion}
+                          disabled={isHarvesting}
+                          className={`w-full ${GREEN_ACTION} disabled:opacity-50 text-xs font-semibold px-4 py-2 rounded-lg flex items-center justify-center gap-1.5`}
+                        >
+                          <Mic className="w-3.5 h-3.5" />
+                          <span>{isHarvesting ? 'Transcribing with Whisper...' : 'Transcribe File with Whisper ASR'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {ingestMode === 'scan' && (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div className="md:col-span-2">
+                      <label className="text-xs text-slate-400 block mb-1">VLM OCR Translation</label>
+                      <select
+                        value={scanLanguage}
+                        onChange={e => setScanLanguage(e.target.value)}
+                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white"
+                      >
+                        <option value="Original">Keep Original Language</option>
+                        <option value="Translate to English">Translate to English</option>
+                      </select>
+                    </div>
+                    <div className="flex items-end">
+                      <button
+                        onClick={handleRunIngestion}
+                        disabled={isHarvesting}
+                        className={`w-full ${GREEN_ACTION} disabled:opacity-50 text-xs font-semibold px-4 py-2 rounded-lg flex items-center justify-center gap-1.5`}
+                      >
+                        <Camera className="w-3.5 h-3.5" />
+                        <span>Run VLM Document OCR</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {isHarvesting && (
+                <div className="space-y-1">
+                  <div className="flex justify-between gap-3 text-xs text-slate-400">
+                    <span className="truncate" title={harvestDetail || undefined}>
+                      {harvestDetail || 'Executing pipeline...'}
+                    </span>
+                    <span className="shrink-0">{harvestProgress}%</span>
+                  </div>
+                  <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+                    <div className="bg-emerald-500 h-full rounded-full" style={{ width: `${harvestProgress}%` }} />
+                  </div>
+                </div>
+              )}
+
+              {/* Completion hand-off: transcripts written by the run that just
+                  finished, one click from the Ingest Wing into the Studio. */}
+              {!isHarvesting && stagedDocs.length > 0 && (
+                <div className="bg-slate-950 border border-blue-500/30 rounded-xl p-3 space-y-2">
+                  <div className="flex items-center gap-2 text-xs text-slate-300">
+                    <FileCheck className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                    <span>
+                      {stagedDocs.length === 1
+                        ? '1 transcript staged in sandbox documents/'
+                        : `${stagedDocs.length} transcripts staged in sandbox documents/`}
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {stagedDocs.map(d => (
+                      <button
+                        key={d.relPath}
+                        onClick={() => openInStudioAndSynthesize(d.relPath, d.label)}
+                        disabled={isSynthesizing}
+                        className={`w-full ${GREEN_ACTION} disabled:opacity-50 text-xs font-semibold px-3 py-2 rounded-lg flex items-center justify-between gap-2`}
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <span className="shrink-0">Open in Studio &amp; Synthesize</span>
+                          <span className="truncate font-mono text-[10px] text-emerald-100/80">{d.label}</span>
+                        </span>
+                        <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Audio hand-off: the harvested MP3s live in the server
+                  sandbox, so a remote user saves them through a plain HTTP
+                  attachment link rather than filesystem access. */}
+              {!isHarvesting && harvestDownloads.length > 0 && (
+                <div className="bg-slate-950 border border-emerald-500/30 rounded-xl p-3 space-y-2">
+                  <div className="flex items-center gap-2 text-xs text-slate-300">
+                    <Download className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span>Harvested audio — save a copy to this device:</span>
+                  </div>
+                  {harvestDownloads.map(d => (
+                    <a
+                      key={d.href}
+                      href={d.href}
+                      download
+                      className={`w-full ${GREEN_ACTION} text-xs font-semibold px-3 py-2 rounded-lg flex items-center justify-between gap-2`}
+                    >
+                      <span className="truncate">{d.label}</span>
+                      <Download className="w-3.5 h-3.5 shrink-0" />
+                    </a>
+                  ))}
+                </div>
+              )}
+            </div>
+  );
+
   return (
     <div
       id="talos-app"
-      style={SCREEN_AMBIENCE[activeScreen] ?? SCREEN_AMBIENCE[1]}
+      style={{
+        ...(SCREEN_AMBIENCE[activeScreen] ?? SCREEN_AMBIENCE[1]),
+      } as React.CSSProperties}
       className="min-h-screen text-slate-100 flex flex-col font-sans selection:bg-blue-600 selection:text-white"
     >
       {/* Top Universal Navbar */}
@@ -3335,6 +3925,15 @@ export default function App() {
             <div className="flex items-center gap-2">
               <span className="font-semibold tracking-tight text-white text-base">Talos Studio</span>
               <span className="text-[11px] font-mono uppercase bg-blue-950 text-blue-400 border border-blue-800/60 px-1.5 py-0.5 rounded">Vis.js / PyVis</span>
+              {STATIC_DEMO && (
+                <span
+                  id="static-preview-badge"
+                  title="This build has no backend connected; actions report that the server is offline."
+                  className="text-[11px] font-mono uppercase bg-amber-950 text-amber-300 border border-amber-800/60 px-1.5 py-0.5 rounded"
+                >
+                  Static preview
+                </span>
+              )}
             </div>
             <p className="text-xs text-slate-400">Authentic RDF Viewer & In-Memory SPARQL Engine</p>
           </div>
@@ -3365,7 +3964,7 @@ export default function App() {
             }`}
           >
             <Radio className="w-3.5 h-3.5" />
-            <span>2. Ingestion Deck</span>
+            <span>2. Research Workbench</span>
           </button>
 
           <button
@@ -3402,12 +4001,11 @@ export default function App() {
             id="btn-nav-agentic-terminal"
             type="button"
             onClick={() => {
-              setIsAgentOpen(prev => !prev || isAgentMinimized ? true : false);
-              setIsAgentMinimized(false);
+              setIsAgentOpen(true);
               setTimeout(() => agentInputRef.current?.focus(), 50);
             }}
             className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer shadow-sm ${
-              isAgentOpen && !isAgentMinimized
+              isAgentOpen
                 ? 'bg-amber-500/20 border-amber-400 text-amber-300 ring-1 ring-amber-400/40 shadow-amber-500/10'
                 : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-white hover:border-amber-400/60'
             }`}
@@ -3418,7 +4016,7 @@ export default function App() {
               <Star className="w-3 h-3 text-amber-400 fill-amber-400" />
             </div>
             <span className="hidden sm:inline">Agentic Terminal</span>
-            {isAgentOpen && !isAgentMinimized ? (
+            {isAgentOpen ? (
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             ) : (
               <span className="w-2 h-2 rounded-full bg-amber-400/80" />
@@ -3439,7 +4037,7 @@ export default function App() {
           and graph canvas use the whole viewport instead of being boxed into
           1280px. The gutter is kept at 8–12px rather than removed entirely, so
           cards never touch the window edge. */}
-      <main className="flex-1 flex flex-col px-2 py-2 md:px-3 md:py-3 w-full gap-5">
+      <main className="flex-1 flex flex-col px-2 pt-2 pb-14 md:px-3 md:pt-3 md:pb-14 w-full gap-5">
 
         {/* ========================================================================= */}
         {/* SCREEN 1: Workspace Gateway & API Vault (64209d055ec247849a89b203b74418af) */}
@@ -3462,7 +4060,6 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     setIsAgentOpen(true);
-                    setIsAgentMinimized(false);
                     setTimeout(() => agentInputRef.current?.focus(), 50);
                   }}
                   className="bg-slate-950/90 hover:bg-slate-900 border border-amber-400/60 hover:border-amber-400 text-amber-300 text-xs font-semibold px-3.5 py-2.5 rounded-lg flex items-center gap-2 shadow-sm transition-all cursor-pointer"
@@ -3479,7 +4076,7 @@ export default function App() {
                   onClick={() => setActiveScreen(2)}
                   className={`${BLUE_ACTION} text-xs font-semibold px-4 py-2.5 rounded-lg flex items-center gap-2`}
                 >
-                  <span>Proceed to Ingestion Deck</span>
+                  <span>Proceed to Ingestion and Search</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
@@ -4393,518 +4990,27 @@ export default function App() {
         )}
 
         {/* ========================================================================= */}
-        {/* SCREEN 2: Multimodal Ingestion Deck (504061f5d0cd405c983693d1e068de89)   */}
+        {/* SCREEN 2: Ingestion and Search (504061f5d0cd405c983693d1e068de89)   */}
         {/* ========================================================================= */}
-        {activeScreen === 2 && (
-          <div id="screen-2-container" className="space-y-6 animate-fadeIn">
-            <div className="bg-gradient-to-r from-slate-900 via-slate-900 to-emerald-800/60 p-5 rounded-2xl border border-slate-800 space-y-4">
-              <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                <div>
-                  <h1 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
-                    <Radio className="w-5 h-5 text-emerald-400" />
-                    Multimodal Ingestion Deck
-                  </h1>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Harvest speech streams, parse audio files via Whisper ASR, or transcribe scans via VLM into the project text corpus buffer.
-                  </p>
-                </div>
+        <div
+          id="screen-2-container"
+          className={`${activeScreen === 2 ? 'flex' : 'hidden'} h-[calc(100dvh-104px)] flex-col gap-2 overflow-hidden animate-fadeIn`}
+        >
+            <IngestionSearchTabs
+              userId={currentUser}
+              projectId={activeProject}
+              renderIngestion={renderIngestionDeck}
+              onWorkbenchContextChange={setWorkbenchContext}
+              onUseInStudio={(handoff: StudioHandoff) => {
+                setStudioHandoff(handoff);
+                setCorpusBuffer(handoff.text);
+                setStudioLayoutMode('split');
+                setActiveScreen(3);
+                addLog(`Loaded “${handoff.label}” from the Research Workbench into the Studio.`);
+              }}
+            />
 
-                {/* Segmented Control Switcher */}
-                <div className="flex bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs font-medium shrink-0">
-                  <button
-                    onClick={() => setIngestMode('video')}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
-                      ingestMode === 'video' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    <Tv className="w-3.5 h-3.5" />
-                    <span> Video / Stream Feed</span>
-                  </button>
-
-                  <button
-                    onClick={() => setIngestMode('audio')}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
-                      ingestMode === 'audio' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    <Mic className="w-3.5 h-3.5" />
-                    <span> Audio Speech</span>
-                  </button>
-
-                  <button
-                    onClick={() => setIngestMode('scan')}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
-                      ingestMode === 'scan' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    <Camera className="w-3.5 h-3.5" />
-                    <span> Document / PDF Scan</span>
-                  </button>
-
-                  <button
-                    onClick={() => setIngestMode('channel')}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
-                      ingestMode === 'channel' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    <FolderTree className="w-3.5 h-3.5" />
-                    <span>🌐 Channel Harvest</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Below Mode Selector: Upload File for Transcription Toolbar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-950/80 border border-slate-800/80 px-4 py-3 rounded-xl">
-                <div className="flex items-center gap-2.5 text-xs text-slate-300">
-                  <FileAudio className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <div>
-                    <span className="font-semibold text-white">Speech, Scan & Transcript Ingestion: </span>
-                    <span className="text-slate-400">Upload audio (.mp3, .wav, .m4a) or text transcripts (.txt, .md, .vtt) for Whisper ASR, or document scans and PDFs (.png, .jpg, .pdf) for VLM OCR. The matching panel opens automatically.</span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2.5">
-                  {uploadedFile && (
-                    <div className="flex items-center gap-1.5 bg-slate-900 border border-slate-800 px-2.5 py-1 rounded-lg text-xs font-mono text-slate-300">
-                      <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-                      <span className="truncate max-w-[160px] text-white font-medium">{uploadedFile.name}</span>
-                      <span className="text-slate-500 text-[11px]">({uploadedFile.size})</span>
-                      <button
-                        onClick={() => {
-                          setUploadedFile(null);
-                          addLog('Removed staged upload file.');
-                        }}
-                        className="text-slate-500 hover:text-slate-300 p-0.5 rounded ml-1"
-                        title="Remove file"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  )}
-
-                  <button
-                    id="btn-upload-file-transcription-below-mode"
-                    onClick={() => {
-                      // The panel is chosen by handleFileUpload once the file is
-                      // known — switching here would force audio on every pick.
-                      setTimeout(() => audioFileInputRef.current?.click(), 50);
-                    }}
-                    className={`${GREEN_ACTION} active:scale-95 text-xs font-semibold px-4 py-2 rounded-xl flex items-center gap-2 cursor-pointer`}
-                    title="Upload audio, text transcript, scan or PDF for transcription"
-                  >
-                    <Upload className="w-4 h-4" />
-                    <span>Upload File for Transcription</span>
-                  </button>
-
-                  <button
-                    id="btn-ingestion-agentic-terminal"
-                    type="button"
-                    onClick={() => {
-                      setIsAgentOpen(true);
-                      setIsAgentMinimized(false);
-                      setAgentInput('Ingest link: https://www.youtube.com/watch?v=parliament-assembly-live');
-                      setTimeout(() => agentInputRef.current?.focus(), 50);
-                    }}
-                    className="bg-slate-900 hover:bg-slate-800 active:scale-95 border border-amber-400/60 hover:border-amber-400 text-amber-300 text-xs font-semibold px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all cursor-pointer shadow-sm"
-                    title="Ask Agent to Ingest via Link or Stream"
-                  >
-                    <div className="w-4 h-4 rounded-full border border-amber-400 bg-amber-500/20 flex items-center justify-center shrink-0">
-                      <Star className="w-2.5 h-2.5 text-amber-400 fill-amber-400" />
-                    </div>
-                    <span>Agent Link Ingestion</span>
-                  </button>
-
-                  {/* Hidden File Input */}
-                  <input
-                    ref={audioFileInputRef}
-                    id="audio-file-transcription-input"
-                    type="file"
-                    accept="audio/*,video/*,image/*,.mp3,.wav,.m4a,.ogg,.flac,.aac,.webm,.txt,.md,.json,.vtt,.srt,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,.pdf"
-                    onChange={e => {
-                      if (e.target.files && e.target.files.length > 0) {
-                        handleFileUpload(e.target.files[0]);
-                      }
-                    }}
-                    className="hidden"
-                  />
-                </div>
-              </div>
-
-              {/* Mode Controls */}
-              <div className="bg-slate-950 p-4 rounded-xl border border-slate-800/80">
-                {ingestMode === 'video' && (
-                  <div className="flex flex-col md:flex-row gap-3">
-                    <div className="flex-1">
-                      <label className="text-xs text-slate-400 block mb-1">YouTube URL or Video ID (AudioDownloader queue)</label>
-                      <input
-                        type="text"
-                        value={streamUrl}
-                        onChange={e => setStreamUrl(e.target.value)}
-                        placeholder="https://www.youtube.com/watch?v=... or dQw4w9WgXcQ"
-                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white font-mono"
-                      />
-                    </div>
-                    <div className="w-32">
-                      <label className="text-xs text-slate-400 block mb-1">Format</label>
-                      <select
-                        value={streamFormat}
-                        onChange={e => setStreamFormat(e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white"
-                      >
-                        <option value="mp3">MP3 Audio</option>
-                        <option value="wav">WAV Lossless</option>
-                      </select>
-                    </div>
-                    <div className="flex items-end">
-                      <button
-                        onClick={handleRunIngestion}
-                        disabled={isHarvesting}
-                        className={`${GREEN_ACTION} disabled:opacity-50 text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-1.5`}
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>Harvest Stream</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {ingestMode === 'channel' && (
-                  <div className="flex flex-col md:flex-row gap-3">
-                    <div className="flex-1">
-                      <label className="text-xs text-slate-400 block mb-1">YouTube Channel URL, @handle or UC id</label>
-                      <input
-                        type="text"
-                        value={channelInput}
-                        onChange={e => setChannelInput(e.target.value)}
-                        placeholder="https://www.youtube.com/@channel or UCxxxxxxxxxxxxxxxxxxxxxx"
-                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white font-mono"
-                      />
-                      <span className="text-[10px] text-slate-500 block mt-1">
-                        Registers the channel + every video in the project SQL DB (databases/), then runs the full pipeline on the first N videos.
-                      </span>
-                    </div>
-                    <div className="w-28">
-                      <label className="text-xs text-slate-400 block mb-1">Pipeline Videos (0 = all)</label>
-                      <input
-                        type="number"
-                        min={1}
-                        value={channelMaxVideos > 0 ? channelMaxVideos : ''}
-                        onChange={e => setChannelMaxVideos(Number(e.target.value) || 0)}
-                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white font-mono"
-                      />
-                    </div>
-                    <div className="flex items-end">
-                      <button
-                        onClick={handleRunIngestion}
-                        disabled={isHarvesting}
-                        className={`${GREEN_ACTION} disabled:opacity-50 text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-1.5`}
-                      >
-                        <FolderTree className="w-3.5 h-3.5" />
-                        <span>Register Channel & Run Pipeline</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Staging dropzone — shared by the Audio and Scan panels, which
-                    differ only in the engine that consumes the same staged file,
-                    so it lives outside both and follows the file type instead. */}
-                {(ingestMode === 'audio' || ingestMode === 'scan') && (
-                    <div
-                      id="file-upload-dropzone"
-                      onDragOver={handleDragOver}
-                      onDragLeave={handleDragLeave}
-                      onDrop={handleDrop}
-                      className={`border-2 border-dashed rounded-xl p-4 transition-all ${
-                        isDraggingFile
-                          ? 'border-emerald-500 bg-emerald-950/40 text-emerald-200'
-                          : 'border-slate-800 hover:border-slate-700 bg-slate-950/60'
-                      }`}
-                    >
-                      {uploadedFile ? (
-                        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 bg-slate-900/90 border border-slate-800 rounded-lg p-3">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className="p-2 bg-indigo-950/80 border border-indigo-800/60 rounded-lg text-indigo-400">
-                              {stagedIsScan ? <Camera className="w-5 h-5" /> : <FileAudio className="w-5 h-5" />}
-                            </div>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2">
-                                <span className="text-xs font-medium text-white truncate max-w-xs">{uploadedFile.name}</span>
-                                <span className="text-[10px] bg-indigo-900/60 text-indigo-300 px-2 py-0.5 rounded-full font-mono">
-                                  {uploadedFile.size}
-                                </span>
-                                <span className="text-[10px] bg-emerald-950 text-emerald-400 border border-emerald-800/60 px-2 py-0.5 rounded-full font-medium">
-                                  {stagedEngineLabel}
-                                </span>
-                              </div>
-                              <p className="text-[11px] text-slate-400 mt-0.5">
-                                {stagedIsScan
-                                  ? 'Ready for VLM document OCR — extracted text feeds the corpus buffer'
-                                  : 'Ready to transcribe with speech diarization & timestamping'}
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2 w-full md:w-auto justify-end">
-                            {uploadedFile.url && (stagedIsScan ? (
-                              <img
-                                src={uploadedFile.url}
-                                alt={uploadedFile.name}
-                                className="h-12 max-w-[120px] rounded border border-slate-700 object-cover"
-                              />
-                            ) : (
-                              <audio controls className="h-7 max-w-[200px]" src={uploadedFile.url}>
-                                Your browser does not support the audio element.
-                              </audio>
-                            ))}
-                            <button
-                              id="btn-replace-upload-file"
-                              onClick={() => audioFileInputRef.current?.click()}
-                              className="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs px-2.5 py-1.5 rounded-lg flex items-center gap-1"
-                            >
-                              <Upload className="w-3 h-3" />
-                              <span>Change</span>
-                            </button>
-                            <button
-                              id="btn-remove-upload-file"
-                              onClick={() => setUploadedFile(null)}
-                              className="bg-slate-800 hover:bg-red-900/60 text-slate-400 hover:text-red-200 text-xs p-1.5 rounded-lg"
-                              title="Remove file"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="flex flex-col items-center justify-center py-4 text-center">
-                          <UploadCloud className="w-8 h-8 text-emerald-400 mb-2" />
-                          <p className="text-xs font-medium text-slate-300">
-                            Drag & drop a document scan, PDF, audio recording or transcript file here
-                          </p>
-                          <p className="text-[11px] text-slate-500 mt-0.5 mb-3">
-                            MP3, WAV, M4A, OGG, FLAC, WebM, TXT/MD — or PNG, JPG, WebP, TIFF, PDF for document OCR
-                          </p>
-                          <button
-                            id="btn-upload-file-transcription"
-                            onClick={() => audioFileInputRef.current?.click()}
-                            className={`${GREEN_ACTION} text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-2`}
-                          >
-                            <Upload className="w-3.5 h-3.5" />
-                            <span>Upload File for Transcription</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                )}
-
-                {ingestMode === 'audio' && (
-                  <div className="space-y-4">
-                    {/* Pre-loaded Sandboxed Audio Samples */}
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="text-[11px] text-slate-400">Sample recordings:</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setUploadedFile({
-                            name: 'assembly_audio_ex.mp3',
-                            size: '3.4 MB',
-                            type: 'audio/mpeg'
-                          });
-                          addLog('Loaded sample: assembly_audio_ex.mp3 staged for Whisper ASR.');
-                        }}
-                        className={`px-2.5 py-1 rounded-md text-[11px] border font-mono transition-all ${
-                          uploadedFile?.name === 'assembly_audio_ex.mp3'
-                            ? 'bg-emerald-900/50 border-emerald-500 text-emerald-200'
-                            : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
-                        }`}
-                      >
-                        assembly_audio_ex.mp3 (3.4 MB)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setUploadedFile({
-                            name: 'parliament_debate_session_04.wav',
-                            size: '8.1 MB',
-                            type: 'audio/wav'
-                          });
-                          addLog('Loaded sample: parliament_debate_session_04.wav staged for Whisper ASR.');
-                        }}
-                        className={`px-2.5 py-1 rounded-md text-[11px] border font-mono transition-all ${
-                          uploadedFile?.name === 'parliament_debate_session_04.wav'
-                            ? 'bg-emerald-900/50 border-emerald-500 text-emerald-200'
-                            : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
-                        }`}
-                      >
-                        parliament_debate_session_04.wav (8.1 MB)
-                      </button>
-                    </div>
-
-                    {/* Pipeline Configuration and Trigger */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
-                      <div>
-                        <label className="text-xs text-slate-400 block mb-1">Language</label>
-                        <select
-                          value={audioLanguage}
-                          onChange={e => setAudioLanguage(e.target.value)}
-                          className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white"
-                        >
-                          <option value="Greek">Greek (el - Parliamentary)</option>
-                          <option value="English">English (en)</option>
-                          <option value="Czech">Czech (cs)</option>
-                          <option value="Auto-Detect">Auto-Detect</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label className="text-xs text-slate-400 block mb-1">Task Mode</label>
-                        <select
-                          value={audioTask}
-                          onChange={e => setAudioTask(e.target.value as any)}
-                          className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white"
-                        >
-                          <option value="transcribe">Transcribe Speech (Original Language)</option>
-                          <option value="translate">Translate to English</option>
-                        </select>
-                      </div>
-                      <div className="flex items-end">
-                        <button
-                          id="btn-run-whisper-transcribe"
-                          onClick={handleRunIngestion}
-                          disabled={isHarvesting}
-                          className={`w-full ${GREEN_ACTION} disabled:opacity-50 text-xs font-semibold px-4 py-2 rounded-lg flex items-center justify-center gap-1.5`}
-                        >
-                          <Mic className="w-3.5 h-3.5" />
-                          <span>{isHarvesting ? 'Transcribing with Whisper...' : 'Transcribe File with Whisper ASR'}</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {ingestMode === 'scan' && (
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <div className="md:col-span-2">
-                      <label className="text-xs text-slate-400 block mb-1">VLM OCR Translation</label>
-                      <select
-                        value={scanLanguage}
-                        onChange={e => setScanLanguage(e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white"
-                      >
-                        <option value="Original">Keep Original Language</option>
-                        <option value="Translate to English">Translate to English</option>
-                      </select>
-                    </div>
-                    <div className="flex items-end">
-                      <button
-                        onClick={handleRunIngestion}
-                        disabled={isHarvesting}
-                        className={`w-full ${GREEN_ACTION} disabled:opacity-50 text-xs font-semibold px-4 py-2 rounded-lg flex items-center justify-center gap-1.5`}
-                      >
-                        <Camera className="w-3.5 h-3.5" />
-                        <span>Run VLM Document OCR</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {isHarvesting && (
-                <div className="space-y-1">
-                  <div className="flex justify-between gap-3 text-xs text-slate-400">
-                    <span className="truncate" title={harvestDetail || undefined}>
-                      {harvestDetail || 'Executing pipeline...'}
-                    </span>
-                    <span className="shrink-0">{harvestProgress}%</span>
-                  </div>
-                  <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
-                    <div className="bg-emerald-500 h-full rounded-full" style={{ width: `${harvestProgress}%` }} />
-                  </div>
-                </div>
-              )}
-
-              {/* Completion hand-off: transcripts written by the run that just
-                  finished, one click from the Ingest Wing into the Studio. */}
-              {!isHarvesting && stagedDocs.length > 0 && (
-                <div className="bg-slate-950 border border-blue-500/30 rounded-xl p-3 space-y-2">
-                  <div className="flex items-center gap-2 text-xs text-slate-300">
-                    <FileCheck className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                    <span>
-                      {stagedDocs.length === 1
-                        ? '1 transcript staged in sandbox documents/'
-                        : `${stagedDocs.length} transcripts staged in sandbox documents/`}
-                    </span>
-                  </div>
-                  <div className="space-y-1.5">
-                    {stagedDocs.map(d => (
-                      <button
-                        key={d.relPath}
-                        onClick={() => openInStudioAndSynthesize(d.relPath, d.label)}
-                        disabled={isSynthesizing}
-                        className={`w-full ${GREEN_ACTION} disabled:opacity-50 text-xs font-semibold px-3 py-2 rounded-lg flex items-center justify-between gap-2`}
-                      >
-                        <span className="flex items-center gap-2 min-w-0">
-                          <span className="shrink-0">Open in Studio &amp; Synthesize</span>
-                          <span className="truncate font-mono text-[10px] text-emerald-100/80">{d.label}</span>
-                        </span>
-                        <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Audio hand-off: the harvested MP3s live in the server
-                  sandbox, so a remote user saves them through a plain HTTP
-                  attachment link rather than filesystem access. */}
-              {!isHarvesting && harvestDownloads.length > 0 && (
-                <div className="bg-slate-950 border border-emerald-500/30 rounded-xl p-3 space-y-2">
-                  <div className="flex items-center gap-2 text-xs text-slate-300">
-                    <Download className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <span>Harvested audio — save a copy to this device:</span>
-                  </div>
-                  {harvestDownloads.map(d => (
-                    <a
-                      key={d.href}
-                      href={d.href}
-                      download
-                      className={`w-full ${GREEN_ACTION} text-xs font-semibold px-3 py-2 rounded-lg flex items-center justify-between gap-2`}
-                    >
-                      <span className="truncate">{d.label}</span>
-                      <Download className="w-3.5 h-3.5 shrink-0" />
-                    </a>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Telemetry */}
-            <div className="bg-slate-950 border border-slate-800 rounded-xl overflow-hidden">
-              <button
-                onClick={() => setIsTelemetryOpen(!isTelemetryOpen)}
-                className="w-full bg-slate-900/80 px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-slate-300"
-              >
-                <div className="flex items-center gap-2">
-                  <Terminal className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Telemetry Dock & Pipeline Logs</span>
-                </div>
-                {isTelemetryOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-              </button>
-
-              {isTelemetryOpen && (
-                <div
-                  title="Drag the bottom-right corner to resize"
-                  className="p-3 bg-slate-950 border-t border-slate-800 font-mono text-[11px] text-slate-400 space-y-1 min-h-24 max-h-[26rem] overflow-y-auto resize-y"
-                >
-                  {telemetryLogs.map((log, i) => (
-                    <div key={i} className={LOG_LEVEL_CLASS[log.level]}>
-                      <span className="text-blue-400">&gt;</span> [{log.at}] {log.msg}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
+        </div>
 
         {/* ========================================================================= */}
         {/* SCREEN 3: Authentic Discourse Graph Studio & SPARQL Runner (3b0a1cfcf8674) */}
@@ -5073,7 +5179,6 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     setIsAgentOpen(true);
-                    setIsAgentMinimized(false);
                     setTimeout(() => agentInputRef.current?.focus(), 50);
                   }}
                   className="bg-slate-950 border border-amber-400/60 hover:border-amber-400 text-amber-300 text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 transition-all cursor-pointer shadow-sm"
@@ -6262,92 +6367,101 @@ export default function App() {
             user={currentUser}
             project={activeProject}
             onLog={addLog}
+            agentAction={workflowAgentAction}
+            studioHandoff={studioHandoff}
+            onExperimentContextChange={setAgentExperimentContext}
           />
         )}
       </main>
 
-      {/* Persistent Bottom Bar */}
-      <footer className="h-10 border-t border-slate-800 bg-slate-900/60 px-5 flex items-center justify-between text-[11px] text-slate-400 font-mono">
-        <div className="flex items-center gap-3">
-          <span className="flex items-center gap-1.5 text-emerald-400">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-            Authentic Talos Engine Online
+      {/* Persistent Bottom Bar — the telemetry dock occupies the last line on
+          every screen and expands upward from it. */}
+      <footer className="fixed bottom-0 left-0 right-0 z-40 border-t border-slate-800 bg-slate-900/95 backdrop-blur font-mono text-[11px] text-slate-400">
+        {isTelemetryOpen && (
+          <div
+            ref={telemetryDockRef}
+            id="telemetry-dock"
+            role="region"
+            aria-label="Telemetry and pipeline logs"
+            className="absolute bottom-full left-0 right-0 max-h-[38vh] overflow-y-auto border-t border-slate-700 bg-slate-950/95 px-5 py-2.5 shadow-2xl shadow-slate-950/60 space-y-1"
+          >
+            <div className="flex items-center gap-2 pb-1 text-slate-500">
+              <Terminal className="h-3 w-3 text-emerald-400" />
+              <span className="uppercase tracking-wide">
+                Telemetry Dock &amp; Pipeline Logs
+              </span>
+              <span className="text-slate-600">·</span>
+              <span>{telemetryLogs.length} entries</span>
+            </div>
+            {telemetryLogs.map((log, i) => (
+              <div key={i} className={LOG_LEVEL_CLASS[log.level]}>
+                <span className="text-blue-400">&gt;</span> [{log.at}] {log.msg}
+              </div>
+            ))}
+          </div>
+        )}
+        <button
+          type="button"
+          id="telemetry-dock-toggle"
+          onClick={() => setIsTelemetryOpen(previous => !previous)}
+          aria-expanded={isTelemetryOpen}
+          aria-controls="telemetry-dock"
+          title={isTelemetryOpen
+            ? 'Collapse the telemetry dock'
+            : 'Open the telemetry dock and pipeline logs'}
+          className="flex h-10 w-full items-center justify-between gap-3 px-5 text-left transition-colors hover:bg-slate-800/40 cursor-pointer"
+        >
+          <span className="flex min-w-0 items-center gap-3">
+            <span className="flex shrink-0 items-center gap-1.5 text-emerald-400">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              Authentic Talos Engine Online
+            </span>
+            <span className="shrink-0 text-slate-600">|</span>
+            <span className="min-w-0 truncate">
+              Vis.js / PyVis + in-memory rdflib SPARQL Layer
+            </span>
           </span>
-          <span className="text-slate-600">|</span>
-          <span>Vis.js / PyVis + in-memory rdflib SPARQL Layer</span>
-        </div>
-        <div className="flex items-center gap-4 text-slate-500">
-          <span>Invariants I–V Verified</span>
-          <span>W3C Turtle / AIF</span>
-        </div>
+          <span className="flex shrink-0 items-center gap-3 text-slate-500">
+            <span className="hidden lg:inline">Invariants I–V Verified</span>
+            <span className="hidden xl:inline">W3C Turtle / AIF</span>
+            <span className="flex items-center gap-1.5 rounded border border-slate-700 bg-slate-950/60 px-2 py-1 text-emerald-300">
+              <Terminal className="h-3 w-3" />
+              <span>Telemetry</span>
+              <span className="text-slate-500">{telemetryLogs.length}</span>
+              {isTelemetryOpen
+                ? <ChevronDown className="h-3 w-3" />
+                : <ChevronUp className="h-3 w-3" />}
+            </span>
+          </span>
+        </button>
       </footer>
 
       {/* ========================================================================= */}
       {/* PERSISTENT AGENTIC TERMINAL OVERLAY & DOCK (Survives all page transitions) */}
       {/* ========================================================================= */}
 
-      {/* 1. Minimized Floating Dock Bar */}
-      {isAgentOpen && isAgentMinimized && (
-        <div className="fixed bottom-4 right-4 z-50 animate-fadeIn">
-          <div className="flex items-center gap-2 bg-slate-900/95 border border-amber-400/80 rounded-2xl p-1.5 shadow-2xl backdrop-blur-md">
-            <button
-              id="btn-agent-restore-dock"
-              type="button"
-              onClick={() => setIsAgentMinimized(false)}
-              className="flex items-center gap-2.5 px-3 py-1.5 text-white hover:text-amber-300 transition-all cursor-pointer group"
-              title="Restore Talos Agentic Terminal"
-            >
-              <div className="w-6 h-6 rounded-full border border-amber-400 bg-gradient-to-tr from-amber-500/30 to-indigo-600/30 flex items-center justify-center shrink-0 shadow-inner group-hover:scale-110 transition-transform">
-                <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-              </div>
-              <div className="text-left font-mono">
-                <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5 leading-none">
-                  <span>Talos Agent</span>
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                </div>
-                <div className="text-[10px] text-slate-400 truncate max-w-[130px] leading-tight mt-0.5">
-                  /workspaces/{activeProject}
-                </div>
-              </div>
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsAgentOpen(false)}
-              className="text-slate-400 hover:text-rose-400 p-1 rounded-lg hover:bg-slate-800 transition-colors mr-1 cursor-pointer"
-              title="Close Agent"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 2. Floating Quick Launcher when Window is Closed. The Workflow
-          Studio's bottom edge belongs to its canvas/inspector panels, so the
-          pill is hidden there; the header launcher still opens the terminal. */}
-      {!isAgentOpen && activeScreen !== 4 && (
+      {/* Floating Agentic Terminal launcher when the window is closed. */}
+      {!isAgentOpen && (
         <div className="fixed bottom-5 right-5 z-40">
           <button
             id="btn-agent-floating-open"
             type="button"
             onClick={() => {
               setIsAgentOpen(true);
-              setIsAgentMinimized(false);
               setTimeout(() => agentInputRef.current?.focus(), 50);
             }}
-            className="group flex items-center gap-3 bg-slate-900/90 hover:bg-slate-900 border border-amber-400/70 hover:border-amber-400 rounded-full pl-3 pr-4 py-2.5 text-white shadow-2xl shadow-amber-500/10 backdrop-blur-md transition-all cursor-pointer hover:scale-105 active:scale-95"
-            title="Open Persistent Agentic Terminal"
+            className="group flex items-center gap-3 rounded-full border border-amber-400/70 bg-slate-900/90 py-2.5 pl-3 pr-4 text-white shadow-2xl shadow-amber-500/10 backdrop-blur-md transition-all hover:scale-105 hover:border-amber-400 hover:bg-slate-900 active:scale-95"
+            title="Open Talos Agentic Terminal"
           >
-            {/* The icon for the window: circle with star inside */}
-            <div className="w-7 h-7 rounded-full border border-amber-400 bg-gradient-to-tr from-amber-500/30 to-indigo-600/30 flex items-center justify-center shrink-0 shadow-inner group-hover:rotate-12 transition-transform">
-              <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-amber-400 bg-gradient-to-tr from-amber-500/30 to-indigo-600/30 shadow-inner transition-transform group-hover:rotate-12">
+              <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
             </div>
             <div className="text-left">
-              <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5 leading-none">
-                <span>Agentic Terminal</span>
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              <div className="flex items-center gap-1.5 text-xs font-bold leading-none text-amber-300">
+                <span>Talos Agentic Terminal</span>
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
               </div>
-              <span className="text-[10px] font-mono text-slate-400 block leading-tight mt-0.5">
+              <span className="mt-0.5 block font-mono text-[10px] leading-tight text-slate-400">
                 {activeProject}
               </span>
             </div>
@@ -6355,129 +6469,106 @@ export default function App() {
         </div>
       )}
 
-      {/* 3. Full / Floating Agentic Terminal Window */}
-      {isAgentOpen && !isAgentMinimized && (
+      {/* Floating Agentic Terminal window. */}
+      {isAgentOpen && (
         <div
           id="talos-agentic-terminal-window"
           ref={agentWindowRef}
-          style={
-            isAgentMaximized
-              ? undefined
-              : {
-                  ...(agentWindowPos ? { left: agentWindowPos.left, top: agentWindowPos.top } : {}),
-                  // Once resized, explicit pixels replace the responsive
-                  // width/height classes.
-                  ...(agentWindowSize ? { width: agentWindowSize.width, height: agentWindowSize.height } : {})
-                }
-          }
-          className={`fixed z-50 bg-slate-950/95 border border-amber-500/50 shadow-2xl rounded-2xl flex flex-col overflow-hidden backdrop-blur-md ${
+          style={!isAgentMaximized ? {
+            ...(agentWindowPos ? {
+              left: agentWindowPos.left,
+              top: agentWindowPos.top,
+            } : {}),
+            ...(agentWindowSize ? {
+              width: agentWindowSize.width,
+              height: agentWindowSize.height,
+            } : {}),
+          } : undefined}
+          className={`fixed z-50 flex flex-col overflow-hidden rounded-2xl border border-amber-500/50 bg-slate-950/95 shadow-2xl backdrop-blur-md ${
             isAgentMaximized
               ? 'inset-3 sm:inset-6'
-              : agentWindowSize
-                ? (agentWindowPos ? '' : 'bottom-4 right-4')
-                : `w-[94vw] sm:w-[520px] md:w-[560px] h-[600px] max-h-[85vh] ${agentWindowPos ? '' : 'bottom-4 right-4'}`
-          } ${isAgentDragging || isAgentResizing ? 'select-none' : 'transition-all duration-200'}`}
+              : `w-[94vw] h-[600px] max-h-[85vh] sm:w-[560px] ${agentWindowPos ? '' : 'bottom-4 right-4'}`
+          } ${isAgentDragging ? 'select-none' : ''}`}
         >
-          {/* Terminal Window Header — also the drag handle for the floating
-              window. Minimize/maximize/close sit inside it and opt out of the
-              drag by element type. */}
           <div
-            className={`h-12 bg-slate-900/95 border-b border-slate-800 px-3.5 flex items-center justify-between shrink-0 select-none ${
-              isAgentMaximized ? '' : 'cursor-move touch-none'
-            }`}
+            className="flex h-12 shrink-0 cursor-grab touch-none select-none items-center justify-between border-b border-slate-800 bg-slate-900/95 px-3.5 active:cursor-grabbing"
             onPointerDown={startAgentWindowDrag}
             onPointerMove={moveAgentWindow}
             onPointerUp={endAgentWindowDrag}
-            onPointerCancel={endAgentWindowDrag}
           >
             <div className="flex items-center gap-2.5">
-              {/* Mandatory Icon: little circle with a star inside */}
-              <div className="w-6 h-6 rounded-full border border-amber-400 bg-gradient-to-tr from-amber-500/30 to-indigo-600/30 flex items-center justify-center shrink-0 shadow-inner">
-                <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
+              <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-amber-400 bg-gradient-to-tr from-amber-500/30 to-indigo-600/30 shadow-inner">
+                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
               </div>
-
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-white tracking-tight">Talos Agentic Terminal</span>
-                  <span className="text-[10px] font-mono bg-amber-950/80 text-amber-300 border border-amber-800/80 px-1.5 py-0.2 rounded font-semibold">
-                    Autonomous
+                  <span className="text-xs font-bold tracking-tight text-amber-200">Talos Agentic Terminal</span>
+                  <span className="rounded border border-amber-800/80 bg-amber-950/80 px-1.5 py-0.2 font-mono text-[10px] font-semibold text-amber-300">
+                    Main Session
                   </span>
                 </div>
-                <div className="text-[10px] font-mono text-slate-400 truncate max-w-[200px]">
-                  proj: <span className="text-slate-200">{activeProject}</span> • screen: {activeScreen}
+                <div className="max-w-[220px] truncate font-mono text-[10px] text-slate-400">
+                  screen {activeScreen} • {activeProject}
                 </div>
               </div>
             </div>
 
-            {/* Window Controls: Minimize, Maximize/Restore, Close */}
-            <div className="flex items-center gap-1.5">
-              <span className="hidden sm:inline text-[10px] font-mono text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded border border-slate-700/60">
+            <div
+              className="flex items-center gap-1.5"
+              onPointerDown={event => event.stopPropagation()}
+            >
+              <span className="hidden rounded border border-slate-700/60 bg-slate-800/80 px-2 py-0.5 font-mono text-[10px] text-slate-400 sm:inline">
                 {llmProvider.split(' ')[0]}
               </span>
 
-              {/* The red safety button. Visible only while a run is active;
-                  its label is the first of the two stop states, and the
-                  message row settles on "paused" when the server confirms. */}
               {isAgentThinking && (
                 <button
                   id="btn-agent-stop"
                   type="button"
                   onClick={() => void handlePauseAgent()}
                   disabled={isAgentPausePending}
-                  className="h-7 pl-2 pr-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:bg-rose-900/70 disabled:text-rose-300/80 text-white flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide transition-colors cursor-pointer disabled:cursor-wait"
+                  className="flex h-7 cursor-pointer items-center gap-1.5 rounded-lg bg-rose-600 pl-2 pr-2.5 text-[10px] font-bold uppercase tracking-wide text-white transition-colors hover:bg-rose-500 disabled:cursor-wait disabled:bg-rose-900/70 disabled:text-rose-300/80"
                   title={isAgentPausePending
                     ? 'Pause pending — completing the current tool before stopping'
                     : 'Stop the agent at its next safe boundary (Ctrl+C in the empty composer)'}
                 >
-                  <Square className="w-3 h-3 fill-current" />
+                  <Square className="h-3 w-3 fill-current" />
                   <span className="hidden sm:inline">
                     {isAgentPausePending ? 'Pausing…' : 'Stop'}
                   </span>
                 </button>
               )}
 
-              {/* The green Continue button. A pause leaves a server-side
-                  checkpoint; this re-enters that loop instead of sending a
-                  fresh prompt, and settles back to "paused" if stopped again. */}
               {!isAgentThinking && pausedAgentRun && (
                 <button
                   id="btn-agent-continue"
                   type="button"
                   onClick={() => void handleContinueAgent()}
                   disabled={isAgentPausePending}
-                  className="h-7 pl-2 pr-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-emerald-900/70 disabled:text-emerald-300/80 text-white flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide transition-colors cursor-pointer disabled:cursor-wait"
+                  className="flex h-7 cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 pl-2 pr-2.5 text-[10px] font-bold uppercase tracking-wide text-white transition-colors hover:bg-emerald-500 disabled:cursor-wait disabled:bg-emerald-900/70 disabled:text-emerald-300/80"
                   title="Resume the paused agent run (Ctrl+C in the empty composer)"
                 >
-                  <Play className="w-3 h-3 fill-current" />
+                  <Play className="h-3 w-3 fill-current" />
                   <span className="hidden sm:inline">Continue</span>
                 </button>
               )}
 
               <button
                 type="button"
-                onClick={() => setIsAgentMinimized(true)}
-                className="w-7 h-7 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-                title="Minimize (Keep running across page changes)"
-              >
-                <Minus className="w-3.5 h-3.5" />
-              </button>
-
-              <button
-                type="button"
                 onClick={() => setIsAgentMaximized(!isAgentMaximized)}
-                className="w-7 h-7 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-800/80 text-slate-300 transition-colors hover:bg-slate-700 hover:text-white"
                 title={isAgentMaximized ? 'Restore floating window' : 'Maximize to full screen'}
               >
-                {isAgentMaximized ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+                {isAgentMaximized ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
               </button>
 
               <button
                 type="button"
                 onClick={() => setIsAgentOpen(false)}
-                className="w-7 h-7 rounded-lg bg-slate-800/80 hover:bg-rose-900/60 hover:text-rose-200 text-slate-300 flex items-center justify-center transition-colors cursor-pointer"
-                title="Close Agentic Terminal"
+                className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-800/80 text-slate-300 transition-colors hover:bg-rose-900/60 hover:text-rose-200"
+                title="Close the agent window"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
@@ -6499,7 +6590,7 @@ export default function App() {
           </div>
 
           {/* Chat Messages Feed */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-3.5 font-mono text-xs select-text">
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 space-y-3.5 font-mono text-xs select-text">
             {agentMessages.map((msg) => (
               <div
                 key={msg.id}
@@ -6615,6 +6706,32 @@ export default function App() {
                   {msg.content && (
                     <div className="whitespace-pre-wrap" data-agent-reply>
                       {renderReplyContent(msg)}
+                    </div>
+                  )}
+
+                  {msg.grounding && !msg.grounding.ok
+                    && msg.grounding.warnings.length > 0 && (
+                    <div
+                      data-agent-grounding="warnings"
+                      className="mt-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-[10px] text-amber-100"
+                    >
+                      <div className="flex items-center gap-1.5 font-semibold uppercase tracking-wide text-amber-300">
+                        <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                        <span>Grounding check</span>
+                        <span className="font-normal normal-case tracking-normal text-amber-200/70">
+                          · {msg.grounding.warnings.length} unsupported claim
+                          {msg.grounding.warnings.length === 1 ? '' : 's'}
+                        </span>
+                      </div>
+                      <ul className="mt-1.5 max-h-40 list-disc space-y-1 overflow-auto pl-4">
+                        {msg.grounding.warnings.map((warning, index) => (
+                          <li key={index}>{warning}</li>
+                        ))}
+                      </ul>
+                      <p className="mt-1.5 text-amber-200/70">
+                        Verify these items before acting on them. Tool results
+                        remain the source of truth.
+                      </p>
                     </div>
                   )}
 
@@ -6942,46 +7059,27 @@ export default function App() {
             </div>
           </div>
 
-          {/* Resize grips: invisible bands on the edges/corners (the layout
-              pins the window while they drag) plus a visible SE mark. */}
-          {!isAgentMaximized && (
-            <>
-              {([
-                ['n', 'top-0 left-2 right-2 h-1.5 cursor-ns-resize'],
-                ['s', 'bottom-0 left-2 right-2 h-1.5 cursor-ns-resize'],
-                ['w', 'left-0 top-2 bottom-2 w-1.5 cursor-ew-resize'],
-                ['e', 'right-0 top-2 bottom-2 w-1.5 cursor-ew-resize'],
-                ['nw', 'top-0 left-0 w-3.5 h-3.5 cursor-nwse-resize'],
-                ['ne', 'top-0 right-0 w-3.5 h-3.5 cursor-nesw-resize'],
-                ['sw', 'bottom-0 left-0 w-3.5 h-3.5 cursor-nesw-resize'],
-                ['se', 'bottom-0 right-0 w-4 h-4 cursor-nwse-resize']
-              ] as const).map(([dir, cls]) => (
-                <div
-                  key={dir}
-                  onPointerDown={(e) => startAgentWindowResize(e, dir)}
-                  onPointerMove={moveAgentWindowResize}
-                  onPointerUp={endAgentWindowResize}
-                  onPointerCancel={endAgentWindowResize}
-                  className={`absolute z-30 touch-none ${cls}`}
-                  aria-hidden="true"
-                />
-              ))}
-              <div className="pointer-events-none absolute bottom-1 right-1 z-20 w-3 h-3 opacity-70">
-                <svg
-                  viewBox="0 0 12 12"
-                  className="w-full h-full text-amber-400"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                >
-                  <path d="M2 10 L10 2 M6 10 L10 6 M9 10 L10 9" />
-                </svg>
-              </div>
-            </>
-          )}
+          {!isAgentMaximized && ([
+            ['n', 'left-2 right-2 top-0 h-1.5 cursor-row-resize'],
+            ['s', 'left-2 right-2 bottom-0 h-1.5 cursor-row-resize'],
+            ['e', 'bottom-2 right-0 top-2 w-1.5 cursor-col-resize'],
+            ['w', 'bottom-2 left-0 top-2 w-1.5 cursor-col-resize'],
+            ['ne', 'right-0 top-0 h-3 w-3 cursor-nesw-resize'],
+            ['nw', 'left-0 top-0 h-3 w-3 cursor-nwse-resize'],
+            ['se', 'bottom-0 right-0 h-3 w-3 cursor-nwse-resize'],
+            ['sw', 'bottom-0 left-0 h-3 w-3 cursor-nesw-resize'],
+          ] as const).map(([dir, className]) => (
+            <div
+              key={dir}
+              onPointerDown={event => startAgentWindowResize(event, dir)}
+              onPointerMove={moveAgentWindowResize}
+              onPointerUp={endAgentWindowResize}
+              className={`absolute z-10 touch-none ${className}`}
+            />
+          ))}
         </div>
       )}
+
     </div>
   );
 }

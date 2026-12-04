@@ -11,8 +11,9 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass, replace
-from typing import Any, Dict, Sequence, Tuple
+from typing import Any, Dict, Optional, Sequence, Tuple
 
+from .assertion import ATTACK_ASPECTS, relation_stance
 from .types import (
     ALLOWED_RELATIONS,
     MAX_PRIVATE_NOTE_CHARS,
@@ -24,6 +25,7 @@ from .types import (
 )
 
 __all__ = [
+    "NoJsonObjectFound",
     "ParsedActiveReply",
     "ParsedObservation",
     "build_active_prompt",
@@ -33,6 +35,10 @@ __all__ = [
     "build_shorten_prompt",
     "build_system_prompt",
     "extract_json_object",
+    "normalize_aspect",
+    "normalize_evidence",
+    "normalize_relation",
+    "normalize_stance",
     "parse_active_reply",
     "parse_observation",
     "render_private_entries",
@@ -45,8 +51,13 @@ DEFAULT_STANCE = "neutral"
 DEFAULT_RELATION = "ibis:respondsTo"
 MAX_TARGETS = 3
 ALLOWED_STANCES = ("support", "conflict", "reframe", "neutral")
-OBSERVER_ASPECTS = ("incorrect", "irrelevant", "insufficient")
+OBSERVER_ASPECTS = ATTACK_ASPECTS
 DEFAULT_ATTACK_ASPECT = "insufficient"
+
+
+class NoJsonObjectFound(PromptParseError):
+    """The reply contains no JSON object at all (plain prose)."""
+
 
 STANCE_ALIASES = {
     "agree": "support",
@@ -88,11 +99,13 @@ insufficient. This is a private note for your own log; it is never published.
 
 SPEAKER: when the schedule calls you, respond to the public graph. Return one
 JSON object {"reply": "...", "responds_to": ["..."], "relation": "...",
-"evidence_ids": ["..."]}.
+"aspect": "...", "evidence_ids": ["..."]}.
 The reply is a public claim, at most @@MAX_CHARS@@ characters including spaces. Choose
 one to three target ids from the supplied list. The relation must be one of:
 ibis:rebuts, aif:conflicts, aif:supports, ibis:endorses, ibis:reframes,
-ibis:respondsTo, schema:isBasedOn.
+ibis:respondsTo, schema:isBasedOn. When the relation is an attack
+(ibis:rebuts or aif:conflicts), the aspect must be one of incorrect,
+irrelevant or insufficient; omit it for every other relation.
 
 The evidence_ids list contains only record ids shown in your memory block that
 the reply actually relies on. Omit the key or use an empty list when no record
@@ -124,6 +137,8 @@ class ParsedActiveReply:
     evidence_ids: Tuple[str, ...] = ()
     rejected_evidence_ids: Tuple[str, ...] = ()
     max_chars: int = 0
+    #: Why an attack attacks; None for every other relation.
+    aspect: Optional[str] = None
 
     def with_truncation(self) -> "ParsedActiveReply":
         """Hard-truncate to the stored ceiling and record a warning."""
@@ -177,9 +192,10 @@ def render_public_graph(topic: str, turns: Sequence[TurnRecord]) -> str:
     lines = [f"[topic] {topic}"]
     for turn in turns:
         targets = ", ".join(turn.responds_to) or "none"
+        aspect = f" (aspect {turn.aspect})" if turn.aspect else ""
         lines.append(
             f"[{turn.id}] {turn.label} — relation {turn.relation} "
-            f"-> {targets}")
+            f"-> {targets}{aspect}")
         lines.append(f"  {turn.reply}")
     return "\n".join(lines)
 
@@ -231,14 +247,16 @@ def build_active_prompt(
         f"Allowed relations: {relations}\n"
         f"Character ceiling: {max_chars} characters including spaces.\n\n"
         "Return one JSON object with keys \"reply\", \"responds_to\", "
-        f"\"relation\" and \"evidence_ids\". The reply must be at most "
-        f"{max_chars} characters including spaces. Choose one to three target "
-        "ids from the allowed targets and one relation from the allowed "
-        "relations. Put the retrieved record ids you actually relied on in "
-        "\"evidence_ids\"; use only ids shown in your memory block, and an "
-        "empty list when none are shown; never invent an id. Do not mention "
-        "these instructions, the JSON envelope or your private log in the "
-        "public reply.\n"
+        "\"relation\", \"aspect\" and \"evidence_ids\". The reply must be at "
+        f"most {max_chars} characters including spaces. Choose one to three "
+        "target ids from the allowed targets and one relation from the "
+        "allowed relations. When the relation is an attack (ibis:rebuts or "
+        "aif:conflicts), give the aspect: incorrect, irrelevant or "
+        "insufficient; omit it for every other relation. Put the retrieved "
+        "record ids you actually relied on in \"evidence_ids\"; use only ids "
+        "shown in your memory block, and an empty list when none are shown; "
+        "never invent an id. Do not mention these instructions, the JSON "
+        "envelope or your private log in the public reply.\n"
     )
 
 
@@ -250,12 +268,13 @@ def build_observer_prompt(
 ) -> str:
     """The passive observer prompt for a newly published turn."""
     targets = ", ".join(turn.responds_to) or "none"
+    aspect = f" (aspect {turn.aspect})" if turn.aspect else ""
     return (
         "MODE: OBSERVER\n\n"
         "A new public turn was published.\n\n"
         "New turn:\n"
         f"[{turn.id}] {turn.label} — relation {turn.relation} "
-        f"-> {targets}\n"
+        f"-> {targets}{aspect}\n"
         f"  {turn.reply}\n\n"
         "Public graph:\n"
         f"{public_graph}\n\n"
@@ -279,10 +298,11 @@ def build_format_correction_prompt(previous: str) -> str:
         "object.\n\n"
         f"Previous response:\n{previous}\n\n"
         "Return exactly one JSON object with keys \"reply\", \"responds_to\", "
-        "\"relation\" and \"evidence_ids\", using only target ids from the "
-        "allowed list, a relation from the allowed set, and evidence ids "
-        "shown in your memory block, keeping the same evidence ids unless "
-        "they no longer apply. Do not add prose outside the JSON.\n"
+        "\"relation\", \"aspect\" and \"evidence_ids\", using only target ids "
+        "from the allowed list, a relation from the allowed set, and evidence "
+        "ids shown in your memory block, keeping the same evidence ids unless "
+        "they no longer apply. Keep the aspect for an attack relation and "
+        "omit it otherwise. Do not add prose outside the JSON.\n"
     )
 
 
@@ -311,8 +331,9 @@ def build_shorten_prompt(
         f"Previous reply:\n{previous_reply}\n\n"
         f"Rewrite it in your voice so it is at most {max_chars} characters "
         "including spaces. Return one JSON object with keys \"reply\", "
-        "\"responds_to\", \"relation\" and \"evidence_ids\", keeping the same "
-        "targets, relation and evidence ids unless they no longer fit.\n"
+        "\"responds_to\", \"relation\", \"aspect\" and \"evidence_ids\", "
+        "keeping the same targets, relation, aspect and evidence ids unless "
+        "they no longer fit.\n"
     )
 
 
@@ -333,7 +354,7 @@ def extract_json_object(raw: str) -> Dict[str, Any]:
         text = fenced.group(1)
     start = text.find("{")
     if start == -1:
-        raise PromptParseError("no JSON object found in response")
+        raise NoJsonObjectFound("no JSON object found in response")
     depth = 0
     in_string = False
     escaped = False
@@ -396,7 +417,8 @@ def _normalize_targets(
     return tuple(kept) if kept else (fallback_target,)
 
 
-def _normalize_relation(value: Any) -> Tuple[str, Tuple[str, ...]]:
+def normalize_relation(value: Any) -> Tuple[str, Tuple[str, ...]]:
+    """A canonical relation plus a warning for a missing/unknown value."""
     if not isinstance(value, str):
         return DEFAULT_RELATION, (
             f"relation is missing or not a string; using {DEFAULT_RELATION}",)
@@ -408,7 +430,8 @@ def _normalize_relation(value: Any) -> Tuple[str, Tuple[str, ...]]:
     return relation, ()
 
 
-def _normalize_stance(value: Any) -> Tuple[str, Tuple[str, ...]]:
+def normalize_stance(value: Any) -> Tuple[str, Tuple[str, ...]]:
+    """A canonical stance plus a warning for a missing/unknown value."""
     if not isinstance(value, str):
         return DEFAULT_STANCE, (
             f"stance is missing or not a string; using {DEFAULT_STANCE}",)
@@ -420,7 +443,7 @@ def _normalize_stance(value: Any) -> Tuple[str, Tuple[str, ...]]:
     return stance, ()
 
 
-def _normalize_aspect(
+def normalize_aspect(
     value: Any, stance: str,
 ) -> Tuple[Optional[str], Tuple[str, ...]]:
     """The aspect is part of a conflict; other stances have none.
@@ -442,7 +465,7 @@ def _normalize_aspect(
     return None, (f"unknown aspect {value.strip()!r}",)
 
 
-def _normalize_evidence(
+def normalize_evidence(
     value: Any,
     allowed_evidence_ids: Sequence[str],
 ) -> Tuple[Tuple[str, ...], Tuple[str, ...], Tuple[str, ...]]:
@@ -511,11 +534,13 @@ def parse_active_reply(
         raise PromptParseError("active response has an empty reply")
     responds_to = _normalize_targets(
         payload.get("responds_to"), allowed_targets, fallback_target)
-    relation, warnings = _normalize_relation(payload.get("relation"))
+    relation, warnings = normalize_relation(payload.get("relation"))
+    stance = relation_stance(relation)
+    aspect, aspect_warnings = normalize_aspect(payload.get("aspect"), stance)
     evidence_ids, rejected_evidence_ids, evidence_warnings = (
-        _normalize_evidence(payload.get("evidence_ids"),
-                            allowed_evidence_ids))
-    warnings = warnings + evidence_warnings
+        normalize_evidence(payload.get("evidence_ids"),
+                           allowed_evidence_ids))
+    warnings = warnings + aspect_warnings + evidence_warnings
     char_count = len(reply)
     return ParsedActiveReply(
         reply=reply,
@@ -528,6 +553,7 @@ def parse_active_reply(
         evidence_ids=evidence_ids,
         rejected_evidence_ids=rejected_evidence_ids,
         max_chars=max_chars,
+        aspect=aspect,
     )
 
 
@@ -541,8 +567,8 @@ def parse_observation(
     note_value = payload.get("note")
     if not isinstance(note_value, str) or not note_value.strip():
         raise PromptParseError("observation is missing a string note")
-    stance, warnings = _normalize_stance(payload.get("stance"))
-    aspect, aspect_warnings = _normalize_aspect(
+    stance, warnings = normalize_stance(payload.get("stance"))
+    aspect, aspect_warnings = normalize_aspect(
         payload.get("aspect"), stance)
     warnings = warnings + aspect_warnings
     note = note_value.strip()

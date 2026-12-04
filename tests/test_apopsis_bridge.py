@@ -24,6 +24,11 @@ from talos_src.core.apopsis_bridge import (  # noqa: E402
     attach_apopsis_scores,
     compile_apopsis_bundle,
 )
+from talos_src.core.apopsis_bridge import compiler as bridge_compiler  # noqa: E402
+from talos_src.core.deliberation.assertion import (  # noqa: E402
+    RELATION_ARGUMENT_MAPPING,
+    STANCE_TO_VOTE,
+)
 from talos_src.core.deliberation.engine import run_deliberation  # noqa: E402
 from talos_src.core.deliberation.types import DeliberationOptions  # noqa: E402
 from talos_src.core.rag.schemas import MemoryChunk  # noqa: E402
@@ -65,18 +70,25 @@ def _seed_memory(agent_id: str) -> None:
 def _active_reply(prompt, n):
     if n == 0:
         relation, targets, evidence = "ibis:respondsTo", ["topic"], [GROUNDED]
+        aspect = None
     elif n == 1:
         relation, targets, evidence = "ibis:rebuts", ["turn_001"], []
+        aspect = "insufficient"
     elif n == 2:
         relation, targets, evidence = "aif:supports", ["topic"], []
+        aspect = None
     else:
         relation, targets, evidence = "ibis:reframes", ["turn_002"], []
-    return json.dumps({
+        aspect = None
+    payload = {
         "reply": f"Claim {n}.",
         "responds_to": targets,
         "relation": relation,
         "evidence_ids": evidence,
-    })
+    }
+    if aspect:
+        payload["aspect"] = aspect
+    return json.dumps(payload)
 
 
 def _observer_reply(prompt, n):
@@ -140,6 +152,8 @@ def test_payload_maps_the_run_and_proves_every_entity(tmp_path):
     assert by_turn[1]["target"] == "topic"
     assert by_turn[2]["mapping"] == "objectsTo"
     assert by_turn[2]["target"] == "turn_001"
+    # The speaker's own assertion carries the attack aspect into the payload.
+    assert by_turn[2]["aspect"] == "insufficient"
     assert by_turn[3]["mapping"] == "supports"
     assert by_turn[4]["mapping"] == "respondsTo"
     assert by_turn[4]["annotation"] == "reframe"
@@ -166,6 +180,13 @@ def test_payload_maps_the_run_and_proves_every_entity(tmp_path):
     assert annotation["aspect"] == "reframe"
 
     assert PRIVATE_NOTE not in (run_dir / APOPSIS_PAYLOAD_NAME).read_text()
+
+
+def test_the_bridge_uses_the_shared_assertion_vocabulary():
+    for uri, name in bridge_compiler.RELATION_NAMES.items():
+        assert bridge_compiler.RELATION_MAP[uri] == (
+            RELATION_ARGUMENT_MAPPING[name])
+    assert bridge_compiler.STANCE_TO_VOTE is STANCE_TO_VOTE
 
 
 def test_recompiling_is_byte_identical(tmp_path):

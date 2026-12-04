@@ -280,6 +280,47 @@ def test_scenario_creation_names_an_off_canvas_binding(env):
     assert "EXPERIMENTS/Schemas/agents/library_only.md" in body["error"]
 
 
+def test_a_drawn_schema_can_be_saved_and_run(env):
+    """The schema the user drew is enough to author a scenario and run it."""
+    stub, vault = env
+    draft = _post(
+        "/api/discourse/canvas-schema",
+        canvas="EXPERIMENTS/Schemas/triad.canvas",
+        edges=[
+            {"fromNode": "n1", "toNode": "n2"},
+            {"fromNode": "n2", "toNode": "n3"},
+        ],
+    )
+    assert draft["ok"] is True and draft["edges"] == 2
+
+    saved = _post(
+        "/api/discourse/canvas-schema/save",
+        draft=draft["path"],
+        name="drawn",
+    )
+    assert saved["ok"] is True
+    assert saved["path"] == "EXPERIMENTS/Schemas/drawn.canvas"
+
+    detail = CLIENT.get(
+        "/api/discourse/experiments/schema",
+        params={"user_id": "alice", "project_id": "thesis",
+                "schema": saved["path"]},
+    ).json()
+    assert detail["ok"] is True
+    cast = [row["agent_id"] for row in detail["agents"]]
+    assert cast == ["alpha", "beta", "gamma"]
+
+    created = _create(
+        topic="The drawn harbour levy",
+        schema=saved["path"],
+        cast=cast,
+    )
+    assert created["ok"] is True
+
+    final = _run(scenario=created["path"], schema=saved["path"])[-1]
+    assert final["ok"] is True
+
+
 def test_a_non_utf8_sidecar_still_renders_the_raw_log(env):
     stub, vault = env
     stub.state.active_reply = lambda prompt, n: f"REPLY-{n}"

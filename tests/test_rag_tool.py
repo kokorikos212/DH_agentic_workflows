@@ -51,9 +51,10 @@ def test_tool_is_registered_with_required_query_and_agent_id():
 def test_dispatch_returns_real_chunks_for_that_agent():
     ingest_file(user_id="alice", path=DATA)
 
-    payload = json.loads(_dispatch(query="education budget",
-                                   agent_id="dr_eleanor_vance"))
+    raw = _dispatch(query="education budget", agent_id="dr_eleanor_vance")
+    payload = json.loads(raw)
 
+    assert len(raw) <= 4000
     assert payload["ok"] is True
     assert payload["count"] >= 1
     assert {chunk["agent_id"] for chunk in payload["chunks"]} == {

@@ -49,25 +49,40 @@ SPEECHES = {
 }
 
 
-def _session(session_id: str, date: str, *, turns: int = 6
+BOILERPLATE = (
+    "Κυρίες και κύριοι συνάδελφοι, παρακαλώ το Σώμα να εξουσιοδοτήσει "
+    "το Προεδρείο για την υπ’ ευθύνη του επικύρωση των Πρακτικών της "
+    "σημερινής συνεδρίασης ως προς την ψήφιση στο σύνολο των άρθρων "
+    "του σχεδίου νόμου.")
+
+
+def _turn(index: int, raw_speaker: str, text: str) -> Turn:
+    name = raw_speaker.title()
+    key = fold_name(name)
+    return Turn(
+        turn_index=index,
+        segment_type="speech",
+        speaker_name=name,
+        speaker_name_raw=raw_speaker,
+        speaker_key=key,
+        author_id=author_id_for(key),
+        speaker_role="Βουλευτής",
+        speaker_type="person",
+        is_presiding=False,
+        text=text,
+    )
+
+
+def _session(session_id: str, date: str, *, turns: int = 6,
+             quality=None, extra_turns=(), marker: str = ""
              ) -> CleanedSession:
     items = []
     for index in range(turns):
         raw = SPEAKERS[index % 2]
-        name = raw.title()
-        key = fold_name(name)
-        items.append(Turn(
-            turn_index=index,
-            segment_type="speech",
-            speaker_name=name,
-            speaker_name_raw=raw,
-            speaker_key=key,
-            author_id=author_id_for(key),
-            speaker_role="Βουλευτής",
-            speaker_type="person",
-            is_presiding=False,
-            text=SPEECHES[raw] + f" Τοποθέτηση {index}.",
-        ))
+        items.append(_turn(
+            index, raw,
+            SPEECHES[raw] + f" Τοποθέτηση {index}." + marker))
+    items.extend(extra_turns)
     return CleanedSession(
         session_id=session_id,
         session_date=date,
@@ -80,7 +95,7 @@ def _session(session_id: str, date: str, *, turns: int = 6
         source_format="docx",
         source_sha256="ABC123",
         turns=items,
-        quality={"passed": True, "flags": []},
+        quality=quality or {"passed": True, "flags": []},
     )
 
 
@@ -206,3 +221,85 @@ def test_export_dry_run_writes_nothing(tmp_path):
         min_turn_chars=100, dry_run=True)
     assert stats["dry_run"] is True
     assert not out.exists()
+
+
+def test_exclude_flags_drops_sessions_only_from_training_exports(tmp_path):
+    root = tmp_path / "corpus"
+    out = tmp_path / "exports"
+    _write_sessions(root, [
+        _session("s1", "2013-01-01", marker=" ΣΗΜΑ1"),
+        _session("s2", "2014-01-01", marker=" ΣΗΜΑ2"),
+        _session(
+            "s3", "2015-01-01",
+            quality={"passed": False, "flags": ["low_text"]},
+            marker=" ΜΟΝΑΔΙΚΟ ΣΗΜΑ"),
+    ])
+    stats = export_corpus(
+        root, out, split_mode="time", min_turns_per_author=1,
+        min_turn_chars=100, exclude_flags=["low_text"])
+    assert stats["filters"]["sessions_excluded"] == 1
+    assert stats["filters"]["training_sessions"] == 2
+    assert stats["leakage"]["ok"] is True
+
+    turns = _read_jsonl(out / "turns.jsonl")
+    assert any(row["session_id"] == "s3" for row in turns)
+    assert any("ΜΟΝΑΔΙΚΟ ΣΗΜΑ" in row["text"] for row in turns)
+
+    sft = _read_jsonl(out / "sft" / "debate_sft.jsonl")
+    assert sft
+    assert not any(row["metadata"]["session_id"] == "s3" for row in sft)
+    rag = _read_jsonl(out / "rag" / "chunks.jsonl")
+    assert rag
+    assert not any(row["metadata"]["session_id"] == "s3" for row in rag)
+    for row in _read_jsonl(out / "style_manifest.jsonl"):
+        text = (out / row["path"]).read_text(encoding="utf-8")
+        assert "ΜΟΝΑΔΙΚΟ ΣΗΜΑ" not in text
+
+
+def test_drop_boilerplate_removes_cross_session_formulas(tmp_path):
+    root = tmp_path / "corpus"
+    plain = tmp_path / "exports-plain"
+    filtered = tmp_path / "exports-filtered"
+    _write_sessions(root, [
+        _session("s1", "2013-01-01",
+                 extra_turns=[_turn(100, SPEAKERS[0], BOILERPLATE)]),
+        _session("s2", "2014-01-01",
+                 extra_turns=[_turn(100, SPEAKERS[1], BOILERPLATE)]),
+    ])
+    export_corpus(
+        root, plain, split_mode="time", min_turns_per_author=1,
+        min_turn_chars=100)
+    rag_plain = _read_jsonl(plain / "rag" / "chunks.jsonl")
+    digest = next(
+        row["metadata"]["text_sha256"] for row in rag_plain
+        if row["text"].strip() == BOILERPLATE.strip())
+    sft_plain = _read_jsonl(plain / "sft" / "debate_sft.jsonl")
+    assert any(row["metadata"]["text_sha256"] == digest
+               for row in sft_plain)
+
+    stats = export_corpus(
+        root, filtered, split_mode="time", min_turns_per_author=1,
+        min_turn_chars=100, drop_boilerplate=True)
+    assert stats["filters"]["boilerplate_texts"] >= 1
+    sft = _read_jsonl(filtered / "sft" / "debate_sft.jsonl")
+    assert not any(row["metadata"]["text_sha256"] == digest for row in sft)
+    rag = _read_jsonl(filtered / "rag" / "chunks.jsonl")
+    assert not any(row["metadata"]["text_sha256"] == digest for row in rag)
+
+
+def test_dedupe_rag_keeps_one_chunk_per_text(tmp_path):
+    root = tmp_path / "corpus"
+    out = tmp_path / "exports"
+    _write_sessions(root, [
+        _session("s1", "2013-01-01",
+                 extra_turns=[_turn(100, SPEAKERS[0], BOILERPLATE)]),
+        _session("s2", "2014-01-01",
+                 extra_turns=[_turn(100, SPEAKERS[1], BOILERPLATE)]),
+    ])
+    stats = export_corpus(
+        root, out, split_mode="time", min_turns_per_author=1,
+        min_turn_chars=100, dedupe_rag=True)
+    rows = _read_jsonl(out / "rag" / "chunks.jsonl")
+    hashes = [row["metadata"]["text_sha256"] for row in rows]
+    assert stats["filters"]["rag_duplicates_skipped"] >= 1
+    assert len(hashes) == len(set(hashes))

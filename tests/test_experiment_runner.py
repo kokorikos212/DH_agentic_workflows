@@ -96,6 +96,13 @@ def test_run_writes_the_whole_log_and_streams_chunks(env):
     assert start["cast"][0]["agent_id"] == "alpha"
     assert start["overview_path"] == (
         "EXPERIMENTS/Overviews/overview(harbour-triad).canvas")
+    # Every event is attributable to the provider that produced it.
+    assert start["provider"]["base_url"] == stub.base_url
+    assert start["provider"]["default_model"] == "deepseek-chat"
+    turn_events = [event for event in events if event["type"] == "turn"]
+    assert turn_events
+    assert all(event["provider"]["base_url"] == stub.base_url
+               for event in turn_events)
     assert (vault / start["overview_path"]).is_file()
     assert final["ok"] is True and final["status"] == "complete"
     assert final["turns_completed"] == 3

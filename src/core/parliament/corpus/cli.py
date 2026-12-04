@@ -310,6 +310,9 @@ def command_export(args: argparse.Namespace) -> int:
     years = _selected_years(args)
     formats = [item.strip() for item in args.formats.split(",")
                if item.strip()]
+    exclude_flags = [
+        item.strip() for item in args.exclude_flags.split(",")
+        if item.strip()]
     out_dir = Path(args.out) if args.out else paths.exports
     stats = export_corpus(
         paths.root, out_dir,
@@ -328,7 +331,11 @@ def command_export(args: argparse.Namespace) -> int:
         max_context_chars=args.max_context_chars,
         include_procedural=args.include_procedural,
         include_interjections=args.include_interjections,
-        rag_partition=args.rag_partition, dry_run=args.dry_run)
+        rag_partition=args.rag_partition,
+        exclude_flags=exclude_flags,
+        drop_boilerplate=args.drop_boilerplate,
+        dedupe_rag=args.dedupe_rag,
+        dry_run=args.dry_run)
     if not args.dry_run:
         atomic_write_json(paths.qa / "export_stats.json", stats)
     payload = {"command": "export", **stats}
@@ -426,8 +433,13 @@ def command_verify(args: argparse.Namespace) -> int:
     export_stats = read_json(export_root / "export_stats.json", {})
     leakage = (export_stats.get("leakage") or {}
                if isinstance(export_stats, dict) else {})
-    leakage_ok = not leakage.get("session_overlaps") and not leakage.get(
-        "cross_split_long_texts")
+    if "ok" in leakage:
+        leakage_ok = bool(leakage.get("ok"))
+    else:
+        # Older export_stats have no training-aware verdict.
+        leakage_ok = (
+            not leakage.get("session_overlaps")
+            and not leakage.get("cross_split_long_texts"))
     payload = {
         "command": "verify",
         "catalog_sessions": len(catalog),
@@ -518,6 +530,17 @@ def build_parser() -> argparse.ArgumentParser:
     common.add_argument("--include-interjections", action="store_true")
     common.add_argument("--rag-partition", choices=("corpus", "author"),
                         default="corpus")
+    common.add_argument(
+        "--exclude-flags", default="",
+        help="comma-separated session quality flags excluded from the "
+             "SFT, style and RAG exports (turns/authors stay complete)")
+    common.add_argument(
+        "--drop-boilerplate", action="store_true",
+        help="drop exact texts repeated across sittings from the SFT, "
+             "style and RAG exports")
+    common.add_argument(
+        "--dedupe-rag", action="store_true",
+        help="keep one RAG chunk per normalized text")
     common.add_argument("--deep", action="store_true")
 
     parser = argparse.ArgumentParser(

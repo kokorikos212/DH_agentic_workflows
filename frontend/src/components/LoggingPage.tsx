@@ -12,6 +12,7 @@ import {
   Vote,
 } from 'lucide-react';
 import { api } from '../api';
+import { STATIC_DEMO } from '../apiConfig';
 
 export interface LoggingPageProps {
   onLoginSuccess: (username: string) => void;
@@ -168,6 +169,20 @@ export default function LoggingPage({ onLoginSuccess, defaultUsername = DEFAULT_
             <Perforation />
 
             <div className="px-6 pb-5 pt-4 sm:px-8">
+              {STATIC_DEMO && (
+                <div
+                  id="static-preview-notice"
+                  role="status"
+                  className="mb-4 flex items-start gap-2 rounded-lg border border-sky-800/70 bg-sky-950/50 px-3 py-2 text-[11px] leading-relaxed text-sky-200"
+                >
+                  <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-sky-400" />
+                  <span>
+                    Static preview — no backend is connected. Any credentials
+                    open the read-only demo; live experiments need the Talos
+                    server.
+                  </span>
+                </div>
+              )}
               {/* Ballot question 01: how this voter signs the roll. */}
               <div className="mb-4">
                 <div className="mb-1.5 flex items-baseline justify-between">

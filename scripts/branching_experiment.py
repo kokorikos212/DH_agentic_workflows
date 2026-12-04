@@ -39,7 +39,7 @@ from talos_src import paths  # noqa: E402
 
 paths.bind_engine_paths()
 
-# Mirrors app.py: the engine's .env carries DEEPSEEK_KEY/HF_TOKEN, and the
+# Mirrors app.py: the engine's .env carries LLM_API_KEY (or DEEPSEEK_KEY)/HF_TOKEN, and the
 # provider resolution falls back to config.llm_api_key when the user's
 # enclave has no saved key.
 try:
@@ -151,6 +151,27 @@ def main(argv=None) -> int:
 
     report["run_id"] = run_id
     report["generated_at"] = generated_at
+
+    # Attribute every turn in the report to the provider that produced it.
+    # ``complete_for`` populates ``clients`` lazily, so by now it holds the
+    # resolved model each speaking agent actually used.
+    from src.config import get_llm_profile
+    from src.llm import resolve_llm_target
+
+    target = resolve_llm_target(args.user)
+    effective_models = {agent_id: resolved
+                        for agent_id, (_client, resolved) in clients.items()}
+    report["config"]["provider"] = {
+        "profile": target.profile,
+        "label": get_llm_profile(target.profile).label,
+        "key_family": target.provider,
+        "base_url": target.base_url,
+        "default_model": target.model,
+        "effective_models": effective_models,
+    }
+    for agent_id, row in (report.get("agents") or {}).items():
+        if agent_id in effective_models:
+            row["effective_model"] = effective_models[agent_id]
     output = (Path(args.output) if args.output else
               resolve_project_dir(args.user, args.project)
               / "EXPERIMENTS" / "branching" / run_id / "report.json")

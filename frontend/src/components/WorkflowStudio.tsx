@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Check,
   Copy,
+  FileText,
   FolderTree,
   FlaskConical,
   GripHorizontal,
@@ -17,8 +18,10 @@ import {
   MousePointer2,
   Network,
   PanelRight,
+  Play,
   RefreshCw,
   RotateCcw,
+  Save,
   User,
   X,
   type LucideIcon,
@@ -26,15 +29,24 @@ import {
 
 import {
   api,
+  type AgentUiAction,
   type CanvasChatMessage,
+  type ExperimentNetworkGraphMeta,
+  type ExperimentNetworkSummary,
+  type NetworkDiffusionFinal,
+  type ObsidianCanvasEdge,
   type ObsidianCanvasNode,
   type ObsidianCanvasResponse,
   type ObsidianCanvasSummary,
+  type StudioHandoff,
+  type TopologyDemoSummary,
 } from '../api';
 import WorkflowAgentInspector from './WorkflowAgentInspector';
 import AgentWorkspace from './AgentWorkspace';
-import ExperimentConsole from './ExperimentConsole';
-import DeliberationMonitor from './DeliberationMonitor';
+import ExperimentConsole, {
+  type ConsoleTab,
+} from './ExperimentConsole';
+import type { DiffusionLaunch } from './DeliberationMonitor';
 import AgentWorkspaceTabs from './AgentWorkspaceTabs';
 import SpatialBroadcastControls from './SpatialBroadcastControls';
 import CanvasAgentChatOverlay, {
@@ -55,11 +67,25 @@ export interface WorkflowStudioProps {
   user: string;
   project: string;
   onLog?: (message: string, level?: 'info' | 'warn') => void;
+  /** A navigation request from the global agent; seq makes repeated opens
+   *  of the same view observable. */
+  agentAction?: { seq: number; action: AgentUiAction } | null;
+  /** Structured speech/agent selection handed over from the retrieval lab. */
+  studioHandoff?: StudioHandoff | null;
+  /** Publish the Studio's active canvas/schema to the global agent context. */
+  onExperimentContextChange?: (context: {
+    active_schema?: string;
+    active_canvas?: string;
+  }) => void;
 }
 
 /** Posted by the Talos Vis.js iframe when a node is clicked; the studio uses
  *  it to focus the inspector on that agent. */
 const WORKFLOW_NODE_MESSAGE = 'TALOS_WORKFLOW_NODE_SELECTED';
+
+/** The small-world experiment's control persona. Unlike the other nodes in a
+ *  network run, the spy is a real vault persona whose prompt can be edited. */
+const SPY_AGENT_ID = 'the_spy';
 
 /** The two studio panes are separately sized. The inspector keeps a readable
  *  minimum and the canvas always keeps room to show the graph; the stage
@@ -74,6 +100,20 @@ const STAGE_MAX_MARGIN = 140;
  *  integrated workspace stays mounted, and the strip above the stage switches
  *  which one is visible. ``null`` means the spatial canvas. */
 const EMPTY_CANVAS_POSITIONS: Record<string, CanvasNodePosition> = {};
+const EMPTY_CANVAS_EDGES: ObsidianCanvasEdge[] = [];
+const EMPTY_EDGE_KEYS: string[] = [];
+
+/** A connection is defined by its endpoints; sides and labels may change. */
+function canvasEdgeKey(edge: ObsidianCanvasEdge): string {
+  return `${edge.fromNode}\u0000${edge.toNode}`;
+}
+
+/** A readable default when promoting a temporary schema. */
+function defaultSchemaName(canvasPath: string): string {
+  const file = canvasPath.split('/').pop() || 'schema';
+  const stem = file.replace(/\.canvas$/i, '').replace(/^draft-/, '');
+  return `${stem || 'schema'}-schema`;
+}
 
 const NOTE_TEMPLATE = `---
 type: agent-workflow-node
@@ -131,6 +171,12 @@ function Stat({
   );
 }
 
+function metricText(value: unknown): string {
+  return value === null || value === undefined || value === ''
+    ? '—'
+    : String(value);
+}
+
 function NoteTemplate({ onCopy, copied }: { onCopy: () => void; copied: boolean }) {
   return (
     <div className="space-y-2">
@@ -152,19 +198,58 @@ function NoteTemplate({ onCopy, copied }: { onCopy: () => void; copied: boolean 
   );
 }
 
-export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioProps) {
+export default function WorkflowStudio({
+  user,
+  project,
+  onLog,
+  agentAction,
+  studioHandoff,
+  onExperimentContextChange,
+}: WorkflowStudioProps) {
   const [graph, setGraph] = useState<LoadedGraph | null>(null);
   const [selected, setSelected] = useState<GraphNodeData | null>(null);
+  // Network graph nodes carry a compact run summary as systemPrompt; the spy
+  // is the exception, so its real note body is fetched for the chat editor.
+  const [networkSpyPrompt, setNetworkSpyPrompt] =
+    useState<string | null>(null);
   const [view, setView] = useState<'prompt' | 'chat'>('prompt');
   // The agent chat collapses to a rail; the canvas takes back its width.
   const [isChatMinimized, setIsChatMinimized] = useState<boolean>(false);
   const [chats, setChats] = useState<Record<string, CanvasChatMessage[]>>({});
   const [canvasView, setCanvasView] = useState<CanvasViewMode>('rdf');
   const [experimentOpen, setExperimentOpen] = useState(false);
-  // The monitor mounts on first open and is then hidden rather than
-  // unmounted, so collapsing the panel never aborts a live run.
-  const [deliberationOpen, setDeliberationOpen] = useState(false);
-  const [deliberationMounted, setDeliberationMounted] = useState(false);
+  const [networkExperiments, setNetworkExperiments] =
+    useState<ExperimentNetworkSummary[]>([]);
+  const [topologyDemos, setTopologyDemos] =
+    useState<TopologyDemoSummary[]>([]);
+  const [networkExperimentId, setNetworkExperimentId] = useState('');
+  const [selectedTopology, setSelectedTopology] = useState('');
+  const [networkGraphMeta, setNetworkGraphMeta] =
+    useState<ExperimentNetworkGraphMeta | null>(null);
+  const [diffusionRunning, setDiffusionRunning] = useState(false);
+  const [diffusionLaunch, setDiffusionLaunch] =
+    useState<DiffusionLaunch | null>(null);
+  const diffusionSeqRef = useRef(0);
+  const [diffusionNotice, setDiffusionNotice] = useState<string | null>(null);
+  const [diffusionError, setDiffusionError] = useState<string | null>(null);
+  const [experimentTabRequest, setExperimentTabRequest] =
+    useState<ConsoleTab | null>(null);
+  // Increments on every request so asking for the tab already in view still
+  // re-applies it after the user has clicked elsewhere.
+  const [experimentTabRequestSeq, setExperimentTabRequestSeq] = useState(0);
+  useEffect(() => {
+    if (!studioHandoff) return;
+    setExperimentOpen(true);
+    setExperimentTabRequest('setup');
+    setExperimentTabRequestSeq(previous => previous + 1);
+  }, [studioHandoff?.generated_at]);
+  const networkExperimentRef = useRef('');
+  const topologyRef = useRef('');
+  const isNetworkGraph = Boolean(networkExperimentId || selectedTopology);
+  const isSpySelected = isNetworkGraph && (
+    selected?.id === SPY_AGENT_ID || selected?.pipeline === 'network_control'
+  );
+  // The experiment console owns every experiment's settings and results.
   const [canvases, setCanvases] = useState<ObsidianCanvasSummary[]>([]);
   const [canvasPath, setCanvasPath] = useState<string>('');
   const [spatialCanvas, setSpatialCanvas] =
@@ -194,6 +279,32 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
   const [canvasPositions, setCanvasPositions] = useState<
     Record<string, Record<string, CanvasNodePosition>>
   >({});
+  // Connections drawn in this session. The source .canvas is never rewritten;
+  // the backend materializes the merged set as a marked draft schema.
+  const [canvasExtraEdges, setCanvasExtraEdges] = useState<
+    Record<string, ObsidianCanvasEdge[]>
+  >({});
+  // Source connections removed in this session. Like a drawn edge, a removal
+  // only changes the working schema; the authored .canvas is never rewritten.
+  const [canvasEdgeRemovals, setCanvasEdgeRemovals] = useState<
+    Record<string, string[]>
+  >({});
+  const [draftSchemaPath, setDraftSchemaPath] = useState<
+    Record<string, string>
+  >({});
+  const [savedSchemaPath, setSavedSchemaPath] = useState<
+    Record<string, string>
+  >({});
+  const [schemaSaveOpen, setSchemaSaveOpen] = useState<boolean>(false);
+  const [schemaSaveName, setSchemaSaveName] = useState<string>('');
+  const [schemaSaveBusy, setSchemaSaveBusy] = useState<boolean>(false);
+  const [schemaSaveError, setSchemaSaveError] = useState<string | null>(null);
+
+  // The naming form belongs to one canvas; switching canvases discards it.
+  useEffect(() => {
+    setSchemaSaveOpen(false);
+    setSchemaSaveError(null);
+  }, [canvasPath]);
   // The selection tool and its inspector are explicit commands, not a side
   // effect of every hover: the user arms marquee mode, then opens the
   // sub-dashboard for the cards currently selected.
@@ -233,16 +344,54 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
     onLogRef.current = onLog;
   }, [onLog]);
 
+  // The network graph's spy node carries a run summary, not the editable
+  // persona body. Read the real note when the spy is selected so the chat
+  // prompt editor starts from what the next run will actually use.
+  useEffect(() => {
+    if (!isSpySelected) {
+      setNetworkSpyPrompt(null);
+      return;
+    }
+    let cancelled = false;
+    setNetworkSpyPrompt(null);
+    api.getAgentNote(user, project, SPY_AGENT_ID)
+      .then(note => {
+        if (cancelled) return;
+        if (!note.ok) {
+          onLogRef.current?.(
+            `Could not read the spy prompt: `
+            + `${note.error ?? 'unknown error'}`,
+            'warn',
+          );
+          return;
+        }
+        setNetworkSpyPrompt(note.system_prompt ?? '');
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        const message = error instanceof Error ? error.message : String(error);
+        onLogRef.current?.(`Could not read the spy prompt: ${message}`, 'warn');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isSpySelected, user, project]);
+
   const load = useCallback(async () => {
     if (!user || !project) {
       setError('Choose a user and project before loading the workflow vault.');
       return;
     }
+    const experimentId = networkExperimentRef.current;
+    const topology = topologyRef.current;
     const requestId = ++requestIdRef.current;
     setIsLoading(true);
     setError(null);
     try {
-      const res = await api.workflowGraph(user, project);
+      const res = await api.workflowGraph(
+        user, project,
+        experimentId || undefined,
+        topology || undefined);
       if (requestId !== requestIdRef.current) return;
       if (!res.ok) {
         throw new Error(res.error || 'The workflow vault could not be read.');
@@ -254,28 +403,50 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
         pipeline: node.pipeline,
         model: node.model,
         systemPrompt: node.systemPrompt,
+        color: node.color,
       }));
       const edges: GraphEdgeData[] = res.edges.map(edge => ({
         source: edge.from,
         target: edge.to,
         label: edge.label,
-        type: 'talos:passesOutputTo',
+        type: edge.label === 'linkedTo'
+          ? 'talos:linkedTo'
+          : 'talos:passesOutputTo',
+        color: edge.color,
       }));
       setGraph({ nodes, edges });
+      setNetworkGraphMeta(
+        experimentId || topology ? (res.network ?? null) : null);
       setSelected(prev => {
         const keep = prev ? nodes.find(node => node.id === prev.id) : undefined;
         return keep ?? nodes[0] ?? null;
       });
-      const agentWord = nodes.length === 1 ? 'agent' : 'agents';
-      const edgeWord = edges.length === 1 ? 'edge' : 'edges';
-      onLogRef.current?.(
-        `Workflow vault loaded: ${nodes.length} ${agentWord}, ${edges.length} data-flow ${edgeWord}.`
-      );
+      if (topology) {
+        onLogRef.current?.(
+          `Topology demo '${topology}' loaded: ${nodes.length} nodes, `
+          + `${edges.length} neighbour links.`);
+      } else if (experimentId) {
+        onLogRef.current?.(
+          `Network run '${experimentId}' loaded: ${nodes.length} nodes, `
+          + `${edges.length} neighbour links.`);
+      } else {
+        const agentWord = nodes.length === 1 ? 'agent' : 'agents';
+        const edgeWord = edges.length === 1 ? 'edge' : 'edges';
+        onLogRef.current?.(
+          `Workflow vault loaded: ${nodes.length} ${agentWord}, ${edges.length} data-flow ${edgeWord}.`
+        );
+      }
     } catch (err) {
       if (requestId !== requestIdRef.current) return;
       const message = err instanceof Error ? err.message : String(err);
       setError(message);
-      onLogRef.current?.(`Workflow vault load failed: ${message}`, 'warn');
+      onLogRef.current?.(
+        topology
+          ? `Topology demo load failed: ${message}`
+          : experimentId
+            ? `Network run load failed: ${message}`
+            : `Workflow vault load failed: ${message}`,
+        'warn');
     } finally {
       if (requestId === requestIdRef.current) setIsLoading(false);
     }
@@ -299,9 +470,24 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
       if (!list.ok) {
         throw new Error(list.error || 'The canvas folder could not be read.');
       }
-      const entries = list.canvases ?? [];
-      setCanvases(entries);
       const wanted = (requestedPath || '').trim();
+      let entries = list.canvases ?? [];
+      // The generic picker hides generated EXPERIMENTS/Networks/*.canvas
+      // files, but the experiment console opens one by exact path. Keep that
+      // path as a single selector option so the active run still has a label.
+      if (wanted && !entries.some(entry => entry.path === wanted)) {
+        const file = wanted.split('/').pop() || wanted;
+        const parent = wanted.split('/').slice(-2, -1)[0] || '';
+        entries = [...entries, {
+          name: parent
+            ? `${file.replace(/\.canvas$/i, '')} (${parent})`
+            : file.replace(/\.canvas$/i, ''),
+          path: wanted,
+          node_count: 0,
+          edge_count: 0,
+        }];
+      }
+      setCanvases(entries);
       // A broken canvas should not become the default just because its path
       // sorts first; only an explicit pick may open it for its error.
       const chosen = entries.find(entry => entry.path === wanted)
@@ -360,6 +546,165 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
     }
   }, [user, project]);
 
+  /** The setup table's source list, kept light: only run summaries, not the
+   *  scenarios and the 866-agent cast the experiment console loads. */
+  const loadNetworkExperiments = useCallback(async () => {
+    if (!user || !project) {
+      setNetworkExperiments([]);
+      return;
+    }
+    try {
+      const response = await api.listNetworkExperiments(user, project);
+      setNetworkExperiments(response.ok ? response.networks ?? [] : []);
+    } catch {
+      setNetworkExperiments([]);
+    }
+  }, [user, project]);
+
+  const loadTopologyDemos = useCallback(async () => {
+    if (!user || !project) {
+      setTopologyDemos([]);
+      return;
+    }
+    try {
+      const response = await api.listTopologyDemos(user, project);
+      setTopologyDemos(response.ok ? response.topologies ?? [] : []);
+    } catch {
+      setTopologyDemos([]);
+    }
+  }, [user, project]);
+
+  /** Open the experiment console on a requested tab. */
+  const requestExperimentTab = useCallback((tab: ConsoleTab) => {
+    setExperimentTabRequest(tab);
+    setExperimentTabRequestSeq(seq => seq + 1);
+    setExperimentOpen(true);
+  }, []);
+
+  /** Switch the RDF view between the vault workflow and one network run. */
+  const selectNetworkExperiment = useCallback((experimentId: string) => {
+    networkExperimentRef.current = experimentId;
+    topologyRef.current = '';
+    setSelectedTopology('');
+    setNetworkExperimentId(experimentId);
+    setNetworkGraphMeta(null);
+    setSelected(null);
+    setView('prompt');
+    setCanvasView('rdf');
+    setDiffusionNotice(null);
+    setDiffusionError(null);
+    void load();
+  }, [load]);
+
+  /** Load one topology demo graph without writing a run. */
+  const selectTopology = useCallback((topology: string) => {
+    networkExperimentRef.current = '';
+    topologyRef.current = topology;
+    setNetworkExperimentId('');
+    setSelectedTopology(topology);
+    setNetworkGraphMeta(null);
+    setSelected(null);
+    setView('prompt');
+    setCanvasView('rdf');
+    setDiffusionNotice(null);
+    setDiffusionError(null);
+    void load();
+  }, [load]);
+
+  // The agent can ask to open a report/log tab, a network run or a canvas.
+  // Screen switching is handled by App; this effect owns Studio-local view.
+  useEffect(() => {
+    if (!agentAction) return;
+    const action = agentAction.action;
+    if (action.kind === 'network_experiment') {
+      selectNetworkExperiment(action.experiment_id);
+      return;
+    }
+    if (action.kind === 'canvas') {
+      setCanvasView('spatial');
+      void loadSpatialCanvas(action.path);
+      return;
+    }
+    if (action.kind === 'experiment_tab') {
+      requestExperimentTab(action.tab);
+    }
+  }, [
+    agentAction,
+    selectNetworkExperiment,
+    loadSpatialCanvas,
+    requestExperimentTab,
+  ]);
+
+  /** Open the multi-agent panel prefilled with the selected graph and start it.
+   *
+   * The actual provider calls and live Apopsis stream live in the panel; the
+   * parent only owns the launch token and the final run selection. */
+  const openDiffusion = useCallback(() => {
+    const defaults = networkGraphMeta?.defaults;
+    if (!defaults || diffusionRunning) return;
+    diffusionSeqRef.current += 1;
+    setDiffusionLaunch({
+      seq: diffusionSeqRef.current,
+      defaults,
+      scheme: defaults.scheme ?? 'EXPERIMENTS/Schemas/duet_scheme.md',
+      maxChars: 600,
+      autoStart: true,
+    });
+    requestExperimentTab('deliberation');
+    setCanvasView('rdf');
+    setDiffusionRunning(true);
+    setDiffusionNotice(null);
+    setDiffusionError(null);
+  }, [networkGraphMeta, diffusionRunning, requestExperimentTab]);
+
+  /** The live panel's terminal envelope: select the run and report it. */
+  const handleDiffusionFinal = useCallback((final: NetworkDiffusionFinal) => {
+    setDiffusionRunning(false);
+    // A finished launch must not auto-start again if the panel is remounted
+    // by a screen switch.
+    setDiffusionLaunch(previous => (
+      previous ? { ...previous, autoStart: false } : previous));
+    if (!final.ok) {
+      const message = final.error ?? 'The live diffusion failed.';
+      setDiffusionError(message);
+      onLogRef.current?.(`Diffusion failed: ${message}`, 'warn');
+      return;
+    }
+    if (final.status === 'stopped') {
+      setDiffusionNotice(
+        `Diffusion stopped after ${final.turns_completed} reactions.`);
+      return;
+    }
+    const summary = final.summary;
+    const experimentId = final.experiment_id ?? final.run_id;
+    if (!experimentId) return;
+    const coverage = summary?.final_coverage;
+    const apopsis = final.apopsis;
+    const apopsisText = apopsis
+      ? ` · Apopsis ACC ${
+          apopsis.acceptance_mean == null
+            ? '—' : apopsis.acceptance_mean.toFixed(2)
+        } / QUA ${
+          apopsis.quality_mean == null
+            ? '—' : apopsis.quality_mean.toFixed(2)
+        }`
+      : ' · Apopsis scored';
+    void loadNetworkExperiments();
+    // Selecting the run clears the banner, so the completion notice is set
+    // after the selection to survive the reload.
+    selectNetworkExperiment(experimentId);
+    setDiffusionNotice(
+      `Live diffusion complete · ${summary?.messages ?? final.turns_completed} `
+      + `reactions · ${summary?.provider_calls ?? '—'} provider calls · `
+      + `${coverage == null ? '—' : `${(coverage * 100).toFixed(1)}%`} `
+      + `coverage${apopsisText} · log saved`);
+    onLogRef.current?.(
+      `Diffusion ${experimentId} complete; log ${final.log_path ?? '—'}`);
+  }, [loadNetworkExperiments, selectNetworkExperiment]);
+
+  // The live monitor now lives in the full-screen experiment console; the
+  // launch token above is all this parent needs to keep.
+
   // A different user or project is a different vault: drop the old canvas
   // before the new request, so a failure cannot leave stale agents on screen.
   useEffect(() => {
@@ -385,9 +730,23 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
     setSpatialInspectorOpen(false);
     setIsFullscreen(false);
     setIsChatMinimized(false);
+    networkExperimentRef.current = '';
+    topologyRef.current = '';
+    setNetworkExperiments([]);
+    setTopologyDemos([]);
+    setNetworkExperimentId('');
+    setSelectedTopology('');
+    setNetworkGraphMeta(null);
+    setDiffusionRunning(false);
+    setDiffusionLaunch(null);
+    setDiffusionNotice(null);
+    setDiffusionError(null);
+    setExperimentTabRequest(null);
     void load();
     void loadSpatialCanvas();
-  }, [load, loadSpatialCanvas]);
+    void loadNetworkExperiments();
+    void loadTopologyDemos();
+  }, [load, loadSpatialCanvas, loadNetworkExperiments, loadTopologyDemos]);
 
   // A new view or a different agent always starts expanded: a minimized
   // window must not strand the next note behind the rail.
@@ -430,8 +789,9 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
   const graphHtml = useMemo(() => {
     if (!graph || graph.nodes.length === 0) return '';
     return generatePyvisHtml(
-      graph.nodes, graph.edges, WORKFLOW_NODE_MESSAGE, true);
-  }, [graph]);
+      graph.nodes, graph.edges, WORKFLOW_NODE_MESSAGE, true,
+      networkGraphMeta?.legend);
+  }, [graph, networkGraphMeta]);
 
   const pipelines = useMemo(() => {
     const names = new Set<string>();
@@ -440,7 +800,74 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
   }, [graph]);
 
   const spatialNodes = spatialCanvas?.nodes ?? [];
-  const spatialEdges = spatialCanvas?.edges ?? [];
+  const activeCanvasEdges = canvasPath
+    ? canvasExtraEdges[canvasPath] ?? EMPTY_CANVAS_EDGES
+    : EMPTY_CANVAS_EDGES;
+  const activeCanvasEdgeRemovals = canvasPath
+    ? canvasEdgeRemovals[canvasPath] ?? EMPTY_EDGE_KEYS
+    : EMPTY_EDGE_KEYS;
+  const spatialEdges = useMemo(() => {
+    const removed = new Set(activeCanvasEdgeRemovals);
+    const merged = new Map<string, ObsidianCanvasEdge>();
+    // One edge per ordered pair, matching the schema writer. A drawn edge
+    // wins over the authored one so a re-drawn connection can change sides.
+    for (const edge of spatialCanvas?.edges ?? EMPTY_CANVAS_EDGES) {
+      merged.set(canvasEdgeKey(edge), edge);
+    }
+    for (const edge of activeCanvasEdges) {
+      merged.set(canvasEdgeKey(edge), edge);
+    }
+    return Array.from(merged.values())
+      .filter(edge => !removed.has(canvasEdgeKey(edge)));
+  }, [spatialCanvas, activeCanvasEdges, activeCanvasEdgeRemovals]);
+  const spatialActiveAgentCount = useMemo(() => {
+    const agents = new Map<string, string>();
+    for (const node of spatialNodes) {
+      if (node.is_agent) agents.set(node.id, node.agent_id || node.id);
+    }
+    const active = new Set<string>();
+    for (const edge of spatialEdges) {
+      if (!agents.has(edge.fromNode) || !agents.has(edge.toNode)
+          || edge.fromNode === edge.toNode) {
+        continue;
+      }
+      active.add(agents.get(edge.fromNode) || edge.fromNode);
+      active.add(agents.get(edge.toNode) || edge.toNode);
+    }
+    return active.size;
+  }, [spatialNodes, spatialEdges]);
+
+  /** The saved experiment schema the Initiate button should select: the
+   * last schema saved from this canvas, or the schema canvas itself when the
+   * user opened one from the picker. A temporary draft is deliberately not
+   * returned; it must be saved first. */
+  const experimentSchemaHint = useMemo(() => {
+    if (canvasView !== 'spatial' || !canvasPath) return '';
+    const saved = savedSchemaPath[canvasPath];
+    if (saved) return saved;
+    if (draftSchemaPath[canvasPath]) return '';
+    if (!canvasPath.startsWith('EXPERIMENTS/Schemas/')) return '';
+    const entry = canvases.find(row => row.path === canvasPath);
+    return entry?.draft ? '' : canvasPath;
+  }, [canvasView, canvasPath, savedSchemaPath, draftSchemaPath, canvases]);
+
+  useEffect(() => {
+    onExperimentContextChange?.({
+      active_schema: experimentSchemaHint || undefined,
+      active_canvas: canvasView === 'spatial' && canvasPath
+        ? canvasPath
+        : undefined,
+    });
+  }, [
+    experimentSchemaHint,
+    canvasView,
+    canvasPath,
+    onExperimentContextChange,
+  ]);
+  const spatialCanvasForView = useMemo(
+    () => (spatialCanvas ? { ...spatialCanvas, edges: spatialEdges } : null),
+    [spatialCanvas, spatialEdges],
+  );
   const spatialAgents = useMemo(() => {
     const agents = new Map<string, GraphNodeData>();
     for (const node of spatialCanvas?.nodes ?? []) {
@@ -471,6 +898,12 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
     .filter((node): node is ObsidianCanvasNode => !!node);
   const hasGraph = !!graph && graph.nodes.length > 0;
   const canFullscreen = canvasView === 'rdf' ? hasGraph : !!spatialCanvas;
+  // Display and edit the spy's real note body, not the manifest's compact
+  // network summary. Other network nodes keep their read-only run context.
+  const selectedForInspector = selected && isSpySelected
+    && networkSpyPrompt !== null
+    ? { ...selected, systemPrompt: networkSpyPrompt }
+    : selected;
 
   const focusSpatialNode = (node: ObsidianCanvasNode | null) => {
     setSpatialFocusedId(node?.id ?? null);
@@ -554,6 +987,171 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
       delete next[canvasPath];
       return next;
     });
+  };
+
+  /** Write the cumulative session schema as the temporary draft canvas. */
+  const writeDraftSchema = useCallback((
+    sourceCanvas: string,
+    allEdges: ObsidianCanvasEdge[],
+  ) => {
+    void api.saveCanvasSchema(user, project, sourceCanvas, allEdges)
+      .then(result => {
+        if (!result.ok || !result.path) {
+          throw new Error(result.error || 'the draft schema was not written');
+        }
+        setDraftSchemaPath(previous => (
+          { ...previous, [sourceCanvas]: result.path! }
+        ));
+        onLogRef.current?.(
+          `Temporary schema updated: ${result.path} `
+          + `(${result.nodes} agents, ${result.edges} connections).`);
+      })
+      .catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : String(err);
+        onLogRef.current?.(
+          `Temporary schema write failed: ${message}`, 'warn');
+      });
+  }, [user, project]);
+
+  /** A connection was drawn on the spatial canvas. Add it to this session's
+   *  edge set and materialize the whole schema as a marked draft canvas. */
+  const createSpatialEdge = useCallback((edge: ObsidianCanvasEdge) => {
+    if (!canvasPath || !spatialCanvas) return;
+    const key = canvasEdgeKey(edge);
+    if (spatialEdges.some(existing => canvasEdgeKey(existing) === key)) {
+      onLogRef.current?.('That connection already exists.');
+      return;
+    }
+    const nextExtra = [...(canvasExtraEdges[canvasPath] ?? []), edge];
+    setCanvasEdgeRemovals(previous => {
+      const current = previous[canvasPath] ?? EMPTY_EDGE_KEYS;
+      if (!current.includes(key)) return previous;
+      return {
+        ...previous,
+        [canvasPath]: current.filter(item => item !== key),
+      };
+    });
+    setCanvasExtraEdges(previous => ({
+      ...previous,
+      [canvasPath]: [...(previous[canvasPath] ?? []), edge],
+    }));
+    // Rebuild the pair map with the drawn edge last: a redrawn source edge
+    // can replace the authored sides/label.
+    const merged = new Map<string, ObsidianCanvasEdge>();
+    for (const existing of spatialCanvas.edges ?? EMPTY_CANVAS_EDGES) {
+      merged.set(canvasEdgeKey(existing), existing);
+    }
+    for (const existing of nextExtra) {
+      merged.set(canvasEdgeKey(existing), existing);
+    }
+    // Keep every earlier deletion out of the draft; only this connection is
+    // being restored.
+    const removed = new Set(activeCanvasEdgeRemovals);
+    removed.delete(key);
+    const allEdges = Array.from(merged.values())
+      .filter(existing => !removed.has(canvasEdgeKey(existing)));
+    onLogRef.current?.(
+      `Connection drawn: ${edge.fromNode} → ${edge.toNode} `
+      + `(${allEdges.length} total).`);
+    writeDraftSchema(canvasPath, allEdges);
+  }, [
+    canvasPath,
+    spatialCanvas,
+    spatialEdges,
+    canvasExtraEdges,
+    activeCanvasEdgeRemovals,
+    writeDraftSchema,
+  ]);
+
+  /** Remove a connection from the working schema. The authored canvas is
+   *  untouched; the temporary schema on disk is updated immediately. */
+  const deleteSpatialEdge = useCallback((edge: ObsidianCanvasEdge) => {
+    if (!canvasPath) return;
+    const key = canvasEdgeKey(edge);
+    const remaining = spatialEdges.filter(
+      existing => canvasEdgeKey(existing) !== key);
+    setCanvasEdgeRemovals(previous => {
+      const current = previous[canvasPath] ?? EMPTY_EDGE_KEYS;
+      if (current.includes(key)) return previous;
+      return { ...previous, [canvasPath]: [...current, key] };
+    });
+    setCanvasExtraEdges(previous => ({
+      ...previous,
+      [canvasPath]: (previous[canvasPath] ?? EMPTY_EDGE_KEYS)
+        .filter(existing => canvasEdgeKey(existing) !== key),
+    }));
+    onLogRef.current?.(
+      `Connection removed: ${edge.fromNode} → ${edge.toNode} `
+      + `(${remaining.length} total).`);
+    writeDraftSchema(canvasPath, remaining);
+  }, [canvasPath, spatialEdges, writeDraftSchema]);
+
+  const openSchemaSave = () => {
+    if (!canvasPath || spatialActiveAgentCount < 2) {
+      onLogRef.current?.(
+        'Connect at least two agents before saving an experiment schema.',
+        'warn',
+      );
+      return;
+    }
+    setSchemaSaveName(defaultSchemaName(canvasPath));
+    setSchemaSaveError(null);
+    setSchemaSaveOpen(true);
+  };
+
+  /** Promote the temporary canvas to a durable experiment schema. Only
+   *  agents incident to a connection are written; the backend enforces the
+   *  same rule and never clobbers a hand-authored schema. */
+  const saveExperimentSchema = async () => {
+    if (!canvasPath || !spatialCanvas || schemaSaveBusy) return;
+    const name = schemaSaveName.trim();
+    if (!name) {
+      setSchemaSaveError('Give the schema a name.');
+      return;
+    }
+    setSchemaSaveBusy(true);
+    setSchemaSaveError(null);
+    try {
+      let draftPath = draftSchemaPath[canvasPath] || '';
+      if (!draftPath) {
+        const materialized = await api.saveCanvasSchema(
+          user, project, canvasPath, spatialEdges);
+        if (!materialized.ok || !materialized.path) {
+          throw new Error(
+            materialized.error || 'the temporary schema was not written');
+        }
+        draftPath = materialized.path;
+        setDraftSchemaPath(previous => (
+          { ...previous, [canvasPath]: materialized.path! }
+        ));
+      }
+      let result = await api.saveExperimentSchema(
+        user, project, draftPath, name, false);
+      if (!result.ok && /confirm overwrite/i.test(result.error || '')
+          && window.confirm(
+            `Replace the existing generated schema "${name}"?`)) {
+        result = await api.saveExperimentSchema(
+          user, project, draftPath, name, true);
+      }
+      if (!result.ok || !result.path) {
+        throw new Error(result.error || 'the schema was not saved');
+      }
+      setSavedSchemaPath(previous => (
+        { ...previous, [canvasPath]: result.path! }
+      ));
+      setSchemaSaveOpen(false);
+      onLogRef.current?.(
+        `Saved experiment schema: ${result.path} `
+        + `(${result.active_agents ?? result.nodes} active agents, `
+        + `${result.edges} connections`
+        + `${result.overwritten ? ', replaced' : ''}).`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      setSchemaSaveError(message);
+      onLogRef.current?.(`Schema save failed: ${message}`, 'warn');
+    } finally {
+      setSchemaSaveBusy(false);
+    }
   };
 
   /** A saved persona note replaces the local copies the card, the workspace
@@ -765,6 +1363,9 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
   } as CSSProperties;
 
   const showStudio = hasGraph || canvasView === 'spatial';
+  const graphSource = selectedTopology
+    ? `topology:${selectedTopology}`
+    : networkExperimentId;
   const showInitialLoading = canvasView === 'rdf' && !graph && !error;
   const isEmpty = canvasView === 'rdf' && !!graph && graph.nodes.length === 0;
   const isBusy = isLoading || isCanvasLoading;
@@ -796,20 +1397,22 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
           <button
             id="workflow-deliberation-toggle"
             type="button"
-            aria-pressed={deliberationOpen}
-            onClick={() => {
-              setDeliberationMounted(true);
-              setDeliberationOpen(open => !open);
-            }}
-            title="Open the multi-agent deliberation monitor"
-            className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${
-              deliberationOpen
-                ? 'border-fuchsia-500/60 bg-fuchsia-600 text-white shadow-sm shadow-fuchsia-950/40'
-                : 'border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800 hover:text-white'
-            }`}
+            onClick={() => requestExperimentTab('deliberation')}
+            title="Open the experiment console at the deliberation tab"
+            className="flex items-center gap-1.5 rounded-md border border-fuchsia-500/40 bg-fuchsia-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-fuchsia-200 transition-colors hover:bg-fuchsia-500/20 cursor-pointer"
           >
             <FlaskConical className="w-3.5 h-3.5" />
             <span>Deliberation</span>
+          </button>
+          <button
+            id="workflow-experiment-toggle"
+            type="button"
+            onClick={() => requestExperimentTab('setup')}
+            title="Open the experiment setup table and topology runs"
+            className="flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200 transition-colors hover:bg-amber-500/20 cursor-pointer"
+          >
+            <FlaskConical className="w-3.5 h-3.5" />
+            <span>Experiments</span>
           </button>
           <div
             id="workflow-view-switcher"
@@ -848,6 +1451,87 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
               <span>Obsidian Canvas</span>
             </button>
           </div>
+          <label className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5">
+            <Network className="h-3.5 w-3.5 text-fuchsia-400" />
+            <span className="text-[9px] uppercase tracking-wider text-slate-500 font-mono">
+              Graph
+            </span>
+            <select
+              id="workflow-network-select"
+              value={graphSource}
+              onChange={event => {
+                const value = event.target.value;
+                if (value.startsWith('topology:')) {
+                  selectTopology(value.slice('topology:'.length));
+                } else {
+                  selectNetworkExperiment(value);
+                }
+              }}
+              title="Choose the RDF source: the vault workflow, a topology demo, or a saved run"
+              className="max-w-[250px] rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-[10px] text-slate-200"
+            >
+              <option value="">Vault workflow</option>
+              {topologyDemos.length > 0 && (
+                <optgroup label="Topology demos">
+                  {topologyDemos.map(demo => (
+                    <option
+                      key={`topology:${demo.topology}`}
+                      value={`topology:${demo.topology}`}
+                    >
+                      {demo.label} · {demo.num_agents} agents
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {networkExperiments.length > 0 && (
+                <optgroup label="Saved runs">
+                  {networkExperiments.map(network => (
+                    <option
+                      key={network.experiment_id}
+                      value={network.experiment_id}
+                    >
+                      {network.experiment_id} · {network.nodes} agents
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {graphSource
+                && !topologyDemos.some(demo =>
+                  `topology:${demo.topology}` === graphSource)
+                && !networkExperiments.some(network =>
+                  network.experiment_id === graphSource)
+                && (
+                  <option value={graphSource}>{graphSource}</option>
+                )}
+            </select>
+          </label>
+          {isNetworkGraph && networkGraphMeta?.defaults && (
+            <button
+              type="button"
+              id="workflow-start-diffusion"
+              onClick={openDiffusion}
+              disabled={diffusionRunning}
+              title="Open the live multi-agent diffusion for the selected graph"
+              className="flex items-center gap-1.5 rounded-md border border-amber-500/50 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-bold text-amber-100 transition-colors hover:bg-amber-500/25 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+            >
+              <Play className="h-3.5 w-3.5" />
+              <span>{diffusionRunning ? 'Diffusing…' : 'Start diffusion'}</span>
+            </button>
+          )}
+          {isNetworkGraph && networkGraphMeta?.log_path && (
+            <button
+              type="button"
+              id="workflow-open-diffusion-log"
+              onClick={() => {
+                requestExperimentTab('logs');
+              }}
+              title="Open the diffusion log and its Apopsis table"
+              className="flex items-center gap-1.5 rounded-md border border-sky-500/40 bg-sky-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-sky-200 transition-colors hover:bg-sky-500/20 cursor-pointer"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              <span>Logs</span>
+            </button>
+          )}
           <div className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-right">
             <span className="block text-[10px] uppercase tracking-wider text-slate-500 font-mono">Project</span>
             <span className="block text-xs font-semibold text-slate-200">{project || '—'}</span>
@@ -872,6 +1556,8 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
             onClick={() => {
               void load();
               void loadSpatialCanvas(canvasPath);
+              void loadNetworkExperiments();
+              void loadTopologyDemos();
               setPrivateRefreshSeq(seq => seq + 1);
             }}
             disabled={isBusy}
@@ -883,6 +1569,32 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
           </button>
         </div>
       </div>
+
+      {(diffusionNotice || diffusionError) && (
+        <div
+          id="workflow-diffusion-status"
+          className={`flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-xs ${
+            diffusionError
+              ? 'border-red-500/40 bg-red-500/10 text-red-200'
+              : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+          }`}
+        >
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+          <span>{diffusionError ?? diffusionNotice}</span>
+          {!diffusionError && networkGraphMeta?.log_path && (
+            <button
+              type="button"
+              onClick={() => {
+                requestExperimentTab('logs');
+              }}
+              className="ml-auto flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[10px] font-semibold text-emerald-200 transition-colors hover:bg-emerald-500/20 cursor-pointer"
+            >
+              <FileText className="h-3 w-3" />
+              Open Apopsis log
+            </button>
+          )}
+        </div>
+      )}
 
       {showInitialLoading && (
         <div className="bg-slate-900 border border-slate-800 rounded-xl p-12 flex flex-col items-center gap-3">
@@ -925,29 +1637,39 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
       {showStudio && (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <Stat icon={User} label="Agents" value={statAgents} />
-            <Stat icon={ArrowRight} label="Data-flow edges" value={statEdges} />
-            <Stat icon={Layers} label="Pipelines" value={statPipelines} />
+            <Stat
+              icon={User}
+              label={isNetworkGraph ? 'Network nodes' : 'Agents'}
+              value={statAgents}
+            />
+            <Stat
+              icon={ArrowRight}
+              label={isNetworkGraph
+                ? 'Neighbour links'
+                : 'Data-flow edges'}
+              value={statEdges}
+            />
+            <Stat
+              icon={Layers}
+              label={isNetworkGraph ? 'Clusters' : 'Pipelines'}
+              value={isNetworkGraph
+                ? (networkGraphMeta?.clusters ?? '—')
+                : statPipelines}
+            />
             <Stat
               icon={canvasView === 'spatial' ? LayoutGrid : FolderTree}
-              label={canvasView === 'spatial' ? 'Canvas nodes' : 'Vault'}
+              label={canvasView === 'spatial'
+                ? 'Canvas nodes'
+                : (isNetworkGraph ? 'Final coverage' : 'Vault')}
               value={canvasView === 'spatial'
                 ? spatialNodes.length
-                : 'Verse/02.research_vault'}
+                : (isNetworkGraph
+                  ? (networkGraphMeta?.final_coverage == null
+                    ? '—'
+                    : `${(networkGraphMeta.final_coverage * 100).toFixed(1)}%`)
+                  : 'Verse/02.research_vault')}
             />
           </div>
-
-          {deliberationMounted && (
-            <div id="deliberation-panel" hidden={!deliberationOpen}>
-              <DeliberationMonitor
-                user={user}
-                project={project}
-                onLog={onLog}
-                onRunStarted={(canvasPath, runId) => onLog?.(
-                  `Deliberation run ${runId} started; canvas ${canvasPath}`)}
-              />
-            </div>
-          )}
 
           {canvasView === 'rdf' && error && (
             <div className="bg-amber-500/10 border border-amber-500/40 rounded-lg px-3 py-2 text-xs text-amber-200 flex items-center gap-2">
@@ -973,11 +1695,18 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
                 <div className="px-4 py-2.5 border-b border-slate-800 flex items-center justify-between gap-3">
                   <span className="text-xs font-semibold text-slate-200 flex items-center gap-2">
                     <Activity className="w-3.5 h-3.5 text-fuchsia-400" />
-                    Pipeline canvas
+                    {networkGraphMeta?.topology_label
+                      ? `${networkGraphMeta.topology_label} experiment`
+                      : isNetworkGraph
+                        ? 'Network experiment'
+                        : 'Pipeline canvas'}
                   </span>
                   <div className="flex items-center gap-2">
                     <span className="text-[10px] font-mono text-slate-500">
-                      {graph.nodes.length} agents · {graph.edges.length} links
+                      {graph.nodes.length}{' '}
+                      {isNetworkGraph ? 'nodes' : 'agents'} ·{' '}
+                      {graph.edges.length}{' '}
+                      {isNetworkGraph ? 'neighbour links' : 'links'}
                     </span>
                     {isFullscreen && (
                       <button
@@ -994,6 +1723,41 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
                     )}
                   </div>
                 </div>
+                {isNetworkGraph && networkGraphMeta && (
+                  <div className="px-4 py-1.5 border-b border-slate-800 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-mono text-slate-400">
+                    <span className="text-fuchsia-300">
+                      {networkGraphMeta.topology_label}
+                    </span>
+                    <span className="text-slate-500">
+                      {networkGraphMeta.experiment_id}
+                    </span>
+                    <span>clusters {networkGraphMeta.clusters}</span>
+                    <span>rounds {networkGraphMeta.rounds}</span>
+                    <span>
+                      coverage{' '}
+                      {networkGraphMeta.final_coverage == null
+                        ? '—'
+                        : `${(networkGraphMeta.final_coverage * 100).toFixed(1)}%`}
+                    </span>
+                    <span>
+                      clustering{' '}
+                      {metricText(networkGraphMeta.metrics.clustering)}
+                    </span>
+                    <span>
+                      avg path{' '}
+                      {metricText(networkGraphMeta.metrics.average_shortest_path)}
+                    </span>
+                    <span>
+                      bridges{' '}
+                      {metricText(networkGraphMeta.metrics.shortcuts)}
+                    </span>
+                    {networkGraphMeta.analog && (
+                      <span className="text-slate-500">
+                        {networkGraphMeta.analog}
+                      </span>
+                    )}
+                  </div>
+                )}
                 <div className="flex-1 min-h-0">
                   <iframe
                     ref={iframeRef}
@@ -1037,7 +1801,7 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
               )}
 
               <WorkflowAgentInspector
-                selected={selected}
+                selected={selectedForInspector}
                 user={user}
                 project={project}
                 view={view}
@@ -1050,9 +1814,17 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
                   }));
                 }}
                 onViewChange={setView}
-                onSavePrompt={selected
-                  ? prompt => saveAgentPrompt(selected.id, prompt)
-                  : undefined}
+                onSavePrompt={
+                  !isNetworkGraph && selectedForInspector
+                    ? prompt => saveAgentPrompt(
+                        selectedForInspector.id, prompt)
+                    : isSpySelected && networkSpyPrompt !== null
+                      ? async prompt => {
+                          await saveAgentPrompt(SPY_AGENT_ID, prompt);
+                          setNetworkSpyPrompt(prompt);
+                        }
+                      : undefined
+                }
                 onLog={onLog}
                 isMinimized={isChatMinimized}
                 onToggleMinimize={() =>
@@ -1159,7 +1931,9 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
                       >
                         {canvases.map(entry => (
                           <option key={entry.path} value={entry.path}>
-                            {entry.name}{entry.error ? ' (invalid)' : ''}
+                            {entry.name}
+                            {entry.draft ? ' (temporary)' : ''}
+                            {entry.error ? ' (invalid)' : ''}
                           </option>
                         ))}
                       </select>
@@ -1180,11 +1954,109 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
                       {spatialNodes.length} nodes · {spatialEdges.length}{' '}
                       {spatialEdges.length === 1 ? 'edge' : 'edges'}
                     </span>
+                    {canvasPath && draftSchemaPath[canvasPath] && (
+                      <span
+                        id="spatial-draft-schema"
+                        title={`${draftSchemaPath[canvasPath]} — temporary canvas; save it as an experiment schema when ready`}
+                        className="max-w-[220px] truncate rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-mono text-emerald-300"
+                      >
+                        temporary:{' '}
+                        {draftSchemaPath[canvasPath].split('/').pop()}
+                      </span>
+                    )}
+                    {canvasPath && savedSchemaPath[canvasPath] && (
+                      <span
+                        id="spatial-saved-schema"
+                        title={`${savedSchemaPath[canvasPath]} — saved experiment schema`}
+                        className="max-w-[220px] truncate rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-mono text-amber-300"
+                      >
+                        last saved:{' '}
+                        {savedSchemaPath[canvasPath].split('/').pop()}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      id="spatial-save-schema"
+                      onClick={openSchemaSave}
+                      disabled={spatialActiveAgentCount < 2}
+                      title={spatialActiveAgentCount < 2
+                        ? 'Connect at least two agents first'
+                        : 'Save the connected agents as an experiment schema '
+                          + '(agents without a connection are excluded)'}
+                      className="flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2 py-1.5 text-[10px] font-semibold text-emerald-200 transition-colors hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <Save className="h-3 w-3" />
+                      <span>Save schema</span>
+                    </button>
+                    {schemaSaveOpen && (
+                      <form
+                        id="spatial-schema-save-form"
+                        onSubmit={event => {
+                          event.preventDefault();
+                          void saveExperimentSchema();
+                        }}
+                        className="flex flex-wrap items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-950/40 px-1.5 py-1"
+                      >
+                        <input
+                          id="spatial-schema-name"
+                          value={schemaSaveName}
+                          onChange={event => setSchemaSaveName(event.target.value)}
+                          autoFocus
+                          aria-label="Experiment schema name"
+                          placeholder="schema name"
+                          className="w-36 rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[10px] font-mono text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+                        />
+                        <span
+                          title="Only agents with at least one connection are saved"
+                          className="text-[9px] font-mono text-emerald-300/80"
+                        >
+                          {spatialActiveAgentCount} active
+                        </span>
+                        <button
+                          type="submit"
+                          disabled={schemaSaveBusy}
+                          className="rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-200 hover:bg-emerald-500/25 disabled:cursor-wait disabled:opacity-50"
+                        >
+                          {schemaSaveBusy ? 'Saving…' : 'Save'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSchemaSaveOpen(false);
+                            setSchemaSaveError(null);
+                          }}
+                          title="Cancel"
+                          className="rounded px-1 py-0.5 text-[10px] text-slate-400 hover:bg-slate-800 hover:text-white"
+                        >
+                          ×
+                        </button>
+                        {schemaSaveError && (
+                          <span
+                            title={schemaSaveError}
+                            className="max-w-[240px] truncate text-[9px] font-mono text-rose-300"
+                          >
+                            {schemaSaveError}
+                          </span>
+                        )}
+                      </form>
+                    )}
                     <button
                       type="button"
                       id="experiment-open"
-                      onClick={() => setExperimentOpen(true)}
-                      title="Run the selected scenario's cast along its canvas pass chain"
+                      onClick={() => {
+                        if (!experimentSchemaHint && canvasPath
+                            && draftSchemaPath[canvasPath]) {
+                          onLogRef.current?.(
+                            'This canvas has a temporary schema. Save it as '
+                            + 'an experiment schema to select it '
+                            + 'automatically.',
+                            'warn');
+                        }
+                        requestExperimentTab('setup');
+                      }}
+                      title={experimentSchemaHint
+                        ? `Open the deliberation setup with ${experimentSchemaHint.split('/').pop()} selected`
+                        : "Run the selected scenario's cast along its canvas pass chain"}
                       className="flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[10px] font-semibold text-amber-200 transition-colors hover:bg-amber-500/20 cursor-pointer"
                     >
                       <FlaskConical className="h-3 w-3" />
@@ -1250,7 +2122,7 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
                       id="spatial-reset-layout"
                       onClick={resetSpatialLayout}
                       disabled={!spatialCanvas || !hasCanvasMoves}
-                      title="Restore the positions authored in the .canvas file"
+                      title="Restore the positions and sizes authored in the .canvas file"
                       className="flex items-center justify-center rounded-md border border-slate-700 bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 disabled:opacity-50 transition-colors cursor-pointer disabled:cursor-not-allowed"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
@@ -1295,7 +2167,7 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
                       {spatialCanvas ? (
                         <div className="relative h-[360px] xl:h-auto flex-1 min-h-0">
                           <CanvasSpatialView
-                            canvas={spatialCanvas}
+                            canvas={spatialCanvasForView ?? spatialCanvas}
                             positions={activeCanvasPositions}
                             openChatIds={Array.from(new Set([
                               ...openWorkspaces, ...expandedCells,
@@ -1322,10 +2194,18 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
                                     `spatial-inline-chat-${domSafe(agent.id)}`}
                                   visible={expandedCells.includes(agent.id)}
                                   onLog={onLog}
+                                  onSavePrompt={
+                                    agent.id === SPY_AGENT_ID
+                                      ? prompt => saveAgentPrompt(
+                                          SPY_AGENT_ID, prompt)
+                                      : undefined
+                                  }
                                 />
                               );
                             }}
                             onMoveNodes={moveSpatialNodes}
+                            onCreateEdge={createSpatialEdge}
+                            onDeleteEdge={deleteSpatialEdge}
                             onInterrogate={toggleInlineCell}
                             onOpenAgent={openAgentWorkspace}
                             selectionMode={spatialSelectionMode}
@@ -1462,15 +2342,30 @@ export default function WorkflowStudio({ user, project, onLog }: WorkflowStudioP
           )}
         </>
       )}
-      {canvasView === 'spatial' && (
-        <ExperimentConsole
-          open={experimentOpen}
-          user={user}
-          project={project}
-          onClose={() => setExperimentOpen(false)}
-          onLog={onLog}
-        />
-      )}
+      <ExperimentConsole
+        open={experimentOpen}
+        user={user}
+        project={project}
+        onClose={() => setExperimentOpen(false)}
+        onLog={onLog}
+        topologyDefaults={networkGraphMeta?.defaults ?? null}
+        requestedTab={experimentTabRequest ?? undefined}
+        requestedTabSeq={experimentTabRequestSeq}
+        initialSchemaPath={experimentSchemaHint || undefined}
+        studioHandoff={studioHandoff}
+        diffusion={diffusionLaunch}
+        onDiffusionFinal={handleDiffusionFinal}
+        onOpenNetworkRdf={experimentId => {
+          setExperimentOpen(false);
+          void loadNetworkExperiments();
+          selectNetworkExperiment(experimentId);
+        }}
+        onOpenNetworkCanvas={path => {
+          setExperimentOpen(false);
+          setCanvasView('spatial');
+          void loadSpatialCanvas(path);
+        }}
+      />
     </div>
   );
 }

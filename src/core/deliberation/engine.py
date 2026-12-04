@@ -740,6 +740,7 @@ def run_deliberation(
                 truncated=parsed.truncated,
                 evidence_ids=parsed.evidence_ids,
                 rejected_evidence_ids=parsed.rejected_evidence_ids,
+                aspect=parsed.aspect,
             )
             with timing.phase("commit"):
                 records.append(record)
@@ -827,6 +828,7 @@ def run_deliberation(
                     "reply": record.reply,
                     "responds_to": list(record.responds_to),
                     "relation": record.relation,
+                    "aspect": record.aspect,
                     "char_count": record.char_count,
                     "max_chars": record.max_chars,
                     "truncated": record.truncated,

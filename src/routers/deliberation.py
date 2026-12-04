@@ -30,7 +30,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 import queue
 import threading
 from dataclasses import asdict, dataclass
@@ -45,6 +44,11 @@ from ..core.deliberation.artifacts import (
     parse_personal_log,
 )
 from ..core.deliberation.control import RunRegistry, RunReservation
+from ..core.deliberation.debate_runs import (
+    iter_run_folders,
+    list_debate_runs,
+    read_debate_run,
+)
 from ..core.deliberation.engine import (
     preview_deliberation,
     run_deliberation,
@@ -680,30 +684,7 @@ def api_deliberation_runs(
         return _fail(str(exc))
 
     runs: list[Dict[str, Any]] = []
-    for current, _dirnames, filenames in os.walk(vault_root,
-                                                  followlinks=False):
-        if MANIFEST_NAME not in filenames:
-            continue
-        folder = Path(current)
-        if folder.parent.name != "runs":
-            continue
-        try:
-            run_folder = _contained_path(
-                vault_root, folder.relative_to(vault_root).as_posix())
-        except ValueError:
-            continue
-        if run_folder.is_symlink() or not run_folder.is_dir():
-            continue
-        manifest_file = run_folder / MANIFEST_NAME
-        if manifest_file.is_symlink() or not manifest_file.is_file():
-            continue
-        try:
-            manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if not isinstance(manifest, dict):
-            continue
-
+    for run_folder, manifest in iter_run_folders(vault_root):
         run_id = manifest.get("run_id")
         if not isinstance(run_id, str) or not run_id.strip():
             continue
@@ -746,6 +727,73 @@ def api_deliberation_runs(
     runs.sort(
         key=lambda row: (row["started_at"], row["run_id"]), reverse=True)
     return JSONResponse({"ok": True, "runs": runs}, headers=headers)
+
+
+@router.get("/api/discourse/deliberation/debate-runs")
+def api_deliberation_debate_runs(
+    user_id: str = "",
+    project_id: str = "",
+) -> JSONResponse:
+    """Every saved deliberation run in the project, newest first.
+
+    Unlike ``/runs`` this is not scoped to one agent: the logs browser needs
+    the whole project so a finished debate can be reopened without knowing
+    which persona observed it.
+    """
+    headers = dict(_NO_STORE_HEADERS)
+
+    def _fail(error: str) -> JSONResponse:
+        return JSONResponse({"ok": False, "error": error}, headers=headers)
+
+    user_id = user_id.strip()
+    project_id = project_id.strip()
+    if not user_id:
+        return _fail("user_id must be a non-empty string")
+    if not project_id:
+        return _fail("project_id must be a non-empty string")
+    try:
+        vault_root = _project_vault(user_id, project_id)
+        runs = list_debate_runs(vault_root)
+    except (OSError, ValueError) as exc:
+        return _fail(str(exc))
+    return JSONResponse({"ok": True, "runs": runs}, headers=headers)
+
+
+@router.get("/api/discourse/deliberation/debate-run")
+def api_deliberation_debate_run(
+    user_id: str = "",
+    project_id: str = "",
+    run_dir: str = "",
+) -> JSONResponse:
+    """One saved run in the experiment-log detail shape.
+
+    The snapshot is read from the run folder; a run whose live scoring was off
+    or that predates snapshot persistence gets a local snapshot built from its
+    saved payload and analysis on first read. Transcripts, receipts and scores
+    never leave the vault containment helper.
+    """
+    headers = dict(_NO_STORE_HEADERS)
+
+    def _fail(error: str) -> JSONResponse:
+        return JSONResponse({"ok": False, "error": error}, headers=headers)
+
+    user_id = user_id.strip()
+    project_id = project_id.strip()
+    if not user_id:
+        return _fail("user_id must be a non-empty string")
+    if not project_id:
+        return _fail("project_id must be a non-empty string")
+    if not isinstance(run_dir, str) or not run_dir.strip():
+        return _fail("run_dir must be a non-empty string")
+    try:
+        vault_root = _project_vault(user_id, project_id)
+        folder = _resolve_run_folder(vault_root, run_dir)
+        if folder.parent.name != "runs":
+            raise ValueError("run folder is not under a runs directory")
+        payload = read_debate_run(vault_root, folder, user_id=user_id)
+    except (OSError, ValueError) as exc:
+        return _fail(str(exc))
+    return JSONResponse(payload, headers=headers)
 
 
 @router.post("/api/discourse/deliberation/{run_id}/cancel")

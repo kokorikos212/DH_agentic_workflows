@@ -189,6 +189,15 @@ def _memory_callout(trace: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def memory_callout(trace: Dict[str, Any]) -> str:
+    """The standard memory callout for runners that do not use ``Logbook``.
+
+    Network diffusion writes its own log, but its memory trace must render
+    exactly like every other experiment's.
+    """
+    return _memory_callout(trace)
+
+
 def _yaml_scalar(value: str) -> str:
     """A double-quoted YAML scalar; JSON escaping is valid YAML."""
     return json.dumps(str(value), ensure_ascii=False)
@@ -317,6 +326,8 @@ class Logbook:
             f"created: {self.started_at[:10]}\n"
             "---\n\n"
             f"# Deliberation log · {scenario.title} × {schema.name}\n\n"
+            "## Scenario topic\n\n"
+            f"{_quote(scenario.topic)}\n\n"
         )
 
     def _run_heading(self) -> str:

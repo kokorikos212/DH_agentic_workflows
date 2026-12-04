@@ -68,10 +68,14 @@ class TestConfig:
             assert isinstance(p, Path), f"{attr} is not a Path"
             assert p.is_absolute(), f"{attr} is not absolute"
 
-    def test_default_values(self):
+    def test_default_values(self, monkeypatch):
         """Sanity-check default settings."""
+        for name in ("LLM_PROVIDER", "LLM_BASE_URL", "LLM_MODEL",
+                     "LLM_API_KEY", "DEEPSEEK_KEY"):
+            monkeypatch.delenv(name, raising=False)
         cfg = Config()
-        assert cfg.model == "deepseek-chat"
+        assert cfg.llm_profile == "qwen"
+        assert cfg.model == "QuantTrio/Qwen3.6-35B-A3B-AWQ"
         assert cfg.max_iterations == 30
         assert cfg.spacy_model == "en_core_web_sm"
         assert cfg.deepseek_key == ""
@@ -169,9 +173,9 @@ class TestLLMProviderConfig:
         assert cfg.llm_model == "Qwen/Qwen2.5-72B-Instruct"
         assert cfg.llm_base_url == "https://api-inference.huggingface.co/v1"
 
-    def test_deepseek_defaults_unchanged(self, monkeypatch):
-        """Default provider stays deepseek with the legacy model/URL."""
-        from src.config import Config
+    def test_default_provider_points_at_the_lab_qwen_server(self, monkeypatch):
+        """With nothing configured, inference goes to the lab's Qwen 3.6."""
+        from src.config import LAB_LLM_BASE_URL, LAB_LLM_MODEL, Config
 
         monkeypatch.delenv("LLM_PROVIDER", raising=False)
         monkeypatch.delenv("LLM_MODEL", raising=False)
@@ -179,8 +183,33 @@ class TestLLMProviderConfig:
 
         cfg = Config()
         assert cfg.llm_provider == "deepseek"
-        assert cfg.llm_model == "deepseek-chat"
+        assert cfg.llm_model == LAB_LLM_MODEL
+        assert cfg.llm_base_url == LAB_LLM_BASE_URL
+
+    def test_explicit_env_switches_to_the_gemma_benchmark(self, monkeypatch):
+        """The Gemma profile is an env-only switch, no code edit."""
+        from src.config import Config
+
+        monkeypatch.setenv("LLM_BASE_URL", "http://139.91.183.23:1234/v1")
+        monkeypatch.setenv("LLM_MODEL",
+                           "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic")
+
+        cfg = Config()
+        assert cfg.llm_base_url == "http://139.91.183.23:1234/v1"
+        assert cfg.llm_model == "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic"
+
+    def test_explicit_env_switches_back_to_deepseek(self, monkeypatch):
+        """The legacy provider is still reachable through the same vars."""
+        from src.config import Config
+
+        monkeypatch.setenv("LLM_BASE_URL", "https://api.deepseek.com")
+        monkeypatch.setenv("LLM_MODEL", "deepseek-chat")
+        monkeypatch.setenv("LLM_API_KEY", "sk-deepseek")
+
+        cfg = Config()
         assert cfg.llm_base_url == "https://api.deepseek.com"
+        assert cfg.llm_model == "deepseek-chat"
+        assert cfg.llm_api_key == "sk-deepseek"
 
     def test_explicit_model_overrides_provider_default(self, monkeypatch):
         """An explicit LLM_MODEL always wins, even on the hf provider."""
@@ -191,6 +220,81 @@ class TestLLMProviderConfig:
 
         cfg = Config()
         assert cfg.llm_model == "Qwen/Qwen2.5-Coder-32B-Instruct"
+
+    def test_profile_selects_endpoint_and_model(self, monkeypatch):
+        """LLM_PROFILE is the one-knob model switch."""
+        from src.config import (
+            LAB_GEMMA_BASE_URL, LAB_GEMMA_MODEL, Config,
+        )
+
+        monkeypatch.setenv("LLM_PROFILE", "gemma")
+        monkeypatch.delenv("LLM_BASE_URL", raising=False)
+        monkeypatch.delenv("LLM_MODEL", raising=False)
+
+        cfg = Config()
+        assert cfg.llm_profile == "gemma"
+        assert cfg.llm_base_url == LAB_GEMMA_BASE_URL
+        assert cfg.llm_model == LAB_GEMMA_MODEL
+        assert cfg.llm_provider == "deepseek"
+
+    def test_field_override_wins_over_the_selected_profile(self, monkeypatch):
+        """An ad-hoc endpoint needs no profile-table entry."""
+        from src.config import LAB_GEMMA_BASE_URL, Config
+
+        monkeypatch.setenv("LLM_PROFILE", "gemma")
+        monkeypatch.setenv("LLM_MODEL", "my-org/my-model")
+
+        cfg = Config()
+        assert cfg.llm_base_url == LAB_GEMMA_BASE_URL
+        assert cfg.llm_model == "my-org/my-model"
+        assert cfg.llm_model_explicit is True
+
+    def test_load_env_selects_a_profile(self):
+        """The project .env can switch profiles too."""
+        from src.config import (
+            DEEPSEEK_LLM_BASE_URL, DEEPSEEK_LLM_MODEL, Config,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            env_file = Path(tmp) / ".env"
+            env_file.write_text(
+                "LLM_PROFILE=deepseek\nDEEPSEEK_KEY=sk-deepseek\n",
+                encoding="utf-8")
+
+            cfg = Config(project_root=Path(tmp))
+            cfg.load_env(env_file=env_file)
+
+        assert cfg.llm_profile == "deepseek"
+        assert cfg.llm_base_url == DEEPSEEK_LLM_BASE_URL
+        assert cfg.llm_model == DEEPSEEK_LLM_MODEL
+        assert cfg.llm_api_key == "sk-deepseek"
+
+    def test_llm_api_key_wins_over_the_legacy_alias(self, monkeypatch):
+        """DEEPSEEK_KEY remains accepted, but LLM_API_KEY has precedence."""
+        from src.config import Config
+
+        monkeypatch.setenv("LLM_API_KEY", "lab-key")
+        monkeypatch.setenv("DEEPSEEK_KEY", "legacy-key")
+        cfg = Config()
+        assert cfg.llm_api_key == "lab-key"
+        assert cfg.llm_api_key_source == "LLM_API_KEY"
+
+        monkeypatch.delenv("LLM_API_KEY")
+        cfg = Config()
+        assert cfg.llm_api_key == "legacy-key"
+        assert cfg.llm_api_key_source == "DEEPSEEK_KEY"
+
+    def test_load_env_llm_api_key_precedes_legacy_alias(self):
+        """The .env file follows the same precedence as the environment."""
+        with tempfile.TemporaryDirectory() as tmp:
+            env_file = Path(tmp) / ".env"
+            env_file.write_text(
+                "DEEPSEEK_KEY=legacy-key\nLLM_API_KEY=lab-key\n",
+                encoding="utf-8")
+
+            cfg = Config(project_root=Path(tmp))
+            cfg.load_env(env_file=env_file)
+            assert cfg.llm_api_key == "lab-key"
 
 
 class TestLLMProviderPersistence:

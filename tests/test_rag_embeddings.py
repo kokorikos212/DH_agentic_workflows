@@ -13,9 +13,23 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 import app  # noqa: E402,F401 — binds talos_src
 
-from talos_src.core.rag.embeddings import get_embedding_model  # noqa: E402
+from talos_src.core.rag.embeddings import (  # noqa: E402
+    embedding_dimension,
+    get_embedding_model,
+    known_embedding_dimension,
+)
 
 MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+
+
+def test_known_multilingual_dimensions_are_answered_without_loading():
+    assert known_embedding_dimension("BAAI/bge-m3") == 1024
+    assert known_embedding_dimension(MODEL) == 384
+    assert known_embedding_dimension(
+        "ibm-granite/granite-embedding-311m-multilingual-r2") == 768
+    assert embedding_dimension("BAAI/bge-m3") == 1024
+    assert embedding_dimension("unknown/model") is None
+    assert embedding_dimension("BAAI/bge-m3", override=512) == 512
 
 
 def test_the_cached_model_loads_once_and_emits_384_dimensions():

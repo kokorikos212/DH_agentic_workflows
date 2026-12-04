@@ -135,8 +135,8 @@ export default function ApopsisScoreChart({
                   style={{ fill: 'var(--ap-acceptance)' }}
                 >
                   <title>
-                    Turn {row.index} {row.label} — acceptance{' '}
-                    {formatApopsisScore(row.acceptance)}
+                    {`Turn ${row.index} ${row.label} — acceptance `
+                      + formatApopsisScore(row.acceptance)}
                   </title>
                 </path>
               )}
@@ -159,8 +159,8 @@ export default function ApopsisScoreChart({
                   style={{ fill: 'var(--ap-quality)' }}
                 >
                   <title>
-                    Turn {row.index} {row.label} — quality{' '}
-                    {formatApopsisScore(row.quality)}
+                    {`Turn ${row.index} ${row.label} — quality `
+                      + formatApopsisScore(row.quality)}
                   </title>
                 </path>
               )}

@@ -200,6 +200,7 @@ def preview_experiment(*, user_id: str, project_id: str, scenario: str,
         "max_chars": plan.max_chars,
         "closed_loop": plan.closed_loop,
         "provider_calls": 2 * len(plan.cast),
+        "provider": _provider_metadata(user_id),
         "warnings": list(plan.warnings),
     }
 
@@ -218,6 +219,27 @@ def _resolve_clients(user_id: str,
         if agent.model not in clients:
             clients[agent.model] = resolve_chat_client(user_id, agent.model)
     return clients
+
+
+def _provider_metadata(user_id: str = "") -> Dict[str, Any]:
+    """The provider this run actually resolves to, for its audit trail.
+
+    The model each call used is carried by ``CallMetrics.model``; this block
+    names the profile, endpoint and default model, including any per-user
+    provider override, so a log can be attributed without reading the
+    server's environment.
+    """
+    from src.config import get_llm_profile
+    from src.llm import resolve_llm_target
+
+    target = resolve_llm_target(user_id)
+    return {
+        "profile": target.profile,
+        "label": get_llm_profile(target.profile).label,
+        "key_family": target.provider,
+        "base_url": target.base_url,
+        "default_model": target.model,
+    }
 
 
 def _memory_for_turn(*, user_id: str, agent: SchemaAgent, query: str,
@@ -298,6 +320,7 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
     turns_completed = 0
     private_views: Dict[str, str] = {}
     started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    provider_meta = _provider_metadata(user_id)
 
     try:
         book, begin_chunk = Logbook.begin(
@@ -316,6 +339,7 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
             "turns": _turns_payload(plan),
             "max_chars": plan.max_chars,
             "closed_loop": plan.closed_loop,
+            "provider": provider_meta,
             "started_at": started_at,
         }
         yield {"type": "append", "run_id": run_id,
@@ -359,6 +383,7 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
                    "agent_id": agent.agent_id, "label": agent.label,
                    "target": None, "text": result.text,
                    "chars": len(result.text), "metrics": asdict(metrics),
+                   "provider": provider_meta,
                    "rag": memory_turn.trace,
                    "memory": [memory_turn.trace]}
 
@@ -433,7 +458,8 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
                    "agent_id": speaker.agent_id, "label": speaker.label,
                    "target": target.agent_id if target else None,
                    "text": text, "chars": len(text),
-                   "metrics": asdict(metrics), "rag": memory_turn.trace,
+                   "metrics": asdict(metrics), "provider": provider_meta,
+                   "rag": memory_turn.trace,
                    "memory": [memory_turn.trace]}
             incoming = text
             turns_completed += 1
@@ -446,6 +472,7 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
                "run_id": run_id, "log_path": book.relative_path,
                "turns_completed": turns_completed,
                "metrics": _aggregate(rows),
+               "provider": provider_meta,
                "warnings": list(plan.warnings)}
 
     except _Cancelled:

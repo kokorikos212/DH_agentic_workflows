@@ -21,6 +21,7 @@ import {
   formatApopsisScore,
   meanOf,
 } from './apopsisFormat';
+import { APOPSIS_PANEL_CSS } from './apopsisUi';
 
 export interface DeliberationApopsisPanelProps {
   user: string;
@@ -64,67 +65,6 @@ const ARTIFACTS: Array<{
   { key: 'metrics', file: 'conversation_metrics.ttl', label: 'metrics' },
   { key: 'receipt', file: 'apopsis_receipt.json', label: 'receipt' },
 ];
-
-/** Dark is the studio default; the proof's light stamp swaps the validated
- *  light steps. The blue/orange pair is categorical slots 1–2. */
-const PANEL_CSS = `
-.apopsis-panel {
-  --ap-surface: #0f172a;
-  --ap-surface-2: #020617;
-  --ap-text: #f1f5f9;
-  --ap-text-2: #94a3b8;
-  --ap-muted: #64748b;
-  --ap-border: #1e293b;
-  --ap-grid: #334155;
-  --ap-axis: #475569;
-  --ap-acceptance: #3987e5;
-  --ap-quality: #d95926;
-  --ap-good: #34d399;
-  --ap-good-bg: rgba(16,185,129,.12);
-  --ap-good-border: rgba(16,185,129,.38);
-  --ap-info: #7dd3fc;
-  --ap-info-bg: rgba(56,189,248,.12);
-  --ap-info-border: rgba(56,189,248,.38);
-  --ap-warn: #fbbf24;
-  --ap-warn-bg: rgba(245,158,11,.12);
-  --ap-warn-border: rgba(245,158,11,.38);
-  --ap-bad: #fda4af;
-  --ap-bad-bg: rgba(244,63,94,.12);
-  --ap-bad-border: rgba(244,63,94,.38);
-  --ap-neutral: #cbd5e1;
-  --ap-neutral-bg: rgba(100,116,139,.12);
-  --ap-neutral-border: rgba(100,116,139,.38);
-  color-scheme: dark;
-}
-[data-theme="light"] .apopsis-panel {
-  --ap-surface: #fcfcfb;
-  --ap-surface-2: #f4f4f1;
-  --ap-text: #0b0b0b;
-  --ap-text-2: #52514e;
-  --ap-muted: #898781;
-  --ap-border: #e1e0d9;
-  --ap-grid: #e1e0d9;
-  --ap-axis: #c3c2b7;
-  --ap-acceptance: #2a78d6;
-  --ap-quality: #eb6834;
-  --ap-good: #087443;
-  --ap-good-bg: rgba(12,163,12,.10);
-  --ap-good-border: rgba(12,163,12,.32);
-  --ap-info: #1c5cab;
-  --ap-info-bg: rgba(42,120,214,.10);
-  --ap-info-border: rgba(42,120,214,.32);
-  --ap-warn: #8a5a00;
-  --ap-warn-bg: rgba(250,178,25,.16);
-  --ap-warn-border: rgba(250,178,25,.45);
-  --ap-bad: #a11d1d;
-  --ap-bad-bg: rgba(208,59,59,.10);
-  --ap-bad-border: rgba(208,59,59,.32);
-  --ap-neutral: #52514e;
-  --ap-neutral-bg: rgba(137,135,129,.12);
-  --ap-neutral-border: rgba(137,135,129,.38);
-  color-scheme: light;
-}
-`;
 
 function statusStyle(key: StatusKey) {
   const token = STATUS_TOKEN[key];
@@ -348,7 +288,7 @@ export default function DeliberationApopsisPanel({
         color: 'var(--ap-text)',
       }}
     >
-      <style>{PANEL_CSS}</style>
+      <style>{APOPSIS_PANEL_CSS}</style>
       <header
         className="flex flex-wrap items-center gap-2 border-b pb-2"
         style={{ borderColor: 'var(--ap-border)' }}

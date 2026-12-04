@@ -18,19 +18,28 @@ import app  # noqa: E402,F401 — binds talos_src
 from talos_src.core.rag.settings import RagSettings  # noqa: E402
 
 
-def test_settings_defaults_are_local_and_enabled():
+def test_settings_defaults_are_multilingual_and_sentence_chunked(monkeypatch):
+    for name in ("TALOS_RAG_EMBEDDING_MODEL", "TALOS_RAG_COLLECTION",
+                 "TALOS_RAG_MIN_SCORE"):
+        monkeypatch.delenv(name, raising=False)
+
     settings = RagSettings.from_env()
 
     assert settings.enabled is True
-    assert settings.embedding_model == "sentence-transformers/all-MiniLM-L6-v2"
+    assert settings.embedding_model == "BAAI/bge-m3"
     assert settings.collection == "persona_memory"
     assert settings.top_k == 4
-    assert 0.0 < settings.min_score < 1.0
+    assert settings.min_score == 0.35
+    assert settings.embedding_dim is None
     assert settings.max_chunk_chars >= 100
     assert settings.min_token_capital > 0
     assert settings.token_capital > settings.min_token_capital
     assert settings.trace_max_chunk_chars == 4000
     assert settings.max_tool_calls == 4
+    assert settings.chunk_target_words == 160
+    assert settings.chunk_overlap_words == 30
+    assert settings.chunk_min_words == 35
+    assert settings.chunk_max_words == 200
 
 
 def test_settings_read_env_overrides(monkeypatch):
@@ -64,3 +73,24 @@ def test_settings_clamp_top_k_to_a_sane_range(monkeypatch):
     monkeypatch.setenv("TALOS_RAG_TOP_K", "99")
 
     assert RagSettings.from_env().top_k == 10
+
+
+def test_settings_read_embedding_dimension_and_chunk_overrides(monkeypatch):
+    monkeypatch.setenv("TALOS_RAG_EMBEDDING_DIM", "1024")
+    monkeypatch.setenv("TALOS_RAG_CHUNK_TARGET_WORDS", "120")
+    monkeypatch.setenv("TALOS_RAG_CHUNK_OVERLAP_WORDS", "20")
+    monkeypatch.setenv("TALOS_RAG_CHUNK_MIN_WORDS", "25")
+    monkeypatch.setenv("TALOS_RAG_CHUNK_MAX_WORDS", "180")
+
+    settings = RagSettings.from_env()
+
+    assert settings.embedding_dim == 1024
+    assert settings.chunk_target_words == 120
+    assert settings.chunk_overlap_words == 20
+    assert settings.chunk_min_words == 25
+    assert settings.chunk_max_words == 180
+
+
+def test_settings_refuse_an_overlap_as_large_as_the_window():
+    with pytest.raises(ValueError, match="overlap"):
+        RagSettings(chunk_target_words=160, chunk_overlap_words=160)

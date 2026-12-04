@@ -11,11 +11,25 @@ from pydantic import ValidationError
 
 from .base_tool import BaseAgentTool
 from .tools import (
+    AnalyzeQuerySliceNlpTool,
     ChannelPlaylistsTool,
+    CompareSpeakersNlpTool,
     DescribeGraphTool,
     DownloadVideoTool,
+    ExperimentAgentSearchTool,
+    ExperimentCreateScenarioTool,
+    ExperimentDeleteTool,
+    ExperimentInventoryTool,
+    ExperimentPreviewTool,
+    ExperimentSchemaDetailTool,
     HarvestTool,
+    IngestEuroparlSpeakerTool,
+    InspectSpeechNlpTool,
     ListDirectoryTool,
+    OpenViewTool,
+    PlatformCapabilitiesTool,
+    ProjectDeleteTool,
+    ProjectWriteTool,
     ParliamentGetDocumentTool,
     ParliamentSearchDocumentsTool,
     ParliamentSearchSessionsTool,
@@ -26,6 +40,7 @@ from .tools import (
     ReadCurrentCorpusTool,
     ReadFileTool,
     RunDialogueExperimentTool,
+    SearchEuroparlMepsTool,
     SearchPersonaMemoryTool,
     StartCollectionDownloadTool,
     TranscribeAudioTool,
@@ -101,6 +116,25 @@ TOOL_REGISTRY.register(ParliamentSearchDocumentsTool())
 TOOL_REGISTRY.register(ParliamentGetDocumentTool())
 TOOL_REGISTRY.register(ParliamentSearchSessionsTool())
 TOOL_REGISTRY.register(ParliamentSearchTranscriptTool())
+# European Parliament: name resolution and per-agent speech-memory ingestion.
+TOOL_REGISTRY.register(SearchEuroparlMepsTool())
+TOOL_REGISTRY.register(IngestEuroparlSpeakerTool())
+# Screen-2 analyst tools: NER, topic-slice stylometry and speaker contrast.
+TOOL_REGISTRY.register(InspectSpeechNlpTool())
+TOOL_REGISTRY.register(AnalyzeQuerySliceNlpTool())
+TOOL_REGISTRY.register(CompareSpeakersNlpTool())
 TOOL_REGISTRY.register(RunDialogueExperimentTool())
+# Experiment inventory, authoring, safe cleanup and UI navigation.
+TOOL_REGISTRY.register(PlatformCapabilitiesTool())
+TOOL_REGISTRY.register(ExperimentInventoryTool())
+TOOL_REGISTRY.register(ExperimentSchemaDetailTool())
+TOOL_REGISTRY.register(ExperimentAgentSearchTool())
+TOOL_REGISTRY.register(ExperimentPreviewTool())
+TOOL_REGISTRY.register(ExperimentCreateScenarioTool())
+TOOL_REGISTRY.register(ExperimentDeleteTool())
+TOOL_REGISTRY.register(OpenViewTool())
+# Broad, verified project mutation escape hatches (sandboxed).
+TOOL_REGISTRY.register(ProjectWriteTool())
+TOOL_REGISTRY.register(ProjectDeleteTool())
 # Local persona memory: scoped retrieval over the project's embedded Qdrant.
 TOOL_REGISTRY.register(SearchPersonaMemoryTool())

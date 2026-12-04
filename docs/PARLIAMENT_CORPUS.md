@@ -49,7 +49,10 @@ migration:
 5. Clean, export and verify:
    ```bash
    python scripts/parliament_corpus.py clean --from-year 2013 --to-year 2026
-   python scripts/parliament_corpus.py export --formats turns,authors,style,sft,rag
+   python scripts/parliament_corpus.py export \
+     --formats turns,authors,style,sft,rag \
+     --exclude-flags low_text,toc_residue,low_speaker_count,low_header_coverage \
+     --drop-boilerplate --dedupe-rag
    python scripts/parliament_corpus.py verify --deep --json
    ```
 6. Ingest the RAG chunks:
@@ -79,7 +82,9 @@ python scripts/parliament_corpus.py clean --from-year 2013 --to-year 2026
 
 # 4. Export.
 python scripts/parliament_corpus.py export \
-  --formats turns,authors,style,sft,rag
+  --formats turns,authors,style,sft,rag \
+  --exclude-flags low_text,toc_residue,low_speaker_count,low_header_coverage \
+  --drop-boilerplate --dedupe-rag
 
 # 5. Inspect.
 python scripts/parliament_corpus.py status --json
@@ -168,7 +173,11 @@ default for all existing callers outside the corpus pipeline.
 OCR path is currently blocked by HTTP 402; `--ocr auto` attempts it only when
 `HF_TOKEN` is set, and `--ocr force` always tries. Scanned pages are recorded
 in `metadata.json`/`session.json` as `ocr_skipped_pages` rather than silently
-dropped.
+dropped. Two sittings (07/10/2013 and 17/02/2014) publish only a
+table-of-contents `.doc`; their PDF alternates are used instead. Those PDFs
+have 2 and 1 pages without a text layer, so the pages remain `ocr_skipped`;
+both sittings are excluded from the training/RAG exports by the quality
+filter.
 
 ## Export schemas
 
@@ -223,6 +232,36 @@ by author. `--rag-partition author` uses `speaker:<author_id>` instead.
 (`speech`, `interjection`, `procedural`), not a political-stance judgement.
 Chunks are ingestible with
 `python scripts/rag_ingest.py --user <uid> --file <corpus-root>/exports/rag/memory_chunks.json --source parliament-plenary`.
+
+## Quality filtering and dedupe
+
+`export` accepts three cleanup filters, recorded under `filters` in
+`export_stats.json` and repeated in the dataset card:
+
+- `--exclude-flags low_text,toc_residue,low_speaker_count,low_header_coverage`
+  removes flagged sittings from the SFT, style and RAG exports only.
+  `turns.jsonl` and `authors.jsonl` keep all sittings, so the full-text corpus
+  and its audit trail stay complete.
+- `--drop-boilerplate` removes exact normalized texts that recur in more than
+  one sitting. These are the chair's formulaic announcements (minutes
+  validation, vote counts, session opening), which otherwise surface as
+  duplicate SFT targets and RAG chunks.
+- `--dedupe-rag` keeps one RAG chunk per normalized text hash.
+
+The 2026-11-20 cleanup run used all three: 136 sittings excluded from
+training/RAG, 38 boilerplate texts dropped and 8,259 duplicate RAG chunks
+removed. SFT targets and style texts have **zero** cross-split overlaps.
+
+## Leakage audit
+
+`verify --deep` reads `export_stats.json` and fails if a session belongs to
+two splits, or if an SFT target key or style text (author + normalized text
+hash) appears in more than one split. The informational
+`cross_split_long_texts` metric counts every long turn in two splits,
+including procedural formulas that never enter a training export; it is not
+a failure condition. The pre-cleanup export statistics and dataset card are
+preserved in `qa/export_stats_pre_cleanup.json` and
+`qa/dataset_card_pre_cleanup.md`.
 
 ## Licensing and ethics
 

@@ -204,7 +204,7 @@ def test_the_cli_reads_canonical_prompts_after_a_binding_rewrite(
             **os.environ,
             "TALOS_PROJECT_ROOT": str(tmp_path),
             "LLM_PROVIDER": "deepseek",
-            "DEEPSEEK_KEY": "loopback-key",
+            "LLM_API_KEY": "loopback-key",
             "LLM_BASE_URL": stub.base_url,
             "LLM_MODEL": "test-model",
         }
@@ -253,7 +253,7 @@ def test_the_cli_writes_a_dedicated_log_beside_the_report(tmp_path, monkeypatch)
             **os.environ,
             "TALOS_PROJECT_ROOT": str(tmp_path),
             "LLM_PROVIDER": "deepseek",
-            "DEEPSEEK_KEY": "loopback-key",
+            "LLM_API_KEY": "loopback-key",
             "LLM_BASE_URL": stub.base_url,
             "LLM_MODEL": "test-model",
         }

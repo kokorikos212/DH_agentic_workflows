@@ -7,7 +7,26 @@ from .collection_tools import (
 )
 from .db_tools import ListDirectoryTool, QueryDatabaseTool
 from .dialogue_tools import RunDialogueExperimentTool
+from .europarl_tools import (
+    IngestEuroparlSpeakerTool,
+    SearchEuroparlMepsTool,
+)
+from .experiment_tools import (
+    ExperimentAgentSearchTool,
+    ExperimentCreateScenarioTool,
+    ExperimentDeleteTool,
+    ExperimentInventoryTool,
+    ExperimentPreviewTool,
+    ExperimentSchemaDetailTool,
+    OpenViewTool,
+    PlatformCapabilitiesTool,
+)
 from .files_tools import ReadFileTool
+from .nlp_tools import (
+    AnalyzeQuerySliceNlpTool,
+    CompareSpeakersNlpTool,
+    InspectSpeechNlpTool,
+)
 from .discourse_tools import (
     DescribeGraphTool,
     QueryDiscourseGraphTool,
@@ -20,6 +39,7 @@ from .parliament_tools import (
     ParliamentSearchSessionsTool,
     ParliamentSearchTranscriptTool,
 )
+from .project_tools import ProjectDeleteTool, ProjectWriteTool
 from .rag_tools import SearchPersonaMemoryTool
 from .research_tools import (
     WebFetchTool,
@@ -46,6 +66,9 @@ __all__ = [
     "ChannelPlaylistsTool",
     "ReadCurrentCorpusTool",
     "SearchPersonaMemoryTool",
+    "InspectSpeechNlpTool",
+    "AnalyzeQuerySliceNlpTool",
+    "CompareSpeakersNlpTool",
     "QueryDiscourseGraphTool",
     "DescribeGraphTool",
     "WebSearchTool",
@@ -57,6 +80,18 @@ __all__ = [
     "PrepareComposerCollectionTool",
     "StartCollectionDownloadTool",
     "RunDialogueExperimentTool",
+    "SearchEuroparlMepsTool",
+    "IngestEuroparlSpeakerTool",
+    "PlatformCapabilitiesTool",
+    "ExperimentInventoryTool",
+    "ExperimentSchemaDetailTool",
+    "ExperimentAgentSearchTool",
+    "ExperimentPreviewTool",
+    "ExperimentCreateScenarioTool",
+    "ExperimentDeleteTool",
+    "OpenViewTool",
+    "ProjectWriteTool",
+    "ProjectDeleteTool",
     "ParliamentSearchDocumentsTool",
     "ParliamentGetDocumentTool",
     "ParliamentSearchSessionsTool",

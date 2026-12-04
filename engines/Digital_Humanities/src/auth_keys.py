@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 from typing import Dict, Optional
 
-from src.config import config
+from src.config import config, is_deepseek_endpoint
 
 
 def get_user_settings_path(user_id: str) -> Path:
@@ -69,6 +69,37 @@ def resolve_api_key(user_id: str, key_name: str) -> str:
         if uk.get(key_name):
             return uk[key_name]
     return os.getenv(key_name, "")
+
+
+def resolve_llm_api_key(user_id: str, provider: str = "") -> str:
+    """Resolve the credential for the active LLM provider.
+
+    ``LLM_API_KEY`` is the generic key for any OpenAI-compatible endpoint
+    (the lab's vLLM servers by default).  The legacy ``DEEPSEEK_KEY`` is a
+    provider-specific credential and is only honoured when the configured
+    endpoint is the public DeepSeek API — otherwise a key saved for that API
+    would be sent to the lab server and every call would fail with 401.
+    The server-wide ``config.llm_api_key`` is the final fallback.
+    """
+    provider = (provider or resolve_llm_provider(user_id)
+                or config.llm_provider or "deepseek").strip().lower()
+    if provider == "hf":
+        # The Hub has its own credential; never send the lab/DeepSeek key
+        # there.  An empty result is an honest "no HF token configured".
+        return resolve_api_key(user_id, "HF_TOKEN") or config.hf_token
+
+    active_key = resolve_api_key(user_id, "LLM_API_KEY")
+    if active_key:
+        return active_key
+    on_deepseek = is_deepseek_endpoint(config.llm_base_url)
+    if on_deepseek:
+        return (resolve_api_key(user_id, "DEEPSEEK_KEY")
+                or config.llm_api_key)
+    # A DEEPSEEK_KEY loaded from .env (not exported to os.environ) is still
+    # provider-specific: never send it to the lab server.
+    if getattr(config, "llm_api_key_source", "") == "DEEPSEEK_KEY":
+        return ""
+    return config.llm_api_key
 
 
 # ── LLM provider preference ─────────────────────────────────────────────────

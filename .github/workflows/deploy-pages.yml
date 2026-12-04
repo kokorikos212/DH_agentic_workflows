@@ -1,0 +1,69 @@
+name: Deploy frontend to GitHub Pages
+
+# Publishes the static SPA (frontend/, built into the repository-root dist/)
+# as a public GitHub Pages site. The FastAPI backend is NOT deployed here:
+# set the repository variable VITE_API_BASE_URL (Settings → Secrets and
+# variables → Actions → Variables) to a reachable backend origin to connect
+# the live API. With no base URL the site runs in static-preview mode.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deployment at a time; a newer push supersedes a queued run but never
+# cancels a deployment that is already publishing.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build production bundle
+        working-directory: frontend
+        env:
+          # GitHub Pages serves project sites under /<repository>/.
+          BASE_PATH: /${{ github.event.repository.name }}/
+          # Empty unless configured: the app then runs on its built-in
+          # preview fixtures instead of calling a backend that is not there.
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          VITE_DEMO_MODE: ${{ vars.VITE_API_BASE_URL == '' && 'true' || 'false' }}
+        run: npm run build
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          # vite.config.ts emits the SPA to the repository-root dist/.
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

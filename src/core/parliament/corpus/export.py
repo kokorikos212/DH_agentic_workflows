@@ -228,11 +228,15 @@ def _style_candidates(turns: Sequence[Dict[str, Any]], *,
                       min_turn_chars: int,
                       include_collective: bool,
                       exclude_presiding: bool,
-                      speaker_filter: str) -> Dict[Tuple[str, str],
-                                                    List[Dict[str, Any]]]:
+                      speaker_filter: str,
+                      excluded_text_hashes: Optional[Set[str]] = None
+                      ) -> Dict[Tuple[str, str], List[Dict[str, Any]]]:
     grouped: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
     for turn in turns:
         if turn.get("segment_type") != "speech":
+            continue
+        if (excluded_text_hashes
+                and turn.get("text_sha256") in excluded_text_hashes):
             continue
         if not turn.get("author_id"):
             continue
@@ -359,9 +363,14 @@ def _write_rag(
     include_procedural: bool,
     include_interjections: bool,
     partition: str,
-) -> Tuple[List[Dict[str, Any]], int]:
+    excluded_text_hashes: Optional[Set[str]] = None,
+    dedupe: bool = False,
+) -> Tuple[List[Dict[str, Any]], int, int, int]:
     rows: List[Dict[str, Any]] = []
     chunk_counter: Dict[Tuple[str, int], int] = {}
+    seen_texts: Set[str] = set()
+    duplicates_skipped = 0
+    boilerplate_skipped = 0
     for session in sessions:
         split = splits.get(session.session_id, "train")
         for turn in session.turns:
@@ -379,6 +388,15 @@ def _write_rag(
                 if len(text) >= 200
             ]
             for text, start, end in chunks:
+                text_digest = _sha256(_normalized(text))
+                if (excluded_text_hashes
+                        and text_digest in excluded_text_hashes):
+                    boilerplate_skipped += 1
+                    continue
+                if dedupe and text_digest in seen_texts:
+                    duplicates_skipped += 1
+                    continue
+                seen_texts.add(text_digest)
                 counter_key = (session.session_id, turn.turn_index)
                 chunk_counter[counter_key] = (
                     chunk_counter.get(counter_key, 0) + 1)
@@ -420,7 +438,7 @@ def _write_rag(
                         "source_url": session.source_url,
                         "source_path": session.source_path,
                         "source_sha256": session.source_sha256,
-                        "text_sha256": _sha256(_normalized(text)),
+                        "text_sha256": text_digest,
                         "split": split,
                         "pipeline_version": PIPELINE_VERSION,
                         "license": LICENSE_NOTE,
@@ -428,7 +446,7 @@ def _write_rag(
                 }
                 MemoryChunk.model_validate(payload)
                 rows.append(payload)
-    return rows, len(rows)
+    return rows, len(rows), duplicates_skipped, boilerplate_skipped
 
 
 def _format_context(turns: Sequence[Turn]) -> str:
@@ -449,11 +467,13 @@ def _write_sft(
     max_target_chars: int,
     max_context_turns: int,
     max_context_chars: int,
-) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], int]:
+    excluded_text_hashes: Optional[Set[str]] = None,
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], int, int]:
     rows: List[Dict[str, Any]] = []
     prompt_rows: List[Dict[str, Any]] = []
     seen_targets: Set[str] = set()
     skipped_duplicates = 0
+    skipped_boilerplate = 0
     for session in sessions:
         split = splits.get(session.session_id, "train")
         for index, turn in enumerate(session.turns):
@@ -467,7 +487,12 @@ def _write_sft(
             target = turn.text.strip()
             if not (min_target_chars <= len(target) <= max_target_chars):
                 continue
-            target_key = f"{turn.author_id}:{_sha256(_normalized(target))}"
+            target_digest = _sha256(_normalized(target))
+            target_key = f"{turn.author_id}:{target_digest}"
+            if (excluded_text_hashes
+                    and target_digest in excluded_text_hashes):
+                skipped_boilerplate += 1
+                continue
             if target_key in seen_targets:
                 skipped_duplicates += 1
                 continue
@@ -529,7 +554,7 @@ def _write_sft(
                     "split": split,
                     "source_url": session.source_url,
                     "source_sha256": session.source_sha256,
-                    "text_sha256": _sha256(_normalized(target)),
+                    "text_sha256": target_digest,
                     "license": LICENSE_NOTE,
                 },
             }
@@ -541,13 +566,38 @@ def _write_sft(
                 "metadata": record["metadata"],
             })
             seen_targets.add(target_key)
-    return rows, prompt_rows, skipped_duplicates
+    return rows, prompt_rows, skipped_duplicates, skipped_boilerplate
+
+
+def _boilerplate_hashes(
+    turns: Sequence[Dict[str, Any]], *,
+    min_chars: int = 200,
+    min_sessions: int = 2,
+) -> Set[str]:
+    """Hashes of exact texts repeated across multiple sittings."""
+    sessions: Dict[str, Set[str]] = {}
+    for turn in turns:
+        if int(turn.get("char_count") or 0) < min_chars:
+            continue
+        digest = str(turn.get("text_sha256") or "")
+        if not digest:
+            continue
+        sessions.setdefault(digest, set()).add(
+            str(turn.get("session_id") or ""))
+    return {
+        digest for digest, session_ids in sessions.items()
+        if len(session_ids) >= min_sessions
+    }
 
 
 def _leakage_report(
     turns: Sequence[Dict[str, Any]],
     sessions: Sequence[CleanedSession],
     splits: Dict[str, str],
+    *,
+    sft_rows: Sequence[Dict[str, Any]] = (),
+    style_groups: Optional[Dict[Tuple[str, str],
+                                List[Dict[str, Any]]]] = None,
 ) -> Dict[str, Any]:
     split_sessions: Dict[str, Set[str]] = {}
     for session in sessions:
@@ -560,6 +610,9 @@ def _leakage_report(
             shared = split_sessions[left] & split_sessions[right]
             if shared:
                 overlaps[f"{left}:{right}"] = len(shared)
+
+    # Informational: exact long texts repeated across splits, including
+    # procedural formulas that never reach a training export.
     long_hashes: Dict[str, Set[str]] = {}
     for turn in turns:
         if int(turn.get("char_count") or 0) < 200:
@@ -570,12 +623,38 @@ def _leakage_report(
         digest: sorted(values) for digest, values in long_hashes.items()
         if len(values) > 1
     }
+
+    # Training-relevant leakage: the exact keys that can cross a split
+    # boundary in the exported SFT targets and style corpora.
+    sft_keys: Dict[str, Set[str]] = {}
+    for row in sft_rows:
+        metadata = row.get("metadata") or {}
+        key = f"{metadata.get('author_id')}:{metadata.get('text_sha256')}"
+        sft_keys.setdefault(key, set()).add(str(metadata.get("split")))
+    sft_overlaps = {
+        key: sorted(values) for key, values in sft_keys.items()
+        if len(values) > 1
+    }
+    style_keys: Dict[str, Set[str]] = {}
+    for (author_id, split), items in (style_groups or {}).items():
+        for turn in items:
+            key = f"{author_id}:{turn.get('text_sha256')}"
+            style_keys.setdefault(key, set()).add(split)
+    style_overlaps = {
+        key: sorted(values) for key, values in style_keys.items()
+        if len(values) > 1
+    }
     return {
         "split_sessions": {key: len(value)
                            for key, value in sorted(split_sessions.items())},
         "session_overlaps": overlaps,
+        "sft_target_overlaps": len(sft_overlaps),
+        "sft_target_samples": sorted(sft_overlaps)[:10],
+        "style_text_overlaps": len(style_overlaps),
+        "style_text_samples": sorted(style_overlaps)[:10],
         "cross_split_long_texts": len(cross_split),
         "cross_split_samples": list(cross_split)[:10],
+        "ok": not (overlaps or sft_overlaps or style_overlaps),
     }
 
 
@@ -588,6 +667,7 @@ def _dataset_card(
     splits: Dict[str, str],
     leakage: Dict[str, Any],
     formats: Sequence[str],
+    filters: Optional[Dict[str, Any]] = None,
 ) -> str:
     split_counts: Dict[str, int] = {}
     for split in splits.values():
@@ -614,6 +694,10 @@ def _dataset_card(
         f"- Style slices written: **{len(style_manifest)}**",
         f"- SFT examples: **{sft_count}**",
         f"- RAG chunks: **{rag_count}**",
+        (f"- Training/RAG sessions after quality filtering: "
+         f"**{filters.get('training_sessions')}** "
+         f"(excluded {filters.get('sessions_excluded')})"
+         if filters else "- Training/RAG sessions: all"),
         f"- Splits (sessions): "
         + ", ".join(f"{key}={value}"
                     for key, value in sorted(split_counts.items())),
@@ -635,8 +719,28 @@ def _dataset_card(
         "",
         f"- Session overlaps across splits: "
         f"**{len(leakage.get('session_overlaps') or {})}**",
-        f"- Long texts appearing in more than one split: "
+        f"- SFT targets appearing in more than one split: "
+        f"**{leakage.get('sft_target_overlaps', 0)}**",
+        f"- Style texts appearing in more than one split: "
+        f"**{leakage.get('style_text_overlaps', 0)}**",
+        f"- Informational: long turn texts in more than one split "
+        f"(includes procedural formulas not used for training): "
         f"**{leakage.get('cross_split_long_texts', 0)}**",
+        "",
+        "## Filtering",
+        "",
+        (f"- Quality flags excluded from SFT/style/RAG: "
+         f"`{', '.join(filters.get('exclude_flags') or []) or 'none'}`"
+         if filters else "- Quality filters: none"),
+        (f"- Sessions excluded from training/RAG: "
+         f"**{filters.get('sessions_excluded', 0)}**"
+         if filters else "- Sessions excluded from training/RAG: 0"),
+        (f"- Boilerplate texts dropped: "
+         f"**{filters.get('boilerplate_texts', 0)}**"
+         if filters else "- Boilerplate texts dropped: 0"),
+        (f"- Duplicate RAG chunks removed: "
+         f"**{filters.get('rag_duplicates_skipped', 0)}**"
+         if filters else "- Duplicate RAG chunks removed: 0"),
         "",
         "## Attribution",
         "",
@@ -670,6 +774,9 @@ def export_corpus(
     include_procedural: bool = False,
     include_interjections: bool = False,
     rag_partition: str = "corpus",
+    exclude_flags: Sequence[str] = (),
+    drop_boilerplate: bool = False,
+    dedupe_rag: bool = False,
     dry_run: bool = False,
 ) -> Dict[str, Any]:
     """Build the exported dataset and return its statistics."""
@@ -680,6 +787,16 @@ def export_corpus(
     wanted_formats = [fmt.strip() for fmt in formats if fmt.strip()]
     if "turns" not in wanted_formats:
         wanted_formats.insert(0, "turns")
+    excluded_flags = {
+        str(flag).strip() for flag in exclude_flags if str(flag).strip()}
+    flagged_sessions = [
+        session for session in sessions
+        if excluded_flags
+        & set((session.quality or {}).get("flags") or [])]
+    excluded_ids = {session.session_id for session in flagged_sessions}
+    training_sessions = [
+        session for session in sessions
+        if session.session_id not in excluded_ids]
     splits = assign_splits(
         sessions, mode=split_mode, seed=seed, train_ratio=train_ratio,
         validation_ratio=validation_ratio)
@@ -689,13 +806,20 @@ def export_corpus(
         for turn in session.turns:
             turns.append(_turn_payload(session, turn, split))
     authors = _author_index(turns)
+    training_ids = {session.session_id for session in training_sessions}
+    training_turns = [
+        turn for turn in turns if turn.get("session_id") in training_ids]
+    boilerplate = (
+        _boilerplate_hashes(turns) if drop_boilerplate else set())
     style_manifest: List[Dict[str, Any]] = []
+    style_groups: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
     if "style" in wanted_formats:
         style_groups = _style_candidates(
-            turns, min_turn_chars=min_turn_chars,
+            training_turns, min_turn_chars=min_turn_chars,
             include_collective=include_collective,
             exclude_presiding=exclude_presiding,
-            speaker_filter=speaker_filter)
+            speaker_filter=speaker_filter,
+            excluded_text_hashes=boilerplate)
         style_manifest = _write_style(
             out_dir, style_groups,
             min_turns_per_author=min_turns_per_author, dry_run=dry_run)
@@ -703,23 +827,45 @@ def export_corpus(
     sft_prompt_rows: List[Dict[str, Any]] = []
     sft_count = 0
     sft_skipped = 0
+    sft_boilerplate_skipped = 0
     if "sft" in wanted_formats:
-        sft_rows, sft_prompt_rows, sft_skipped = _write_sft(
-            out_dir, sessions, splits, speaker_filter=speaker_filter,
+        (sft_rows, sft_prompt_rows, sft_skipped,
+         sft_boilerplate_skipped) = _write_sft(
+            out_dir, training_sessions, splits,
+            speaker_filter=speaker_filter,
             min_target_chars=min_target_chars,
             max_target_chars=max_target_chars,
             max_context_turns=max_context_turns,
-            max_context_chars=max_context_chars)
+            max_context_chars=max_context_chars,
+            excluded_text_hashes=boilerplate)
         sft_count = len(sft_rows)
     rag_rows: List[Dict[str, Any]] = []
     rag_count = 0
+    rag_duplicates_skipped = 0
+    rag_boilerplate_skipped = 0
     if "rag" in wanted_formats:
-        rag_rows, rag_count = _write_rag(
-            out_dir, sessions, splits,
+        (rag_rows, rag_count, rag_duplicates_skipped,
+         rag_boilerplate_skipped) = _write_rag(
+            out_dir, training_sessions, splits,
             include_procedural=include_procedural,
             include_interjections=include_interjections,
-            partition=rag_partition)
-    leakage = _leakage_report(turns, sessions, splits)
+            partition=rag_partition,
+            excluded_text_hashes=boilerplate,
+            dedupe=dedupe_rag)
+    filters = {
+        "exclude_flags": sorted(excluded_flags),
+        "training_sessions": len(training_sessions),
+        "sessions_excluded": len(flagged_sessions),
+        "drop_boilerplate": bool(drop_boilerplate),
+        "boilerplate_texts": len(boilerplate),
+        "sft_boilerplate_skipped": sft_boilerplate_skipped,
+        "dedupe_rag": bool(dedupe_rag),
+        "rag_duplicates_skipped": rag_duplicates_skipped,
+        "rag_boilerplate_skipped": rag_boilerplate_skipped,
+    }
+    leakage = _leakage_report(
+        turns, sessions, splits,
+        sft_rows=sft_rows, style_groups=style_groups)
     stats = {
         "generated_at": utc_now(),
         "sessions": len(sessions),
@@ -732,6 +878,7 @@ def export_corpus(
         "splits": {key: sum(1 for value in splits.values() if value == key)
                    for key in sorted(set(splits.values()))},
         "formats": wanted_formats,
+        "filters": filters,
         "leakage": leakage,
         "dry_run": dry_run,
     }
@@ -757,6 +904,6 @@ def export_corpus(
     atomic_write_json(out_dir / "export_stats.json", stats)
     card = _dataset_card(
         sessions, authors, style_manifest, sft_count, rag_count, splits,
-        leakage, wanted_formats)
+        leakage, wanted_formats, filters)
     (out_dir / "dataset_card.md").write_text(card, encoding="utf-8")
     return stats

@@ -44,8 +44,10 @@ stance JSON ──ingest_file──▶ Qdrant (on disk) ──consult──▶ p
    returns the prompt unchanged, byte for byte.
 
 Retrieval is **hybrid in the metadata sense**: dense cosine similarity over
-`all-MiniLM-L6-v2` embeddings, ANDed with exact-match payload filters for
-`agent_id`, and optionally `topic`, `political_party`, `sitting_date`.
+`BAAI/bge-m3` 1024-dimensional multilingual embeddings, ANDed with
+exact-match payload filters for `agent_id`, and optionally `topic`,
+`political_party`, `sitting_date`. An English runtime question therefore
+matches a Greek parliamentary passage without a translation step.
 
 ## 2. The store
 
@@ -58,8 +60,13 @@ data/users/<user>/agents/<agent_id>/rag/qdrant/
 
 `rag/qdrant` is reserved for the store; never point `--file` at it. The
 collection (`persona_memory` by default) is created lazily on the first
-`add` with COSINE distance and the embedding model's dimension (384 for
-MiniLM). A store that has never been written is simply absent —
+`add` with COSINE distance and the embedding model's dimension. The size is
+not hardcoded: `vector_store._expected_dimension()` resolves it from the
+model table (`BAAI/bge-m3` 1024, MiniLM 384, Granite 311M 768) or an
+explicit `TALOS_RAG_EMBEDDING_DIM`, and an unknown model falls back to the
+first embedded vector. Opening a store whose existing collection was built
+by a different model raises `EmbeddingDimensionMismatch` before Qdrant
+mixes vector sizes. A store that has never been written is simply absent —
 `has_memory` checks without creating anything, so the first turn on a fresh
 agent touches no disk beyond the path check.
 
@@ -93,7 +100,33 @@ its column would defeat the isolation filter. `chunk_id` must also be
 *citable* (`[A-Za-z0-9][A-Za-z0-9._:-]{1,79}`): a record whose id could
 never become a link in the chat UI is refused at ingest.
 
-Run the CLI:
+### Sentence-aware fine chunks
+
+A whole speech embeds as a blurry topic vector. The rebuild path therefore
+re-chunks each source with
+[`chunking.chunk_memory_chunks`](../src/core/rag/chunking.py): split on
+Greek and English sentence boundaries (protecting `κ.`, `αρ.`, `ν.`, `π.χ.`,
+`κ.λπ.`, `Mr.`, `Dr.` and initials), pack ~160-word windows with ~30 words
+of trailing-sentence overlap, and fold a trailing fragment below 35 words
+into the preceding window. Sub-chunk ids are deterministic
+(`<parent>-s01`, `<parent>-s02`, ...), so a re-run upserts the same points.
+Each indexed passage starts with `[Speaker: <agent_id> | Date:
+<session_date>]`; the parent metadata (party, source URL, session id,
+provenance) is preserved and `sitting_date` is derived from `session_date`
+for filtering. Rebuild every active-project persona with:
+
+```bash
+# Stop the studio first: embedded Qdrant is single-writer.
+venv/bin/python scripts/rebuild_multilingual_rag.py --user Panos \
+  --project assembly_deliberation
+```
+
+The script moves each old `rag/qdrant` and `rag/stances` into a timestamped
+backup, writes the new payload under `personas/rag/bge_m3/`, ingests with
+`BAAI/bge-m3` in batches, records per-agent state for resume, and runs an
+English cross-lingual query against the first three collections.
+
+Run the low-level CLI:
 
 ```bash
 venv/bin/python scripts/rag_ingest.py --user alice \
@@ -137,8 +170,13 @@ expensive step (embedding the query) last:
 | 3 | the agent has no chunks | `no-memory` | one count, no model load |
 | 4 | token capital below `min_token_capital` | `low-token-capital` | none |
 | 5 | search returned nothing above the floor | `no-relevant-memory` | one query embed |
-| 6 | best score below `min_score` | `low-relevance` | one query embed |
+| 6 | best embedding score below `min_score` | `low-relevance` | one query embed |
 | 7 | anything above the floor | `retrieved` | one query embed + search |
+
+With reranking on, step 5 fetches `max(top_k, candidate_k)` candidates and
+the cross-encoder reorders the returned `top_k`; step 6 still judges the
+best **embedding** score among everything fetched, because cross-encoder
+probabilities are not on the cosine scale (see §7).
 
 Any exception becomes `reason="error"` with the message in `error` — the
 turn still answers, from the persona's note alone. When the count succeeded
@@ -238,20 +276,48 @@ so a restart is not needed to change them for a new request.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `TALOS_RAG_ENABLED` | `true` | master switch; `false` short-circuits the gate |
-| `TALOS_RAG_EMBEDDING_MODEL` | `sentence-transformers/all-MiniLM-L6-v2` | SentenceTransformer checkpoint (HF id) |
+| `TALOS_RAG_EMBEDDING_MODEL` | `BAAI/bge-m3` | SentenceTransformer checkpoint (HF id) |
+| `TALOS_RAG_EMBEDDING_DIM` | auto | optional vector-size override (1024 for bge-m3) |
 | `TALOS_RAG_COLLECTION` | `persona_memory` | Qdrant collection name |
 | `TALOS_RAG_TOP_K` | `4` | chunks per retrieval (clamped 1–10) |
-| `TALOS_RAG_MIN_SCORE` | `0.30` | cosine floor; below it → `low-relevance` |
+| `TALOS_RAG_MIN_SCORE` | `0.35` | relevance floor; below it → `low-relevance` |
+| `TALOS_RAG_RERANK_ENABLED` | `false` | rerank candidates with a multilingual cross-encoder |
+| `TALOS_RAG_RERANK_MODEL` | `BAAI/bge-reranker-v2-m3` | cross-encoder checkpoint (HF id) |
+| `TALOS_RAG_CANDIDATE_K` | `8` | candidates fetched before reranking (`max(top_k, candidate_k)`) |
+| `TALOS_RAG_CHUNK_TARGET_WORDS` | `160` | sentence-window target, content words |
+| `TALOS_RAG_CHUNK_OVERLAP_WORDS` | `30` | trailing-sentence overlap |
+| `TALOS_RAG_CHUNK_MIN_WORDS` | `35` | fold a smaller trailing fragment into the previous window |
+| `TALOS_RAG_CHUNK_MAX_WORDS` | `200` | hard ceiling for an indexed passage (prefix included) |
 | `TALOS_RAG_MAX_CHUNK_CHARS` | `1200` | per-quote truncation (clamped 100–8000) |
 | `TALOS_RAG_TRACE_MAX_CHUNK_CHARS` | `4000` | per-chunk text cap in a serialized trace (clamped 100–20000) |
 | `TALOS_RAG_MAX_TOOL_CALLS` | `4` | bound memory-tool searches per chat turn (clamped 0–20) |
 | `TALOS_RAG_MIN_TOKEN_CAPITAL` | `1024` | below this, skip retrieval |
 | `TALOS_RAG_TOKEN_CAPITAL` | `6000` | estimated context budget for the capital calculation |
+| `TALOS_RAG_MAX_CONCURRENCY` | `4` | cap on simultaneous embedding+reranking searches (clamped 1–32) |
+| `TALOS_TORCH_THREADS` | `4` | per-process PyTorch/BLAS thread budget (`TORCH_NUM_THREADS` alias) |
+| `TALOS_RESEARCH_WORKSPACES_ROOT` | `data/projects` | root for `session_<slug>` researcher folders |
 
 Embedding weights are cached in the standard Hugging Face hub cache
 (`~/.cache/huggingface/hub`), shared with the Whisper dictation path — the
 first retrieval on a machine with the cache warm takes seconds, not a
-download. The pin set in `requirements.txt` is load-bearing: installing
+download.
+
+Reranking is off by default because it loads a second checkpoint. When
+enabled, `PersonaMemoryStore.search` fetches `max(top_k, candidate_k)`
+candidates, then `BAAI/bge-reranker-v2-m3` scores every
+`(English query, Greek chunk)` pair jointly. Scores are sigmoid-normalized
+to `[0, 1]`, the list is sorted by cross-encoder relevance and sliced back
+to `top_k`. The cross-encoder probability is not on the cosine scale —
+live English-query/Greek-passage pairs score far below a cosine floor — so
+every chunk keeps its embedding score as `metadata.retrieval_score` and
+`min_score` continues to gate that calibrated signal. A reranker that
+cannot load is a warning, not a failed turn: retrieval keeps the embedding
+order and the trace records `"reranked": false`. The local
+`search_persona_memory` tool applies no floor, as before, but its returned
+order and `score` values are reranked when the setting is on, alongside
+`metadata.retrieval_score`.
+
+The pin set in `requirements.txt` is load-bearing: installing
 `sentence-transformers` alone resolves `transformers` 5.x and breaks chat
 dictation.
 
@@ -268,15 +334,22 @@ dictation.
   [AGENT_MEMORY.md §6](AGENT_MEMORY.md#6-ingesting-and-removing-beliefs).
 - **Changing `TALOS_RAG_EMBEDDING_MODEL` requires a re-ingest.** The
   collection's vector dimension is fixed at creation; a different model
-  (`BAAI/bge-m3` is 1024-d) cannot search existing points. Create the new
-  store from scratch: stop the app, delete the agent's `rag/qdrant`,
-  re-ingest every stance file under the new model.
+  (`BAAI/bge-m3` is 1024-d) cannot search existing points. Stop the app and
+  run `scripts/rebuild_multilingual_rag.py`; it backs up the old store,
+  re-chunks and re-ingests the active project's personas, and records
+  resumable state. A dimension mismatch is refused by
+  `EmbeddingDimensionMismatch` rather than silently mixing vector sizes.
 - **The store is per agent, not per project.** One canonical archive lives
   at `data/users/<user>/agents/<agent_id>/rag/qdrant`; every project the
   agent appears in shares it. Project vaults hold only the binding note.
 - **Retrieval never sees another persona's chunks.** The `agent_id` filter
   is applied in the store, not in the prompt builder, so isolation holds
   even for identical chunk text.
+- **European Parliament ingestion** is the one lock-aware exception: the
+  operator tool probes the *target agent's* `.lock` and writes directly when
+  that store is free, or stages `MemoryChunk` JSONL and returns a follow-up
+  command when it is held by the Studio. See
+  [EUROPARL_INGESTION.md](EUROPARL_INGESTION.md).
 
 ## 9. Phase B seams
 
@@ -286,8 +359,10 @@ via `resolve_chat_client`. The seams for the next phase:
 - **Local inference** (`llama-cpp-python` / vLLM): only `persona_chat` and
   the experiment runner call `resolve_chat_client`; the gate and store are
   provider-agnostic.
-- **Stronger embeddings** (`BAAI/bge-m3`): one env var plus a re-ingest;
-  no code change.
+- **Stronger embeddings**: `BAAI/bge-m3` is now the default
+  (1024-d, cross-lingual). The rebuild path is
+  `scripts/rebuild_multilingual_rag.py`; changing the checkpoint still
+  requires a fresh collection because vector sizes are not interchangeable.
 - **Server Qdrant**: `PersonaMemoryStore` takes a path; swapping the
   embedded client for an HTTP client is confined to `_ensure_open` and
   removes the single-writer constraint.

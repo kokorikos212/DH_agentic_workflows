@@ -49,6 +49,7 @@ def _record(
     *,
     responds_to=("topic",),
     relation="ibis:respondsTo",
+    aspect=None,
     max_chars=100,
 ):
     return TurnRecord(
@@ -66,6 +67,7 @@ def _record(
         char_count=len(reply),
         max_chars=max_chars,
         truncated=False,
+        aspect=aspect,
     )
 
 
@@ -101,6 +103,9 @@ def _active_json(**overrides):
         "reply": "A measured public claim.",
         "responds_to": ["topic"],
         "relation": "ibis:respondsTo",
+        # Ignored for a non-attack relation. Supplying it by default keeps the
+        # alias tests isolated from the attack-aspect requirement.
+        "aspect": "insufficient",
     }
     payload.update(overrides)
     return json.dumps(payload)
@@ -206,6 +211,17 @@ def test_active_prompt_asks_for_evidence_ids():
     assert "never invent" in prompt
 
 
+def test_active_prompt_requires_the_aspect_only_for_an_attack():
+    prompt = build_active_prompt(
+        topic="Legitimacy?", turn=ACTIVE_TURN, total_turns=8,
+        public_graph=GRAPH, private_log="No private notes yet.",
+        allowed_targets=ALLOWED_TARGETS, max_chars=100)
+    assert '"aspect"' in prompt
+    assert "ibis:rebuts or aif:conflicts" in prompt
+    for aspect in ("incorrect", "irrelevant", "insufficient"):
+        assert aspect in prompt
+
+
 # ── evidence ids ─────────────────────────────────────────────────────────────
 
 def _active_with_evidence(evidence):
@@ -257,8 +273,10 @@ def test_retry_prompts_require_evidence_ids():
     correction = build_format_correction_prompt("bad")
     shorten = build_shorten_prompt("claim", 200, 100)
     assert '"evidence_ids"' in correction
+    assert '"aspect"' in correction
     assert "keeping the same" in correction
     assert '"evidence_ids"' in shorten
+    assert '"aspect"' in shorten
     assert "keeping the same" in shorten
 
 
@@ -269,6 +287,16 @@ def test_observer_prompt_never_asks_for_a_public_reply():
         turn=TURN_3, public_graph=GRAPH, private_log="No private notes yet.")
     assert '"stance"' in prompt and '"note"' in prompt
     assert '"reply"' not in prompt
+
+
+def test_observer_prompt_shows_the_attack_aspect():
+    attack = _record(
+        3, "Newton", "Isaac Newton", "A rebuttal.",
+        responds_to=("turn_002",), relation="ibis:rebuts",
+        aspect="incorrect")
+    prompt = build_observer_prompt(
+        turn=attack, public_graph=GRAPH, private_log="No private notes yet.")
+    assert "(aspect incorrect)" in prompt
 
 
 def test_observer_prompt_starts_with_the_mode_marker_and_names_the_new_turn():
@@ -327,6 +355,15 @@ def test_public_graph_preserves_order_and_joins_multiple_targets():
         "[turn_003]")
     assert TURN_1.reply in text and TURN_2.reply in text
     assert "relation schema:isBasedOn -> topic, turn_001, turn_002" in text
+
+
+def test_public_graph_shows_an_attack_aspect_to_observers():
+    attack = _record(
+        3, "Newton", "Isaac Newton", "A rebuttal.",
+        responds_to=("turn_002",), relation="ibis:rebuts",
+        aspect="insufficient")
+    text = render_public_graph("Legitimacy?", [TURN_1, TURN_2, attack])
+    assert "relation ibis:rebuts -> turn_002 (aspect insufficient)" in text
 
 
 def test_public_graph_without_turns_is_just_the_topic():
@@ -463,6 +500,8 @@ def test_active_reply_parses_the_envelope():
     assert parsed.reply == "A measured public claim."
     assert parsed.responds_to == ("topic",)
     assert parsed.relation == "ibis:respondsTo"
+    # An aspect is only meaningful for an attack relation.
+    assert parsed.aspect is None
     assert parsed.char_count == len("A measured public claim.")
     assert parsed.max_chars == 100
     assert parsed.truncated is False
@@ -500,6 +539,28 @@ def test_unknown_relation_falls_back_to_responds_to_with_a_warning():
     parsed = _parse_active(_active_json(relation="because I said so"))
     assert parsed.relation == "ibis:respondsTo"
     assert any("relation" in warning for warning in parsed.warnings)
+
+
+def test_an_attack_relation_carries_its_aspect():
+    parsed = _parse_active(_active_json(
+        relation="ibis:rebuts", aspect="incorrect"))
+    assert parsed.relation == "ibis:rebuts"
+    assert parsed.aspect == "incorrect"
+    assert parsed.warnings == ()
+
+
+def test_an_attack_without_an_aspect_is_reported_not_fabricated():
+    parsed = _parse_active(_active_json(
+        relation="aif:conflicts", aspect=None))
+    assert parsed.aspect is None
+    assert "conflict stance has no aspect" in parsed.warnings
+
+
+def test_a_non_attack_relation_ignores_any_aspect():
+    parsed = _parse_active(_active_json(
+        relation="aif:supports", aspect="incorrect"))
+    assert parsed.aspect is None
+    assert parsed.warnings == ()
 
 
 def test_targets_accept_a_single_string():

@@ -9,4 +9,5 @@ notes or canvases: scenarios and schemas are authored in Obsidian.
 
 from __future__ import annotations
 
-__all__ = ["types", "vault", "logbook", "overview", "prompts", "runner"]
+__all__ = ["types", "vault", "logbook", "overview", "prompts", "runner",
+           "network"]

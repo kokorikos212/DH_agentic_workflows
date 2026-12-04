@@ -15,7 +15,11 @@ import CitedText from './CitedText';
 import MemoryTraceCell from './MemoryTraceCell';
 
 interface Props {
-  phase: 'consideration' | 'statement';
+  phase:
+    | 'consideration'
+    | 'statement'
+    | 'reaction'
+    | 'seed_reaction';
   index: number;
   label: string;
   target?: string | null;
@@ -39,9 +43,10 @@ function sourcesFromMemory(
 }
 
 function phaseName(phase: Props['phase']): string {
-  return phase === 'consideration'
-    ? 'Phase A · consideration'
-    : 'Phase B · statement';
+  if (phase === 'consideration') return 'Phase A · consideration';
+  if (phase === 'reaction') return 'Network reaction';
+  if (phase === 'seed_reaction') return 'Seed reaction';
+  return 'Phase B · statement';
 }
 
 function metricsLine(metrics: ExperimentCallMetrics): string {

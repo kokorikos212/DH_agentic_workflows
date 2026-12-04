@@ -453,7 +453,7 @@ def test_preview_needs_no_provider_key(vault):
 
 
 def test_prepare_run_without_a_key_names_the_provider(vault):
-    with pytest.raises(DeliberationError, match="DeepSeek key") as caught:
+    with pytest.raises(DeliberationError, match="LLM API key") as caught:
         _prepare_run(user_id="alice", project_id="thesis",
                      topic="Legitimacy?", scheme=SCHEME_REL)
 

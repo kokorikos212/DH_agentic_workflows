@@ -320,6 +320,7 @@ def _canvas_turn_text(record: TurnRecord, timing: TurnTiming,
         f"**Primary Ontology:** {record.ontology_hint}",
         _line("**Responds To:**", responds_to),
         f"**Relation:** `{record.relation}`",
+        *([_line("**Aspect:**", record.aspect)] if record.aspect else []),
         f"Characters: {record.char_count} / {limit}",
         "",
         "**Idea Description:**",
@@ -431,6 +432,7 @@ def render_transcript(*, run_id: str, topic: str, scheme_rel_path: str,
             "- Responds to: "
             + ", ".join(dict.fromkeys(record.responds_to)),
             f"- Relation: `{record.relation}`",
+            *([f"- Aspect: {record.aspect}"] if record.aspect else []),
             f"- Characters: {record.char_count} / {limit}",
             f"- Truncated: {_flag(record.truncated)}",
             f"- Active: {_human_ms(timing.active_ms)} ms · "
@@ -526,6 +528,8 @@ def render_turtle(*, run_id: str, topic: str,
         graph.add((turn, TALOS.characterCount,
                    Literal(int(record.char_count))))
         graph.add((turn, TALOS.truncated, Literal(bool(record.truncated))))
+        if record.aspect:
+            graph.add((turn, TALOS.aspect, Literal(record.aspect)))
         graph.add((turn, TALOS.activeMs, _dec_ms(timing.active_ms)))
         graph.add((turn, TALOS.observerWallMs,
                    _dec_ms(timing.observer_wall_ms)))

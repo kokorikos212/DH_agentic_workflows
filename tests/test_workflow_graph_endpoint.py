@@ -188,6 +188,41 @@ agent_id: empty_agent
     assert payload["nodes"][0]["systemPrompt"] == ""
 
 
+def test_binding_note_resolves_to_the_canonical_prompt(project_vault, tmp_path):
+    """The graph inspector must show the canonical card, not the pointer body."""
+    _write(project_vault, "binding_agent.md", """---
+type: agent-workflow-node
+agent_id: binding_agent
+title: Binding Agent
+model: default
+pipeline: dialogue_experiment
+---
+
+Canonical record: agents/binding_agent/agent.md
+""")
+    canonical = (tmp_path / "data" / "users" / "alice" / "agents"
+                 / "binding_agent")
+    _write(canonical, "agent.md", """---
+type: agent-workflow-node
+agent_id: binding_agent
+title: Canonical Agent Label
+model: canonical-model
+pipeline: dialogue_experiment
+temperature: 0.4
+---
+
+REAL CANONICAL PROMPT.
+""")
+
+    payload = _get()
+
+    node = next(item for item in payload["nodes"]
+                if item["id"] == "binding_agent")
+    assert node["systemPrompt"].strip() == "REAL CANONICAL PROMPT."
+    assert node["label"] == "Canonical Agent Label"
+    assert node["model"] == "canonical-model"
+
+
 def test_pipeline_is_per_node_when_several_recipes_share_a_vault(project_vault):
     _write(project_vault, "analyst.md", ANALYST_NOTE)
     _write(

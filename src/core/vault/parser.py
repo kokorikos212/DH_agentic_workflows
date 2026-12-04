@@ -6,10 +6,15 @@ the note body carries the system prompt, and Obsidian wikilinks in the
 ``inputs`` / ``outputs`` lists become graph edges. Vault layout is
 irrelevant: every ``*.md`` file below the vault root is considered and
 notes of any other type are ignored.
+
+Refactored persona notes append a ``<details>`` block holding the original
+research dossier. That block is preserved on disk but stripped from the
+graph's ``systemPrompt`` so inference sees only the lean prompt.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from pathlib import Path
@@ -24,6 +29,27 @@ logger = logging.getLogger(__name__)
 
 _WORKFLOW_NODE_TYPE = "agent-workflow-node"
 _WIKILINK = re.compile(r"\[\[([^\]|#]+)")
+
+#: Refactored persona notes keep their original research dossier inside a
+#: collapsible appendix so Obsidian users can audit it.  The appendix is
+#: documentation, not a prompt: only the lean text above it reaches a model.
+_ARCHIVED_DOSSIER = re.compile(
+    r"(?:\n*---\s*\n)?\s*<details>\s*<summary>\s*"
+    r"Empirical Dossier \(Archived\)\s*</summary>.*?</details>\s*\Z",
+    re.DOTALL | re.IGNORECASE,
+)
+
+
+def strip_archived_dossier(body: str) -> str:
+    """Drop the trailing ``<details>`` research archive from a prompt body.
+
+    Notes that never received an archive are returned byte-for-byte, so the
+    parser remains a no-op for every hand-written persona.
+    """
+    match = _ARCHIVED_DOSSIER.search(body)
+    if match is None:
+        return body
+    return body[:match.start()].rstrip()
 
 
 class ObsidianWorkflowParser:
@@ -80,15 +106,25 @@ class ObsidianWorkflowParser:
                        Literal(str(metadata.get("pipeline") or "default"))))
             graph.add((node, TALOS_WF.model,
                        Literal(str(metadata.get("model") or "default"))))
-            graph.add((node, TALOS_WF.systemPrompt, Literal(post.content)))
+            graph.add((node, TALOS_WF.systemPrompt,
+                       Literal(strip_archived_dossier(post.content))))
 
             for key, predicate in (("stage", TALOS_WF.stage),
                                    ("temperature", TALOS_WF.temperature),
                                    ("seed", TALOS_WF.seed),
                                    ("top_p", TALOS_WF.topP),
-                                   ("max_tokens", TALOS_WF.maxTokens)):
+                                   ("max_tokens", TALOS_WF.maxTokens),
+                                   ("display_name", TALOS_WF.displayName),
+                                   ("persona_anchor", TALOS_WF.personaAnchor),
+                                   ("style_vector", TALOS_WF.styleVector),
+                                   ("mining_provenance",
+                                    TALOS_WF.miningProvenance),
+                                   ("role", TALOS_WF.role)):
                 value = metadata.get(key)
                 if value is not None:
+                    if isinstance(value, (dict, list)):
+                        value = json.dumps(
+                            value, ensure_ascii=False, sort_keys=True)
                     graph.add((node, predicate, Literal(value)))
 
             # Data-flow edges. Notes reference each other by wikilink, so a

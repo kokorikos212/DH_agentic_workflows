@@ -13,7 +13,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 from app import app  # noqa: E402
 from tests.deliberation_stub import LoopbackServer  # noqa: E402
-from tests.test_experiment_vault import _seed  # noqa: E402
+from tests.test_experiment_vault import _canvas_json, _seed  # noqa: E402
 
 CLIENT = TestClient(app)
 
@@ -64,12 +64,79 @@ def _run(**overrides):
 def test_options_lists_scenarios_and_schemas(env):
     data = _get("/api/discourse/experiments/options")
     assert data["ok"] is True
-    assert data["scenarios"] == [{
+    scenarios = {row["path"]: row for row in data["scenarios"]}
+    assert scenarios["EXPERIMENTS/Senarios/Harbour.md"] == {
         "title": "Harbour",
         "path": "EXPERIMENTS/Senarios/Harbour.md",
         "max_chars": 600,
-    }]
+    }
+    # The options endpoint also ensures and lists the four topology demos.
+    assert {
+        "EXPERIMENTS/Senarios/bureaucratic-briefing-chain.md",
+        "EXPERIMENTS/Senarios/cross-party-committee-leak.md",
+        "EXPERIMENTS/Senarios/hub-gated-tax-exemption.md",
+        "EXPERIMENTS/Senarios/two-bloc-hospital-grant.md",
+    } <= set(scenarios)
+    assert len(data["topologies"]) == 4
     assert data["schemas"][0]["path"] == "EXPERIMENTS/Schemas/triad.canvas"
+
+
+def test_schema_detail_returns_the_cast_without_a_scenario(env):
+    data = _get("/api/discourse/experiments/schema", schema="triad")
+    assert data["ok"] is True
+    assert data["name"] == "triad"
+    assert data["path"] == "EXPERIMENTS/Schemas/triad.canvas"
+    assert [row["agent_id"] for row in data["agents"]] == [
+        "alpha", "beta", "gamma"]
+    assert [row["label"] for row in data["agents"]] == [
+        "Alpha", "Beta", "Gamma"]
+    assert data["edges"] == [
+        ["alpha", "beta"], ["beta", "gamma"], ["gamma", "alpha"]]
+    assert data["closed_loop"] is True
+
+
+def test_schema_detail_accepts_a_lowercase_path(env):
+    data = _get(
+        "/api/discourse/experiments/schema",
+        schema="experiments/schemas/triad.canvas")
+
+    assert data["ok"] is True
+    assert data["path"] == "EXPERIMENTS/Schemas/triad.canvas"
+    assert [row["agent_id"] for row in data["agents"]] == [
+        "alpha", "beta", "gamma"]
+
+
+def test_schema_detail_reports_an_unknown_schema(env):
+    data = _get("/api/discourse/experiments/schema", schema="missing")
+    assert data["ok"] is False
+    assert "not found" in data["error"]
+
+
+def test_schema_detail_orders_the_cast_by_the_pass_chain(env):
+    stub, vault = env
+    # Canvas node order is deliberately not speaking order.
+    _canvas_json(
+        vault / "EXPERIMENTS" / "Schemas" / "open-triple.canvas",
+        [
+            {"id": "n1", "type": "file",
+             "file": "04_Workflows/cast/alpha.md",
+             "x": 0, "y": 0, "width": 300, "height": 200},
+            {"id": "n3", "type": "file",
+             "file": "04_Workflows/cast/gamma.md",
+             "x": 680, "y": 0, "width": 300, "height": 200},
+            {"id": "n2", "type": "file",
+             "file": "04_Workflows/cast/beta.md",
+             "x": 340, "y": 0, "width": 300, "height": 200},
+        ],
+        [("n1", "n2"), ("n2", "n3")],
+    )
+
+    data = _get("/api/discourse/experiments/schema", schema="open-triple")
+
+    assert data["ok"] is True
+    assert [row["agent_id"] for row in data["agents"]] == [
+        "alpha", "beta", "gamma"]
+    assert data["closed_loop"] is False
 
 
 def test_preview_returns_the_chain(env):

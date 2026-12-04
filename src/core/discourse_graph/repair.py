@@ -105,29 +105,17 @@ def repair_ttl(ttl_text: str, user_id: str) -> str:
     a model that answers with prose) collapses to ``""`` so the caller's
     fallback path is a single branch.
     """
-    from src.auth_keys import resolve_api_key, resolve_llm_provider  # DH
-    from src.config import config  # Digital_Humanities
+    from src.llm import build_chat_client, resolve_llm_target  # DH
 
     try:
-        provider = resolve_llm_provider(user_id) or "deepseek"
-        active_key = (
-            resolve_api_key(user_id, "HF_TOKEN") or config.llm_api_key
-            if provider == "hf"
-            else resolve_api_key(user_id, "DEEPSEEK_KEY") or config.llm_api_key
-        )
-        if not active_key:
-            logger.info("[repair] no API key for user=%s — skipping repair", user_id)
+        target = resolve_llm_target(user_id)
+        if not target.configured:
+            logger.info("[repair] no %s for user=%s — skipping repair",
+                        target.key_label, user_id)
             return ""
-        import openai
-
-        client = openai.OpenAI(
-            api_key=active_key,
-            base_url=config.llm_base_url
-            or ("https://api-inference.huggingface.co/v1" if provider == "hf"
-                else "https://api.deepseek.com"),
-        )
+        client = build_chat_client(target)
         response = client.chat.completions.create(
-            model=config.llm_model or "deepseek-chat",
+            model=target.model,
             messages=[
                 {"role": "system",
                  "content": "You repair Turtle RDF documents. Return a JSON "

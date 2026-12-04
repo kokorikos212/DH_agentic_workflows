@@ -8,6 +8,7 @@ import logging
 import os
 import tempfile
 import zipfile
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -227,6 +228,216 @@ def api_download_zip(user_id: str = Query(""), project_id: str = Query(""),
     return FileResponse(tmp_name, filename=f"{folder.name}.zip",
                         media_type="application/zip",
                         background=BackgroundTask(os.unlink, tmp_name))
+
+
+# ── User database explorer (read-only) ───────────────────────────────────────
+
+#: Files that carry credentials or account secrets. They are omitted from
+#: listings and refused by read/download anywhere below ``data/users/<user>``.
+_USER_DB_PRIVATE_NAMES = frozenset({
+    ".credentials.json", "credentials.json",
+    "settings.json", ".settings.json",
+    ".env", ".env.local", "keys.json", "auth.json", "secrets.json",
+    ".netrc", ".git-credentials", "id_rsa", "id_ed25519",
+})
+
+_USER_FILE_TEXT_SUFFIXES = frozenset({
+    ".md", ".markdown", ".txt", ".text", ".json", ".jsonl", ".ndjson",
+    ".csv", ".tsv", ".py", ".ts", ".tsx", ".js", ".jsx", ".css",
+    ".html", ".htm", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf",
+    ".ttl", ".rdf", ".xml", ".svg", ".log", ".sh", ".bash", ".sql",
+    ".canvas", ".bib", ".tex", ".rst",
+})
+
+_USER_FILE_PREVIEW_LIMIT = 2_000_000
+
+
+def _contains_private_name(parts: Any) -> bool:
+    return any(str(part).casefold() in _USER_DB_PRIVATE_NAMES
+               for part in parts)
+
+
+def _user_database_root(user_id: str) -> tuple[Path, str]:
+    """Resolve ``data/users/<user_id>`` without creating anything."""
+    from src.auth import USERS_DIR
+    from ..core.agent.identity import AgentIdError, validate_user_id
+
+    try:
+        clean = validate_user_id(user_id)
+    except AgentIdError as exc:
+        raise ValueError(str(exc)) from exc
+    root = (Path(USERS_DIR) / clean)
+    try:
+        resolved = root.resolve()
+    except OSError as exc:
+        raise ValueError(f"invalid user database path: {exc}") from exc
+    if not resolved.is_dir():
+        raise ValueError(f"user database folder not found: {clean}")
+    return resolved, clean
+
+
+def _resolve_user_database_path(
+    user_id: str, rel_path: str, *, allow_root: bool,
+) -> tuple[Path, Path, str, str]:
+    """Return ``(root, target, relative, user_id)`` under the user database.
+
+    Every user-database endpoint goes through this guard. Absolute paths,
+    ``..`` escapes and symlinks resolving outside the account folder are
+    rejected; credential-bearing names are rejected at any depth.
+    """
+    root, clean = _user_database_root(user_id)
+    raw = str(rel_path or "").strip().replace("\\", "/")
+    if not raw or raw == ".":
+        if not allow_root:
+            raise ValueError("rel_path is required.")
+        return root, root, "", clean
+    candidate = Path(raw)
+    if candidate.is_absolute():
+        raise ValueError("rel_path must be relative to the user database.")
+    try:
+        target = (root / candidate).resolve()
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"Invalid path ({exc}).") from exc
+    if not target.is_relative_to(root):
+        logger.warning("[user-files] rejected out-of-root path: %r", raw)
+        raise ValueError("Path escapes the user database.")
+    relative = target.relative_to(root).as_posix()
+    if _contains_private_name(Path(relative).parts):
+        raise ValueError("This file is private to the account.")
+    return root, target, relative, clean
+
+
+def _user_file_previewable(path: Path) -> bool:
+    return path.suffix.casefold() in _USER_FILE_TEXT_SUFFIXES
+
+
+def _user_file_entry(entry: Path, root: Path) -> Optional[Dict[str, Any]]:
+    """One listing row, or ``None`` for a private/escaping entry."""
+    name = entry.name
+    if name.casefold() in _USER_DB_PRIVATE_NAMES:
+        return None
+    try:
+        resolved = entry.resolve()
+        if not resolved.is_relative_to(root):
+            return None
+        if _contains_private_name(resolved.relative_to(root).parts):
+            return None
+        stat = entry.stat()
+        is_dir = entry.is_dir()
+    except (OSError, RuntimeError):
+        return None
+    return {
+        "name": name,
+        "rel_path": entry.relative_to(root).as_posix(),
+        "kind": "directory" if is_dir else "file",
+        "size": None if is_dir else int(stat.st_size),
+        "modified": datetime.fromtimestamp(
+            stat.st_mtime, tz=timezone.utc).isoformat(timespec="seconds"),
+        "previewable": False if is_dir else _user_file_previewable(entry),
+    }
+
+
+@router.get("/api/user/files")
+def api_user_files(user_id: str = Query(""), rel_path: str = Query("")):
+    """List one directory of the signed-in user's database folder.
+
+    The explorer is read-only and confined to ``data/users/<user_id>``.
+    Credential-bearing files (``.credentials.json``, ``settings.json``) are
+    never listed; the same names are refused by read/download below.
+    """
+    try:
+        root, target, relative, clean = _resolve_user_database_path(
+            user_id, rel_path, allow_root=True)
+        if not target.is_dir():
+            raise ValueError("rel_path points to a file, not a directory.")
+        entries = [
+            row for entry in target.iterdir()
+            if (row := _user_file_entry(entry, root)) is not None
+        ]
+    except (OSError, ValueError) as exc:
+        return {"ok": False, "error": str(exc)}
+    entries.sort(key=lambda row: (
+        row["kind"] != "directory", row["name"].casefold()))
+    parent = None
+    if relative:
+        parent = str(Path(relative).parent.as_posix())
+        if parent == ".":
+            parent = ""
+    return {
+        "ok": True,
+        "user_id": clean,
+        "root_label": f"data/users/{clean}",
+        "rel_path": relative,
+        "parent": parent,
+        "entries": entries,
+    }
+
+
+@router.get("/api/user/files/read")
+def api_read_user_file(user_id: str = Query(""), rel_path: str = Query("")):
+    """Preview a text file inside the user's database folder (read-only)."""
+    try:
+        _root, target, relative, _clean = _resolve_user_database_path(
+            user_id, rel_path, allow_root=False)
+        if target.is_dir():
+            raise ValueError("rel_path points to a directory, not a file.")
+        if not target.is_file():
+            raise ValueError(f"No such file in the user database: {rel_path}")
+        stat = target.stat()
+        if stat.st_size > _USER_FILE_PREVIEW_LIMIT:
+            return {
+                "ok": False,
+                "rel_path": relative,
+                "size": int(stat.st_size),
+                "binary": not _user_file_previewable(target),
+                "error": (
+                    f"File is larger than the "
+                    f"{_USER_FILE_PREVIEW_LIMIT:,}-byte preview limit; "
+                    "download it to inspect the full content."),
+            }
+        if not _user_file_previewable(target):
+            return {
+                "ok": True,
+                "rel_path": relative,
+                "size": int(stat.st_size),
+                "modified": datetime.fromtimestamp(
+                    stat.st_mtime, tz=timezone.utc).isoformat(
+                        timespec="seconds"),
+                "binary": True,
+                "content": "",
+            }
+        content = target.read_text(encoding="utf-8", errors="replace")
+    except (OSError, ValueError) as exc:
+        return {"ok": False, "error": str(exc)}
+    return {
+        "ok": True,
+        "rel_path": relative,
+        "size": int(stat.st_size),
+        "modified": datetime.fromtimestamp(
+            stat.st_mtime, tz=timezone.utc).isoformat(timespec="seconds"),
+        "binary": False,
+        "content": content,
+    }
+
+
+@router.get("/api/user/files/download")
+def api_download_user_file(user_id: str = Query(""),
+                           rel_path: str = Query("")):
+    """Download one file from the user's database folder.
+
+    The same containment and private-name guards as the list/preview
+    endpoints apply; this only serves regular files.
+    """
+    try:
+        _root, target, _relative, _clean = _resolve_user_database_path(
+            user_id, rel_path, allow_root=False)
+        if target.is_dir():
+            raise ValueError("rel_path points to a directory, not a file.")
+        if not target.is_file():
+            raise ValueError(f"No such file in the user database: {rel_path}")
+    except (OSError, ValueError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return FileResponse(target, filename=target.name)
 
 
 @router.post("/api/keys")

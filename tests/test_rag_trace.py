@@ -25,7 +25,7 @@ from talos_src.core.rag.settings import RagSettings  # noqa: E402
 from talos_src.core.rag.trace import trace_for  # noqa: E402
 from talos_src.core.rag.vector_store import reset_stores  # noqa: E402
 
-TRACE_KEYS = {"via", "query", "used", "reason", "memory_count",
+TRACE_KEYS = {"via", "query", "used", "reranked", "reason", "memory_count",
               "elapsed_ms", "token_capital", "error", "chunks"}
 CHUNK_KEYS = {"chunk_id", "topic", "stance", "text", "score", "metadata"}
 
@@ -69,6 +69,7 @@ def test_trace_keys_are_exact_and_query_defaults_to_the_context():
     assert trace["query"] == "education"
     assert trace["via"] == "tool"
     assert trace["used"] is False
+    assert trace["reranked"] is False
     assert trace["reason"] == "low-relevance"
     assert trace["token_capital"] is None
     assert trace["chunks"][0]["score"] == 0.26

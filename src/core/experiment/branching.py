@@ -545,6 +545,14 @@ def render_report_markdown(report: Dict[str, Any]) -> str:
     if report.get("run_id"):
         generated = report.get("generated_at") or "unknown"
         lines.append(f"- **Run:** {report['run_id']} · generated {generated}")
+    provider = (report.get("config") or {}).get("provider") or {}
+    if provider:
+        label = (provider.get("label") or provider.get("profile")
+                 or provider.get("key_family") or "—")
+        lines.append(
+            f"- **Provider:** {label} · "
+            f"{provider.get('base_url') or '—'} · default model "
+            f"`{provider.get('default_model') or '—'}`")
     freeze = report.get("freeze") or {}
     if freeze:
         lines.append(f"- **Freeze:** step {freeze.get('step', '—')} · history "

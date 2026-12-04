@@ -1,8 +1,11 @@
 """Discourse analytics endpoints: synthesis, SPARQL, divergence, health."""
 
+import json
 import logging
+import os
 import re
 from dataclasses import asdict
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -26,6 +29,13 @@ from ..core.agent.sparql_assistant import (
     SPARQL_TOOLBASE,
     ask_sparql_assistant,
 )
+from ..core.agent.identity import agent_library_dir
+from ..core.experiment.network import (
+    NetworkExperimentError,
+    demo_graph_payload,
+    load_network_graph,
+)
+from ..core.experiment.network_live import memory_ready_agent_ids
 from ..core.vault.canvas_parser import (
     CanvasParseError,
     ObsidianCanvasParser,
@@ -37,6 +47,46 @@ from ..core.vault.parser import TALOS_WF, ObsidianWorkflowParser
 logger = logging.getLogger("talos.routers.discourse")
 
 router = APIRouter()
+
+
+def _overlay_canonical_prompts(vault_path: Path, user_id: str,
+                               nodes: Any, *, id_key: str) -> None:
+    """Resolve binding notes to their canonical prompt for the inspector.
+
+    A project vault holds binding notes whose body names the canonical record
+    (``agents/<id>/agent.md``).  The chat path resolves that pointer; the
+    graph and canvas payloads must resolve it too, or the prompt inspector
+    shows the pointer sentence instead of the real system prompt.
+
+    ``resolve_agent_note`` is the same lookup the chat and prompt editor use,
+    so a canonical card wins over a same-id vault note here exactly as it
+    does for a run.  Invalid ids and unreadable cards are skipped; the node
+    keeps the value the parser produced.
+    """
+    if not str(user_id or "").strip() or not isinstance(nodes, list):
+        return
+    from ..core.vault.agents import AgentPromptError, resolve_agent_note
+
+    cache: Dict[str, Any] = {}
+    for node in nodes:
+        if not isinstance(node, dict):
+            continue
+        agent_id = str(node.get(id_key) or "").strip()
+        if not agent_id:
+            continue
+        if agent_id not in cache:
+            try:
+                cache[agent_id] = resolve_agent_note(
+                    user_id, agent_id, vault_path)
+            except (AgentPromptError, OSError):
+                cache[agent_id] = None
+        resolved = cache[agent_id]
+        if resolved is None:
+            continue
+        node["label"] = resolved.label
+        node["model"] = resolved.model
+        node["pipeline"] = resolved.pipeline
+        node["systemPrompt"] = resolved.system_prompt
 
 
 @router.post("/api/triage")
@@ -196,14 +246,22 @@ def api_sparql_assistant(payload: Dict[str, Any] = Body(...)):
 
 @router.get("/api/discourse/workflow-graph")
 def api_workflow_graph(user_id: str = "researcher_alpha",
-                       project_id: str = "assembly_deliberation"):
-    """Vis.js payload for one project's Obsidian workflow vault.
+                       project_id: str = "assembly_deliberation",
+                       experiment: str = "",
+                       topology: str = ""):
+    """Vis.js payload for the workflow vault, a network run or a demo graph.
 
     Notes under ``<project>/Verse/02.research_vault`` typed
     ``agent-workflow-node`` become agent nodes carrying their pipeline, model
     and system prompt; their ``outputs`` wikilinks become directed data-flow
     edges. A missing vault is reported as a failure rather than as an empty
     canvas, which would look like a vault with no workflows in it.
+
+    With ``experiment``, the payload is the subject graph of one run under
+    ``EXPERIMENTS/Networks/<experiment>``. With ``topology``, it is a
+    read-only preview of one demo graph (``line``, ``small_world``,
+    ``scale_free`` or ``modular``); the preview carries the demo defaults the
+    setup form prefills.
     """
     from src.config import resolve_project_dir  # Digital_Humanities
 
@@ -211,6 +269,29 @@ def api_workflow_graph(user_id: str = "researcher_alpha",
                   / "Verse" / "02.research_vault")
     if not vault_path.is_dir():
         return {"ok": False, "error": f"Vault path '{vault_path}' not found."}
+
+    if experiment.strip():
+        try:
+            return load_network_graph(vault_path, experiment)
+        except (NetworkExperimentError, OSError, ValueError) as exc:
+            return {"ok": False, "error": str(exc)}
+
+    if topology.strip():
+        try:
+            library = None
+            try:
+                library = agent_library_dir(user_id)
+            except Exception:  # noqa: BLE001 — the vault roster still works
+                library = None
+            try:
+                eligible = memory_ready_agent_ids(user_id)
+            except Exception:  # noqa: BLE001 — fall back to the full roster
+                eligible = None
+            return demo_graph_payload(
+                vault_path, topology, library_dir=library,
+                eligible_agent_ids=eligible)
+        except (NetworkExperimentError, OSError, ValueError) as exc:
+            return {"ok": False, "error": str(exc)}
 
     graph = ObsidianWorkflowParser(vault_path).parse_workflow_graph()
 
@@ -236,6 +317,8 @@ def api_workflow_graph(user_id: str = "researcher_alpha",
             "arrows": "to",
             "label": "passesOutputTo",
         })
+
+    _overlay_canonical_prompts(vault_path, user_id, nodes, id_key="id")
 
     # Deterministic payloads keep the canvas and the tests stable across runs.
     nodes.sort(key=lambda node: node["id"])
@@ -273,13 +356,385 @@ def api_obsidian_canvas(response: Response,
         return {"ok": False, "error": f"Vault path '{vault_path}' not found."}
 
     if not canvas.strip():
-        return {"ok": True, "canvases": list_canvases(vault_path)}
+        # Generated network-run canvases are all called Network.canvas. They
+        # are opened from the experiment console (which passes the exact
+        # path), not from the generic spatial layout picker, so listing them
+        # here produces a column of indistinguishable "Network" entries.
+        canvases = [
+            row for row in list_canvases(vault_path)
+            if not str(row.get("path", "")).startswith(
+                "EXPERIMENTS/Networks/")
+        ]
+        return {"ok": True, "canvases": canvases}
 
     try:
         canvas_path = resolve_canvas_file(vault_path, canvas)
-        return ObsidianCanvasParser(canvas_path, vault_path).parse_canvas()
+        parsed = ObsidianCanvasParser(canvas_path, vault_path).parse_canvas()
+        _overlay_canonical_prompts(
+            vault_path, user_id, parsed.get("nodes"), id_key="agent_id")
+        return parsed
     except (CanvasParseError, FileNotFoundError) as exc:
         return {"ok": False, "error": str(exc)}
+
+
+@router.post("/api/discourse/canvas-schema")
+def api_save_canvas_schema(response: Response,
+                           payload: Dict[str, Any] = Body(...)):
+    """Materialize drawn agent connections as a temporary schema canvas.
+
+    The browser owns the interaction (drag from a card side to another agent);
+    this endpoint turns the current edge set into a real ``.canvas`` a
+    deliberation can use.  Only agent file cards are kept, only edges between
+    them are written, and the file is a marked draft so it is safe to
+    overwrite.  A user-authored schema with the same name is never clobbered.
+    """
+    from src.config import resolve_project_dir  # Digital_Humanities
+
+    response.headers["Cache-Control"] = "no-store"
+    user_id = str(payload.get("user_id") or "").strip()
+    project_id = str(payload.get("project_id") or "").strip()
+    canvas = str(payload.get("canvas") or "").strip()
+    raw_edges = payload.get("edges") or []
+    if not user_id or not project_id or not canvas:
+        return {"ok": False,
+                "error": "user_id, project_id and canvas are required."}
+    if not isinstance(raw_edges, list):
+        return {"ok": False, "error": "edges must be a list."}
+
+    vault_path = (resolve_project_dir(user_id, project_id)
+                  / "Verse" / "02.research_vault")
+    if not vault_path.is_dir():
+        return {"ok": False, "error": f"Vault path '{vault_path}' not found."}
+    try:
+        source_path = resolve_canvas_file(vault_path, canvas)
+        parsed = ObsidianCanvasParser(source_path, vault_path).parse_canvas()
+    except (CanvasParseError, FileNotFoundError, OSError) as exc:
+        return {"ok": False, "error": str(exc)}
+
+    nodes = []
+    for node in parsed.get("nodes") or []:
+        if not node.get("is_agent") or not isinstance(node.get("file"), str):
+            continue
+        nodes.append({
+            "id": node["id"],
+            "type": "file",
+            "file": node["file"],
+            "x": node.get("x", 0),
+            "y": node.get("y", 0),
+            "width": node.get("width", 300),
+            "height": node.get("height", 200),
+        })
+    node_ids = {node["id"] for node in nodes}
+    if len(nodes) < 2:
+        return {"ok": False,
+                "error": "the canvas needs at least two agent cards."}
+
+    sides = {"top", "right", "bottom", "left"}
+    edges = []
+    seen_pairs = set()
+    for index, raw_edge in enumerate(raw_edges):
+        if not isinstance(raw_edge, dict):
+            continue
+        from_node = str(raw_edge.get("fromNode") or "").strip()
+        to_node = str(raw_edge.get("toNode") or "").strip()
+        if (from_node not in node_ids or to_node not in node_ids
+                or from_node == to_node):
+            continue
+        pair = (from_node, to_node)
+        if pair in seen_pairs:
+            continue
+        seen_pairs.add(pair)
+        edge = {
+            "id": str(raw_edge.get("id")
+                      or f"draft-edge-{index + 1}"),
+            "fromNode": from_node,
+            "toNode": to_node,
+            "label": str(raw_edge.get("label") or "passesOutputTo"),
+        }
+        from_side = str(raw_edge.get("fromSide") or "").strip()
+        to_side = str(raw_edge.get("toSide") or "").strip()
+        if from_side in sides:
+            edge["fromSide"] = from_side
+        if to_side in sides:
+            edge["toSide"] = to_side
+        edges.append(edge)
+
+    schemas_dir = vault_path / "EXPERIMENTS" / "Schemas"
+    schemas_dir.mkdir(parents=True, exist_ok=True)
+    stem = re.sub(r"[^A-Za-z0-9._-]+", "-", source_path.stem).strip("-")
+    stem = stem or "canvas"
+    if (source_path.parent == schemas_dir
+            and source_path.stem.startswith("draft-")):
+        # Editing a generated draft updates it in place instead of nesting
+        # draft-draft-… files.
+        target = source_path
+    else:
+        target = schemas_dir / f"draft-{stem}.canvas"
+    try:
+        target.resolve().relative_to(vault_path.resolve())
+    except (OSError, ValueError):
+        return {"ok": False, "error": "draft path escapes the vault."}
+
+    if target.exists():
+        try:
+            existing = json.loads(target.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            existing = None
+        marker = existing.get("talos") if isinstance(existing, dict) else None
+        if not (isinstance(marker, dict) and marker.get("draft") is True):
+            return {"ok": False, "error": (
+                f"'{target.name}' already exists and is not a generated "
+                "draft; rename it or choose another canvas.")}
+
+    document = {
+        "nodes": nodes,
+        "edges": edges,
+        "talos": {
+            "draft": True,
+            "source": parsed.get("path")
+            or source_path.relative_to(vault_path).as_posix(),
+            "generated_at": datetime.now(timezone.utc).strftime(
+                "%Y-%m-%dT%H:%M:%SZ"),
+        },
+    }
+    temp_path = target.with_suffix(".canvas.tmp")
+    try:
+        temp_path.write_text(
+            json.dumps(document, ensure_ascii=False, indent="\t") + "\n",
+            encoding="utf-8")
+        os.replace(temp_path, target)
+    except OSError as exc:
+        temp_path.unlink(missing_ok=True)
+        logger.warning("[canvas-schema] write failed: %s", exc)
+        return {"ok": False,
+                "error": f"Could not write the draft schema: {exc}"}
+
+    logger.info("[canvas-schema] wrote %s (%d nodes, %d edges)",
+                target, len(nodes), len(edges))
+    return {
+        "ok": True,
+        "path": target.relative_to(vault_path).as_posix(),
+        "nodes": len(nodes),
+        "edges": len(edges),
+    }
+
+
+def _schema_stem(raw_name: str) -> str:
+    """A safe, human-readable file stem for a saved experiment schema.
+
+    Spaces become hyphens (matching the vault's authoring convention), the
+    optional ``.canvas`` suffix is accepted but not doubled, and everything
+    that could make a path ambiguous is collapsed to a hyphen.
+    """
+    name = str(raw_name or "").strip()
+    if name.lower().endswith(".canvas"):
+        name = name[:-len(".canvas")]
+    name = re.sub(r"\s+", "-", name)
+    # Keep Unicode letters (Greek schema names included); only path
+    # separators and characters with no place in a filename collapse.
+    name = "".join(
+        char if char.isalnum() or char in "._-" else "-"
+        for char in name
+    )
+    name = re.sub(r"-{2,}", "-", name)
+    return name.strip(".-_")
+
+
+@router.post("/api/discourse/canvas-schema/save")
+def api_save_experiment_schema(response: Response,
+                               payload: Dict[str, Any] = Body(...)):
+    """Promote a temporary draft into a durable experiment schema.
+
+    The saved canvas keeps only the *active* cast: agent cards incident to at
+    least one connection.  Isolated cards remain available in the temporary
+    draft but never enter an experiment by accident.  A generated schema can
+    be replaced after confirmation; a hand-authored canvas with the same name
+    is never overwritten.
+    """
+    from src.config import resolve_project_dir  # Digital_Humanities
+
+    response.headers["Cache-Control"] = "no-store"
+    user_id = str(payload.get("user_id") or "").strip()
+    project_id = str(payload.get("project_id") or "").strip()
+    draft_ref = str(payload.get("draft") or "").strip()
+    name = str(payload.get("name") or "").strip()
+    overwrite = payload.get("overwrite") is True
+    if not user_id or not project_id or not draft_ref:
+        return {"ok": False,
+                "error": "user_id, project_id and draft are required."}
+
+    vault_path = (resolve_project_dir(user_id, project_id)
+                  / "Verse" / "02.research_vault")
+    if not vault_path.is_dir():
+        return {"ok": False, "error": f"Vault path '{vault_path}' not found."}
+
+    schemas_dir = vault_path / "EXPERIMENTS" / "Schemas"
+    try:
+        draft_path = resolve_canvas_file(vault_path, draft_ref)
+        draft_path.resolve().relative_to(schemas_dir.resolve())
+    except (CanvasParseError, FileNotFoundError, OSError, ValueError) as exc:
+        return {"ok": False,
+                "error": f"Temporary schema not found under "
+                         f"EXPERIMENTS/Schemas: {exc}"}
+
+    try:
+        draft_document = json.loads(draft_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return {"ok": False,
+                "error": f"Could not read the temporary schema: {exc}"}
+    marker = draft_document.get("talos") if isinstance(
+        draft_document, dict) else None
+    if not (isinstance(marker, dict) and marker.get("draft") is True):
+        return {"ok": False, "error": (
+            f"'{draft_path.name}' is not a generated temporary schema; "
+            "draw connections on a canvas first.")}
+
+    try:
+        parsed = ObsidianCanvasParser(draft_path, vault_path).parse_canvas()
+    except (CanvasParseError, FileNotFoundError, OSError) as exc:
+        return {"ok": False,
+                "error": f"Could not parse the temporary schema: {exc}"}
+
+    nodes = []
+    agent_ids_by_node: Dict[str, str] = {}
+    for node in parsed.get("nodes") or []:
+        if not node.get("is_agent") or not isinstance(node.get("file"), str):
+            continue
+        nodes.append({
+            "id": node["id"],
+            "type": "file",
+            "file": node["file"],
+            "x": node.get("x", 0),
+            "y": node.get("y", 0),
+            "width": node.get("width", 300),
+            "height": node.get("height", 200),
+        })
+        agent_ids_by_node[node["id"]] = str(
+            node.get("agent_id") or node["id"])
+    node_ids = {node["id"] for node in nodes}
+    if len(nodes) < 2:
+        return {"ok": False,
+                "error": "the temporary schema needs at least two agent cards."}
+
+    sides = {"top", "right", "bottom", "left"}
+    edges = []
+    seen_pairs = set()
+    for index, raw_edge in enumerate(parsed.get("edges") or []):
+        if not isinstance(raw_edge, dict):
+            continue
+        from_node = str(raw_edge.get("fromNode") or "").strip()
+        to_node = str(raw_edge.get("toNode") or "").strip()
+        if (from_node not in node_ids or to_node not in node_ids
+                or from_node == to_node):
+            continue
+        pair = (from_node, to_node)
+        if pair in seen_pairs:
+            continue
+        seen_pairs.add(pair)
+        edge = {
+            "id": str(raw_edge.get("id")
+                      or f"schema-edge-{index + 1}"),
+            "fromNode": from_node,
+            "toNode": to_node,
+            "label": str(raw_edge.get("label") or "passesOutputTo"),
+        }
+        from_side = str(raw_edge.get("fromSide") or "").strip()
+        to_side = str(raw_edge.get("toSide") or "").strip()
+        if from_side in sides:
+            edge["fromSide"] = from_side
+        if to_side in sides:
+            edge["toSide"] = to_side
+        edges.append(edge)
+
+    if not edges:
+        return {"ok": False, "error": (
+            "the temporary schema has no connections; connect at least two "
+            "agents before saving it as an experiment schema.")}
+
+    active_ids = {edge["fromNode"] for edge in edges}
+    active_ids.update(edge["toNode"] for edge in edges)
+    active_nodes = [node for node in nodes if node["id"] in active_ids]
+    if len(active_nodes) < 2:
+        return {"ok": False, "error": (
+            "the temporary schema needs a connection between at least two "
+            "agents.")}
+    active_agent_ids = [agent_ids_by_node[node["id"]]
+                        for node in active_nodes]
+    if len(active_agent_ids) != len(set(active_agent_ids)):
+        return {"ok": False, "error": (
+            "an agent appears more than once among the connected cards; "
+            "remove the duplicate before saving the schema.")}
+
+    stem = _schema_stem(name)
+    if not stem:
+        return {"ok": False, "error": "A schema name is required."}
+    if len(stem) > 80:
+        return {"ok": False,
+                "error": "The schema name is too long (80 characters max)."}
+
+    target = schemas_dir / f"{stem}.canvas"
+    try:
+        target.resolve().relative_to(vault_path.resolve())
+    except (OSError, ValueError):
+        return {"ok": False, "error": "schema path escapes the vault."}
+    if target.resolve() == draft_path.resolve():
+        return {"ok": False, "error": (
+            "Choose a name that differs from the temporary draft's name.")}
+
+    existed = target.exists()
+    if existed:
+        try:
+            existing = json.loads(target.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            existing = None
+        existing_marker = existing.get("talos") if isinstance(
+            existing, dict) else None
+        generated = (isinstance(existing_marker, dict)
+                     and existing_marker.get("schema") is True)
+        if not generated:
+            return {"ok": False, "error": (
+                f"Schema '{target.name}' already exists and was not generated "
+                "by Talos; choose another name.")}
+        if not overwrite:
+            return {"ok": False, "error": (
+                f"Schema '{target.name}' already exists; choose another name "
+                "or confirm overwrite.")}
+
+    document = {
+        "nodes": active_nodes,
+        "edges": edges,
+        "talos": {
+            "schema": True,
+            "name": stem,
+            "created_at": datetime.now(timezone.utc).strftime(
+                "%Y-%m-%dT%H:%M:%SZ"),
+            "source_draft": draft_path.relative_to(vault_path).as_posix(),
+            "source_canvas": marker.get("source"),
+            "active_agent_ids": active_agent_ids,
+        },
+    }
+    temp_path = target.with_suffix(".canvas.tmp")
+    try:
+        temp_path.write_text(
+            json.dumps(document, ensure_ascii=False, indent="\t") + "\n",
+            encoding="utf-8")
+        os.replace(temp_path, target)
+    except OSError as exc:
+        temp_path.unlink(missing_ok=True)
+        logger.warning("[canvas-schema] save failed: %s", exc)
+        return {"ok": False,
+                "error": f"Could not write the experiment schema: {exc}"}
+
+    logger.info("[canvas-schema] saved %s (%d active agents, %d edges)",
+                target, len(active_nodes), len(edges))
+    return {
+        "ok": True,
+        "path": target.relative_to(vault_path).as_posix(),
+        "nodes": len(active_nodes),
+        "edges": len(edges),
+        "active_agents": len(active_nodes),
+        "overwritten": existed,
+    }
 
 
 def _prompt_target(vault_path: Path, user_id: str, agent_id: str) -> Path:

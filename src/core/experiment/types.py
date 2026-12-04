@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import List, Optional, Tuple
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional, Tuple
+
+from ..agent.persona_prompt_compiler import StyleVector
 
 EXPERIMENTS_DIR = "EXPERIMENTS"
 SCENARIO_DIRS = (
@@ -48,6 +50,10 @@ class SchemaAgent:
     model: str
     temperature: Optional[float]
     system_prompt: str
+    display_name: str = ""
+    persona_anchor: str = ""
+    style_vector: Optional[StyleVector] = None
+    mining_provenance: Dict[str, Any] = field(default_factory=dict)
     x: float = 0.0            # canvas position, for the overview layout
     y: float = 0.0
 

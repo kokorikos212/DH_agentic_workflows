@@ -59,7 +59,8 @@ def api_ingest(payload: Dict[str, Any] = Body(...)):
             download_only=bool(payload.get("download_only", False)))
     if mode == "audio":
         return transcribe_local_audio(payload.get("file_path", ""),
-                                      payload.get("language", "Auto-Detect"))
+                                      payload.get("language", "Auto-Detect"),
+                                      payload.get("model"))
     if mode == "ocr":
         # run_ocr already answers with the {"ok", "text"/"error"} contract.
         # Passing it straight through is what stops a failed OCR from being
@@ -77,6 +78,7 @@ async def api_ingest_upload(
     file: UploadFile = File(...),
     mode: str = Form("audio"),
     language: str = Form("Auto-Detect"),
+    model: str = Form(""),
     ocr_mode: str = Form("Original"),
     user_id: str = Form("researcher_alpha"),
     project_id: str = Form("assembly_deliberation"),
@@ -118,7 +120,8 @@ async def api_ingest_upload(
     # is persisted into the sandbox documents/ dir here — local uploads used
     # to return text in the response body only, which left nothing on disk for
     # the Studio to stage. `rel_path` is the document handle the UI needs.
-    res = await run_in_threadpool(transcribe_local_audio, str(target), language)
+    res = await run_in_threadpool(transcribe_local_audio, str(target), language,
+                                  model)
     if res.get("ok"):
         rel_path = persist_transcript(user_id, project_id, target.stem,
                                       res.get("text", ""))

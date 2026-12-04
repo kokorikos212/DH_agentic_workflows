@@ -57,7 +57,7 @@ function WorkflowProof() {
   const user = params.get('user') ?? '';
   const project = params.get('project') ?? '';
   return (
-    <div className="min-h-screen bg-slate-950 p-4 text-slate-200">
+    <div className="min-h-dvh bg-slate-950 p-4 text-slate-200">
       {mounted ? (
         <WorkflowStudio user={user} project={project} onLog={() => {}} />
       ) : (

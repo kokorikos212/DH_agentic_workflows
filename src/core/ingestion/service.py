@@ -8,6 +8,7 @@ broadcast deterministic progress into it.
 """
 
 import logging
+import os
 import re
 import time
 from pathlib import Path
@@ -24,6 +25,68 @@ logger = logging.getLogger("talos.core.ingestion.service")
 
 LANG_MAP = {"Greek": "el", "English": "en", "Czech": "cs", "Auto-Detect": None}
 _YT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
+
+# ── Whisper ASR model selection ─────────────────────────────────────────────
+#: The ingestion entry point transcribes audio documents with Whisper Large
+#: V3 by default — the most accurate openai-whisper checkpoint.
+DEFAULT_WHISPER_MODEL = "large-v3"
+
+#: Models an HTTP caller may request.  This is deliberately an allowlist:
+#: openai-whisper treats any unknown name as a *filesystem path* and loads it
+#: with ``torch.load`` (which executes pickled code), so a request must never
+#: be able to name its own checkpoint file.  Operators can still point the
+#: environment variable at a custom local checkpoint.
+WHISPER_MODEL_CHOICES = (
+    "large-v3",
+    "large-v3-turbo",
+    "medium",
+    "small",
+    "base",
+    "tiny",
+)
+
+#: Operator lever, exported from the project .env by app.py.  Accepts an
+#: openai-whisper size (``large-v3``), an ``openai/whisper-*`` Hub id, or a
+#: local checkpoint path.
+WHISPER_MODEL_ENV = "TALOS_WHISPER_MODEL"
+
+
+def normalize_whisper_model(name: str) -> str:
+    """Turn an ``openai/whisper-large-v3`` Hub id into ``large-v3``.
+
+    ``openai-whisper`` names its checkpoints by size (the checkpoint file is
+    ``<size>.pt``), so the Hub-style id the engine config uses would otherwise
+    be treated as a path and fail.  Anything else is returned unchanged.
+    """
+    name = (name or "").strip()
+    prefix = "openai/whisper-"
+    if name.lower().startswith(prefix):
+        return name[len(prefix):]
+    return name
+
+
+def resolve_whisper_model(requested: Optional[str] = None) -> str:
+    """Resolve the Whisper checkpoint used by the ingestion entry point.
+
+    Precedence: an explicit request (allowlisted), then
+    ``TALOS_WHISPER_MODEL`` from the environment/.env, then the platform
+    default (``large-v3``).  Raises :class:`ValueError` for an unsupported
+    request so the endpoint can answer with a readable error instead of
+    letting ``torch.load`` touch an attacker-supplied path.
+    """
+    candidate = (requested or "").strip()
+    if candidate:
+        name = normalize_whisper_model(candidate)
+        if name not in WHISPER_MODEL_CHOICES:
+            raise ValueError(
+                f"Unsupported Whisper model {candidate!r}. Choose one of: "
+                + ", ".join(WHISPER_MODEL_CHOICES))
+        return name
+
+    configured = (os.environ.get(WHISPER_MODEL_ENV) or "").strip()
+    if configured:
+        return normalize_whisper_model(configured)
+    return DEFAULT_WHISPER_MODEL
 
 
 def normalize_yt_input(link: str) -> str:
@@ -257,26 +320,41 @@ def ingest_stream(url: str, fmt: str, user_id: str, project_id: str,
         return {"ok": False, "error": f"Stream harvest failed: {exc}"}
 
 
-def transcribe_local_audio(file_path: str, language: str) -> Dict[str, Any]:
-    """Whisper ASR via yt-media-pipeline/core/audio/transcriber.py."""
+def transcribe_local_audio(file_path: str, language: str,
+                           model: Optional[str] = None) -> Dict[str, Any]:
+    """Transcribe an audio document with Whisper Large V3 (local openai-whisper).
+
+    This is the funnel every ingestion ASR path goes through: uploaded audio,
+    harvested stream audio, channel batches and the terminal's ``transcribe``
+    command.  ``model`` is an optional per-request override (allowlisted);
+    otherwise ``TALOS_WHISPER_MODEL`` selects the checkpoint and the default is
+    ``large-v3``.
+    """
     from core.audio import transcribe_audio  # yt-media-pipeline
 
     if not file_path:
         return {"ok": False, "error": "No audio file provided."}
-    lang = LANG_MAP.get(language, "el")
     try:
-        logger.info("[ingest:asr] transcribing %s (language=%s → %s, model=base)",
-                    file_path, language, lang)
+        model_name = resolve_whisper_model(model)
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
+
+    # Labels from the UI map to ISO codes; a raw code ("en") passes through,
+    # and Auto-Detect becomes None so Whisper detects the language itself.
+    lang = LANG_MAP.get(language, language) if language else None
+    try:
+        logger.info("[ingest:asr] transcribing %s (language=%s → %s, model=%s)",
+                    file_path, language, lang, model_name)
         _t0 = time.monotonic()
-        text = transcribe_audio(file_path, model_name="base", language=lang)
-        logger.info("[ingest:asr] finished in %.1fs → %d chars",
-                    time.monotonic() - _t0, len(text))
-        return {"ok": True, "text": text,
-                "engine": "whisper (yt-media-pipeline/core/audio/transcriber.py)"}
+        text = transcribe_audio(file_path, model_name=model_name, language=lang)
+        logger.info("[ingest:asr] finished in %.1fs → %d chars (model=%s)",
+                    time.monotonic() - _t0, len(text), model_name)
+        return {"ok": True, "text": text, "model": model_name,
+                "engine": "openai-whisper (yt-media-pipeline/core/audio/transcriber.py)"}
     except ImportError as exc:
         return {"ok": False, "error": f"Whisper not installed ({exc}). Install openai-whisper to enable ASR."}
     except Exception as exc:
-        return {"ok": False, "error": f"ASR failed: {exc}"}
+        return {"ok": False, "error": f"ASR failed ({model_name}): {exc}"}
 
 
 def run_ocr(image_path: str, ocr_mode: str, user_id: str) -> Dict[str, Any]:

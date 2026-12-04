@@ -950,6 +950,13 @@ export default function App() {
   // Screen Router (1: Gateway/Vault, 2: Ingestion, 3: Graph Studio, 4: Workflow Studio)
   const [activeScreen, setActiveScreen] = useState<1 | 2 | 3 | 4>(3);
 
+  // On phones the four-screen switcher is a horizontal strip; keep the active
+  // tab in view when the screen changes from anywhere (nav, agent action).
+  useEffect(() => {
+    const tab = document.getElementById(`nav-screen-${activeScreen}`);
+    tab?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [activeScreen]);
+
   // Session & User. Empty until the ballot authenticates: mounting the app
   // must not call the sandbox API with a username, because merely listing a
   // project's files creates that user's directory (resolve_project_dir) and
@@ -1014,6 +1021,9 @@ export default function App() {
   const [streamFormat, setStreamFormat] = useState<string>('mp3');
   const [audioLanguage, setAudioLanguage] = useState<string>('Greek');
   const [audioTask, setAudioTask] = useState<'transcribe' | 'translate'>('transcribe');
+  // Whisper checkpoint for audio documents. Large V3 is the platform default;
+  // the smaller/turbo checkpoints keep CPU-only runs practical.
+  const [asrModel, setAsrModel] = useState<string>('large-v3');
   const [scanLanguage, setScanLanguage] = useState<string>('Original');
   const [isHarvesting, setIsHarvesting] = useState<boolean>(false);
   const [harvestProgress, setHarvestProgress] = useState<number>(0);
@@ -2737,7 +2747,7 @@ export default function App() {
     setHarvestDownloads([]);
     addLog(`Initiating harvesting for mode [${ingestMode.toUpperCase()}]`);
     if (ingestMode === 'audio' && uploadedFile) {
-      addLog(`Transcribing file "${uploadedFile.name}" via Whisper ASR (${audioLanguage}, task=${audioTask})...`);
+      addLog(`Transcribing file "${uploadedFile.name}" with Whisper ${asrModel} (${audioLanguage}, task=${audioTask})...`);
     }
     try {
       let text = '';
@@ -2839,8 +2849,9 @@ export default function App() {
         if (uploadedFile.content) {
           text = uploadedFile.content; // local text transcript
         } else {
-          const res = await api.ingestUpload(uploadedFile.file, 'audio', { language: audioLanguage, userId: currentUser, projectId: activeProject });
+          const res = await api.ingestUpload(uploadedFile.file, 'audio', { language: audioLanguage, model: asrModel, userId: currentUser, projectId: activeProject });
           if (!res.ok || !res.text) throw new Error(res.error || 'ASR returned no transcript');
+          addLog(`Whisper ${res.model ?? asrModel} produced ${res.text.length} chars.`);
           text = (audioTask === 'translate' ? '[translate task not supported by the backend ASR — transcribed in source language]\n' : '') + res.text;
           // Whisper transcripts are persisted server-side too — offer the hand-off.
           if (res.rel_path) {
@@ -3770,7 +3781,7 @@ export default function App() {
                     </div>
 
                     {/* Pipeline Configuration and Trigger */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+                    <div className="grid grid-cols-1 md:grid-cols-4 gap-3 pt-1">
                       <div>
                         <label className="text-xs text-slate-400 block mb-1">Language</label>
                         <select
@@ -3782,6 +3793,21 @@ export default function App() {
                           <option value="English">English (en)</option>
                           <option value="Czech">Czech (cs)</option>
                           <option value="Auto-Detect">Auto-Detect</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-xs text-slate-400 block mb-1">Whisper Model</label>
+                        <select
+                          id="select-whisper-model"
+                          value={asrModel}
+                          onChange={e => setAsrModel(e.target.value)}
+                          className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white"
+                        >
+                          <option value="large-v3">Whisper Large V3 — best accuracy</option>
+                          <option value="large-v3-turbo">Whisper Large V3 Turbo — faster</option>
+                          <option value="medium">Whisper Medium</option>
+                          <option value="small">Whisper Small</option>
+                          <option value="base">Whisper Base — fastest CPU</option>
                         </select>
                       </div>
                       <div>
@@ -3913,98 +3939,104 @@ export default function App() {
       style={{
         ...(SCREEN_AMBIENCE[activeScreen] ?? SCREEN_AMBIENCE[1]),
       } as React.CSSProperties}
-      className="min-h-screen text-slate-100 flex flex-col font-sans selection:bg-blue-600 selection:text-white"
+      className="min-h-dvh text-slate-100 flex flex-col font-sans selection:bg-blue-600 selection:text-white"
     >
       {/* Top Universal Navbar */}
-      <header id="talos-header" className="h-16 border-b border-slate-800 bg-slate-900/90 backdrop-blur px-3 flex items-center justify-between sticky top-0 z-40">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/20 text-white font-bold text-lg">
+      <header id="talos-header" className="border-b border-slate-800 bg-slate-900/90 backdrop-blur px-3 py-2 pt-[calc(0.5rem+env(safe-area-inset-top))] sticky top-0 z-40 flex flex-wrap items-center justify-between gap-2 lg:h-16 lg:py-0 lg:pt-0">
+        <div className="flex min-w-0 flex-1 items-center gap-2 lg:flex-none lg:gap-3">
+          <div className="w-9 h-9 shrink-0 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/20 text-white font-bold text-lg">
             🏛️
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="font-semibold tracking-tight text-white text-base">Talos Studio</span>
-              <span className="text-[11px] font-mono uppercase bg-blue-950 text-blue-400 border border-blue-800/60 px-1.5 py-0.5 rounded">Vis.js / PyVis</span>
+              <span className="truncate font-semibold tracking-tight text-white text-base">Talos Studio</span>
+              <span className="hidden shrink-0 text-[11px] font-mono uppercase bg-blue-950 text-blue-400 border border-blue-800/60 px-1.5 py-0.5 rounded sm:inline">Vis.js / PyVis</span>
               {STATIC_DEMO && (
                 <span
                   id="static-preview-badge"
                   title="This build has no backend connected; actions report that the server is offline."
-                  className="text-[11px] font-mono uppercase bg-amber-950 text-amber-300 border border-amber-800/60 px-1.5 py-0.5 rounded"
+                  className="hidden shrink-0 text-[11px] font-mono uppercase bg-amber-950 text-amber-300 border border-amber-800/60 px-1.5 py-0.5 rounded sm:inline"
                 >
                   Static preview
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-400">Authentic RDF Viewer & In-Memory SPARQL Engine</p>
+            <p className="hidden text-xs text-slate-400 lg:block">Authentic RDF Viewer & In-Memory SPARQL Engine</p>
           </div>
         </div>
 
-        {/* 4-Screen Workflow Navigation Switcher */}
-        <nav id="screen-navigation" className="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800 min-w-0 overflow-x-auto">
+        {/* 4-Screen Workflow Navigation Switcher. On phones it is a full-width
+            second row that scrolls horizontally; from md it sits inline. */}
+        <nav id="screen-navigation" className="no-scrollbar order-3 flex w-full min-w-0 items-center gap-2 overflow-x-auto rounded-xl border border-slate-800 bg-slate-950 p-1 lg:order-2 lg:w-auto lg:gap-0">
           <button
             id="nav-screen-1"
             onClick={() => setActiveScreen(1)}
-            className={`flex shrink-0 items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
+            className={`flex min-h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-all lg:min-h-0 lg:px-3.5 ${
               activeScreen === 1
                 ? 'bg-blue-600 text-white shadow-sm'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
             }`}
           >
-            <Shield className="w-3.5 h-3.5" />
-            <span>1. Workspace Gateway & API Vault</span>
+            <Shield className="w-3.5 h-3.5 shrink-0" />
+            <span className="lg:hidden">Workspace</span>
+            <span className="hidden lg:inline">1. Workspace Gateway & API Vault</span>
           </button>
 
           <button
             id="nav-screen-2"
             onClick={() => setActiveScreen(2)}
-            className={`flex shrink-0 items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
+            className={`flex min-h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-all lg:min-h-0 lg:px-3.5 ${
               activeScreen === 2
                 ? 'bg-emerald-600 text-white shadow-sm'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
             }`}
           >
-            <Radio className="w-3.5 h-3.5" />
-            <span>2. Research Workbench</span>
+            <Radio className="w-3.5 h-3.5 shrink-0" />
+            <span className="lg:hidden">Research</span>
+            <span className="hidden lg:inline">2. Research Workbench</span>
           </button>
 
           <button
             id="nav-screen-3"
             onClick={() => setActiveScreen(3)}
-            className={`flex shrink-0 items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
+            className={`flex min-h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-all lg:min-h-0 lg:px-3.5 ${
               activeScreen === 3
                 ? 'bg-amber-500 text-slate-950 shadow-sm'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
             }`}
           >
-            <Activity className="w-3.5 h-3.5" />
-            <span>3. Discourse Graph Studio</span>
+            <Activity className="w-3.5 h-3.5 shrink-0" />
+            <span className="lg:hidden">Graph</span>
+            <span className="hidden lg:inline">3. Discourse Graph Studio</span>
           </button>
 
           <button
             id="nav-screen-4"
             onClick={() => setActiveScreen(4)}
-            className={`flex shrink-0 items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
+            className={`flex min-h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-all lg:min-h-0 lg:px-3.5 ${
               activeScreen === 4
                 ? 'bg-fuchsia-600 text-white shadow-sm'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
             }`}
           >
-            <Layers className="w-3.5 h-3.5" />
-            <span>4. Agentic Workflow Studio</span>
+            <Layers className="w-3.5 h-3.5 shrink-0" />
+            <span className="lg:hidden">Workflow</span>
+            <span className="hidden lg:inline">4. Agentic Workflow Studio</span>
           </button>
         </nav>
 
         {/* Active Session & Project Badge + Agentic Terminal Button */}
-        <div className="flex items-center gap-2.5">
+        <div className="order-2 flex items-center gap-2 lg:order-3 lg:gap-2.5">
           {/* Global Agentic Terminal Launcher Button */}
           <button
             id="btn-nav-agentic-terminal"
             type="button"
+            aria-label="Open Agentic Terminal"
             onClick={() => {
               setIsAgentOpen(true);
               setTimeout(() => agentInputRef.current?.focus(), 50);
             }}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer shadow-sm ${
+            className={`flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs font-semibold shadow-sm transition-all cursor-pointer lg:min-h-0 lg:min-w-0 md:px-3 ${
               isAgentOpen
                 ? 'bg-amber-500/20 border-amber-400 text-amber-300 ring-1 ring-amber-400/40 shadow-amber-500/10'
                 : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-white hover:border-amber-400/60'
@@ -4023,11 +4055,11 @@ export default function App() {
             )}
           </button>
 
-          <div className="hidden md:flex flex-col text-right text-xs">
+          <div className="hidden lg:flex flex-col text-right text-xs">
             <span className="text-slate-300 font-medium">{currentUser}</span>
             <span className="text-slate-500 font-mono text-[11px]">{activeProject}</span>
           </div>
-          <div className="w-8 h-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-xs text-blue-400 font-semibold">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-700 bg-slate-800 text-xs font-semibold text-blue-400 lg:h-8 lg:w-8">
             {currentUser.substring(0, 2).toUpperCase()}
           </div>
         </div>
@@ -4037,14 +4069,14 @@ export default function App() {
           and graph canvas use the whole viewport instead of being boxed into
           1280px. The gutter is kept at 8–12px rather than removed entirely, so
           cards never touch the window edge. */}
-      <main className="flex-1 flex flex-col px-2 pt-2 pb-14 md:px-3 md:pt-3 md:pb-14 w-full gap-5">
+      <main className="flex-1 flex flex-col px-2 pt-2 pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:px-3 md:pt-3 md:pb-14 w-full min-w-0 gap-5">
 
         {/* ========================================================================= */}
         {/* SCREEN 1: Workspace Gateway & API Vault (64209d055ec247849a89b203b74418af) */}
         {/* ========================================================================= */}
         {activeScreen === 1 && (
           <div id="screen-1-container" className="space-y-6 animate-fadeIn">
-            <div className="bg-gradient-to-r from-slate-900 via-slate-900 to-blue-800/60 p-6 rounded-2xl border border-slate-800 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div className="bg-gradient-to-r from-slate-900 via-slate-900 to-blue-800/60 p-4 rounded-2xl border border-slate-800 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 sm:p-6">
               <div>
                 <h1 className="text-2xl font-bold text-white tracking-tight flex items-center gap-2">
                   <Key className="w-6 h-6 text-blue-500" />
@@ -4054,7 +4086,7 @@ export default function App() {
                   Manage multi-tenant sandboxed user sessions, sandboxed project storage directories, and model API authorization keys.
                 </p>
               </div>
-              <div className="flex items-center gap-2.5">
+              <div className="flex w-full flex-wrap items-center gap-2.5 [&_button]:min-h-11 sm:w-auto lg:[&_button]:min-h-0">
                 <button
                   id="btn-gateway-agentic-terminal"
                   type="button"
@@ -4074,7 +4106,7 @@ export default function App() {
                 <button
                   id="btn-gateway-to-screen2"
                   onClick={() => setActiveScreen(2)}
-                  className={`${BLUE_ACTION} text-xs font-semibold px-4 py-2.5 rounded-lg flex items-center gap-2`}
+                  className={`${BLUE_ACTION} flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-semibold sm:w-auto`}
                 >
                   <span>Proceed to Ingestion and Search</span>
                   <ArrowRight className="w-4 h-4" />
@@ -4091,16 +4123,18 @@ export default function App() {
               {/* Left Column: Auth & Project Sandbox Window */}
               <div
                 style={{
-                  width: workspaceLayoutMode === 'workspace-max' ? 'calc(100% - 48px)' : workspaceLayoutMode === 'enclave-max' ? '0%' : `${workspaceSplitRatio}%`,
+                  // The split ratio is a desktop resize affordance; below lg
+                  // each column takes the full width and the two stack.
+                  ['--workspace-width' as string]: workspaceLayoutMode === 'workspace-max' ? 'calc(100% - 48px)' : `${workspaceSplitRatio}%`,
                   display: workspaceLayoutMode === 'enclave-max' ? 'none' : 'flex'
-                }}
-                className="flex-col gap-6 min-w-0 transition-[width] duration-75 shrink-0"
+                } as React.CSSProperties}
+                className="flex w-full min-w-0 flex-col gap-6 transition-[width] duration-75 lg:w-[var(--workspace-width)] lg:shrink-0"
               >
                 <div className="bg-slate-900 rounded-xl border border-slate-800 p-5 shadow-sm space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <User className="w-4 h-4 text-blue-400" />
-                      <h2 className="text-sm font-semibold text-white">Authentication & Session Routing</h2>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <User className="w-4 h-4 shrink-0 text-blue-400" />
+                      <h2 className="truncate text-sm font-semibold text-white">Authentication & Session Routing</h2>
                     </div>
                     <span className="text-[11px] font-mono bg-emerald-950 text-emerald-400 border border-emerald-800 px-2 py-0.5 rounded-full">
                       ● Active: {currentUser}
@@ -4117,7 +4151,7 @@ export default function App() {
                         className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white"
                       />
                     </div>
-                    <div className="flex justify-between items-center pt-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <button
                         onClick={async () => {
                           try {
@@ -4137,7 +4171,7 @@ export default function App() {
                       >
                         Verify Credentials
                       </button>
-                      <span className="text-[11px] text-slate-500 font-mono">W3C Session Token Valid</span>
+                      <span className="text-[11px] font-mono text-slate-500">W3C Session Token Valid</span>
                     </div>
                   </div>
                 </div>
@@ -4156,13 +4190,13 @@ export default function App() {
                     <div className="flex items-center gap-2">
                       <FolderTree className="w-4 h-4 text-indigo-400" />
                       <h2 className="text-sm font-semibold text-white">Project Workspaces & Sandboxes</h2>
-                      <span className="text-[11px] font-mono text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
+                      <span className="shrink-0 whitespace-nowrap rounded border border-slate-800 bg-slate-950 px-2 py-0.5 text-[11px] font-mono text-slate-400">
                         {projectsList.length} Projects
                       </span>
                     </div>
 
                     {/* Window Sizing Controls & Presets */}
-                    <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded-lg border border-slate-800 text-[11px] font-mono">
+                    <div className="flex flex-wrap items-center gap-1.5 bg-slate-950 p-1 rounded-lg border border-slate-800 text-[11px] font-mono">
                       <span className="text-slate-500 px-1 text-[10px] uppercase font-bold hidden sm:inline">
                         Size:
                       </span>
@@ -4223,7 +4257,7 @@ export default function App() {
                         title={workspaceLayoutMode === 'workspace-max' ? "Restore Split View" : "Collapse Key Enclave (Wide Workspace View)"}
                       >
                         {workspaceLayoutMode === 'workspace-max' ? <Minimize2 className="w-2.5 h-2.5" /> : <Maximize2 className="w-2.5 h-2.5" />}
-                        <span className="hidden md:inline">{workspaceLayoutMode === 'workspace-max' ? 'Restore' : 'Expand'}</span>
+                        <span className="hidden lg:inline">{workspaceLayoutMode === 'workspace-max' ? 'Restore' : 'Expand'}</span>
                       </button>
                       <button
                         type="button"
@@ -4265,6 +4299,9 @@ export default function App() {
                           value={newProjectName}
                           onChange={e => setNewProjectName(e.target.value)}
                           placeholder="e.g. parliament_2026"
+                          autoComplete="off"
+                          autoCapitalize="none"
+                          spellCheck={false}
                           className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white"
                         />
                         <button
@@ -4292,8 +4329,8 @@ export default function App() {
 
                   <div className="pt-2 space-y-3">
                     {/* View Mode Switcher: Unix Terminal vs File Explorer Table */}
-                    <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                      <div className="flex items-center gap-1 bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-xs font-medium">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                      <div className="flex items-center gap-1 overflow-x-auto rounded-lg border border-slate-800 bg-slate-950 p-0.5 text-xs font-medium [&_button]:min-h-11 lg:[&_button]:min-h-0">
                         <button
                           id="tab-terminal-mode"
                           onClick={() => setTerminalActiveTab('terminal')}
@@ -4332,7 +4369,7 @@ export default function App() {
                         id="project-unix-terminal"
                         className={
                           isTerminalFullscreen
-                            ? "fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-sm p-3 sm:p-5 flex flex-col h-screen w-screen"
+                            ? "fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-sm p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-5 flex flex-col h-dvh w-full"
                             : "bg-slate-950 rounded-xl border border-slate-800 overflow-hidden shadow-inner flex flex-col"
                         }
                       >
@@ -4345,10 +4382,11 @@ export default function App() {
                         >
                           {/* Terminal Titlebar */}
                           <div className="bg-slate-900/90 border-b border-slate-800/80 px-3 py-2 flex items-center justify-between shrink-0">
-                            <div className="flex items-center gap-2">
-                              <div className="flex items-center gap-1.5">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <div className="flex shrink-0 items-center gap-1.5">
                                 <button
                                   type="button"
+                                  data-compact
                                   onClick={() => isTerminalFullscreen && setIsTerminalFullscreen(false)}
                                   className="w-2.5 h-2.5 rounded-full bg-red-500/80 hover:brightness-125 transition-all cursor-pointer"
                                   title={isTerminalFullscreen ? "Close full-screen (Esc)" : "Close"}
@@ -4356,12 +4394,13 @@ export default function App() {
                                 <span className="w-2.5 h-2.5 rounded-full bg-amber-500/80"></span>
                                 <button
                                   type="button"
+                                  data-compact
                                   onClick={() => setIsTerminalFullscreen(!isTerminalFullscreen)}
                                   className="w-2.5 h-2.5 rounded-full bg-emerald-500/80 hover:brightness-125 transition-all cursor-pointer"
                                   title={isTerminalFullscreen ? "Exit full-screen (Esc)" : "Full-screen terminal"}
                                 />
                               </div>
-                              <span className="text-[11px] font-mono text-slate-400 pl-1">
+                              <span className="min-w-0 truncate pl-1 text-[11px] font-mono text-slate-400">
                                 bash — {currentUser}@talos-gateway:~{terminalCwd ? `/${terminalCwd}` : ''}
                               </span>
                               {isTerminalFullscreen && (
@@ -4370,7 +4409,7 @@ export default function App() {
                                 </span>
                               )}
                             </div>
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex shrink-0 items-center gap-1.5">
                               <button
                                 id="btn-terminal-clear"
                                 onClick={() => executeTerminalCommand('clear')}
@@ -4532,10 +4571,10 @@ export default function App() {
                         {/* Command Line Input Bar */}
                         <div className="border-t border-slate-800 bg-slate-900/90 p-2.5">
                           <div className="flex items-center gap-2 bg-slate-950 border border-slate-800 focus-within:border-blue-500 rounded-lg px-2.5 py-1.5 transition-all shadow-sm">
-                            <div className="flex items-center gap-1 font-mono text-xs shrink-0 select-none">
-                              <span className="text-emerald-400 font-bold">{currentUser}</span>
+                            <div className="flex min-w-0 max-w-[55%] shrink-0 select-none items-center gap-1 font-mono text-xs">
+                              <span className="max-w-[7rem] truncate font-bold text-emerald-400">{currentUser}</span>
                               <span className="text-slate-500">:</span>
-                              <span className="text-blue-400 font-bold">~{terminalCwd ? `/${terminalCwd}` : ''}</span>
+                              <span className="truncate font-bold text-blue-400">~{terminalCwd ? `/${terminalCwd}` : ''}</span>
                               <span className="text-slate-400 font-bold">$</span>
                             </div>
 
@@ -4574,8 +4613,10 @@ export default function App() {
                                 }
                               }}
                               placeholder="Type unix command (e.g. ls, cd <project>, pwd, help) and press Enter or Tab..."
-                              className="flex-1 bg-transparent border-0 outline-none text-white font-mono text-xs focus:ring-0 px-1 py-0.5 placeholder:text-slate-600"
+                              className="min-w-0 flex-1 border-0 bg-transparent px-1 py-0.5 font-mono text-xs text-white outline-none placeholder:text-slate-600 focus:ring-0"
                               autoComplete="off"
+                              autoCapitalize="none"
+                              enterKeyHint="send"
                               spellCheck={false}
                             />
                           </div>
@@ -4601,7 +4642,7 @@ export default function App() {
                         style={{
                           height: `${Math.max(workspaceHeight - 210, 200)}px`
                         }}
-                        className="border border-slate-800 rounded-lg overflow-y-auto text-xs flex-1 min-h-0"
+                        className="min-h-0 flex-1 overflow-auto rounded-lg border border-slate-800 text-xs"
                       >
                         <table className="w-full text-left font-mono">
                           <thead className="bg-slate-950 text-slate-400 border-b border-slate-800 text-[11px] sticky top-0">
@@ -4775,10 +4816,9 @@ export default function App() {
               {/* Right Column: Key Enclave & LLM Selectors */}
               <div
                 style={{
-                  width: workspaceLayoutMode === 'enclave-max' ? '100%' : workspaceLayoutMode === 'workspace-max' ? '0%' : `${100 - workspaceSplitRatio}%`,
                   display: workspaceLayoutMode === 'workspace-max' ? 'none' : 'flex'
                 }}
-                className="flex-col gap-6 min-w-0 transition-[width] duration-75 flex-1"
+                className="flex w-full min-w-0 flex-col gap-6 transition-[width] duration-75 lg:flex-1"
               >
                 <div className="bg-slate-900 rounded-xl border border-slate-800 p-5 shadow-sm space-y-4">
                   <div className="flex items-center justify-between">
@@ -4994,7 +5034,7 @@ export default function App() {
         {/* ========================================================================= */}
         <div
           id="screen-2-container"
-          className={`${activeScreen === 2 ? 'flex' : 'hidden'} h-[calc(100dvh-104px)] flex-col gap-2 overflow-hidden animate-fadeIn`}
+          className={`${activeScreen === 2 ? 'flex' : 'hidden'} h-[calc(100dvh-9.5rem)] min-h-0 flex-col gap-2 overflow-hidden animate-fadeIn lg:h-[calc(100dvh-104px)]`}
         >
             <IngestionSearchTabs
               userId={currentUser}
@@ -5019,14 +5059,14 @@ export default function App() {
           <div id="screen-3-container" className="space-y-4 animate-fadeIn">
             {/* Top Action Bar */}
             <div className="bg-gradient-to-r from-slate-900 via-slate-900 to-amber-800/40 p-4 rounded-xl border border-slate-800 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div>
+              <div className="flex w-full min-w-0 flex-wrap items-center gap-3 sm:w-auto">
+                <div className="w-full min-w-0 sm:w-auto sm:flex-none">
                   <span className="text-[11px] text-slate-400 block uppercase font-mono tracking-wider">Discourse Genre</span>
                   <select
                     value={genreSelection}
                     onChange={e => setGenreSelection(e.target.value as DiscourseGenre | 'auto')}
                     disabled={isSynthesizing}
-                    className="bg-slate-950 border border-slate-800 text-xs font-semibold text-white rounded-lg px-2.5 py-1.5 disabled:opacity-50"
+                    className="w-full max-w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50 sm:w-auto"
                     title="Auto-detected before synthesis; override it here if the classifier is wrong"
                   >
                     <option value="auto">
@@ -5052,7 +5092,7 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex w-full flex-wrap items-center gap-2 [&_button]:min-h-11 sm:w-auto lg:[&_button]:min-h-0">
                 {/* Window Layout & Sizing Presets */}
                 <div className="hidden sm:flex items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800 text-[11px] font-mono">
                   <span className="text-slate-500 px-1 text-[10px] uppercase font-bold flex items-center gap-1">
@@ -5156,7 +5196,7 @@ export default function App() {
                 <button
                   onClick={() => handleRunSynthesis()}
                   disabled={isSynthesizing}
-                  className={`${GOLD_ACTION} disabled:opacity-50 text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-1.5`}
+                  className={`${GOLD_ACTION} flex w-full items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold disabled:opacity-50 sm:w-auto`}
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isSynthesizing ? 'animate-spin' : ''}`} />
                   <span>{isSynthesizing ? 'Synthesizing...' : 'Run Graph Synthesis'}</span>
@@ -5195,12 +5235,12 @@ export default function App() {
             {/* Ingested Corpus Buffer — the synthesis entry point, wired
                 directly to graph creation and the Talos RDF viewport */}
             <div className="bg-slate-900 p-5 rounded-2xl border border-slate-800 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                <div className="min-w-0">
                   <h2 className="text-sm font-semibold text-white">Ingested Corpus Buffer</h2>
                   <p className="text-xs text-slate-400">Type or paste the corpus here — synthesis consumes this buffer and renders the resulting graph in the Talos RDF viewport below.</p>
                 </div>
-                <span className="text-xs font-mono text-slate-400">{corpusBuffer.length} chars</span>
+                <span className="shrink-0 text-xs font-mono text-slate-400">{corpusBuffer.length} chars</span>
               </div>
 
               {/* Load from Sandbox — pulls a transcript the ingestion pipeline
@@ -5285,8 +5325,8 @@ export default function App() {
             <div
               ref={studioContainerRef}
               id="talos-studio-split-container"
-              className="relative flex flex-col lg:flex-row gap-0 items-stretch bg-slate-950/40 rounded-2xl border border-slate-800 p-1.5 shadow-xl transition-all select-none"
-              style={{ height: `${studioHeight}px`, minHeight: '460px' }}
+              className="relative flex flex-col lg:flex-row gap-0 items-stretch bg-slate-950/40 rounded-2xl border border-slate-800 p-1.5 shadow-xl transition-all select-none lg:h-[var(--studio-height)] lg:min-h-[460px]"
+              style={{ ['--studio-height' as string]: `${studioHeight}px` } as React.CSSProperties}
             >
 
               {/* Authentic Vis.js Network Engine Window */}
@@ -5296,21 +5336,21 @@ export default function App() {
                   isCanvasFullscreen
                     ? undefined
                     : {
-                        width: studioLayoutMode === 'canvas-max' ? 'calc(100% - 44px)' : studioLayoutMode === 'inspector-max' ? '0%' : `${studioSplitRatio}%`,
+                        ['--canvas-width' as string]: studioLayoutMode === 'canvas-max' ? 'calc(100% - 44px)' : `${studioSplitRatio}%`,
                         display: studioLayoutMode === 'inspector-max' ? 'none' : 'flex'
                       }
                 }
                 className={
                   isCanvasFullscreen
-                    ? "fixed inset-0 z-50 bg-slate-950/98 backdrop-blur-md p-3 sm:p-5 flex flex-col h-screen w-screen animate-fadeIn"
-                    : "bg-slate-900 rounded-xl border border-slate-800 p-4 flex flex-col relative shadow-sm h-full min-w-0 transition-all duration-75 overflow-hidden"
+                    ? "fixed inset-0 z-50 bg-slate-950/98 backdrop-blur-md p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-5 flex flex-col h-dvh w-full animate-fadeIn"
+                    : "bg-slate-900 rounded-xl border border-slate-800 p-4 flex flex-col relative shadow-sm min-h-[340px] w-full min-w-0 transition-all duration-75 overflow-hidden lg:h-full lg:w-[var(--canvas-width)]"
                 }
               >
                 <div className="flex items-center justify-between mb-3 z-10 shrink-0 gap-2 flex-wrap">
-                  <div className="flex items-center gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
                     <Layers className="w-4 h-4 text-amber-400 shrink-0" />
                     <span className="text-xs sm:text-sm font-semibold text-white truncate">Authentic Talos RDF Network Canvas (Vis.js / PyVis)</span>
-                    <span className="text-[10px] font-mono bg-slate-800 text-slate-300 px-2 py-0.5 rounded shrink-0">ForceAtlas2 Based</span>
+                    <span className="hidden text-[10px] font-mono bg-slate-800 text-slate-300 px-2 py-0.5 rounded shrink-0 sm:inline">ForceAtlas2 Based</span>
                     {isCanvasFullscreen && (
                       <span className="text-[10px] font-mono font-bold bg-cyan-950/90 text-cyan-300 border border-cyan-700/60 px-2 py-0.5 rounded flex items-center gap-1.5 animate-pulse shrink-0">
                         <span className="w-2 h-2 rounded-full bg-cyan-400"></span>
@@ -5318,7 +5358,7 @@ export default function App() {
                       </span>
                     )}
                   </div>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center justify-end gap-2 [&_button]:min-h-11 lg:[&_button]:min-h-0">
                     {/* Upload a .ttl graph directly into the canvas */}
                     <input
                       ref={ttlFileInputRef}
@@ -5656,10 +5696,10 @@ export default function App() {
               {/* Tabbed Analytical Inspector Window */}
               <div
                 style={{
-                  width: studioLayoutMode === 'inspector-max' ? '100%' : studioLayoutMode === 'canvas-max' ? '0%' : `${100 - studioSplitRatio}%`,
+                  ['--inspector-width' as string]: studioLayoutMode === 'inspector-max' ? '100%' : `${100 - studioSplitRatio}%`,
                   display: studioLayoutMode === 'canvas-max' ? 'none' : 'flex'
-                }}
-                className="bg-slate-900 rounded-xl border border-slate-800 p-4 flex flex-col h-full shadow-sm overflow-hidden min-w-0 transition-all duration-75"
+                } as React.CSSProperties}
+                className="flex min-h-[420px] w-full min-w-0 flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900 p-4 shadow-sm transition-all duration-75 lg:h-full lg:w-[var(--inspector-width)] lg:flex-none"
               >
                 {/* Tab Navigation */}
                 <div className="flex items-center border-b border-slate-800 mb-3 text-xs font-semibold shrink-0">
@@ -6119,8 +6159,8 @@ export default function App() {
                       </div>
                       <div
                         id="talos-sparql-table"
-                        className="shrink-0 overflow-y-auto border border-slate-800 rounded-lg text-[11px] font-mono bg-slate-950"
-                        style={{ height: `${sparqlResultsHeight}px`, overflowY: 'auto' }}
+                        className="shrink-0 overflow-auto border border-slate-800 rounded-lg text-[11px] font-mono bg-slate-950"
+                        style={{ height: `${sparqlResultsHeight}px` }}
                       >
                         {sparqlResults.length > 0 ? (
                           <table className="w-full text-left">
@@ -6255,7 +6295,7 @@ export default function App() {
 
                     <div className="flex-1 flex flex-col min-h-0">
                       <span className="text-[11px] text-slate-400 mb-1 block">Top Discriminative Words (Log-Odds z-Score)</span>
-                      <div className="flex-1 border border-slate-800 rounded-lg overflow-y-auto text-[11px] font-mono bg-slate-950">
+                      <div className="flex-1 overflow-auto rounded-lg border border-slate-800 text-[11px] font-mono bg-slate-950">
                         <table className="w-full text-left">
                           <thead className="bg-slate-900 text-slate-400 border-b border-slate-800 sticky top-0">
                             <tr>
@@ -6376,7 +6416,7 @@ export default function App() {
 
       {/* Persistent Bottom Bar — the telemetry dock occupies the last line on
           every screen and expands upward from it. */}
-      <footer className="fixed bottom-0 left-0 right-0 z-40 border-t border-slate-800 bg-slate-900/95 backdrop-blur font-mono text-[11px] text-slate-400">
+      <footer className="fixed bottom-0 left-0 right-0 z-40 border-t border-slate-800 bg-slate-900/95 pb-[env(safe-area-inset-bottom)] backdrop-blur font-mono text-[11px] text-slate-400">
         {isTelemetryOpen && (
           <div
             ref={telemetryDockRef}
@@ -6409,15 +6449,15 @@ export default function App() {
           title={isTelemetryOpen
             ? 'Collapse the telemetry dock'
             : 'Open the telemetry dock and pipeline logs'}
-          className="flex h-10 w-full items-center justify-between gap-3 px-5 text-left transition-colors hover:bg-slate-800/40 cursor-pointer"
+          className="flex h-10 w-full items-center justify-between gap-2 px-3 text-left transition-colors hover:bg-slate-800/40 cursor-pointer md:gap-3 md:px-5"
         >
-          <span className="flex min-w-0 items-center gap-3">
+          <span className="flex min-w-0 items-center gap-2 md:gap-3">
             <span className="flex shrink-0 items-center gap-1.5 text-emerald-400">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-              Authentic Talos Engine Online
+              <span className="hidden sm:inline">Authentic&nbsp;</span>Talos Engine Online
             </span>
-            <span className="shrink-0 text-slate-600">|</span>
-            <span className="min-w-0 truncate">
+            <span className="hidden shrink-0 text-slate-600 sm:inline">|</span>
+            <span className="hidden min-w-0 truncate sm:inline">
               Vis.js / PyVis + in-memory rdflib SPARQL Layer
             </span>
           </span>
@@ -6442,21 +6482,22 @@ export default function App() {
 
       {/* Floating Agentic Terminal launcher when the window is closed. */}
       {!isAgentOpen && (
-        <div className="fixed bottom-5 right-5 z-40">
+        <div className="fixed bottom-5 right-5 z-40 hidden lg:block">
           <button
             id="btn-agent-floating-open"
             type="button"
+            aria-label="Open Talos Agentic Terminal"
             onClick={() => {
               setIsAgentOpen(true);
               setTimeout(() => agentInputRef.current?.focus(), 50);
             }}
-            className="group flex items-center gap-3 rounded-full border border-amber-400/70 bg-slate-900/90 py-2.5 pl-3 pr-4 text-white shadow-2xl shadow-amber-500/10 backdrop-blur-md transition-all hover:scale-105 hover:border-amber-400 hover:bg-slate-900 active:scale-95"
+            className="group flex h-12 w-12 items-center justify-center rounded-full border border-amber-400/70 bg-slate-900/90 p-2.5 text-white shadow-2xl shadow-amber-500/10 backdrop-blur-md transition-all hover:scale-105 hover:border-amber-400 hover:bg-slate-900 active:scale-95 sm:h-auto sm:w-auto sm:justify-start sm:gap-3 sm:py-2.5 sm:pl-3 sm:pr-4"
             title="Open Talos Agentic Terminal"
           >
             <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-amber-400 bg-gradient-to-tr from-amber-500/30 to-indigo-600/30 shadow-inner transition-transform group-hover:rotate-12">
               <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
             </div>
-            <div className="text-left">
+            <div className="hidden text-left sm:block">
               <div className="flex items-center gap-1.5 text-xs font-bold leading-none text-amber-300">
                 <span>Talos Agentic Terminal</span>
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -6486,8 +6527,8 @@ export default function App() {
           } : undefined}
           className={`fixed z-50 flex flex-col overflow-hidden rounded-2xl border border-amber-500/50 bg-slate-950/95 shadow-2xl backdrop-blur-md ${
             isAgentMaximized
-              ? 'inset-3 sm:inset-6'
-              : `w-[94vw] h-[600px] max-h-[85vh] sm:w-[560px] ${agentWindowPos ? '' : 'bottom-4 right-4'}`
+              ? 'inset-3 pb-[env(safe-area-inset-bottom)] sm:inset-6'
+              : `w-[94vw] h-[min(600px,80dvh)] max-h-[85dvh] sm:w-[560px] ${agentWindowPos ? '' : 'bottom-[calc(1rem+env(safe-area-inset-bottom))] right-3 sm:bottom-4 sm:right-4'}`
           } ${isAgentDragging ? 'select-none' : ''}`}
         >
           <div

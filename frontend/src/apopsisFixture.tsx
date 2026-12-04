@@ -83,7 +83,7 @@ function ApopsisFixture() {
   return (
     <div
       id="apopsis-fixture"
-      className="min-h-screen p-6"
+      className="min-h-dvh p-6"
       style={{
         background: theme === 'light' ? '#fcfcfb' : '#020617',
         colorScheme: theme,

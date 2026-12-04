@@ -1,7 +1,9 @@
 """Audio → text: Whisper ASR agent tool.
 
 Sandboxed to the user's project; the transcript is persisted as Markdown in
-the project's documents/ folder and returned to the LLM.
+the project's documents/ folder and returned to the LLM.  The ASR itself goes
+through the ingestion funnel, so the agent uses the same Whisper model as the
+platform's entry point (Whisper Large V3 by default).
 """
 
 import logging
@@ -9,7 +11,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from ...ingestion.service import LANG_MAP
+from ...ingestion.service import transcribe_local_audio
 from ..base_tool import BaseAgentTool
 
 logger = logging.getLogger("talos.agent.transcribe")
@@ -38,7 +40,6 @@ class TranscribeAudioTool(BaseAgentTool):
 
     def run(self, user: str, project: str, file_path: str,
             language: str = "Auto-Detect") -> str:
-        from core.audio import transcribe_audio  # yt-media-pipeline
         from src.config import resolve_project_dir  # Digital_Humanities
         from src.ingestion import save_transcribed_document  # Digital_Humanities
 
@@ -57,11 +58,16 @@ class TranscribeAudioTool(BaseAgentTool):
             return f"Error: audio file not found: {file_path}.{hint}"
         if target.suffix.lower() not in SUPPORTED_AUDIO_EXTENSIONS:
             return f"Error: unsupported audio extension '{target.suffix}'."
-        lang = LANG_MAP.get(str(language), "el")
-        logger.info("[agent] transcribe_audio tool: %s (language=%s → %s)",
-                    target, language, lang)
-        text = transcribe_audio(str(target), model_name="base", language=lang)
+        logger.info("[agent] transcribe_audio tool: %s (language=%s)",
+                    target, language)
+        # The ingestion funnel resolves the checkpoint (Whisper Large V3 by
+        # default) and maps language labels to ISO codes.
+        asr = transcribe_local_audio(str(target), language)
+        if not asr.get("ok"):
+            return f"Error: {asr.get('error', 'transcription failed')}"
+        text = asr.get("text", "")
         saved = save_transcribed_document(user, project, target.stem, text)
         logger.info("[agent] transcript persisted: %s", saved)
-        return (f"Transcription complete ({len(text)} chars). {saved}.\n\n"
+        return (f"Transcription complete ({len(text)} chars, "
+                f"Whisper {asr.get('model', 'unknown')}). {saved}.\n\n"
                 f"Transcript:\n{text[:3000]}")

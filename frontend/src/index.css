@@ -1,5 +1,69 @@
 @import "tailwindcss";
 
+/* ── Mobile foundations ─────────────────────────────────────────────────────
+   Dynamic viewport height keeps bottom-anchored controls above the mobile
+   browser chrome; overflow clipping on the body guarantees the page itself
+   never pans horizontally (individual panels scroll instead). */
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  min-height: 100dvh;
+  overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (max-width: 1023px) {
+  /* iOS Safari zooms the page when a focused control is under 16px. Every
+     text control is normalised so focusing a field never moves the layout. */
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  /* Touch targets: 44px is the smallest comfortable tap. Compact chrome
+     (window dots, drag handles, status chips) opts out with data-compact. */
+  button:not([data-compact]),
+  [role='button']:not([data-compact]) {
+    min-height: 44px;
+  }
+
+  button:has(> svg):not(:has(> span)):not([data-compact]) {
+    min-width: 44px;
+  }
+
+  /* Wide content scrolls inside its own panel instead of widening the page. */
+  pre {
+    overflow-x: auto;
+    max-width: 100%;
+  }
+
+  .overflow-x-auto {
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+
+/* Horizontal tab strips on phones: scrollable without a visible bar. */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+img,
+video {
+  max-width: 100%;
+  height: auto;
+}
+
 /* Window ambience. A deep navy sweep with two accent lights, tinted per
    active window through --window-glow-a / --window-glow-b (set in App.tsx).
    It sits behind the cards, so the margins and gaps carry a soft version of
@@ -31,6 +95,7 @@
 @media (max-width: 480px) and (orientation: portrait) {
   .ballot-hero {
     background-size: auto 62vh;
+    background-size: auto 62dvh;
     background-position: center top;
   }
 
@@ -40,7 +105,9 @@
     left: 0;
     right: 0;
     top: 40vh;
+    top: 40dvh;
     height: 22vh;
+    height: 22dvh;
     background-image: linear-gradient(to bottom, transparent, #020617);
   }
 }

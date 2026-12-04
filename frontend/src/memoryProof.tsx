@@ -32,7 +32,7 @@ function MemoryProof() {
   };
 
   return (
-    <div className="flex h-screen flex-col gap-2 bg-slate-900 p-4 text-slate-200">
+    <div className="flex h-dvh flex-col gap-2 bg-slate-900 p-4 text-slate-200">
       <div className="flex items-center gap-3">
         <span className="text-xs text-slate-500">
           question: {QUESTION} · agent: {agentId} · type it into the composer

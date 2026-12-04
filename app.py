@@ -100,25 +100,29 @@ except Exception as _exc:  # noqa: BLE001 — a missing .env is not fatal
     logger.info("engine .env not loaded (%s); relying on the environment", _exc)
 
 
-# ── 2c. RAG overrides from .env ─────────────────────────────────────────────
-# RagSettings reads TALOS_RAG_* directly from os.environ, while the engine's
-# load_env() parses .env by hand without exporting it.  Export only those keys
-# here so the project .env can select the Granite persona-memory collection;
-# an explicit value in the launching shell still wins (setdefault).
-def _export_rag_env(env_file: Path) -> None:
+# ── 2c. TALOS_* overrides from .env ──────────────────────────────────────────
+# RagSettings and the ingestion ASR settings read TALOS_RAG_* / TALOS_WHISPER_*
+# directly from os.environ, while the engine's load_env() parses .env by hand
+# without exporting it.  Export only those keys here so the project .env can
+# select the persona-memory collection and the Whisper checkpoint; an explicit
+# value in the launching shell still wins (setdefault).
+_EXPORTED_ENV_PREFIXES = ("TALOS_RAG_", "TALOS_WHISPER_")
+
+
+def _export_talos_env(env_file: Path) -> None:
     try:
         lines = env_file.read_text(encoding="utf-8").splitlines()
     except OSError:
         return
     for line in lines:
         line = line.strip()
-        if not line.startswith("TALOS_RAG_") or "=" not in line:
+        if not line.startswith(_EXPORTED_ENV_PREFIXES) or "=" not in line:
             continue
         key, _, value = line.partition("=")
         os.environ.setdefault(key.strip(), value.strip())
 
 
-_export_rag_env(PROJECT_ROOT / ".env")
+_export_talos_env(PROJECT_ROOT / ".env")
 
 from talos_src.routers import (  # noqa: E402
     agent as agent_router,

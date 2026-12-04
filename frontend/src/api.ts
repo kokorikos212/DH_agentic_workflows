@@ -305,6 +305,10 @@ export interface IngestResponse {
   video_id?: string;
   health?: HealthReport;
   stages?: IngestStage[];
+  /** Whisper checkpoint that produced the transcript (e.g. `large-v3`). */
+  model?: string;
+  /** Which ASR engine ran (openai-whisper local). */
+  engine?: string;
 }
 
 export interface ReadFileResponse {
@@ -3477,12 +3481,20 @@ export const api = {
   ingestUpload: async (
     file: File,
     mode: 'audio' | 'scan' | 'text' | 'ttl',
-    opts: { language?: string; ocrMode?: string; userId: string; projectId: string }
+    opts: {
+      language?: string;
+      /** Whisper checkpoint for audio uploads (`large-v3` by default). */
+      model?: string;
+      ocrMode?: string;
+      userId: string;
+      projectId: string;
+    }
   ): Promise<IngestResponse> => {
     const fd = new FormData();
     fd.append('file', file);
     fd.append('mode', mode);
     fd.append('language', opts.language ?? 'Auto-Detect');
+    if (opts.model) fd.append('model', opts.model);
     fd.append('ocr_mode', opts.ocrMode ?? 'Original');
     fd.append('user_id', opts.userId);
     fd.append('project_id', opts.projectId);

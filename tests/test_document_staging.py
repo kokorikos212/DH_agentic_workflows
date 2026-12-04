@@ -255,8 +255,8 @@ class TestUploadPersistsTranscript:
     def _upload(self, monkeypatch, filename: str = "council_clip.mp3") -> dict:
         monkeypatch.setattr(
             "talos_src.routers.ingest.transcribe_local_audio",
-            lambda path, language: {"ok": True, "text": self.FAKE,
-                                    "engine": "stub"},
+            lambda path, language, model=None: {"ok": True, "text": self.FAKE,
+                                                "engine": "stub"},
         )
         r = client.post("/api/ingest/upload",
                         files={"file": (filename, b"not-really-audio", "audio/mpeg")},
@@ -288,7 +288,8 @@ class TestUploadPersistsTranscript:
         """No transcript means no document, so no handle may be advertised."""
         monkeypatch.setattr(
             "talos_src.routers.ingest.transcribe_local_audio",
-            lambda path, language: {"ok": False, "error": "no speech detected"},
+            lambda path, language, model=None: {"ok": False,
+                                                "error": "no speech detected"},
         )
         r = client.post("/api/ingest/upload",
                         files={"file": ("silent.mp3", b"x", "audio/mpeg")},

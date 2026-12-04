@@ -4,6 +4,10 @@ Full-stack discourse extraction engine for democratic deliberation: multimodal
 ingestion → RDF knowledge graphs → SPARQL diagnostics → vocabulary divergence
 analytics.
 
+**Live site (static preview):** <https://kokorikos212.github.io/DH_agentic_workflows/> —
+the hosted build has no backend; the [root README](../README.md) explains what
+works there and how to connect one.
+
 The presentation layer is a React SPA (`frontend/src/App.tsx`) served by a
 FastAPI backend (`app.py`) that wires two engines vendored into `engines/`
 (see [VENDORED.md](VENDORED.md) for details on vendoring and local patches):

@@ -671,7 +671,7 @@ export default function UnifiedWorkbench({
             <Brain className="h-3.5 w-3.5 text-cyan-300" />
             Research Workbench
           </span>
-          <label className="relative min-w-[220px] flex-1">
+          <label className="relative w-full min-w-0 sm:min-w-[220px] sm:flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
             <input
               value={query}
@@ -680,6 +680,9 @@ export default function UnifiedWorkbench({
                 if (event.key === 'Enter') void run();
               }}
               placeholder="Topic, question, or concepts separated by comma/and"
+              inputMode="search"
+              autoComplete="off"
+              enterKeyHint="search"
               className="w-full rounded-lg border border-slate-700 bg-slate-950 py-1.5 pl-8 pr-2.5 text-[11px] text-white placeholder:text-slate-600 focus:border-cyan-500/60 focus:outline-none"
             />
           </label>
@@ -723,7 +726,7 @@ export default function UnifiedWorkbench({
             type="button"
             onClick={() => void run()}
             disabled={loading || analyzing}
-            className="flex items-center gap-1.5 rounded-lg border border-cyan-500/50 bg-cyan-600 px-2.5 py-1.5 text-[10px] font-semibold text-white hover:bg-cyan-500 disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-cyan-500/50 bg-cyan-600 px-2.5 py-1.5 text-[10px] font-semibold text-white hover:bg-cyan-500 disabled:opacity-50 sm:w-auto"
           >
             {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
             {loading ? 'Retrieving…' : 'Search corpus'}

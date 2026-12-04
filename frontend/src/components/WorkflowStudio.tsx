@@ -1356,9 +1356,9 @@ export default function WorkflowStudio({
   const stageStyle = {
     '--inspector-width': `${inspectorWidth}px`,
     '--stage-height': isFullscreen
-      ? 'calc(100vh - 1.5rem)'
+      ? 'calc(100dvh - 1.5rem)'
       : stageHeight === null
-        ? 'calc(100vh - 19rem)'
+        ? 'calc(100dvh - 19rem)'
         : `${stageHeight}px`,
   } as CSSProperties;
 
@@ -1393,7 +1393,7 @@ export default function WorkflowStudio({
             note is an agent; its body is the prompt that agent will receive.
           </p>
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="flex w-full flex-wrap items-center justify-start gap-2 [&_button]:min-h-11 sm:w-auto sm:justify-end lg:[&_button]:min-h-0">
           <button
             id="workflow-deliberation-toggle"
             type="button"
@@ -1562,7 +1562,7 @@ export default function WorkflowStudio({
             }}
             disabled={isBusy}
             title="Re-read the project's Verse/02.research_vault folder and canvases"
-            className="flex items-center gap-2 bg-fuchsia-600 hover:bg-fuchsia-500 disabled:opacity-60 active:scale-95 text-white text-xs font-semibold px-3.5 py-2.5 rounded-lg shadow-lg shadow-fuchsia-600/20 transition-all cursor-pointer"
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-fuchsia-600 px-3.5 py-2.5 text-xs font-semibold text-white shadow-lg shadow-fuchsia-600/20 transition-all hover:bg-fuchsia-500 active:scale-95 disabled:opacity-60 sm:w-auto cursor-pointer"
           >
             <RefreshCw className={`w-4 h-4 ${isBusy ? 'animate-spin' : ''}`} />
             <span>{isBusy ? 'Reading…' : 'Reload vault'}</span>
@@ -1687,7 +1687,7 @@ export default function WorkflowStudio({
                   style={stageStyle}
                   className={`flex flex-col xl:flex-row xl:items-stretch gap-3 ${
                     isFullscreen
-                      ? 'fixed inset-0 z-[90] h-screen w-screen overflow-auto bg-slate-950 p-3'
+                      ? 'fixed inset-0 z-[90] h-dvh w-full overflow-auto bg-slate-950 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]'
                       : ''
                   }`}
                 >
@@ -1881,7 +1881,7 @@ export default function WorkflowStudio({
                 style={stageStyle}
                 className={`bg-slate-900 border border-slate-800 rounded-xl overflow-hidden flex flex-col ${
                   isFullscreen
-                    ? 'fixed inset-0 z-[90] h-screen w-screen p-3'
+                    ? 'fixed inset-0 z-[90] h-dvh w-full p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]'
                     : 'min-h-[560px] xl:min-h-0 xl:h-[var(--stage-height)]'
                 }`}
               >

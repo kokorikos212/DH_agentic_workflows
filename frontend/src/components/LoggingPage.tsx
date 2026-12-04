@@ -132,7 +132,7 @@ export default function LoggingPage({ onLoginSuccess, defaultUsername = DEFAULT_
   return (
     <div
       id="logging-page"
-      className="relative min-h-screen w-full overflow-hidden bg-slate-950 text-slate-100 flex flex-col items-center select-none font-sans"
+      className="relative min-h-dvh w-full overflow-hidden bg-slate-950 text-slate-100 flex flex-col items-center select-none font-sans"
     >
       {/* The assembly artwork: the crowd reaches inward to the dark centre
           where the ballot card sits. Keep the masthead ("TALOS") above the
@@ -147,7 +147,7 @@ export default function LoggingPage({ onLoginSuccess, defaultUsername = DEFAULT_
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_30%,rgba(2,6,23,0.42)_100%)]"
       />
 
-      <div className="relative z-10 flex min-h-screen w-full flex-col items-center px-4 pb-8 pt-[max(9rem,24vh)]">
+      <div className="relative z-10 flex min-h-dvh w-full flex-col items-center px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(9rem,24dvh)]">
         <div className="w-full max-w-[420px]">
           {/* Ballot card. Not clipped: the punched notches straddle the edge. */}
           <div className="relative rounded-[20px] border border-slate-600/40 bg-[rgba(16,20,30,0.85)] shadow-[0_30px_90px_-25px_rgba(0,0,0,0.9),0_0_0_1px_rgba(148,163,184,0.06)] backdrop-blur-[8px]">
@@ -270,6 +270,9 @@ export default function LoggingPage({ onLoginSuccess, defaultUsername = DEFAULT_
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
                       placeholder="e.g. Panos"
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      spellCheck={false}
                       className={FIELD_INPUT}
                     />
                   </div>
@@ -292,6 +295,8 @@ export default function LoggingPage({ onLoginSuccess, defaultUsername = DEFAULT_
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="analyst@domain.org"
+                        autoComplete="email"
+                        inputMode="email"
                         className={FIELD_INPUT}
                       />
                     </div>
@@ -326,6 +331,7 @@ export default function LoggingPage({ onLoginSuccess, defaultUsername = DEFAULT_
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="••••••••••••"
+                      autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                       className={FIELD_INPUT}
                     />
                   </div>
@@ -348,6 +354,7 @@ export default function LoggingPage({ onLoginSuccess, defaultUsername = DEFAULT_
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         placeholder="••••••••••••"
+                        autoComplete="new-password"
                         className={FIELD_INPUT}
                       />
                     </div>

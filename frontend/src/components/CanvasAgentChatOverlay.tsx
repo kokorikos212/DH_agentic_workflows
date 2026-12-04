@@ -863,7 +863,7 @@ export default function CanvasAgentChatOverlay({
       data-fullscreen={isChatFullscreen ? 'true' : 'false'}
       className={
         isChatFullscreen
-          ? 'fixed inset-0 z-[120] flex h-screen w-screen flex-col bg-slate-950 p-3 sm:p-6'
+          ? 'fixed inset-0 z-[120] flex h-dvh w-full flex-col bg-slate-950 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-6'
           : 'flex h-full min-h-0 flex-col'
       }
     >

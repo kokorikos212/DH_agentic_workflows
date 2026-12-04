@@ -441,7 +441,7 @@ function Inspector({
       )}
 
       {aspects.length > 0 && (
-        <div className="mt-2">
+        <div className="mt-2 overflow-x-auto">
           <p className="text-[8px] font-mono uppercase tracking-wider text-slate-500">
             aspects
           </p>

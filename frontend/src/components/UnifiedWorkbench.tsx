@@ -316,7 +316,19 @@ export default function UnifiedWorkbench({
           : {}),
       };
       const next = await api.queryAndAnalyze(payload);
-      if (!next.ok) throw new Error(next.error || 'Retrieval failed.');
+      if (!next.ok) {
+        const warnings = next.warnings ?? [];
+        console.warn('[screen2] retrieval failed', {
+          scope,
+          mode: matchMode,
+          query: trimmed,
+          error: next.error,
+          warnings,
+          payload,
+        });
+        const detail = warnings.length ? ` ${warnings.join('; ')}` : '';
+        throw new Error(`${next.error || 'Retrieval failed.'}${detail}`);
+      }
       setResponse(next);
       setActive(next.active_speech);
       setAnalysisEnabled(next.analysis_enabled ?? analyze);

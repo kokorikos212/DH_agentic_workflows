@@ -9,6 +9,7 @@ changing the UI contract.
 
 from __future__ import annotations
 
+import logging
 import time
 from collections import Counter
 from typing import Any, Dict, List, Optional, Sequence
@@ -29,6 +30,8 @@ _GREEK_STOPWORDS = frozenset({
     "εχει", "εχουν", "ηταν", "κανει", "κανουν", "πολυ", "ολα", "ολο",
     "ολες", "ολων", "απο", "καθε", "τι", "ποιο", "ποια", "πρεπει",
 })
+
+logger = logging.getLogger("talos.search")
 
 
 def _requests_filters(payload: Dict[str, Any]) -> SearchFilters:
@@ -114,17 +117,22 @@ def search_speeches(payload: Dict[str, Any]) -> Dict[str, Any]:
     if similar_to:
         return similar_speeches(payload)
 
+    logger.info(
+        "corpus search query=%r concepts=%s mode=%s filters=%s "
+        "limit=%d offset=%d",
+        query, [concept.id for concept in concepts], mode, filters,
+        limit, offset)
+
     try:
         with CorpusCatalog() as catalog:
             status = catalog.status()
             if not status.get("ready"):
-                return {
-                    "ok": False,
-                    "error": status.get(
-                        "error",
-                        "The corpus search index is not built. Run "
-                        "scripts/build_parliament_search_index.py."),
-                }
+                detail = status.get(
+                    "error",
+                    "The corpus search index is not built. Run "
+                    "scripts/build_parliament_search_index.py.")
+                logger.warning("corpus search unavailable: %s", detail)
+                return {"ok": False, "error": detail}
             concepts_for_counts = concepts
             id_sets = {
                 concept.id: catalog.speech_ids(concept, filters)
@@ -143,6 +151,12 @@ def search_speeches(payload: Dict[str, Any]) -> Dict[str, Any]:
                 all_ids = set.intersection(*id_sets.values())
                 counts["Both"] = len(all_ids)
                 counts["Total"] = len(set.union(*id_sets.values()))
+
+            logger.info(
+                "corpus index ready: chunks=%s speeches=%s "
+                "concept_counts=%s total=%d",
+                status.get("chunk_count"), status.get("speech_count"),
+                counts, total_matches)
 
             candidate_limit = min(
                 400, max(140, (limit + offset) * 8, 120 * len(concepts)))
@@ -240,6 +254,9 @@ def search_speeches(payload: Dict[str, Any]) -> Dict[str, Any]:
                 for concept in concepts
             ]
             elapsed = int((time.perf_counter() - started) * 1000)
+            logger.info(
+                "corpus search returned=%d total=%d in %d ms",
+                len(results), total_matches, elapsed)
             return {
                 "ok": True,
                 "query": query,
@@ -273,6 +290,7 @@ def search_speeches(payload: Dict[str, Any]) -> Dict[str, Any]:
                 "preview": False,
             }
     except (SearchIndexError, OSError, ValueError) as exc:
+        logger.warning("corpus search failed: %s", exc)
         return {"ok": False, "error": str(exc)}
 
 

@@ -18,6 +18,7 @@ single ``/api/nlp/query-and-analyze`` route becomes the workbench contract.
 from __future__ import annotations
 
 import io
+import logging
 import re
 import time
 import zipfile
@@ -48,6 +49,8 @@ _MAX_LIMIT = 50
 _DEFAULT_TOP_K = 8
 _MAX_TOP_K = 10
 _MAX_TEXT_CHARS = 24_000
+
+logger = logging.getLogger("talos.search")
 _MAX_SPEECHES = 50
 
 _GREEK_CHUNK_RE = re.compile(
@@ -310,6 +313,9 @@ def _agent_catalog_items(
         for agent_id in agent_ids:
             speaker_ids = _agent_speaker_ids(agent_id, user_id=user_id)
             if not speaker_ids:
+                logger.warning(
+                    "agent scope %s: no catalogue speaker mapping; "
+                    "skipped FTS", agent_id)
                 warnings.append(
                     f"{agent_id}: no catalogue speaker mapping was found; "
                     "skipped the FTS agent scope.")
@@ -318,6 +324,7 @@ def _agent_catalog_items(
                 rows = catalog.speech_rows_for_speaker_ids(
                     speaker_ids, limit=limit, offset=offset)
             except SearchIndexError as exc:
+                logger.warning("agent scope %s: %s", agent_id, exc)
                 warnings.append(f"{agent_id}: {exc}")
                 continue
             items.extend(_catalog_items(
@@ -341,6 +348,8 @@ def _qdrant_items(
                 user_id=user_id, agent_id=agent_id, query=query,
                 top_k=top_k)
         except Exception as exc:  # noqa: BLE001 — one source may be locked
+            logger.warning(
+                "qdrant retrieval failed agent=%s: %s", agent_id, exc)
             warnings.append(f"{agent_id}: Qdrant retrieval skipped: {exc}")
             continue
         for chunk in context.chunks:
@@ -533,6 +542,12 @@ def query_and_analyze(payload: Dict[str, Any]) -> Dict[str, Any]:
     analyze = bool(payload.get("analyze", True))
     filters = _filters(payload)
     query_terms = _query_terms(query)
+    logger.info(
+        "workbench request user=%s project=%s scope=%s mode=%s query=%r "
+        "agents=%d speech_ids=%d filters=%s limit=%d offset=%d top_k=%d "
+        "analyze=%s",
+        user_id, project_id, scope, mode, query, len(agent_ids),
+        len(speech_ids), filters, limit, offset, top_k, analyze)
     # FTS retrieval expands the query through the curated concept index. The
     # expanded terms are the retrieval basis, so they are also the terms the
     # fetched transcript marks; Qdrant-only items keep the raw query terms.
@@ -568,6 +583,10 @@ def query_and_analyze(payload: Dict[str, Any]) -> Dict[str, Any]:
                 ]
             items = qdrant_items
             source_counts["qdrant"] += len(qdrant_items)
+            logger.info(
+                "workbench agent-scope qdrant agents=%d items=%d "
+                "warnings=%d",
+                len(agent_ids), len(qdrant_items), len(qdrant_warnings))
     else:
         if scope in {"speech", "hybrid"}:
             search = search_speeches({
@@ -581,7 +600,9 @@ def query_and_analyze(payload: Dict[str, Any]) -> Dict[str, Any]:
                 "offset": offset,
             })
             if not search.get("ok"):
-                warnings.append(str(search.get("error") or "FTS search failed"))
+                detail = str(search.get("error") or "FTS search failed")
+                warnings.append(detail)
+                logger.warning("workbench FTS stage failed: %s", detail)
             else:
                 query_breakdown = [{
                     "id": str(concept.get("id") or ""),
@@ -621,6 +642,11 @@ def query_and_analyze(payload: Dict[str, Any]) -> Dict[str, Any]:
                         catalog=catalog, hits_by_id=hit_by_id)
                 items.extend(fts_items)
                 source_counts["fts"] += len(fts_items)
+                logger.info(
+                    "workbench FTS concepts=%s hits=%d expanded_terms=%d "
+                    "items=%d",
+                    [group["label"] for group in query_breakdown],
+                    len(hits), len(fts_terms), len(fts_items))
         if scope in {"slice", "hybrid"} and agent_ids:
             qdrant_items, qdrant_warnings = _qdrant_items(
                 agent_ids, user_id=user_id, query=query, top_k=top_k)
@@ -636,6 +662,9 @@ def query_and_analyze(payload: Dict[str, Any]) -> Dict[str, Any]:
                 ]
             items.extend(qdrant_items)
             source_counts["qdrant"] += len(qdrant_items)
+            logger.info(
+                "workbench qdrant agents=%d items=%d warnings=%d",
+                len(agent_ids), len(qdrant_items), len(qdrant_warnings))
 
     merged = _merge_items(items)
     merged.sort(key=lambda item: (
@@ -645,6 +674,11 @@ def query_and_analyze(payload: Dict[str, Any]) -> Dict[str, Any]:
     ))
     merged = merged[:limit]
     if not merged:
+        logger.warning(
+            "workbench no results scope=%s source_counts=%s warnings=%s "
+            "elapsed_ms=%d",
+            scope, source_counts, warnings,
+            int((time.perf_counter() - started) * 1000))
         return {
             "ok": False,
             "error": "No speech or persona-memory slice matched this request.",
@@ -710,6 +744,12 @@ def query_and_analyze(payload: Dict[str, Any]) -> Dict[str, Any]:
             "terms": list(query_terms),
             "count": len(merged),
         }]
+    logger.info(
+        "workbench results=%d sources=%s elapsed_ms=%d analyze=%s "
+        "warnings=%d",
+        len(merged), source_counts,
+        int((time.perf_counter() - started) * 1000), analyze,
+        len(warnings))
     return {
         "ok": True,
         "query": query,

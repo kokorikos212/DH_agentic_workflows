@@ -25,6 +25,10 @@ pyvis==0.3.2
 networkx==3.4.2
 python-frontmatter==1.1.0       # Obsidian workflow-vault YAML parsing
 
+# ── Research pipeline (debate ablation PCA plots) ────────────────────────────
+# notes/run_debate_ablation_pipeline.py -> notes/visualize_debate_pca.py
+matplotlib==3.10.9
+
 # ── Backend engines (Digital_Humanities / yt-media-pipeline) ─────────────────
 openai==2.41.0
 pydantic==2.13.4

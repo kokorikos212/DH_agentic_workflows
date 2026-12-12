@@ -80,7 +80,17 @@ class RetrievalContext(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     agent_id: str = ""
+    #: The caller's raw question.
     query: str = ""
+    #: The query actually searched after a flow-control command inherited an
+    #: earlier substantive question/topic; equals ``query`` otherwise.
+    effective_query: str = ""
+    #: True when ``query`` was a flow-control command (``continue``,
+    #: ``συνέχισε``…) and retrieval used an earlier substantive query.
+    query_inherited: bool = False
+    #: The distilled policy query actually embedded for retrieval, when
+    #: distillation ran; empty means the raw query was used.
+    retrieval_query: str = ""
     chunks: List[RetrievedChunk] = Field(default_factory=list)
     used: bool = False
     # True only when a cross-encoder actually rescored this retrieval's

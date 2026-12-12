@@ -36,6 +36,12 @@ from typing import (
     Tuple,
 )
 
+from ..agent.language import (
+    foreign_script_words,
+    resolve_prompt_language,
+    retry_seed,
+    strip_chunk_ids,
+)
 from ..agent.persona_chat import PersonaUnavailable, resolve_chat_client
 from ..agent.turn_budget import TurnBudget, derive_max_tokens
 from ..deliberation.assertion import ASSERTION_SCHEMA
@@ -78,7 +84,11 @@ DEFAULT_NETWORK_SCHEME = DEFAULT_LIVE_SCHEME
 #: verbatim; a small penalty breaks that cross-turn mode collapse.  It is
 #: only sent for that model id, because a public OpenAI-compatible provider
 #: may reject an unknown request field.
-NETWORK_REPETITION_PENALTY = 1.12
+#: Greek inflection repeats suffixes that a high penalty punishes, pushing the
+#: sampler toward foreign synonyms. 1.06 keeps that in check; English diffusion
+#: keeps the previously tuned 1.12.
+NETWORK_REPETITION_PENALTY = 1.06
+NETWORK_REPETITION_PENALTY_EN = 1.12
 
 logger = logging.getLogger(__name__)
 
@@ -323,11 +333,13 @@ class LivePassageFactory:
         repair: List[str] = []
         repair_error = ""
 
-        def call(user_prompt: str) -> str:
+        def call(user_prompt: str,
+                 seed_override: Optional[int] = None) -> str:
             completion = self._complete(
                 receiver, system_prompt=memory_turn.prompt,
                 prompt=user_prompt, history=history,
-                max_tokens=budget.max_tokens, json_mode=True)
+                max_tokens=budget.max_tokens, json_mode=True,
+                seed_override=seed_override)
             completions.append(completion)
             return completion.text
 
@@ -358,6 +370,44 @@ class LivePassageFactory:
                     repair_error = str(second) or "unusable assertion"
                     assertion = plain_text_assertion(first_text)
 
+        # Greek-native claim guard: one deterministic retry when the public
+        # claim carries foreign lowercase Latin words. The retry is kept only
+        # when it does not increase the bleed.
+        if resolve_prompt_language(receiver.system_prompt) == "el":
+            bleed = foreign_script_words(assertion.claim)
+            if bleed:
+                try:
+                    retry_text = call(
+                        turn_prompt,
+                        seed_override=retry_seed(
+                            getattr(receiver, "seed", None), 1))
+                except NetworkExperimentError as exc:
+                    retry_text = ""
+                    logger.warning(
+                        "[network] Greek retry failed for %s: %s",
+                        recipient, exc)
+                if retry_text:
+                    try:
+                        retry_assertion = parse_reaction_assertion(
+                            retry_text, allowed_evidence_ids=chunk_ids)
+                    except PromptParseError:
+                        retry_assertion = None
+                    if retry_assertion is not None:
+                        retry_bleed = foreign_script_words(
+                            retry_assertion.claim)
+                        if len(retry_bleed) <= len(bleed):
+                            repair.append("language")
+                            text = retry_text
+                            assertion = retry_assertion
+                            if retry_bleed:
+                                logger.warning(
+                                    "[network] Greek bleed survived one "
+                                    "retry for %s: %s", recipient,
+                                    ", ".join(retry_bleed[:8]))
+
+        clean_claim = strip_chunk_ids(assertion.claim)
+        if clean_claim != assertion.claim:
+            assertion = replace(assertion, claim=clean_claim)
         claim = assertion.claim
         reasons = budget.repair_reasons(
             claim, "" if assertion.structured else completions[-1].finish_reason)
@@ -534,6 +584,7 @@ class LivePassageFactory:
         history: Sequence[Mapping[str, str]],
         max_tokens: int,
         json_mode: bool = False,
+        seed_override: Optional[int] = None,
     ) -> _Completion:
         client, model = self._client_for(agent)
         messages = [
@@ -564,11 +615,16 @@ class LivePassageFactory:
             value = getattr(agent, key, None)
             if value is not None:
                 kwargs[key] = value
+        if seed_override is not None:
+            kwargs["seed"] = int(seed_override)
         if "qwen3.6" in model.casefold():
             # Sent through extra_body so the OpenAI SDK forwards it to vLLM;
             # profile defaults (chat_template_kwargs) are merged underneath.
+            penalty = (NETWORK_REPETITION_PENALTY
+                       if resolve_prompt_language(system_prompt) == "el"
+                       else NETWORK_REPETITION_PENALTY_EN)
             kwargs["extra_body"] = {
-                "repetition_penalty": NETWORK_REPETITION_PENALTY,
+                "repetition_penalty": penalty,
             }
         def complete_once() -> Tuple[Any, str, str]:
             response = client.chat.completions.create(**kwargs)

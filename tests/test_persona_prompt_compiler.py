@@ -177,3 +177,15 @@ def test_cognitive_budget_subtracts_prompt_history_and_reserve():
     )
 
     assert budget == DEFAULT_MODEL_CONTEXT_TOKENS - 300 - 1200
+
+
+def test_greek_compiler_requires_concrete_mechanisms_and_oral_register():
+    profile = _profile(
+        language="el",
+        display_name="Δοκιμαστικός Ομιλητής",
+        persona_anchor="Μιλάει για τη δημοσιονομική σταθερότητα.")
+    prompt = compile_parametric_system_prompt(profile)
+    assert "Ονόμασε 2–3 συγκεκριμένα μέτρα πολιτικής" in prompt
+    assert "τηλεοπτικής αντιπαράθεσης" in prompt
+    assert "συγκεκριμένη δέσμευση ή μέτρο" in prompt
+    assert "αφηρημένη αρχή" in prompt

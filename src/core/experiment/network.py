@@ -3855,7 +3855,7 @@ def score_network_apopsis(experiment: NetworkExperiment) -> Dict[str, Any]:
         receipt_text, encoding="utf-8")
     (run_dir / "apopsis_snapshot.json").write_text(
         snapshot_text, encoding="utf-8")
-    return {
+    result = {
         "acceptance_mean": snapshot["acceptance_mean"],
         "quality_mean": snapshot["quality_mean"],
         "scored_positions": snapshot["scored_positions"],
@@ -3863,6 +3863,19 @@ def score_network_apopsis(experiment: NetworkExperiment) -> Dict[str, Any]:
             f"{NETWORKS_DIR}/{experiment.experiment_id}"
             "/apopsis_snapshot.json"),
     }
+    try:
+        from ..telemetry import log_experiment
+
+        log_experiment("smdice_evaluation", {
+            "run_id": experiment.experiment_id,
+            "acceptance_mean": result["acceptance_mean"],
+            "quality_mean": result["quality_mean"],
+            "scored_positions": result["scored_positions"],
+            "warnings": warnings,
+        })
+    except Exception:  # noqa: BLE001 — telemetry must not fail scoring
+        logger.debug("could not persist s-mDiCE telemetry", exc_info=True)
+    return result
 
 
 def network_apopsis_summary(experiment: NetworkExperiment) -> Optional[Dict[str, Any]]:

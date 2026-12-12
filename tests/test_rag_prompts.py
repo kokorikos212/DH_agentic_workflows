@@ -160,3 +160,36 @@ def test_optional_metadata_fields_do_not_leave_empty_separators():
     block = format_context(_context([chunk]))
 
     assert "[Education Budget · for · independent]" in block
+
+
+def test_greek_context_strips_stored_record_ids_and_forbids_citation():
+    context = RetrievalContext(
+        agent_id="a", query="πληθωρισμός", retrieval_query="πληθωρισμός",
+        chunks=[_chunk(
+            "Κείμενο [grpar-inline-1] και [epar-inline-2].",
+            chunk_id="grpar-20230207-1a91fa03-t0144-c01-s02")],
+        used=True, reason="retrieved", memory_count=1)
+    block = format_context(context, language="el")
+    assert "grpar-" not in block
+    assert "epar-" not in block
+    assert "Κείμενο" in block
+    assert "Μην αναφέρεις ποτέ κωδικούς τεκμηρίων" in block
+    prompt = compose_system_prompt(
+        "Είσαι ο δοκιμαστικός ομιλητής.", context,
+        tool_available=False, language="el")
+    assert "grpar-" not in prompt
+    assert "epar-" not in prompt
+
+
+def test_metaphor_question_distills_to_policy_terms():
+    from talos_src.core.rag.query import distill_policy_query
+
+    question = (
+        "Στην ταβέρνα πάει κανείς και ο λογαριασμός πρέπει να έχει "
+        "δίπλα το φαγητό και το κόστος. Θα ρωτήσω πόσο δύσκολο θα ήταν "
+        "να κάνετε μια πραγματικά αναλυτική κοστολόγηση, μέτρο-μέτρο.")
+    query = distill_policy_query(question)
+    assert "αναλυτική κοστολόγηση" in query
+    assert "ταβέρνα" not in query
+    assert "λογαριασμός" not in query
+    assert "φαγητό" not in query

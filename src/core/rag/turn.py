@@ -15,6 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, Literal, Optional, Sequence
 
+from ..agent.language import resolve_prompt_language
 from .prompts import (
     MEMORY_STATUS_RESERVE_CHARS,
     compose_system_prompt,
@@ -50,6 +51,7 @@ def prepare_turn(
     query: str,
     message: str = "",
     history: Optional[Sequence[Any]] = None,
+    topic: str = "",
     token_capital: Optional[int] = None,
     allow_tool: bool = False,
     settings: Optional[RagSettings] = None,
@@ -65,6 +67,10 @@ def prepare_turn(
     known to have records. ``consult_fn`` is injectable for tests and for
     the branching experiment's own gate wrapper.
 
+    ``history`` and ``topic`` are forwarded to the gate so a flow-control
+    turn (``continue``, ``συνέχισε``…) searches for the previous
+    substantive question rather than embedding the steering word itself.
+
     ``attach_to`` chooses where the memory block goes. The default appends
     it to the system prompt, byte-for-byte as before. ``"user"`` keeps the
     system prompt intact and appends the block to ``message_prompt``
@@ -75,6 +81,10 @@ def prepare_turn(
         raise ValueError("attach_to must be 'system' or 'user'")
 
     settings = settings or RagSettings.from_env()
+    # The memory block follows the persona prompt's language: a Greek note
+    # gets Greek headers and no ASCII chunk ids, an English note keeps the
+    # historical block byte-for-byte.
+    language = resolve_prompt_language(system_prompt)
 
     if not settings.enabled:
         context = RetrievalContext(
@@ -106,7 +116,8 @@ def prepare_turn(
     run = consult_fn or consult
     try:
         context = run(user_id=user_id, agent_id=agent_id, query=query,
-                      token_capital=capital, settings=settings)
+                      token_capital=capital, settings=settings,
+                      history=history, topic=topic)
     except Exception as exc:  # noqa: BLE001 — a turn must answer regardless
         context = RetrievalContext(
             agent_id=agent_id, query=query, used=False,
@@ -120,12 +131,14 @@ def prepare_turn(
             message_prompt or message or query, context,
             tool_available=tool_available,
             citation_guidance=citation_guidance,
-            max_chunk_chars=settings.max_chunk_chars)
+            max_chunk_chars=settings.max_chunk_chars,
+            language=language)
     else:
         prompt = compose_system_prompt(
             system_prompt, context, tool_available=tool_available,
             citation_guidance=citation_guidance,
-            max_chunk_chars=settings.max_chunk_chars)
+            max_chunk_chars=settings.max_chunk_chars,
+            language=language)
         composed_message = ""
     return MemoryTurn(
         prompt=prompt,

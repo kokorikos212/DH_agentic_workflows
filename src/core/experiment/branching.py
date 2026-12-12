@@ -16,6 +16,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import logging
 import math
 import time
 from dataclasses import asdict, dataclass, field
@@ -31,6 +32,20 @@ from ..rag.vector_store import memory_count_for
 from ..vault.agents import resolve_agent_note
 from .logbook import _memory_callout
 from .vault import vault_root
+
+logger = logging.getLogger("talos.core.experiment.branching")
+
+
+def _persist_branching(event: str, data: Dict[str, Any], *,
+                       level: str = "info") -> None:
+    """Write one counterfactual event without failing the run."""
+    try:
+        from ..telemetry import log_experiment
+
+        log_experiment(event, data, level=level)
+    except Exception:  # noqa: BLE001 — telemetry must never break a run
+        logger.debug("could not persist branching telemetry", exc_info=True)
+
 
 SYSTEM_1 = "SYSTEM_1"
 SYSTEM_2 = "SYSTEM_2"
@@ -233,6 +248,16 @@ def run_turn(
     if not text:
         raise BranchingError(f"empty reply from {speaker}")
 
+    _persist_branching("token_capital_transition", {
+        "branch_id": branch_id,
+        "step": state.step + 1,
+        "speaker": speaker,
+        "capital_before": capital_before,
+        "capital_after": capital,
+        "mode_used": SYSTEM_2 if trace["used"] else SYSTEM_1,
+        "rag_used": bool(trace["used"]),
+        "rag_reason": trace["reason"],
+    })
     record = TurnRecord(
         branch_id=branch_id, step=state.step + 1, speaker=speaker,
         utterance_text=text,
@@ -362,6 +387,17 @@ def run_experiment(
     settings = settings or RagSettings.from_env()
     by_id = _agent_map(agents)
     agent_a, agent_b = agents[0], agents[1]
+    _persist_branching("counterfactual_branching_start", {
+        "user_id": user_id,
+        "project_id": project_id,
+        "topic": topic[:200],
+        "agents": [agent_a.agent_id, agent_b.agent_id],
+        "turns_per_agent": turns_per_agent,
+        "branch_steps": branch_steps,
+        "temperature": temperature,
+        "event_a": event_a[:240],
+        "event_b": event_b[:240],
+    })
 
     state = EnvironmentState(
         topic=topic, agent_a=agent_a.agent_id, agent_b=agent_b.agent_id)
@@ -382,6 +418,13 @@ def run_experiment(
     branch_a_state, branch_b_state = fork_state(frozen)
     inject_event(branch_a_state, event_a)
     inject_event(branch_b_state, event_b)
+    _persist_branching("t_freeze_fork", {
+        "step": frozen.step,
+        "history_digest": frozen_digest,
+        "event_a": event_a[:240],
+        "event_b": event_b[:240],
+        "baseline_turns": len(baseline),
+    })
 
     def run_branch(branch_state: EnvironmentState, branch_id: str,
                    ) -> List[TurnRecord]:
@@ -434,7 +477,7 @@ def run_experiment(
 
     baseline_chunks = sorted({chunk_id for record in baseline
                               for chunk_id in record.rag_chunks_retrieved})
-    return {
+    report = {
         "schema": "branching_deliberation/v1",
         "topic": topic,
         "agents": {
@@ -488,6 +531,20 @@ def run_experiment(
         },
         "isolation": isolation,
     }
+    _persist_branching("counterfactual_branching_complete", {
+        "user_id": user_id,
+        "project_id": project_id,
+        "topic": topic[:200],
+        "mean_divergence": mean_divergence,
+        "baseline_mode_counts": _mode_counts(baseline),
+        "branch_a_mode_counts": _mode_counts(records_a),
+        "branch_b_mode_counts": _mode_counts(records_b),
+        "isolation_verified": isolation["isolation_verified"],
+        "shared_turn_objects": isolation["shared_turn_objects"],
+        "baseline_turns": len(baseline),
+        "branch_turns": len(records_a) + len(records_b),
+    })
+    return report
 
 
 def _yes_no(value: Any) -> str:

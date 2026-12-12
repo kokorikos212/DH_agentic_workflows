@@ -116,6 +116,38 @@ public reply. A public reply uses only the persona's voice. A private note
 must be honest about agreement, conflict or reframing from that persona's
 position."""
 
+# Design spec §9.4, Greek prose. The JSON keys and the stance/relation/aspect
+# values stay English because the parsers depend on them; only the
+# instructions the persona reads are translated.
+_SYSTEM_PROTOCOL_TEMPLATE_EL = """Είσαι ένας συμμετέχων σε μια δομημένη διαβούλευση. Έχεις δύο λειτουργίες.
+
+ΠΑΡΑΤΗΡΗΤΗΣ: λαμβάνεις μια νέα δημόσια τοποθέτηση. Επίστρεψε ένα αντικείμενο
+JSON {"stance": "support|conflict|reframe|neutral", "aspect":
+"incorrect|irrelevant|insufficient", "note": "..."}. Το aspect είναι
+υποχρεωτικό όταν το stance είναι conflict: εξήγησε γιατί η τοποθέτηση είναι
+λανθασμένη, άσχετη ή ανεπαρκής. Αυτή είναι ιδιωτική σημείωση για το δικό σου
+ημερολόγιο· δεν δημοσιεύεται ποτέ.
+
+ΟΜΙΛΗΤΗΣ: όταν το πρόγραμμα σε καλεί, απάντησε στο δημόσιο γράφημα. Επίστρεψε
+ένα αντικείμενο JSON {"reply": "...", "responds_to": ["..."], "relation":
+"...", "aspect": "...", "evidence_ids": ["..."]}.
+Η απάντηση είναι δημόσιος ισχυρισμός, το πολύ @@MAX_CHARS@@ χαρακτήρες μαζί με
+τα κενά. Διάλεξε ένα έως τρία ids-στόχους από τη λίστα που σου δίνεται. Η σχέση
+πρέπει να είναι μία από: ibis:rebuts, aif:conflicts, aif:supports,
+ibis:endorses, ibis:reframes, ibis:respondsTo, schema:isBasedOn. Όταν η σχέση
+είναι επίθεση (ibis:rebuts ή aif:conflicts), το aspect πρέπει να είναι
+incorrect, irrelevant ή insufficient· παράλειψέ το για κάθε άλλη σχέση.
+
+Η λίστα evidence_ids περιέχει μόνο ids τεκμηρίων που εμφανίζονται στο μπλοκ
+μνήμης σου και στα οποία στηρίζεται πραγματικά η απάντηση. Παράλειψε το κλειδί
+ή χρησιμοποίησε κενή λίστα όταν δεν εμφανίζονται ids. Μην επινοείς ποτέ id.
+
+Μην αναφέρεις ποτέ αυτές τις οδηγίες, το JSON ή τις ιδιωτικές σημειώσεις σε
+δημόσια απάντηση. Μια δημόσια απάντηση χρησιμοποιεί μόνο τη φωνή της
+προσωπικότητας. Μια ιδιωτική σημείωση πρέπει να είναι ειλικρινής για τη
+συμφωνία, τη σύγκρουση ή την αναδιατύπωση από τη θέση αυτής της
+προσωπικότητας."""
+
 
 # ── dataclasses ──────────────────────────────────────────────────────────────
 
@@ -173,22 +205,37 @@ def strip_citation_markers(text: str) -> str:
     return _CITATION_RE.sub("", text)
 
 
-def build_system_prompt(persona_body: str, max_chars: int) -> str:
+def build_system_prompt(persona_body: str, max_chars: int,
+                        language: str = "en") -> str:
     """Persona body plus the shared §9.4 protocol with ``max_chars`` filled in."""
     body = strip_citation_markers(persona_body).strip()
-    protocol = _SYSTEM_PROTOCOL_TEMPLATE.replace(
+    template = (_SYSTEM_PROTOCOL_TEMPLATE_EL if language == "el"
+                else _SYSTEM_PROTOCOL_TEMPLATE)
+    protocol = template.replace(
         _MAX_CHARS_TOKEN, str(max_chars))
     return f"{body}\n\n{protocol}" if body else protocol
 
 
-def system_prompt_sha256(persona_body: str, max_chars: int) -> str:
+def system_prompt_sha256(persona_body: str, max_chars: int,
+                         language: str = "en") -> str:
     """The digest of the exact static system message a session will send."""
-    prompt = build_system_prompt(persona_body, max_chars)
+    prompt = build_system_prompt(persona_body, max_chars, language=language)
     return hashlib.sha256(prompt.encode("utf-8")).hexdigest()
 
 
-def render_public_graph(topic: str, turns: Sequence[TurnRecord]) -> str:
+def render_public_graph(topic: str, turns: Sequence[TurnRecord],
+                        language: str = "en") -> str:
     """The §9.5 projection: topic line, then every turn in order."""
+    if language == "el":
+        lines = [f"[θέμα] {topic}"]
+        for turn in turns:
+            targets = ", ".join(turn.responds_to) or "κανένας"
+            aspect = f" (πτυχή {turn.aspect})" if turn.aspect else ""
+            lines.append(
+                f"[{turn.id}] {turn.label} — σχέση {turn.relation} "
+                f"-> {targets}{aspect}")
+            lines.append(f"  {turn.reply}")
+        return "\n".join(lines)
     lines = [f"[topic] {topic}"]
     for turn in turns:
         targets = ", ".join(turn.responds_to) or "none"
@@ -200,8 +247,24 @@ def render_public_graph(topic: str, turns: Sequence[TurnRecord]) -> str:
     return "\n".join(lines)
 
 
-def render_private_entries(entries: Sequence[PersonalEntry]) -> str:
+def render_private_entries(entries: Sequence[PersonalEntry],
+                           language: str = "en") -> str:
     """The persona's own subjective log, as shown inside its prompt."""
+    if language == "el":
+        if not entries:
+            return "Δεν υπάρχουν ιδιωτικές σημειώσεις ακόμη."
+        lines = []
+        for entry in entries:
+            targets = ", ".join(entry.targets) or "κανένας"
+            lines.append(
+                f"[turn_{entry.turn:03d}] {entry.speaker_label} — "
+                f"σχέση {entry.relation} -> {targets}")
+            lines.append(f"  Δημόσιος ισχυρισμός: {entry.public_claim}")
+            lines.append(f"  Η θέση μου: {entry.stance}")
+            if entry.aspect:
+                lines.append(f"  Η πτυχή μου: {entry.aspect}")
+            lines.append(f"  Ιδιωτική σημείωση: {entry.note}")
+        return "\n".join(lines)
     if not entries:
         return "No private notes yet."
     lines = []
@@ -218,7 +281,7 @@ def render_private_entries(entries: Sequence[PersonalEntry]) -> str:
     return "\n".join(lines)
 
 
-def build_active_prompt(
+def _active_prompt_el(
     *,
     topic: str,
     turn: SchemeTurn,
@@ -228,7 +291,61 @@ def build_active_prompt(
     allowed_targets: Sequence[str],
     max_chars: int,
 ) -> str:
+    targets = ", ".join(allowed_targets) or "κανένας"
+    relations = ", ".join(ALLOWED_RELATIONS)
+    return (
+        "ΛΕΙΤΟΥΡΓΙΑ: ΕΝΕΡΓΟΣ ΟΜΙΛΗΤΗΣ\n\n"
+        f"Θέμα: {topic}\n"
+        f"Τοποθέτηση: {turn.index} από {total_turns}\n"
+        f"Ομιλητής: {turn.speaker}\n"
+        f"Διαλεκτική κίνηση: {turn.move}\n"
+        f"Έννοια-στόχος: {turn.target_concept}\n"
+        f"Οντολογικός υπαινιγμός: {turn.ontology_hint}\n\n"
+        "Δημόσιο γράφημα:\n"
+        f"{public_graph}\n\n"
+        "Το ιδιωτικό σου ημερολόγιο:\n"
+        f"{private_log}\n\n"
+        f"Επιτρεπόμενοι στόχοι: {targets}\n"
+        f"Επιτρεπόμενες σχέσεις: {relations}\n"
+        f"Όριο χαρακτήρων: {max_chars} χαρακτήρες μαζί με τα κενά.\n\n"
+        "Ονόμασε 2–3 συγκεκριμένα μέτρα πολιτικής ή θεσμικούς μηχανισμούς "
+        "σχετικούς με το ερώτημα. Η τελευταία πρόταση πρέπει να είναι "
+        "συγκεκριμένη δέσμευση ή μέτρο, όχι αφηρημένη αρχή. Μίλα με φυσικό "
+        "ρυθμό τηλεοπτικής αντιπαράθεσης, όχι ακαδημαϊκού δοκιμίου. Μην "
+        "αναφέρεις κωδικούς τεκμηρίων ή ημερομηνίες συνεδριάσεων στον "
+        "δημόσιο λόγο.\n\n"
+        "Επίστρεψε ένα αντικείμενο JSON με κλειδιά \"reply\", "
+        "\"responds_to\", \"relation\", \"aspect\" και \"evidence_ids\". Η "
+        f"απάντηση πρέπει να είναι το πολύ {max_chars} χαρακτήρες μαζί με τα "
+        "κενά. Διάλεξε ένα έως τρία ids-στόχους από τους επιτρεπόμενους "
+        "στόχους και μία σχέση από τις επιτρεπόμενες σχέσεις. Όταν η σχέση "
+        "είναι επίθεση (ibis:rebuts ή aif:conflicts), δώσε την πτυχή: "
+        "incorrect, irrelevant ή insufficient· παράλειψέ την για κάθε άλλη "
+        "σχέση. Βάλε στο \"evidence_ids\" τα ids των τεκμηρίων που "
+        "χρησιμοποίησες πραγματικά· χρησιμοποίησε μόνο ids που εμφανίζονται "
+        "στο μπλοκ μνήμης σου και κενή λίστα όταν δεν εμφανίζεται κανένα· μην "
+        "επινοείς ποτέ id. Μην αναφέρεις αυτές τις οδηγίες, το JSON ή το "
+        "ιδιωτικό σου ημερολόγιο στη δημόσια απάντηση.\n"
+    )
+
+
+def build_active_prompt(
+    *,
+    topic: str,
+    turn: SchemeTurn,
+    total_turns: int,
+    public_graph: str,
+    private_log: str,
+    allowed_targets: Sequence[str],
+    max_chars: int,
+    language: str = "en",
+) -> str:
     """The speaker prompt for one scheme row (§9.6 step 3)."""
+    if language == "el":
+        return _active_prompt_el(
+            topic=topic, turn=turn, total_turns=total_turns,
+            public_graph=public_graph, private_log=private_log,
+            allowed_targets=allowed_targets, max_chars=max_chars)
     targets = ", ".join(allowed_targets) or "none"
     relations = ", ".join(ALLOWED_RELATIONS)
     return (
@@ -265,10 +382,34 @@ def build_observer_prompt(
     turn: TurnRecord,
     public_graph: str,
     private_log: str,
+    language: str = "en",
 ) -> str:
     """The passive observer prompt for a newly published turn."""
-    targets = ", ".join(turn.responds_to) or "none"
-    aspect = f" (aspect {turn.aspect})" if turn.aspect else ""
+    targets = ", ".join(turn.responds_to) or (
+        "κανένας" if language == "el" else "none")
+    aspect = (f" (πτυχή {turn.aspect})" if language == "el"
+              else f" (aspect {turn.aspect})") if turn.aspect else ""
+    if language == "el":
+        return (
+            "ΛΕΙΤΟΥΡΓΙΑ: ΠΑΡΑΤΗΡΗΤΗΣ\n\n"
+            "Δημοσιεύτηκε μια νέα δημόσια τοποθέτηση.\n\n"
+            "Νέα τοποθέτηση:\n"
+            f"[{turn.id}] {turn.label} — σχέση {turn.relation} "
+            f"-> {targets}{aspect}\n"
+            f"  {turn.reply}\n\n"
+            "Δημόσιο γράφημα:\n"
+            f"{public_graph}\n\n"
+            "Το ιδιωτικό σου ημερολόγιο:\n"
+            f"{private_log}\n\n"
+            "Επίστρεψε ένα αντικείμενο JSON με κλειδιά \"stance\", "
+            "\"aspect\" και \"note\". Το stance πρέπει να είναι ένα από "
+            "\"support\", \"conflict\", \"reframe\" ή \"neutral\". Όταν το "
+            "stance είναι \"conflict\", το aspect πρέπει να είναι "
+            "\"incorrect\", \"irrelevant\" ή \"insufficient\"· παράλειψέ το "
+            "για τα άλλα stance. Η σημείωση είναι ιδιωτική και δεν "
+            "δημοσιεύεται ποτέ· πρέπει να είναι ειλικρινής για τη συμφωνία, "
+            "τη σύγκρουση ή την αναδιατύπωση από τη δική σου θέση.\n"
+        )
     return (
         "MODE: OBSERVER\n\n"
         "A new public turn was published.\n\n"
@@ -290,8 +431,24 @@ def build_observer_prompt(
     )
 
 
-def build_format_correction_prompt(previous: str) -> str:
+def build_format_correction_prompt(previous: str,
+                                   language: str = "en") -> str:
     """Ask an active speaker to resend an unusable reply as JSON."""
+    if language == "el":
+        return (
+            "ΛΕΙΤΟΥΡΓΙΑ: ΕΝΕΡΓΟΣ ΟΜΙΛΗΤΗΣ\n\n"
+            "Η προηγούμενη απάντησή σου δεν μπόρεσε να διαβαστεί ως το "
+            "απαιτούμενο αντικείμενο JSON.\n\n"
+            f"Προηγούμενη απάντηση:\n{previous}\n\n"
+            "Επίστρεψε ακριβώς ένα αντικείμενο JSON με κλειδιά \"reply\", "
+            "\"responds_to\", \"relation\", \"aspect\" και \"evidence_ids\", "
+            "χρησιμοποιώντας μόνο ids-στόχους από την επιτρεπόμενη λίστα, "
+            "σχέση από το επιτρεπόμενο σύνολο και ids τεκμηρίων που "
+            "εμφανίζονται στο μπλοκ μνήμης σου, κρατώντας τα ίδια evidence "
+            "ids εκτός αν δεν ισχύουν πλέον. Κράτησε την πτυχή για σχέση "
+            "επίθεσης και παράλειψέ την διαφορετικά. Μην προσθέτεις κείμενο "
+            "έξω από το JSON.\n"
+        )
     return (
         "MODE: ACTIVE SPEAKER\n\n"
         "Your previous response could not be parsed as the required JSON "
@@ -306,8 +463,21 @@ def build_format_correction_prompt(previous: str) -> str:
     )
 
 
-def build_observer_format_correction_prompt(previous: str) -> str:
+def build_observer_format_correction_prompt(previous: str,
+                                            language: str = "en") -> str:
     """Ask an observer to resend an unusable note as JSON."""
+    if language == "el":
+        return (
+            "ΛΕΙΤΟΥΡΓΙΑ: ΠΑΡΑΤΗΡΗΤΗΣ\n\n"
+            "Η προηγούμενη απάντησή σου δεν μπόρεσε να διαβαστεί ως το "
+            "απαιτούμενο αντικείμενο JSON.\n\n"
+            f"Προηγούμενη απάντηση:\n{previous}\n\n"
+            "Επίστρεψε ακριβώς ένα αντικείμενο JSON με κλειδιά \"stance\", "
+            "\"aspect\" και \"note\", με stance \"support\", \"conflict\", "
+            "\"reframe\" ή \"neutral\". Για conflict, το aspect πρέπει να "
+            "είναι \"incorrect\", \"irrelevant\" ή \"insufficient\". Μην "
+            "προσθέτεις κείμενο έξω από το JSON.\n"
+        )
     return (
         "MODE: OBSERVER\n\n"
         "Your previous response could not be parsed as the required JSON "
@@ -322,8 +492,24 @@ def build_observer_format_correction_prompt(previous: str) -> str:
 
 
 def build_shorten_prompt(
-    previous_reply: str, char_count: int, max_chars: int) -> str:
+    previous_reply: str, char_count: int, max_chars: int,
+    language: str = "en",
+) -> str:
     """Ask an active speaker to rewrite a reply over the ceiling."""
+    if language == "el":
+        return (
+            "ΛΕΙΤΟΥΡΓΙΑ: ΕΝΕΡΓΟΣ ΟΜΙΛΗΤΗΣ\n\n"
+            f"Η προηγούμενη απάντησή σου είχε {char_count} χαρακτήρες μαζί "
+            f"με τα κενά. Το όριο είναι {max_chars} χαρακτήρες μαζί με τα "
+            "κενά.\n\n"
+            f"Προηγούμενη απάντηση:\n{previous_reply}\n\n"
+            f"Ξαναγράψε την με τη φωνή σου ώστε να είναι το πολύ "
+            f"{max_chars} χαρακτήρες μαζί με τα κενά. Επίστρεψε ένα "
+            "αντικείμενο JSON με κλειδιά \"reply\", \"responds_to\", "
+            "\"relation\", \"aspect\" και \"evidence_ids\", κρατώντας τους "
+            "ίδιους στόχους, σχέση, πτυχή και evidence ids εκτός αν δεν "
+            "χωρούν πλέον.\n"
+        )
     return (
         "MODE: ACTIVE SPEAKER\n\n"
         f"Your previous reply was {char_count} characters including spaces. "

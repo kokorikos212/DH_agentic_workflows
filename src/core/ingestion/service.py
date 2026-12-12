@@ -23,6 +23,17 @@ from .persistence import register_yt_download
 
 logger = logging.getLogger("talos.core.ingestion.service")
 
+
+def _persist_ingest(event: str, data: Dict[str, Any], *,
+                    level: str = "info") -> None:
+    """Write one ingestion row without ever failing the pipeline."""
+    try:
+        from ..telemetry import log_rag_nlp
+
+        log_rag_nlp(event, data, level=level)
+    except Exception:  # noqa: BLE001 — telemetry must not break ingestion
+        logger.debug("could not persist ingestion telemetry", exc_info=True)
+
 LANG_MAP = {"Greek": "el", "English": "en", "Czech": "cs", "Auto-Detect": None}
 _YT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
@@ -269,6 +280,12 @@ def ingest_stream(url: str, fmt: str, user_id: str, project_id: str,
     if not url.strip():
         return {"ok": False, "error": "Empty stream URL."}
     project_dir = resolve_project_dir(user_id, project_id)
+    _persist_ingest("stream_harvest_start", {
+        "url": url[:300],
+        "format": fmt,
+        "user_id": user_id,
+        "project_id": project_id,
+    })
     out_dir = project_dir / "input" / "audio"
     logger.info("[ingest:stream] downloading '%s' as %s → %s (user=%s, project=%s)",
                 url, fmt, out_dir, user_id, project_id)
@@ -292,9 +309,18 @@ def ingest_stream(url: str, fmt: str, user_id: str, project_id: str,
                         "%d file(s) in %s", time.monotonic() - _t0, len(files),
                         directory or "(nothing)")
             if not files:
+                _persist_ingest("stream_harvest_failed", {
+                    "url": url[:300], "kind": "playlist",
+                    "error": "playlist produced no files",
+                }, level="warn")
                 return {"ok": False,
                         "error": "Playlist download produced no files "
                                  "(unavailable, private or empty?)."}
+            _persist_ingest("stream_harvest_complete", {
+                "url": url[:300], "kind": "playlist",
+                "files": len(files), "directory": directory,
+                "user_id": user_id, "project_id": project_id,
+            })
             return {"ok": True, "kind": "playlist", "files": files,
                     "file_path": files[0], "directory": directory,
                     # What the Studio turns into the "download all" archive link.
@@ -308,15 +334,26 @@ def ingest_stream(url: str, fmt: str, user_id: str, project_id: str,
                     time.monotonic() - _t0, path)
         if not path:
             logger.warning("[ingest:stream] downloader returned no path (unavailable/private?)")
+            _persist_ingest("stream_harvest_failed", {
+                "url": url[:300], "kind": "video",
+                "error": "downloader returned no path",
+            }, level="warn")
             return {"ok": False, "error": "Downloader returned no path (video unavailable?)."}
         # Reuse the info dict already extracted during the download so the
         # SQL-registration step doesn't hit YouTube a second time.
+        _persist_ingest("stream_harvest_complete", {
+            "url": url[:300], "kind": "video", "file_path": str(path),
+            "user_id": user_id, "project_id": project_id,
+        })
         return {"ok": True, "file_path": str(path),
                 # What the Studio turns into the "download MP3" link.
                 "audio_rel_path": _project_rel_path(str(path), project_dir),
                 "info": getattr(dl, "last_info", None) or {},
                 "message": f"Harvested {url}"}
     except Exception as exc:
+        _persist_ingest("stream_harvest_failed", {
+            "url": url[:300], "error": str(exc),
+        }, level="error")
         return {"ok": False, "error": f"Stream harvest failed: {exc}"}
 
 
@@ -342,6 +379,10 @@ def transcribe_local_audio(file_path: str, language: str,
     # Labels from the UI map to ISO codes; a raw code ("en") passes through,
     # and Auto-Detect becomes None so Whisper detects the language itself.
     lang = LANG_MAP.get(language, language) if language else None
+    _persist_ingest("whisper_asr_start", {
+        "file": Path(file_path).name, "language": language,
+        "model": model_name,
+    })
     try:
         logger.info("[ingest:asr] transcribing %s (language=%s → %s, model=%s)",
                     file_path, language, lang, model_name)
@@ -349,11 +390,26 @@ def transcribe_local_audio(file_path: str, language: str,
         text = transcribe_audio(file_path, model_name=model_name, language=lang)
         logger.info("[ingest:asr] finished in %.1fs → %d chars (model=%s)",
                     time.monotonic() - _t0, len(text), model_name)
+        _persist_ingest("whisper_asr_complete", {
+            "file": Path(file_path).name,
+            "language": lang,
+            "model": model_name,
+            "chars": len(text),
+            "elapsed_ms": round((time.monotonic() - _t0) * 1000, 1),
+        })
         return {"ok": True, "text": text, "model": model_name,
                 "engine": "openai-whisper (yt-media-pipeline/core/audio/transcriber.py)"}
     except ImportError as exc:
+        _persist_ingest("whisper_asr_failed", {
+            "file": Path(file_path).name, "model": model_name,
+            "error": f"Whisper not installed ({exc})",
+        }, level="error")
         return {"ok": False, "error": f"Whisper not installed ({exc}). Install openai-whisper to enable ASR."}
     except Exception as exc:
+        _persist_ingest("whisper_asr_failed", {
+            "file": Path(file_path).name, "model": model_name,
+            "error": str(exc),
+        }, level="error")
         return {"ok": False, "error": f"ASR failed ({model_name}): {exc}"}
 
 
@@ -385,15 +441,31 @@ def run_ocr(image_path: str, ocr_mode: str, user_id: str) -> Dict[str, Any]:
     except OcrError as exc:
         logger.warning("[ingest:ocr] %s (reason=%s, user=%s)",
                        exc, getattr(exc, "reason", "unknown"), user_id)
+        _persist_ingest("vlm_ocr_failed", {
+            "file": Path(image_path).name, "mode": ocr_mode,
+            "error": str(exc),
+        }, level="error")
         return {"ok": False, "error": f"OCR failed: {exc}"}
     except Exception as exc:  # noqa: BLE001 — surfaced as a failed result
         logger.warning("[ingest:ocr] unexpected failure: %s", exc)
+        _persist_ingest("vlm_ocr_failed", {
+            "file": Path(image_path).name, "mode": ocr_mode,
+            "error": str(exc),
+        }, level="error")
         return {"ok": False, "error": f"OCR failed: {exc}"}
 
     # A blank completion is a failure, not an empty transcript: the alternative
     # is staging a document in the sandbox that contains nothing.
     if not text.strip():
+        _persist_ingest("vlm_ocr_failed", {
+            "file": Path(image_path).name, "mode": ocr_mode,
+            "error": "OCR returned no text",
+        }, level="warn")
         return {"ok": False, "error": "OCR returned no text for this file."}
+    _persist_ingest("vlm_ocr_complete", {
+        "file": Path(image_path).name, "mode": ocr_mode,
+        "chars": len(text),
+    })
     return {"ok": True, "text": text}
 
 

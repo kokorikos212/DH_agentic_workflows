@@ -139,11 +139,21 @@ class PlatformCapabilitiesTool(BaseAgentTool):
                 "project_delete",
                 "open_view",
             ],
+            "peer_tools": {
+                "send_message_to_agent": (
+                    "Private message to any persona in the workspace; the "
+                    "peer answers from its own note, model, temperature and "
+                    "archive and sees only the message. Use "
+                    "experiment_agent_search to find an exact agent id; a "
+                    "newly created agent is addressable immediately."
+                ),
+            },
             "europarl_tools": [
                 "search_europarl_meps",
                 "ingest_europarl_speaker",
             ],
             "analyst_tools": [
+                "search_parliament_speeches",
                 "inspect_speech_nlp",
                 "analyze_query_slice_nlp",
                 "compare_speakers_nlp",

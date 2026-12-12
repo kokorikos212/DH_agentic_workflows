@@ -78,7 +78,7 @@ export default function AgentWorkspaceTabs({
                 aria-selected={active}
                 aria-controls={`agent-workspace-${slug}`}
                 onClick={() => onSelect(agent.id)}
-                title={`${agent.label} — prompt, private log and chat`}
+                title={`${agent.label} — ${agent.id} — prompt, private log and chat`}
                 className={`flex min-w-0 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${
                   active
                     ? 'border-fuchsia-500/60 bg-fuchsia-600 text-white shadow-sm shadow-fuchsia-950/40'
@@ -87,7 +87,12 @@ export default function AgentWorkspaceTabs({
               >
                 <User className={`h-3.5 w-3.5 ${
                   active ? 'text-white' : 'text-fuchsia-300'}`} />
-                <span className="max-w-[180px] truncate">{agent.label}</span>
+                <span className="flex min-w-0 flex-col items-start leading-tight">
+                  <span className="max-w-[180px] truncate">{agent.label}</span>
+                  <code className="max-w-[180px] truncate font-mono text-[8px] font-normal opacity-60">
+                    {agent.id}
+                  </code>
+                </span>
                 {open && (
                   <span
                     data-workspace-open="true"

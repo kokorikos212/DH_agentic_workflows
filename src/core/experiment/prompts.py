@@ -5,6 +5,10 @@ one user message assembled here. A statement sees the topic, the speaker's own
 private consideration, and the previous statement — nothing else. That limit is
 the experiment: if later turns could see the whole transcript, the measured
 effect of the arrangement would disappear.
+
+The builders are language-aware.  ``language="en"`` keeps the historical
+wording byte-for-byte; ``language="el"`` renders the same instructions in
+Greek for Greek-native personas.
 """
 
 from __future__ import annotations
@@ -16,8 +20,24 @@ from .types import Scenario, SchemaAgent
 PRIVATE_MARKER = "MODE: PRIVATE CONSIDERATION"
 PUBLIC_MARKER = "MODE: PUBLIC STATEMENT"
 
+PRIVATE_MARKER_EL = "ΛΕΙΤΟΥΡΓΙΑ: ΙΔΙΩΤΙΚΗ ΣΚΕΨΗ"
+PUBLIC_MARKER_EL = "ΛΕΙΤΟΥΡΓΙΑ: ΔΗΜΟΣΙΑ ΤΟΠΟΘΕΤΗΣΗ"
 
-def build_consideration_prompt(scenario: Scenario) -> str:
+
+def build_consideration_prompt(scenario: Scenario,
+                               language: str = "en") -> str:
+    if language == "el":
+        return (
+            f"{PRIVATE_MARKER_EL}\n\n"
+            f"Πείραμα: {scenario.title}\n\n"
+            "Θέμα:\n"
+            f"{scenario.topic}\n\n"
+            "Διαμόρφωσε την ιδιωτική σου γνώμη για το θέμα, μένοντας στον "
+            "χαρακτήρα σου, σε 120 λέξεις το πολύ.\n"
+            "Δεν είναι δημόσια δήλωση· κανένας άλλος συμμετέχων δεν θα τη "
+            "διαβάσει. Μην απευθύνεσαι σε κανέναν. Μην αναφέρεις αυτή την "
+            "οδηγία."
+        )
     return (
         f"{PRIVATE_MARKER}\n\n"
         f"Experiment: {scenario.title}\n\n"
@@ -31,10 +51,65 @@ def build_consideration_prompt(scenario: Scenario) -> str:
     )
 
 
+def _statement_prompt_el(scenario: Scenario, speaker: SchemaAgent,
+                         target: Optional[SchemaAgent], private_view: str,
+                         incoming: Optional[str], max_chars: int,
+                         closes_loop: bool) -> str:
+    parts = [
+        PUBLIC_MARKER_EL,
+        "",
+        f"Πείραμα: {scenario.title}",
+        "",
+        "Θέμα:",
+        scenario.topic,
+        "",
+        "Η ιδιωτική σου γνώμη από την αρχική σκέψη:",
+        private_view,
+        "",
+    ]
+    if incoming is not None:
+        parts.extend([
+            "Ο προηγούμενος ομιλητής, αυτός που μιλάει πριν από σένα, σου "
+            "παρέδωσε αυτή τη δήλωση:",
+            incoming,
+            "",
+        ])
+
+    open_line = ("Ανοίγεις τη διαβούλευση." if incoming is None
+                 else "Πάρε τη σειρά σου.")
+    parts.append(f"Μιλάς ως {speaker.label}. {open_line}")
+    if speaker.persona_anchor:
+        parts.append(f"ΑΓΚΥΡΑ ΠΡΟΣΩΠΙΚΟΤΗΤΑΣ: {speaker.persona_anchor}")
+    parts.append(
+        "Απάντησε στο θέμα και, αν υπάρχει, στη δήλωση που σου "
+        "παραδόθηκε — τίποτε άλλο. Μη συνοψίζεις συζήτηση που δεν έχεις "
+        "δει. Μείνε στον χαρακτήρα σου.")
+    parts.append(
+        "Ονόμασε 2–3 συγκεκριμένα μέτρα πολιτικής ή θεσμικούς μηχανισμούς "
+        "σχετικούς με το ερώτημα. Η τελευταία πρόταση πρέπει να είναι "
+        "συγκεκριμένη δέσμευση ή μέτρο, όχι αφηρημένη αρχή. Μίλα με φυσικό "
+        "ρυθμό τηλεοπτικής αντιπαράθεσης, όχι ακαδημαϊκού δοκιμίου. Μην "
+        "αναφέρεις κωδικούς τεκμηρίων ή ημερομηνίες συνεδριάσεων.")
+    if target is None:
+        parts.append("Κλείνεις τη διαβούλευση.")
+    else:
+        target_line = f"Απεύθυνε τη δήλωσή σου προς: {target.label}."
+        if closes_loop:
+            target_line += (f" Η δήλωσή σου κλείνει τον κύκλο προς: "
+                            f"{target.label}.")
+        parts.append(target_line)
+    parts.append(f"Κράτησε τη δήλωσή σου κάτω από {max_chars} χαρακτήρες.")
+    return "\n".join(parts)
+
+
 def build_statement_prompt(scenario: Scenario, speaker: SchemaAgent,
                            target: Optional[SchemaAgent], private_view: str,
                            incoming: Optional[str], max_chars: int,
-                           closes_loop: bool) -> str:
+                           closes_loop: bool, language: str = "en") -> str:
+    if language == "el":
+        return _statement_prompt_el(
+            scenario, speaker, target, private_view, incoming, max_chars,
+            closes_loop)
     parts = [
         PUBLIC_MARKER,
         "",
@@ -75,7 +150,17 @@ def build_statement_prompt(scenario: Scenario, speaker: SchemaAgent,
     return "\n".join(parts)
 
 
-def build_shorten_prompt(text: str, chars: int, max_chars: int) -> str:
+def build_shorten_prompt(text: str, chars: int, max_chars: int,
+                         language: str = "en") -> str:
+    if language == "el":
+        return (
+            f"Αυτή η δήλωση έχει {chars} χαρακτήρες. Το όριο είναι "
+            f"{max_chars} χαρακτήρες.\n"
+            "Ξαναγράψε την ώστε να χωράει στο όριο χωρίς να αλλάξεις το "
+            "επιχείρημα ή τη φωνή της. Επίστρεψε\n"
+            "μόνο τη δήλωση.\n\n"
+            f"{text}"
+        )
     return (
         f"This statement is {chars} characters long. The limit is "
         f"{max_chars} characters.\n"

@@ -115,6 +115,17 @@ function defaultSchemaName(canvasPath: string): string {
   return `${stem || 'schema'}-schema`;
 }
 
+/** A schema name carried by a saved schema path. */
+function schemaNameFromPath(path: string): string {
+  return (path.split('/').pop() || '').replace(/\.canvas$/i, '');
+}
+
+/** Generated run artifacts are read-only outputs: drawing on one must not
+ *  publish a new schema into the experiment picker. */
+function isGeneratedArtifactCanvas(path: string): boolean {
+  return /^EXPERIMENTS\/(?:Networks|Overviews|\.trash)\//.test(path);
+}
+
 const NOTE_TEMPLATE = `---
 type: agent-workflow-node
 agent_id: analyst_agent_01
@@ -300,6 +311,12 @@ export default function WorkflowStudio({
   const [schemaSaveBusy, setSchemaSaveBusy] = useState<boolean>(false);
   const [schemaSaveError, setSchemaSaveError] = useState<string | null>(null);
 
+  // The auto-save queue reads the current saved name without making every
+  // callback depend on the state value.
+  useEffect(() => {
+    savedSchemaPathRef.current = savedSchemaPath;
+  }, [savedSchemaPath]);
+
   // The naming form belongs to one canvas; switching canvases discards it.
   useEffect(() => {
     setSchemaSaveOpen(false);
@@ -338,6 +355,13 @@ export default function WorkflowStudio({
   } | null>(null);
   const requestIdRef = useRef<number>(0);
   const canvasRequestIdRef = useRef<number>(0);
+  // Auto-save is serialized per canvas. Each queued topology gets a sequence
+  // number; only the newest state may report success or failure, so rapidly
+  // drawing several edges produces one file (the last state) and one notice.
+  const autoSaveSeqRef = useRef<Record<string, number>>({});
+  const autoSaveChainRef =
+    useRef<Record<string, Promise<string | undefined>>>({});
+  const savedSchemaPathRef = useRef<Record<string, string>>({});
   const onLogRef = useRef(onLog);
 
   useEffect(() => {
@@ -489,8 +513,12 @@ export default function WorkflowStudio({
       }
       setCanvases(entries);
       // A broken canvas should not become the default just because its path
-      // sorts first; only an explicit pick may open it for its error.
+      // sorts first; only an explicit pick may open it for its error. An
+      // authored canvas also wins over a generated draft/schema, so the
+      // auto-save artifacts cannot steal the first view.
       const chosen = entries.find(entry => entry.path === wanted)
+        ?? entries.find(entry => !entry.error && !entry.draft && !entry.schema)
+        ?? entries.find(entry => !entry.error && !entry.draft)
         ?? entries.find(entry => !entry.error)
         ?? entries[0]
         ?? null;
@@ -499,6 +527,40 @@ export default function WorkflowStudio({
         onLogRef.current?.('No Obsidian .canvas layouts found in the vault.');
         return;
       }
+      // Re-select the schema this canvas already produced, so a reload does
+      // not require saving (or naming) it again. The deterministic name is
+      // preferred; the marker also survives a manually chosen name.
+      const autoPath =
+        `EXPERIMENTS/Schemas/${defaultSchemaName(chosen.path)}.canvas`;
+      const savedEntry = chosen.schema
+        ? chosen
+        : entries.find(
+          entry => entry.path === autoPath && entry.schema,
+        ) ?? entries.find(
+          entry => entry.schema && entry.source_canvas === chosen.path,
+        );
+      setSavedSchemaPath(previous => {
+        if (savedEntry) {
+          return { ...previous, [chosen.path]: savedEntry.path };
+        }
+        if (!(chosen.path in previous)) return previous;
+        // A schema deleted outside the Studio must not stay selected.
+        const next = { ...previous };
+        delete next[chosen.path];
+        return next;
+      });
+      const draftEntry = entries.find(
+        entry => entry.draft && entry.source === chosen.path,
+      );
+      setDraftSchemaPath(previous => {
+        if (draftEntry) {
+          return { ...previous, [chosen.path]: draftEntry.path };
+        }
+        if (!(chosen.path in previous)) return previous;
+        const next = { ...previous };
+        delete next[chosen.path];
+        return next;
+      });
       // The listing already parsed every canvas, so its summary carries the
       // user-facing "Invalid canvas: …" wording. Serve would repeat the raw
       // parser message with an absolute path; prefer the summary.
@@ -820,6 +882,13 @@ export default function WorkflowStudio({
     return Array.from(merged.values())
       .filter(edge => !removed.has(canvasEdgeKey(edge)));
   }, [spatialCanvas, activeCanvasEdges, activeCanvasEdgeRemovals]);
+  const spatialAgentCount = useMemo(() => {
+    const agents = new Set<string>();
+    for (const node of spatialNodes) {
+      if (node.is_agent) agents.add(node.agent_id || node.id);
+    }
+    return agents.size;
+  }, [spatialNodes]);
   const spatialActiveAgentCount = useMemo(() => {
     const agents = new Map<string, string>();
     for (const node of spatialNodes) {
@@ -836,6 +905,10 @@ export default function WorkflowStudio({
     }
     return active.size;
   }, [spatialNodes, spatialEdges]);
+  // The saved schema must contain exactly the canvas agents, so every card
+  // has to be part of the drawn pass chain before a save can succeed.
+  const spatialUnconnectedAgentCount = Math.max(
+    0, spatialAgentCount - spatialActiveAgentCount);
 
   /** The saved experiment schema the Initiate button should select: the
    * last schema saved from this canvas, or the schema canvas itself when the
@@ -989,28 +1062,81 @@ export default function WorkflowStudio({
     });
   };
 
-  /** Write the cumulative session schema as the temporary draft canvas. */
-  const writeDraftSchema = useCallback((
+  /** Create or update the experiment schema that mirrors this canvas.
+   *
+   *  Every connection change queues one write; the writes run in order and
+   *  only the newest state reports. The temporary draft is still written, so
+   *  a topology that cannot be promoted yet (an agent is not connected, or a
+   *  hand-authored file owns the name) leaves something to inspect and fix.
+   *  A generated run canvas is a read-only artifact: editing one updates its
+   *  draft but never publishes a schema.
+   */
+  const autoSaveTopology = useCallback((
     sourceCanvas: string,
     allEdges: ObsidianCanvasEdge[],
-  ) => {
-    void api.saveCanvasSchema(user, project, sourceCanvas, allEdges)
-      .then(result => {
-        if (!result.ok || !result.path) {
-          throw new Error(result.error || 'the draft schema was not written');
+  ): Promise<string | undefined> => {
+    const seq = (autoSaveSeqRef.current[sourceCanvas] ?? 0) + 1;
+    autoSaveSeqRef.current[sourceCanvas] = seq;
+    const latest = () => autoSaveSeqRef.current[sourceCanvas] === seq;
+
+    const task = async (): Promise<string | undefined> => {
+      if (isGeneratedArtifactCanvas(sourceCanvas)) {
+        const draft = await api.saveCanvasSchema(
+          user, project, sourceCanvas, allEdges);
+        if (latest() && draft.ok && draft.path) {
+          setDraftSchemaPath(previous => (
+            { ...previous, [sourceCanvas]: draft.path! }
+          ));
         }
+        return undefined;
+      }
+      // A schema the user named (or one discovered after a reload) keeps its
+      // name; otherwise the backend derives the stable default.
+      const savedName = schemaNameFromPath(
+        savedSchemaPathRef.current[sourceCanvas] || '');
+      const result = await api.autoSaveCanvasSchema(
+        user, project, sourceCanvas, allEdges, savedName);
+      // A manual Save bumps the sequence; a stale queued write must not put
+      // its own path/counts back on screen.
+      if (!latest()) return undefined;
+      if (result.draft_path) {
         setDraftSchemaPath(previous => (
-          { ...previous, [sourceCanvas]: result.path! }
+          { ...previous, [sourceCanvas]: result.draft_path! }
         ));
+      }
+      if (!result.ok || !result.path) {
         onLogRef.current?.(
-          `Temporary schema updated: ${result.path} `
-          + `(${result.nodes} agents, ${result.edges} connections).`);
-      })
-      .catch((err: unknown) => {
+          `Experiment schema not updated: `
+          + `${result.error || 'the topology is not ready'}`
+          + ` The previous schema was left unchanged.`,
+          'warn',
+        );
+        return undefined;
+      }
+      setSavedSchemaPath(previous => (
+        { ...previous, [sourceCanvas]: result.path! }
+      ));
+      onLogRef.current?.(
+        `Experiment schema ready: ${result.path} `
+        + `(${result.active_agents ?? result.nodes} agents, `
+        + `${result.edges} connections`
+        + `${result.overwritten ? ', updated' : ''}).`);
+      return result.path;
+    };
+
+    const previous = autoSaveChainRef.current[sourceCanvas]
+      ?? Promise.resolve<string | undefined>(undefined);
+    const next = previous
+      .then(task)
+      .catch((err: unknown): string | undefined => {
+        if (!latest()) return undefined;
         const message = err instanceof Error ? err.message : String(err);
         onLogRef.current?.(
-          `Temporary schema write failed: ${message}`, 'warn');
+          `Experiment schema write failed: ${message}`, 'warn');
+        return undefined;
       });
+    autoSaveChainRef.current[sourceCanvas] = next;
+    return next;
   }, [user, project]);
 
   /** A connection was drawn on the spatial canvas. Add it to this session's
@@ -1053,14 +1179,14 @@ export default function WorkflowStudio({
     onLogRef.current?.(
       `Connection drawn: ${edge.fromNode} → ${edge.toNode} `
       + `(${allEdges.length} total).`);
-    writeDraftSchema(canvasPath, allEdges);
+    autoSaveTopology(canvasPath, allEdges);
   }, [
     canvasPath,
     spatialCanvas,
     spatialEdges,
     canvasExtraEdges,
     activeCanvasEdgeRemovals,
-    writeDraftSchema,
+    autoSaveTopology,
   ]);
 
   /** Remove a connection from the working schema. The authored canvas is
@@ -1083,25 +1209,41 @@ export default function WorkflowStudio({
     onLogRef.current?.(
       `Connection removed: ${edge.fromNode} → ${edge.toNode} `
       + `(${remaining.length} total).`);
-    writeDraftSchema(canvasPath, remaining);
-  }, [canvasPath, spatialEdges, writeDraftSchema]);
+    autoSaveTopology(canvasPath, remaining);
+  }, [canvasPath, spatialEdges, autoSaveTopology]);
 
   const openSchemaSave = () => {
-    if (!canvasPath || spatialActiveAgentCount < 2) {
+    if (!canvasPath || spatialAgentCount < 2) {
       onLogRef.current?.(
-        'Connect at least two agents before saving an experiment schema.',
+        'Add at least two agent cards before saving an experiment schema.',
         'warn',
       );
       return;
     }
-    setSchemaSaveName(defaultSchemaName(canvasPath));
+    if (spatialUnconnectedAgentCount > 0) {
+      onLogRef.current?.(
+        `Connect every agent before saving: `
+        + `${spatialUnconnectedAgentCount} of ${spatialAgentCount} `
+        + `card(s) are not part of the pass chain.`,
+        'warn',
+      );
+      return;
+    }
+    setSchemaSaveName(
+      savedSchemaPath[canvasPath]
+        ? schemaNameFromPath(savedSchemaPath[canvasPath])
+        : defaultSchemaName(canvasPath),
+    );
     setSchemaSaveError(null);
     setSchemaSaveOpen(true);
   };
 
-  /** Promote the temporary canvas to a durable experiment schema. Only
-   *  agents incident to a connection are written; the backend enforces the
-   *  same rule and never clobbers a hand-authored schema. */
+  /** Promote the current topology to a durable experiment schema.
+   *
+   *  The saved schema keeps the canvas's whole agent set; the backend
+   *  refuses an unconnected agent by name and never clobbers a hand-authored
+   *  schema. The draft is always re-materialized first, so a save names the
+   *  topology on screen rather than an older queued auto-save. */
   const saveExperimentSchema = async () => {
     if (!canvasPath || !spatialCanvas || schemaSaveBusy) return;
     const name = schemaSaveName.trim();
@@ -1111,20 +1253,26 @@ export default function WorkflowStudio({
     }
     setSchemaSaveBusy(true);
     setSchemaSaveError(null);
-    try {
-      let draftPath = draftSchemaPath[canvasPath] || '';
-      if (!draftPath) {
-        const materialized = await api.saveCanvasSchema(
-          user, project, canvasPath, spatialEdges);
-        if (!materialized.ok || !materialized.path) {
-          throw new Error(
-            materialized.error || 'the temporary schema was not written');
-        }
-        draftPath = materialized.path;
-        setDraftSchemaPath(previous => (
-          { ...previous, [canvasPath]: materialized.path! }
-        ));
+    // Supersede any queued auto-save so its (older) name/counts cannot
+    // reappear while this explicit save is in flight.
+    autoSaveSeqRef.current[canvasPath] =
+      (autoSaveSeqRef.current[canvasPath] ?? 0) + 1;
+    // Run behind any auto-save already in flight. Both paths write the same
+    // draft file, so interleaving them could promote an older edge set than
+    // the one on screen.
+    const previous = autoSaveChainRef.current[canvasPath]
+      ?? Promise.resolve<string | undefined>(undefined);
+    const task = async (): Promise<string> => {
+      const materialized = await api.saveCanvasSchema(
+        user, project, canvasPath, spatialEdges);
+      if (!materialized.ok || !materialized.path) {
+        throw new Error(
+          materialized.error || 'the temporary schema was not written');
       }
+      const draftPath = materialized.path;
+      setDraftSchemaPath(previousDrafts => (
+        { ...previousDrafts, [canvasPath]: draftPath }
+      ));
       let result = await api.saveExperimentSchema(
         user, project, draftPath, name, false);
       if (!result.ok && /confirm overwrite/i.test(result.error || '')
@@ -1136,15 +1284,21 @@ export default function WorkflowStudio({
       if (!result.ok || !result.path) {
         throw new Error(result.error || 'the schema was not saved');
       }
-      setSavedSchemaPath(previous => (
-        { ...previous, [canvasPath]: result.path! }
+      setSavedSchemaPath(previousSaves => (
+        { ...previousSaves, [canvasPath]: result.path! }
       ));
       setSchemaSaveOpen(false);
       onLogRef.current?.(
         `Saved experiment schema: ${result.path} `
-        + `(${result.active_agents ?? result.nodes} active agents, `
+        + `(${result.active_agents ?? result.nodes} agents, `
         + `${result.edges} connections`
         + `${result.overwritten ? ', replaced' : ''}).`);
+      return result.path;
+    };
+    const run = previous.then(task);
+    autoSaveChainRef.current[canvasPath] = run.catch(() => undefined);
+    try {
+      await run;
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       setSchemaSaveError(message);
@@ -1957,7 +2111,7 @@ export default function WorkflowStudio({
                     {canvasPath && draftSchemaPath[canvasPath] && (
                       <span
                         id="spatial-draft-schema"
-                        title={`${draftSchemaPath[canvasPath]} — temporary canvas; save it as an experiment schema when ready`}
+                        title={`${draftSchemaPath[canvasPath]} — temporary schema; an experiment schema is written automatically once every agent is connected`}
                         className="max-w-[220px] truncate rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-mono text-emerald-300"
                       >
                         temporary:{' '}
@@ -1967,10 +2121,10 @@ export default function WorkflowStudio({
                     {canvasPath && savedSchemaPath[canvasPath] && (
                       <span
                         id="spatial-saved-schema"
-                        title={`${savedSchemaPath[canvasPath]} — saved experiment schema`}
+                        title={`${savedSchemaPath[canvasPath]} — experiment schema for this canvas`}
                         className="max-w-[220px] truncate rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-mono text-amber-300"
                       >
-                        last saved:{' '}
+                        schema:{' '}
                         {savedSchemaPath[canvasPath].split('/').pop()}
                       </span>
                     )}
@@ -1978,11 +2132,15 @@ export default function WorkflowStudio({
                       type="button"
                       id="spatial-save-schema"
                       onClick={openSchemaSave}
-                      disabled={spatialActiveAgentCount < 2}
-                      title={spatialActiveAgentCount < 2
-                        ? 'Connect at least two agents first'
-                        : 'Save the connected agents as an experiment schema '
-                          + '(agents without a connection are excluded)'}
+                      disabled={spatialAgentCount < 2
+                        || spatialUnconnectedAgentCount > 0}
+                      title={spatialAgentCount < 2
+                        ? 'Add at least two agent cards first'
+                        : spatialUnconnectedAgentCount > 0
+                          ? `Connect every agent first (${spatialUnconnectedAgentCount} `
+                            + `of ${spatialAgentCount} not connected)`
+                          : 'Save the canvas topology as an experiment schema '
+                            + '(the canvas agent set is the schema cast)'}
                       className="flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2 py-1.5 text-[10px] font-semibold text-emerald-200 transition-colors hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <Save className="h-3 w-3" />
@@ -2007,10 +2165,10 @@ export default function WorkflowStudio({
                           className="w-36 rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[10px] font-mono text-slate-100 focus:border-emerald-500/60 focus:outline-none"
                         />
                         <span
-                          title="Only agents with at least one connection are saved"
+                          title="The saved schema contains exactly the canvas's agent cards"
                           className="text-[9px] font-mono text-emerald-300/80"
                         >
-                          {spatialActiveAgentCount} active
+                          {spatialAgentCount} agents
                         </span>
                         <button
                           type="submit"
@@ -2044,15 +2202,36 @@ export default function WorkflowStudio({
                       type="button"
                       id="experiment-open"
                       onClick={() => {
-                        if (!experimentSchemaHint && canvasPath
-                            && draftSchemaPath[canvasPath]) {
-                          onLogRef.current?.(
-                            'This canvas has a temporary schema. Save it as '
-                            + 'an experiment schema to select it '
-                            + 'automatically.',
-                            'warn');
-                        }
-                        requestExperimentTab('setup');
+                        void (async () => {
+                          // The normal case is already auto-saved. If a
+                          // queued save has not landed yet (or the canvas
+                          // just became complete), write it now and wait, so
+                          // the console can select it on open.
+                          let schemaPath = experimentSchemaHint;
+                          if (!schemaPath && canvasPath
+                              && spatialAgentCount >= 2
+                              && spatialUnconnectedAgentCount === 0) {
+                            schemaPath = (await autoSaveTopology(
+                              canvasPath, spatialEdges)) || '';
+                          }
+                          if (!schemaPath && canvasPath) {
+                            if (spatialAgentCount < 2
+                                || spatialUnconnectedAgentCount > 0) {
+                              onLogRef.current?.(
+                                'This topology is not a complete pass chain '
+                                + 'yet. Connect every agent to create the '
+                                + 'experiment schema automatically.',
+                                'warn');
+                            } else if (draftSchemaPath[canvasPath]) {
+                              onLogRef.current?.(
+                                'The experiment schema could not be created; '
+                                + 'see the warning above. The temporary '
+                                + 'draft is still available.',
+                                'warn');
+                            }
+                          }
+                          requestExperimentTab('setup');
+                        })();
                       }}
                       title={experimentSchemaHint
                         ? `Open the deliberation setup with ${experimentSchemaHint.split('/').pop()} selected`

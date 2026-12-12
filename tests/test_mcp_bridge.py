@@ -76,6 +76,9 @@ def test_sync_bridge_discovers_and_reads(workspace):
             "inspect_speech_nlp", "analyze_query_slice_nlp",
             "compare_speakers_nlp", "search_persona_memory",
             "create_or_select_researcher_workspace",
+            "inspect_telemetry_logs", "write_telemetry_note",
+            "check_log_retention_status", "delete_telemetry_runs",
+            "compress_old_telemetry_runs",
         }
         assert bridge.handles("read_project_file") is True
         assert bridge.handles("no_such_tool") is False

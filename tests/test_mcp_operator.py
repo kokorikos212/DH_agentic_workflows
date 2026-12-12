@@ -58,6 +58,11 @@ def test_server_name_and_tools_registered():
         "compare_speakers_nlp",
         "search_persona_memory",
         "create_or_select_researcher_workspace",
+        "inspect_telemetry_logs",
+        "write_telemetry_note",
+        "check_log_retention_status",
+        "delete_telemetry_runs",
+        "compress_old_telemetry_runs",
     }
     assert all(tool.description for tool in tools.values())
 

@@ -409,6 +409,7 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
     call the bound ``search_persona_memory`` tool for more. Every search,
     automatic or tool, lands in ``final["memory"]`` in order.
     """
+    started = time.monotonic()
     from src.config import resolve_project_dir
 
     from ..rag.schemas import RetrievalContext
@@ -861,12 +862,38 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
                     "reply": peer_result.text,
                 }))
 
+        from .language import strip_chunk_ids
+
+        reply_text = strip_chunk_ids("".join(parts))
+        try:
+            from ..telemetry import log_agent_turn
+
+            log_agent_turn(
+                agent_id=caller.agent_id,
+                status="completed",
+                model=model,
+                history_turns=len(history or []),
+                iterations=1,
+                tool_calls=[{
+                    "tool": MEMORY_TOOL_NAME,
+                    "arguments": str(item.get("query") or "")[:200],
+                    "status": "done",
+                    "elapsed_ms": item.get("elapsed_ms", 0),
+                } for item in memory_traces],
+                chars=len(reply_text),
+                grounding={},
+                elapsed_ms=round((time.monotonic() - started) * 1000, 1),
+                user_id=user_id,
+                project_id=project_id,
+            )
+        except Exception:  # noqa: BLE001 — telemetry must not break the turn
+            logger.debug("could not persist canvas agent turn", exc_info=True)
         yield _envelope({
             "type": "final",
             "ok": True,
             "agent_id": caller.agent_id,
             "model": model,
-            "reply": "".join(parts),
+            "reply": reply_text,
             "rag": trace,
             "memory": memory_traces,
         })

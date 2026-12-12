@@ -1,11 +1,13 @@
-"""Agent-to-agent messages inside a persona chat turn.
+"""Agent-to-agent private messages inside a chat turn.
 
-An agent can ask another ``agent-workflow-node`` in the same vault for its
-view. The exchange is one tool call in the caller's turn: the peer receives a
-self-contained message, answers from its own note with its own model and
-temperature, and that reply becomes the caller's tool result. The peer is
-deliberately not given tools of its own, so a consultation cannot recurse
-into an unbounded conversation between agents.
+An agent can ask another persona in the same workspace for its view. The
+canvas persona chat uses the streaming branch inline; the platform agent
+(Chat-Gini and every specialist) calls :func:`send_peer_message` through the
+``send_message_to_agent`` registry tool. The exchange is one tool call in the
+caller's turn: the peer receives a self-contained message, answers from its
+own note with its own model and temperature, and that reply becomes the
+caller's tool result. The peer is deliberately not given tools of its own, so
+a consultation cannot recurse into an unbounded conversation between agents.
 
 Nothing here writes to the vault or calls a provider without the caller's
 client; routing is limited to agents the same project's vault already
@@ -18,7 +20,7 @@ import json
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence
 
-from ..vault.agents import VaultAgent
+from ..vault.agents import VaultAgent, load_agents
 
 #: The OpenAI-compatible function name the calling agent sees.
 TOOL_NAME = "send_message_to_agent"
@@ -55,6 +57,24 @@ class PeerReply:
 
     text: str
     memory: List[Dict[str, Any]]
+    #: Filled by :func:`send_peer_message` so a registry tool can name the
+    #: agent that answered without carrying the peer object into its result.
+    agent_id: str = ""
+    label: str = ""
+
+
+@dataclass(frozen=True)
+class PeerIdentity:
+    """Who a peer sees as the sender.
+
+    The canvas chat passes the caller's :class:`VaultAgent`; the platform
+    agent (``chat_gini`` and its specialists) is not a vault persona, so it
+    passes this small identity instead. :func:`peer_reply` only reads the two
+    fields, so both shapes work.
+    """
+
+    agent_id: str
+    label: str
 
 
 def build_peer_tool(peers: Sequence[VaultAgent]) -> dict[str, Any]:
@@ -142,7 +162,85 @@ def find_peer(peers: Sequence[VaultAgent],
     return next((peer for peer in peers if peer.agent_id == agent_id), None)
 
 
-def peer_prompt(sender: VaultAgent, message: str) -> str:
+def load_visible_agents(user_id: str, project_id: str) -> List[VaultAgent]:
+    """Every persona a platform chat can address in one project.
+
+    The project vault is parsed first and the user's canonical library is
+    overlaid, so a freshly ingested agent is messageable immediately — before
+    it is bound into the project's canvas — and a newly saved vault note is
+    visible on the very next turn. Nothing is cached: the roster is the
+    workspace as it exists now.
+
+    Raises :class:`PeerMessageError` when the project has no vault; the tool
+    layer turns that into an error result instead of a failed turn.
+    """
+    from src.config import resolve_project_dir  # Digital_Humanities
+
+    vault = (resolve_project_dir(user_id, project_id)
+             / "Verse" / "02.research_vault")
+    if not vault.is_dir():
+        raise PeerMessageError(f"Vault path '{vault}' not found.")
+    return load_agents(vault, user_id=user_id)
+
+
+def send_peer_message(*, user_id: str, project_id: str, sender_id: str,
+                      sender_label: str, agent_id: str, message: str,
+                      history: Optional[Sequence[Any]] = None) -> PeerReply:
+    """Ask one workspace peer for a private reply, end to end.
+
+    This is the registry-tool counterpart to the canvas chat's inline peer
+    branch: exact-id routing against the vault plus the canonical library,
+    the peer's own note/model/temperature and its own archive, and no caller
+    transcript. Every failure is a :class:`PeerMessageError` the tool reports
+    as a result, so a bad message never ends the caller's turn.
+    """
+    sender_id = str(sender_id or "").strip() or "talos_agent"
+    sender_label = str(sender_label or "").strip() or sender_id
+    target_id = str(agent_id or "").strip()
+    text = str(message or "").strip()
+    if not target_id:
+        raise PeerMessageError("A non-empty 'agent_id' is required.")
+    if not text:
+        raise PeerMessageError(
+            "The peer message must be a non-empty string.",
+            agent_id=target_id)
+    if len(text) > MAX_PEER_MESSAGE_CHARS:
+        raise PeerMessageError(
+            f"The peer message is too long ({len(text)} characters); "
+            f"keep it under {MAX_PEER_MESSAGE_CHARS}.",
+            agent_id=target_id)
+    if target_id == sender_id:
+        raise PeerMessageError(
+            "An agent cannot message itself.", agent_id=target_id)
+
+    peers = [
+        agent for agent in load_visible_agents(user_id, project_id)
+        if agent.agent_id != sender_id and agent.system_prompt.strip()
+    ]
+    peer = find_peer(peers, target_id)
+    if peer is None:
+        available = ", ".join(item.agent_id for item in peers[:30]) or "none"
+        if len(peers) > 30:
+            available += f" (and {len(peers) - 30} more)"
+        raise PeerMessageError(
+            f"Unknown agent '{target_id}'. Available agents: {available}.",
+            agent_id=target_id)
+
+    # The peer answers with its own model. Resolving the client here keeps a
+    # platform turn from borrowing the root agent's provider configuration.
+    from .persona_chat import resolve_chat_client
+
+    client, model = resolve_chat_client(user_id, peer.model)
+    reply = peer_reply(
+        client, peer=peer, model=model,
+        sender=PeerIdentity(sender_id, sender_label),
+        message=text, user_id=user_id, history=history)
+    return PeerReply(
+        text=reply.text, memory=reply.memory,
+        agent_id=peer.agent_id, label=peer.label)
+
+
+def peer_prompt(sender: Any, message: str) -> str:
     """The single user turn the peer receives.
 
     The peer gets no conversation history: a message from a colleague is a
@@ -174,7 +272,7 @@ def _peer_query(message: str, history: Optional[Sequence[Any]]) -> str:
 
 
 def peer_reply(client: Any, *, peer: VaultAgent, model: str,
-               sender: VaultAgent, message: str, user_id: str = "",
+               sender: Any, message: str, user_id: str = "",
                history: Optional[Sequence[Any]] = None) -> PeerReply:
     """Ask one peer for its reply, with the peer's own memory in its prompt.
 

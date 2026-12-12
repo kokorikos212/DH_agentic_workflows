@@ -178,6 +178,12 @@ export interface ObsidianCanvasSummary {
   error?: string;
   /** A generated temporary schema, not yet saved as an experiment. */
   draft?: boolean;
+  /** A generated and saved experiment schema. */
+  schema?: boolean;
+  /** For a draft: the vault canvas it was materialized from. */
+  source?: string;
+  /** For a saved schema: the vault canvas whose topology created it. */
+  source_canvas?: string;
 }
 
 export type ObsidianCanvasSide = 'top' | 'right' | 'bottom' | 'left';
@@ -240,10 +246,16 @@ export interface CanvasSchemaResponse {
 
 /** Result of promoting a temporary draft into an experiment schema. */
 export interface CanvasSchemaSaveResponse extends CanvasSchemaResponse {
-  /** Agent cards incident to at least one saved connection. */
+  /** Agent cards saved in the schema; now the canvas's whole agent set. */
   active_agents?: number;
   /** True when a previously generated schema was replaced. */
   overwritten?: boolean;
+}
+
+/** Result of materializing and promoting a canvas topology in one call. */
+export interface CanvasSchemaAutoResponse extends CanvasSchemaSaveResponse {
+  /** The temporary draft, written even when promotion was refused. */
+  draft_path?: string;
 }
 
 export interface ObsidianCanvasResponse {
@@ -914,6 +926,14 @@ export interface MemoryChunkView {
 export interface MemorySearchTrace {
   via: 'automatic' | 'tool';
   query: string;
+  /** The query actually searched after a flow-control command (`continue`,
+   * `συνέχισε`…) inherited the previous substantive question. Equals
+   * `query` when nothing was inherited. Optional so traces saved before
+   * this field existed still parse. */
+  effective_query?: string;
+  /** True when `query` was a flow-control command and the search used an
+   * earlier substantive question instead. */
+  query_inherited?: boolean;
   used: boolean;
   /** True when a cross-encoder reranked this search's candidates. */
   reranked: boolean;
@@ -2929,6 +2949,44 @@ async function streamExperiment(
   return final;
 }
 
+/** One local telemetry boot directory, as returned by /api/telemetry/runs. */
+export interface TelemetryRunSummary {
+  run_id: string;
+  path: string;
+  pid: number;
+  started_at_iso: string;
+  age_days: number;
+  size_bytes: number;
+  event_counts: Record<string, number>;
+  closed: boolean;
+  live: boolean;
+  compressed_streams: string[];
+}
+
+/** The 50 MB / 20-day retention verdict and the dock's disk meter. */
+export interface TelemetryRetentionStatus {
+  logs_root: string;
+  active_run_id: string | null;
+  total_size_bytes: number;
+  total_size_mb: number;
+  threshold_bytes: number;
+  threshold_mb: number;
+  max_age_days: number;
+  expired_runs: TelemetryRunSummary[];
+  triggered: boolean;
+  message: string;
+}
+
+/** One compact line from a split telemetry stream. */
+export interface TelemetryEventRecord {
+  ts: string;
+  run_id: string;
+  subsystem: string;
+  event: string;
+  level: string;
+  data: Record<string, unknown>;
+}
+
 export const api = {
   synthesize: (text: string, userId: string, projectId: string,
                genre?: DiscourseGenre) =>
@@ -3023,12 +3081,36 @@ export const api = {
       edges,
     }),
 
+  /** Save a drawn topology as an experiment schema in one request.
+   *
+   *  The backend writes the temporary draft, then promotes it under
+   *  ``EXPERIMENTS/Schemas`` with a deterministic name (or the name passed
+   *  here). The saved schema keeps the canvas's whole agent set and must be
+   *  one connected pass chain; an unconnected agent is refused by name and
+   *  the draft path is still returned so the UI can show it. Repeating the
+   *  call updates the same generated schema in place. */
+  autoSaveCanvasSchema: (
+    userId: string,
+    projectId: string,
+    canvas: string,
+    edges: ObsidianCanvasEdge[],
+    name = ''
+  ) =>
+    post<CanvasSchemaAutoResponse>('/api/discourse/canvas-schema/auto', {
+      user_id: userId,
+      project_id: projectId,
+      canvas,
+      edges,
+      ...(name ? { name } : {}),
+    }),
+
   /** Promote a temporary draft to a durable experiment schema.
    *
-   *  The backend keeps only the active cast — agents incident to at least one
-   *  connection — under ``EXPERIMENTS/Schemas/<name>.canvas``. A generated
-   *  schema can be replaced with ``overwrite``; a hand-authored canvas with
-   *  the same name is never touched. */
+   *  The backend keeps the canvas's whole agent set under
+   *  ``EXPERIMENTS/Schemas/<name>.canvas`` and refuses an unconnected agent
+   *  rather than silently dropping it. A generated schema can be replaced
+   *  with ``overwrite``; a hand-authored canvas with the same name is never
+   *  touched. */
   saveExperimentSchema: (
     userId: string,
     projectId: string,
@@ -3991,4 +4073,70 @@ export const api = {
       divergence?: { jsd?: number; chi2_p_value?: number; cosine_similarity?: number; [k: string]: unknown };
       log_odds?: { columns: string[]; rows: (string | number)[][] };
     }>('/api/divergence', { text_a: textA, text_b: textB }),
+
+  /** Local per-boot telemetry runs + the retention verdict. */
+  telemetryRuns: () =>
+    apiFetch('/api/telemetry/runs').then(r => r.json()) as Promise<{
+      ok: boolean;
+      error?: string;
+      active_run_id?: string | null;
+      runs: TelemetryRunSummary[];
+      retention?: TelemetryRetentionStatus;
+    }>,
+
+  /** Newest-first events for one run and subsystem (or all). */
+  telemetryEvents: (runId: string, subsystem: string, limit = 200,
+                    query = '') => {
+    const params = new URLSearchParams({
+      run_id: runId,
+      subsystem,
+      limit: String(limit),
+      query,
+    });
+    return apiFetch(`/api/telemetry/events?${params}`).then(r => r.json()) as Promise<{
+      ok: boolean;
+      error?: string;
+      run_id?: string | null;
+      events: TelemetryEventRecord[];
+    }>;
+  },
+
+  /** Append a research note/tag row to the active run. */
+  telemetryNote: (note: string, tags: string[] = []) =>
+    post<{ ok: boolean; error?: string; record?: TelemetryEventRecord }>(
+      '/api/telemetry/notes', { note, tags }),
+
+  /** Delete explicitly named runs (the UI asks for confirmation first). */
+  telemetryDelete: (runIds: string[]) =>
+    post<{
+      ok: boolean;
+      error?: string;
+      deleted?: string[];
+      errors?: Record<string, string>;
+      freed_bytes?: number;
+    }>('/api/telemetry/delete', { run_ids: runIds }),
+
+  /** Delete every run older than 20 days (only after a confirmed alert). */
+  telemetryDeleteExpired: () =>
+    post<{
+      ok: boolean;
+      error?: string;
+      deleted?: string[];
+      errors?: Record<string, string>;
+      freed_bytes?: number;
+    }>('/api/telemetry/delete', { all_expired: true }),
+
+  /** Gzip closed runs to reclaim disk space. */
+  telemetryCompress: (minAgeDays = 7) =>
+    post<{
+      ok: boolean;
+      error?: string;
+      compressed?: string[];
+      errors?: Record<string, string>;
+      saved_bytes?: number;
+    }>('/api/telemetry/compress', { min_age_days: minAgeDays }),
+
+  /** Download URL for one run/stream as JSON Lines. */
+  telemetryExportUrl: (runId: string, subsystem: string) =>
+    apiUrl(`/api/telemetry/export?run_id=${encodeURIComponent(runId)}&subsystem=${encodeURIComponent(subsystem)}`),
 };

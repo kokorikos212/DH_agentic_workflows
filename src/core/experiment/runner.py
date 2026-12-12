@@ -13,11 +13,17 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
 
+from ..agent.language import (
+    foreign_script_words,
+    resolve_prompt_language,
+    retry_seed,
+    strip_chunk_ids,
+)
 from ..vault.canvas_parser import CanvasParseError
 from .logbook import CallMetrics, Logbook, log_path
 from .overview import write_overview
@@ -38,6 +44,23 @@ from .types import (
 from .vault import prepare_plan, vault_root
 
 logger = logging.getLogger("talos.core.experiment.runner")
+
+#: Qwen3.6's tokenizer splits Greek inflectional suffixes aggressively.  A
+#: 1.12 penalty (tuned for English network diffusion) pushes the sampler away
+#: from legitimate recurring Greek endings and toward foreign synonyms.  1.06
+#: keeps repetition in check without distorting the morphology.
+GREEK_REPETITION_PENALTY = 1.06
+
+
+def _persist_experiment(event: str, data: Dict[str, Any],
+                        *, level: str = "info") -> None:
+    """Write one experiment event without ever failing the run."""
+    try:
+        from ..telemetry import log_experiment
+
+        log_experiment(event, data, level=level)
+    except Exception:  # noqa: BLE001 — telemetry must not break a lap
+        logger.debug("could not persist experiment telemetry", exc_info=True)
 
 
 class _Cancelled(Exception):
@@ -116,6 +139,10 @@ class _CallResult:
     completion_tokens: Optional[int]
     total_tokens: Optional[int]
     error: Optional[str]
+    #: Provider calls made for this text (2 when a bleed retry ran).
+    attempts: int = 1
+    #: Foreign lowercase Latin words left in the accepted text.
+    bleed: Tuple[str, ...] = ()
 
 
 def _elapsed_ms(clock, started: float) -> int:
@@ -123,13 +150,22 @@ def _elapsed_ms(clock, started: float) -> int:
 
 
 def _complete(client, model: str, system_prompt: str, prompt: str,
-              temperature: Optional[float], clock) -> _CallResult:
+              temperature: Optional[float], clock, *,
+              language: str = "en",
+              seed: Optional[int] = None) -> _CallResult:
     messages = [{"role": "system", "content": system_prompt},
                 {"role": "user", "content": prompt}]
     kwargs: Dict[str, Any] = {"model": model, "messages": messages,
                               "stream": False}
     if temperature is not None:
         kwargs["temperature"] = temperature
+    if seed is not None:
+        kwargs["seed"] = int(seed)
+    if language == "el" and "qwen3.6" in str(model).casefold():
+        # Sent through extra_body for vLLM; provider profile defaults are
+        # merged underneath by the client wrapper.
+        kwargs["extra_body"] = {
+            "repetition_penalty": GREEK_REPETITION_PENALTY}
     started = clock()
     try:
         response = client.chat.completions.create(**kwargs)
@@ -143,6 +179,38 @@ def _complete(client, model: str, system_prompt: str, prompt: str,
         getattr(usage, "prompt_tokens", None),
         getattr(usage, "completion_tokens", None),
         getattr(usage, "total_tokens", None), None)
+
+
+def _complete_guarded(client, model: str, system_prompt: str, prompt: str,
+                      temperature: Optional[float], clock, *,
+                      language: str, seed: Optional[int]) -> _CallResult:
+    """One call, plus one deterministic retry if Greek text bleeds Latin.
+
+    The retry uses ``seed + 1`` as the specification requires and is recorded
+    in ``attempts``.  A retry that fails or still bleeds never fails the run:
+    the better available text is returned with the remaining bleed words in
+    the result for telemetry.
+    """
+    first = _complete(client, model, system_prompt, prompt, temperature,
+                      clock, language=language, seed=seed)
+    if not first.ok or language != "el" or not first.text:
+        return first
+    bleed = foreign_script_words(first.text)
+    if not bleed:
+        return first
+    retry = _complete(client, model, system_prompt, prompt, temperature,
+                      clock, language=language,
+                      seed=retry_seed(seed, 1))
+    if not retry.ok or not retry.text:
+        return replace(first, bleed=bleed)
+    retry_bleed = foreign_script_words(retry.text)
+    if len(retry_bleed) > len(bleed):
+        return replace(first, attempts=2, bleed=bleed)
+    if retry_bleed:
+        logger.warning(
+            "[experiment] Greek bleed survived one retry: %s",
+            ", ".join(retry_bleed[:8]))
+    return replace(retry, attempts=2, bleed=retry_bleed)
 
 
 def _truncate(text: str, max_chars: int) -> str:
@@ -304,12 +372,28 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
         vault = vault_root(user_id, project_id)
         overview_file = write_overview(vault, plan)
         log_file = log_path(vault, plan.scenario, plan.schema, run_id)
+        # One language for the lap's scaffolding. The RAG wrapper detects per
+        # persona; the prompt builders are run-level because a schema casts
+        # one language family.
+        language = resolve_prompt_language(
+            plan.cast[0].system_prompt if plan.cast else "")
     except Exception as exc:  # noqa: BLE001 — preflight refuses, writes nothing
+        _persist_experiment("experiment_failed", {
+            "run_id": run_id, "user_id": user_id,
+            "project_id": project_id, "scenario": scenario,
+            "schema": schema, "phase": "preflight", "error": str(exc),
+        }, level="error")
         yield {"type": "final", "ok": False, "status": STATUS_FAILED,
                "turns_completed": 0, "error": str(exc)}
         return
 
     if not active.acquire_log(log_file, run_id):
+        _persist_experiment("experiment_failed", {
+            "run_id": run_id, "user_id": user_id,
+            "project_id": project_id, "scenario": scenario,
+            "schema": schema, "phase": "lock",
+            "error": "an experiment is already writing this log",
+        }, level="error")
         yield {"type": "final", "ok": False, "status": STATUS_FAILED,
                "turns_completed": 0, "error": (
                    "an experiment is already writing this log")}
@@ -321,6 +405,19 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
     private_views: Dict[str, str] = {}
     started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     provider_meta = _provider_metadata(user_id)
+    _persist_experiment("experiment_start", {
+        "run_id": run_id,
+        "user_id": user_id,
+        "project_id": project_id,
+        "scenario": plan.scenario.title,
+        "schema": plan.schema.name,
+        "cast_size": len(plan.cast),
+        "max_chars": plan.max_chars,
+        "language": language,
+        "closed_loop": plan.closed_loop,
+        "provider": provider_meta,
+        "started_at": started_at,
+    })
 
     try:
         book, begin_chunk = Logbook.begin(
@@ -351,12 +448,18 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
             yield {"type": "phase", "phase": "consideration",
                    "index": index, "total": total_cast}
             client, model = clients[agent.model]
-            prompt = build_consideration_prompt(plan.scenario)
+            prompt = build_consideration_prompt(plan.scenario,
+                                                language=language)
             memory_turn = _memory_for_turn(
                 user_id=user_id, agent=agent,
                 query=plan.scenario.topic, prompt=prompt)
-            result = _complete(client, model, memory_turn.prompt, prompt,
-                               agent.temperature, clock)
+            result = _complete_guarded(
+                client, model, memory_turn.prompt, prompt,
+                agent.temperature, clock,
+                language=language,
+                seed=getattr(agent, "seed", None))
+            if result.ok and result.text:
+                result = replace(result, text=strip_chunk_ids(result.text))
             if not result.ok or not result.text:
                 raise ExperimentError(
                     f"consideration call for {agent.label} failed: "
@@ -370,7 +473,7 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
                 prompt_tokens=result.prompt_tokens,
                 completion_tokens=result.completion_tokens,
                 total_tokens=result.total_tokens,
-                attempts=1, truncated=False)
+                attempts=result.attempts, truncated=False)
             rows.append(metrics)
             offset = book.offset
             chunk = book.consideration(index=index, agent=agent,
@@ -405,33 +508,38 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
                 scenario=plan.scenario, speaker=speaker, target=target,
                 private_view=private_views[speaker.agent_id],
                 incoming=incoming, max_chars=plan.max_chars,
-                closes_loop=turn.closes_loop)
+                closes_loop=turn.closes_loop, language=language)
             query = plan.scenario.topic
             if incoming:
                 query = f"{query}\n\n{incoming}"
             memory_turn = _memory_for_turn(
                 user_id=user_id, agent=speaker, query=query, prompt=prompt)
-            result = _complete(client, model, memory_turn.prompt, prompt,
-                               speaker.temperature, clock)
+            result = _complete_guarded(
+                client, model, memory_turn.prompt, prompt,
+                speaker.temperature, clock,
+                language=language,
+                seed=getattr(speaker, "seed", None))
             if not result.ok or not result.text:
                 raise ExperimentError(
                     f"statement call for {speaker.label} failed: "
                     f"{result.error or 'empty reply'}")
 
-            text = result.text
-            attempts = 1
+            text = strip_chunk_ids(result.text)
+            attempts = result.attempts
             truncated = False
             if len(text) > plan.max_chars:
                 shorten = build_shorten_prompt(text, len(text),
-                                               plan.max_chars)
+                                               plan.max_chars,
+                                               language=language)
                 shortened = _complete(client, model, memory_turn.prompt,
-                                      shorten, speaker.temperature, clock)
+                                      shorten, speaker.temperature, clock,
+                                      language=language)
                 if not shortened.ok or not shortened.text:
                     raise ExperimentError(
                         f"shorten call for {speaker.label} failed: "
                         f"{shortened.error or 'empty reply'}")
                 attempts += 1
-                text = shortened.text
+                text = strip_chunk_ids(shortened.text)
                 if len(text) > plan.max_chars:
                     text = _truncate(text, plan.max_chars)
                     truncated = True
@@ -468,10 +576,23 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
         chunk = book.end(STATUS_COMPLETE, rows=rows)
         yield {"type": "append", "run_id": run_id,
                "markdown": chunk, "offset": offset}
+        metrics = _aggregate(rows)
+        _persist_experiment("experiment_complete", {
+            "run_id": run_id,
+            "user_id": user_id,
+            "project_id": project_id,
+            "scenario": plan.scenario.title,
+            "schema": plan.schema.name,
+            "status": STATUS_COMPLETE,
+            "turns_completed": turns_completed,
+            "metrics": metrics,
+            "provider": provider_meta,
+            "warnings": list(plan.warnings),
+        })
         yield {"type": "final", "ok": True, "status": STATUS_COMPLETE,
                "run_id": run_id, "log_path": book.relative_path,
                "turns_completed": turns_completed,
-               "metrics": _aggregate(rows),
+               "metrics": metrics,
                "provider": provider_meta,
                "warnings": list(plan.warnings)}
 
@@ -482,11 +603,17 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
             if chunk:
                 yield {"type": "append", "run_id": run_id,
                        "markdown": chunk, "offset": offset}
+        metrics = _aggregate(rows)
+        _persist_experiment("experiment_cancelled", {
+            "run_id": run_id, "user_id": user_id,
+            "project_id": project_id, "status": STATUS_CANCELLED,
+            "turns_completed": turns_completed, "metrics": metrics,
+        }, level="warn")
         yield {"type": "final", "ok": False, "status": STATUS_CANCELLED,
                "run_id": run_id,
                "log_path": book.relative_path if book else None,
                "turns_completed": turns_completed,
-               "metrics": _aggregate(rows)}
+               "metrics": metrics}
 
     except Exception as exc:  # noqa: BLE001 — the run is what failed
         if book is not None:
@@ -495,12 +622,19 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
             if chunk:
                 yield {"type": "append", "run_id": run_id,
                        "markdown": chunk, "offset": offset}
+        metrics = _aggregate(rows)
+        _persist_experiment("experiment_failed", {
+            "run_id": run_id, "user_id": user_id,
+            "project_id": project_id, "status": STATUS_FAILED,
+            "turns_completed": turns_completed,
+            "error": str(exc), "metrics": metrics,
+        }, level="error")
         yield {"type": "final", "ok": False, "status": STATUS_FAILED,
                "run_id": run_id,
                "log_path": book.relative_path if book else None,
                "turns_completed": turns_completed,
                "error": str(exc),
-               "metrics": _aggregate(rows)}
+               "metrics": metrics}
 
     finally:
         if book is not None and not book.ended:

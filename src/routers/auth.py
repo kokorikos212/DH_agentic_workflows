@@ -62,15 +62,33 @@ def _validate_key(value: str) -> Optional[str]:
 def api_auth(payload: Dict[str, Any] = Body(...)):
     from src.auth import authenticate_user, list_user_projects, register_user
 
+    from ..core.telemetry import log_pipeline
+
     action = payload.get("action", "login")
     username = payload.get("username", "")
     password = payload.get("password", "")
     if action == "register":
         ok, msg = register_user(username, password)
+        log_pipeline(
+            "session_registered" if ok else "session_registration_failed",
+            {"user": username, "action": action,
+             "reason": "" if ok else msg},
+            level="info" if ok else "warn")
         return {"ok": ok, "message": msg}
     ok, msg = authenticate_user(username, password)
     if ok:
-        return {"ok": True, "message": msg, "projects": list_user_projects(username)}
+        projects = list_user_projects(username)
+        log_pipeline("session_authenticated", {
+            "user": username,
+            "action": action,
+            "projects": len(projects),
+        })
+        return {"ok": True, "message": msg, "projects": projects}
+    log_pipeline("session_authentication_failed", {
+        "user": username,
+        "action": action,
+        "reason": msg,
+    }, level="warn")
     return {"ok": False, "message": msg}
 
 
@@ -78,10 +96,24 @@ def api_auth(payload: Dict[str, Any] = Body(...)):
 def api_projects(payload: Dict[str, Any] = Body(...)):
     from src.auth import create_project, list_user_projects
 
+    from ..core.telemetry import log_pipeline
+
     user_id = payload.get("user_id", "")
     action = payload.get("action", "list")
     if action == "create":
-        ok, msg = create_project(user_id, payload.get("project_name", ""))
+        project_name = payload.get("project_name", "")
+        ok, msg = create_project(user_id, project_name)
+        if ok:
+            log_pipeline("sandbox_created", {
+                "user": user_id,
+                "project": project_name,
+            })
+        else:
+            log_pipeline("sandbox_create_failed", {
+                "user": user_id,
+                "project": project_name,
+                "reason": msg,
+            }, level="warn")
         return {"ok": ok, "message": msg, "projects": list_user_projects(user_id)}
     return {"ok": True, "projects": list_user_projects(user_id)}
 

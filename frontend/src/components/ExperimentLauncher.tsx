@@ -580,6 +580,7 @@ export default function ExperimentLauncher({
                   <label
                     key={agent.agent_id}
                     data-agent-row={agent.agent_id}
+                    title={`${agent.label} — ${agent.agent_id}`}
                     className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs text-slate-200 hover:bg-slate-800/70"
                   >
                     <input
@@ -589,7 +590,15 @@ export default function ExperimentLauncher({
                       disabled={disabled}
                       className="h-3.5 w-3.5 accent-amber-400"
                     />
-                    <span>{agent.label}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">{agent.label}</span>
+                      <code
+                        title="Agent id — paste into Screen 2 → Agent ids to search this politician"
+                        className="block truncate font-mono text-[8px] text-slate-500"
+                      >
+                        {agent.agent_id}
+                      </code>
+                    </span>
                     <span className="text-slate-500">· {agent.model}</span>
                     <span className="text-slate-500">
                       ·{' '}

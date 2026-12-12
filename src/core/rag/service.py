@@ -5,11 +5,19 @@ gate order keeps the expensive step (embedding the query) at the end:
 
 1. settings disabled            → ``disabled``
 2. blank agent or query         → ``no-query``
-3. the agent has no chunks      → ``no-memory``   (count only; no model load)
-4. too little token capital     → ``low-token-capital``
-5. nothing retrieved            → ``no-relevant-memory``
-6. best score below the floor   → ``low-relevance``
-7. otherwise                    → ``retrieved``
+3. flow-control command with no
+   substantive query to inherit → ``flow-control-skip`` (no store opened)
+4. the agent has no chunks      → ``no-memory``   (count only; no model load)
+5. too little token capital     → ``low-token-capital``
+6. nothing retrieved            → ``no-relevant-memory``
+7. best score below the floor   → ``low-relevance``
+8. otherwise                    → ``retrieved``
+
+A flow-control command (``continue``, ``elaborate``, ``συνέχισε``…) is not
+a topic: embedding it retrieves procedural noise.  When history holds an
+earlier substantive user question (or the caller supplies a scenario
+``topic``), that question is inherited and the trace says so; otherwise the
+turn skips retrieval entirely.
 
 Any exception becomes ``reason="error"`` with the message in ``error``: a
 persona turn must answer even when its memory is unreadable.
@@ -19,15 +27,18 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import threading
 import time
-from typing import Any, List, Optional, Tuple
+import unicodedata
+from typing import Any, List, Optional, Sequence, Tuple
 
 from .reranker import RerankerUnavailable, rerank_scores
 from .schemas import RetrievalContext, RetrievedChunk
 from .settings import (
     REASON_DISABLED,
     REASON_ERROR,
+    REASON_FLOW_CONTROL_SKIP,
     REASON_LOW_RELEVANCE,
     REASON_LOW_TOKEN_CAPITAL,
     REASON_NO_MEMORY,
@@ -42,8 +53,126 @@ from .vector_store import (
     get_store,
     reset_stores,
 )
+from .query import distill_policy_query
 
 logger = logging.getLogger("talos.rag")
+
+#: Conversational steering, not a topic.  Embedding one of these retrieves
+#: procedural noise that happens to sit near it in the vector space.
+FLOW_CONTROL_COMMANDS = frozenset({
+    # English
+    "continue", "elaborate", "go on", "proceed", "more", "keep going",
+    "expand", "next", "go ahead", "tell me more",
+    # Greek
+    "συνέχισε", "συνεχίστε", "ανέπτυξε", "ανέπτυξέ το", "ανάπτυξε",
+    "ανάπτυξέ το", "προχώρα", "προχωρήστε", "παρακάτω", "περισσότερα",
+})
+
+#: Polite/conversational words that may accompany a command ("continue
+#: please", "συνέχισε παρακαλώ") without making it a topic.
+_FLOW_CONTROL_FILLERS = frozenset({
+    "please", "ok", "okay", "yes", "yeah", "and", "then", "so", "now",
+    "παρακαλώ", "εντάξει", "ναι", "λοιπόν", "και", "μετά", "τώρα",
+})
+
+#: A short prompt is flow control only when every token is filler, so a
+#: terse but substantive question ("πανεπιστήμια;", "the budget?") still
+#: searches.
+_FLOW_CONTROL_MAX_FILLER_TOKENS = 3
+
+_PUNCTUATION_RE = re.compile(r"[^\w\s]+", re.UNICODE)
+
+
+def _normalize_command(text: str) -> str:
+    """Case-, accent- and punctuation-insensitive form of *text*."""
+    value = unicodedata.normalize("NFD", str(text or ""))
+    value = "".join(char for char in value
+                    if not unicodedata.combining(char))
+    value = value.casefold().replace("ς", "σ")
+    value = _PUNCTUATION_RE.sub(" ", value)
+    return re.sub(r"\s+", " ", value).strip()
+
+
+_COMMANDS_NORMALIZED = frozenset(
+    _normalize_command(command) for command in FLOW_CONTROL_COMMANDS)
+_COMMAND_WORDS = frozenset(
+    word for command in _COMMANDS_NORMALIZED for word in command.split())
+_FILLERS_NORMALIZED = frozenset(
+    _normalize_command(word) for word in _FLOW_CONTROL_FILLERS
+) | _COMMAND_WORDS
+
+
+def is_flow_control_command(text: str) -> bool:
+    """True when *text* steers the conversation instead of naming a topic.
+
+    Exact commands match after lowercasing, accent folding and stripping
+    punctuation, so ``"Continue."`` and ``"Συνέχισε!"`` both qualify.  A
+    very short prompt made only of conversational fillers (``"go on
+    please"``) is treated the same way; a terse substantive question is
+    not, because at least one token is not a filler.
+    """
+    normalized = _normalize_command(text)
+    if not normalized:
+        return False
+    if normalized in _COMMANDS_NORMALIZED:
+        return True
+    tokens = normalized.split()
+    return (0 < len(tokens) <= _FLOW_CONTROL_MAX_FILLER_TOKENS
+            and all(token in _FILLERS_NORMALIZED for token in tokens))
+
+
+def substantive_query_from_history(history: Optional[Sequence[Any]]) -> str:
+    """The last user turn that names a topic, skipping flow-control turns.
+
+    History items may be chat-completion dicts or objects carrying ``role``
+    and ``content``.  Only ``user`` turns count: an assistant's previous
+    answer is not the question a continuation is continuing.
+    """
+    for item in reversed(list(history or ())):
+        if isinstance(item, dict):
+            role = item.get("role")
+            content = item.get("content")
+        else:
+            role = getattr(item, "role", None)
+            content = getattr(item, "content", "")
+        if role != "user" or not isinstance(content, str):
+            continue
+        text = content.strip()
+        if text and not is_flow_control_command(text):
+            return text
+    return ""
+
+
+def _persist_retrieval(context: RetrievalContext, *, user_id: str,
+                       source: str) -> None:
+    """Write one compact RAG row without ever failing the turn."""
+    try:
+        from ..telemetry import log_rag_nlp
+
+        chunks = list(context.chunks or [])
+        log_rag_nlp("persona_memory_retrieval", {
+            "source": source,
+            "user_id": user_id,
+            "agent_id": context.agent_id,
+            "query": (context.query or "")[:200],
+            "effective_query": (
+                context.effective_query or context.query or "")[:200],
+            "query_inherited": bool(context.query_inherited),
+            "retrieval_query": (context.retrieval_query or "")[:200],
+            "used": bool(context.used),
+            "reason": context.reason,
+            "reranked": bool(context.reranked),
+            "memory_count": context.memory_count,
+            "chunk_count": len(chunks),
+            "chunk_ids": [str(getattr(chunk, "chunk_id", ""))
+                          for chunk in chunks[:20]],
+            "scores": [round(float(getattr(chunk, "score", 0.0)), 4)
+                       for chunk in chunks[:20]],
+            "elapsed_ms": context.elapsed_ms,
+            "error": context.error,
+        })
+    except Exception:  # noqa: BLE001 — logging must not break retrieval
+        logger.debug("could not persist RAG telemetry", exc_info=True)
 
 
 def remaining_token_capital(*, system_prompt: str, message: str,
@@ -192,36 +321,56 @@ def search_memory(*, user_id: str, agent_id: str,
     settings = settings or RagSettings.from_env()
     started = time.perf_counter()
     store = get_store(agent_store_path(user_id, agent_id))
+    retrieval_query = (distill_policy_query(query)
+                       if settings.query_distillation else query)
     chunks, reranked, _best = _retrieve_chunks(
-        store=store, agent_id=agent_id, query=query, top_k=top_k,
-        topic=topic, political_party=political_party,
+        store=store, agent_id=agent_id, query=retrieval_query or query,
+        top_k=top_k, topic=topic, political_party=political_party,
         sitting_date=sitting_date, settings=settings)
-    return RetrievalContext(
+    context = RetrievalContext(
         agent_id=agent_id,
         query=query,
+        retrieval_query=retrieval_query,
         chunks=chunks,
         used=bool(chunks),
         reranked=reranked,
         reason=REASON_RETRIEVED if chunks else REASON_NO_RELEVANT_MEMORY,
         elapsed_ms=_elapsed_ms(started),
     )
+    _persist_retrieval(context, user_id=user_id, source="search_memory")
+    return context
 
 
 def consult(*, user_id: str, agent_id: str, query: str,
             token_capital: Optional[int] = None,
-            settings: Optional[RagSettings] = None) -> RetrievalContext:
-    """Run the gate; never raises. See the module docstring for the order."""
+            settings: Optional[RagSettings] = None,
+            history: Optional[Sequence[Any]] = None,
+            topic: str = "") -> RetrievalContext:
+    """Run the gate; never raises. See the module docstring for the order.
+
+    ``history`` and ``topic`` let a flow-control query (``continue``,
+    ``συνέχισε``…) inherit the last substantive question instead of being
+    embedded as a search term.  Without them such a turn is skipped with
+    ``reason="flow-control-skip"`` before any store is opened.
+    """
     settings = settings or RagSettings.from_env()
     started = time.perf_counter()
+    raw_query = query or ""
+    effective_query = raw_query
+    query_inherited = False
+    retrieval_query = ""
 
     def decision(used: bool, reason: str,
                  chunks: Optional[List[Any]] = None,
                  error: str = "",
                  memory_count: Optional[int] = None,
                  reranked: bool = False) -> RetrievalContext:
-        return RetrievalContext(
+        context = RetrievalContext(
             agent_id=agent_id or "",
-            query=query or "",
+            query=raw_query,
+            effective_query=effective_query,
+            query_inherited=query_inherited,
+            retrieval_query=retrieval_query or "",
             chunks=chunks or [],
             used=used,
             reranked=reranked,
@@ -230,11 +379,28 @@ def consult(*, user_id: str, agent_id: str, query: str,
             elapsed_ms=_elapsed_ms(started),
             error=error,
         )
+        _persist_retrieval(context, user_id=user_id, source="consult")
+        return context
 
     if not settings.enabled:
         return decision(False, REASON_DISABLED)
-    if not (agent_id or "").strip() or not (query or "").strip():
+    if not (agent_id or "").strip() or not raw_query.strip():
         return decision(False, REASON_NO_QUERY)
+
+    # A steering word is not a topic.  Inherit the previous substantive
+    # question (or the scenario topic) when one exists; otherwise return
+    # before opening the store or loading an embedding, so no noise chunk
+    # can leak into the prompt.
+    if is_flow_control_command(raw_query):
+        inherited_query = (substantive_query_from_history(history)
+                           or str(topic or "").strip())
+        if not inherited_query:
+            return decision(False, REASON_FLOW_CONTROL_SKIP)
+        effective_query = inherited_query
+        query_inherited = True
+
+    retrieval_query = (distill_policy_query(effective_query)
+                       if settings.query_distillation else effective_query)
 
     path = None
     count: Optional[int] = None
@@ -250,7 +416,8 @@ def consult(*, user_id: str, agent_id: str, query: str,
             return decision(False, REASON_LOW_TOKEN_CAPITAL,
                             memory_count=count)
         chunks, reranked, best = _retrieve_chunks(
-            store=store, agent_id=agent_id, query=query,
+            store=store, agent_id=agent_id,
+            query=retrieval_query or effective_query,
             top_k=settings.top_k, settings=settings)
         if not chunks:
             return decision(False, REASON_NO_RELEVANT_MEMORY,

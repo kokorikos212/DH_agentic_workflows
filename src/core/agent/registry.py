@@ -41,7 +41,9 @@ from .tools import (
     ReadFileTool,
     RunDialogueExperimentTool,
     SearchEuroparlMepsTool,
+    SearchParliamentSpeechesTool,
     SearchPersonaMemoryTool,
+    SendMessageToAgentTool,
     StartCollectionDownloadTool,
     TranscribeAudioTool,
     VideoCommentsTool,
@@ -123,6 +125,8 @@ TOOL_REGISTRY.register(IngestEuroparlSpeakerTool())
 TOOL_REGISTRY.register(InspectSpeechNlpTool())
 TOOL_REGISTRY.register(AnalyzeQuerySliceNlpTool())
 TOOL_REGISTRY.register(CompareSpeakersNlpTool())
+# Screen-2 Research Workbench retrieval: the same corpus/filters the UI uses.
+TOOL_REGISTRY.register(SearchParliamentSpeechesTool())
 TOOL_REGISTRY.register(RunDialogueExperimentTool())
 # Experiment inventory, authoring, safe cleanup and UI navigation.
 TOOL_REGISTRY.register(PlatformCapabilitiesTool())
@@ -138,3 +142,6 @@ TOOL_REGISTRY.register(ProjectWriteTool())
 TOOL_REGISTRY.register(ProjectDeleteTool())
 # Local persona memory: scoped retrieval over the project's embedded Qdrant.
 TOOL_REGISTRY.register(SearchPersonaMemoryTool())
+# Private messages between persona agents: every chat surface (the canvas
+# persona turn and the platform agent loop) offers the same capability.
+TOOL_REGISTRY.register(SendMessageToAgentTool())

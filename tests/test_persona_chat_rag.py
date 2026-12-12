@@ -140,13 +140,13 @@ def _stream_text(text):
     return _ScriptedStream([_delta(text)])
 
 
-def _post(user_message, agent_id):
+def _post(user_message, agent_id, history=None):
     response = CLIENT.post(URL, json={
         "user_id": "alice",
         "project_id": "thesis",
         "agent_id": agent_id,
         "user_message": user_message,
-        "history": [],
+        "history": list(history or []),
     })
     assert response.status_code == 200
     return [json.loads(line) for line in response.text.splitlines()
@@ -210,6 +210,48 @@ def test_a_broken_store_is_reported_and_the_turn_still_answers(
     assert system.startswith(VANCE_PROMPT)
     assert "could not be checked" in system
     assert "[SYSTEM CONTEXT" not in system
+
+
+def test_a_flow_control_turn_inherits_the_previous_question(
+        vault, project_root, fake_llm):
+    ingest_file(user_id="alice", path=DATA)
+    fake = fake_llm([_stream_text("As I said, I defend the budget.")])
+    prior = "The budget is reckless — defend your vote."
+
+    lines = _post(
+        "continue", agent_id="dr_eleanor_vance",
+        history=[
+            {"role": "user", "content": prior},
+            {"role": "assistant",
+             "content": "The budget creates teacher posts."},
+        ])
+
+    rag = lines[-1]["rag"]
+    assert rag["used"] is True
+    assert rag["reason"] == "retrieved"
+    assert rag["query"] == "continue"
+    assert rag["effective_query"] == prior
+    assert rag["query_inherited"] is True
+    system = fake.requests[0]["messages"][0]["content"]
+    assert "[SYSTEM CONTEXT - RETRIEVED PERSONA BELIEFS]:" in system
+
+
+def test_a_flow_control_turn_without_history_skips_retrieval(
+        vault, project_root, fake_llm):
+    ingest_file(user_id="alice", path=DATA)
+    fake = fake_llm([_stream_text("There is nothing to continue yet.")])
+
+    lines = _post("continue", agent_id="dr_eleanor_vance")
+
+    rag = lines[-1]["rag"]
+    assert rag["used"] is False
+    assert rag["reason"] == "flow-control-skip"
+    assert rag["chunks"] == []
+    assert rag["query"] == "continue"
+    assert rag["query_inherited"] is False
+    system = fake.requests[0]["messages"][0]["content"]
+    assert "[SYSTEM CONTEXT" not in system
+    assert "no new archive search was needed" in system
 
 
 def test_one_personas_memory_never_reaches_another(

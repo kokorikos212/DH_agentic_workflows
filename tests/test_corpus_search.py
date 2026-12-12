@@ -566,3 +566,73 @@ def test_workbench_merge_deduplicates_qdrant_and_fts_by_speech():
     assert merged[0]["text"] == "full speech"
     assert merged[0]["sources"] == ["fts", "qdrant"]
     assert merged[0]["score"] == 0.9
+
+
+# ── Chat-Gini / Screen-2 analyst corpus search tool ─────────────────────────
+
+
+def test_agent_tool_searches_corpus_by_speaker_name(corpus):
+    from talos_src.core.agent.registry import TOOL_REGISTRY
+
+    raw = TOOL_REGISTRY.dispatch(
+        "search_parliament_speeches", "reader", "project", {
+            "query": "Sex",
+            "speaker": "Γάμμα",
+            "limit": 5,
+        })
+    payload = json.loads(raw)
+    assert payload["ok"] is True
+    assert payload["speaker_filter"] == "Γάμμα"
+    assert payload["count"] == 1
+    row = payload["results"][0]
+    assert row["speech_id"] == "s3:t3"
+    assert row["speaker"]["name"] == "Γάμμα"
+    assert row["session"]["date"] == "2024-01-01"
+    assert row["snippet"]
+    assert len(raw) <= 4_000
+
+
+def test_agent_tool_accepts_a_speaker_id_filter(corpus):
+    from talos_src.core.agent.registry import TOOL_REGISTRY
+
+    payload = json.loads(TOOL_REGISTRY.dispatch(
+        "search_parliament_speeches", "reader", "project", {
+            "query": "Sex",
+            "speaker": "spk-3",
+        }))
+    assert payload["ok"] is True
+    assert [row["speech_id"] for row in payload["results"]] == ["s3:t3"]
+
+
+def test_agent_tool_reports_no_matches_without_failing(corpus):
+    from talos_src.core.agent.registry import TOOL_REGISTRY
+
+    payload = json.loads(TOOL_REGISTRY.dispatch(
+        "search_parliament_speeches", "reader", "project", {
+            "query": "Sex",
+            "speaker": "Κανένας",
+        }))
+    assert payload["ok"] is True
+    assert payload["count"] == 0
+    assert payload["results"] == []
+    assert payload["message"]
+
+
+def test_agent_tool_requires_a_query_or_agent_ids(corpus):
+    from talos_src.core.agent.registry import TOOL_REGISTRY
+
+    payload = json.loads(TOOL_REGISTRY.dispatch(
+        "search_parliament_speeches", "reader", "project", {}))
+    assert payload["ok"] is False
+    assert "topic query" in payload["error"]
+
+
+def test_agent_tool_is_exposed_to_chat_gini_specialists(corpus):
+    from talos_src.core.agent.registry import TOOL_REGISTRY
+    from talos_src.core.agent.subagent_registry import allowed_tool_names
+
+    assert "search_parliament_speeches" in TOOL_REGISTRY.names()
+    assert "search_parliament_speeches" in allowed_tool_names(
+        "gini_chat_analyst")
+    assert "search_parliament_speeches" in allowed_tool_names(
+        "gini_chat_curator")

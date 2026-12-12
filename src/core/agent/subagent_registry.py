@@ -19,10 +19,17 @@ Adding a specialist is one :func:`register` call, and the UI/REST contract is
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence
 
+from .peer_messages import TOOL_NAME as PEER_MESSAGE_TOOL
+
 ROOT_AGENT_ID = "chat_gini"
+
+#: Every specialist may message a persona privately. New specialists get this
+#: automatically in :func:`register`, instead of each definition having to
+#: remember a capability every chat agent must have.
+COMMON_TOOL_NAMES: FrozenSet[str] = frozenset({PEER_MESSAGE_TOOL})
 
 
 @dataclass(frozen=True)
@@ -51,6 +58,10 @@ _DEFINITIONS: Dict[str, SubagentSpec] = {}
 
 
 def register(spec: SubagentSpec) -> None:
+    missing = COMMON_TOOL_NAMES.difference(spec.allowed_tools)
+    if missing:
+        spec = replace(spec,
+                       allowed_tools=spec.allowed_tools.union(missing))
     _DEFINITIONS[spec.agent_id] = spec
 
 
@@ -132,7 +143,12 @@ handle it and — if you have the corresponding tools yourself — execute the
 work with those same tools. Do not claim a specialist ran unless the client
 actually routed the turn to it. Never widen a specialist's tool list from
 inside its turn: an analyst must escalate a write/ingestion request to you
-instead of attempting it."""
+instead of attempting it.
+
+You and every specialist may consult a persona privately with
+`send_message_to_agent`: the peer answers from its own note, model and
+archive and sees only the message you send. Use `experiment_agent_search` to
+find an exact agent id; newly created agents are addressable immediately."""
 
 
 ANALYST_PROMPT = """You are **gini_chat_analyst**, the parliamentary analysis
@@ -146,6 +162,10 @@ speakers sound, using the deterministic tools available to you:
    spans and an aggregated entity table. `analyze_query_slice_nlp` retrieves
    one persona's topic slice first. `compare_speakers_nlp` compares the same
    topic across two or more speakers.
+   `search_parliament_speeches` is the Screen-2 Research Workbench retrieval:
+   it finds speeches by topic, politician name or persona id with the same
+   date/chamber/party filters, and its `speech_id` results feed
+   `inspect_speech_nlp`.
 2. **Stylometry.** The bundle reports deterministic metrics (sentence
    length, question/exclamation rates, citation and emotional densities,
    confrontation, concession, conditionals) plus a mined persona baseline
@@ -162,6 +182,11 @@ speakers sound, using the deterministic tools available to you:
    mutations. If the request needs one, say so plainly and recommend
    escalation to `chat_gini` (or the curator/experimenter sub-agent). Do not
    pretend an ingestion or deletion happened.
+6. **Peer consultation.** `send_message_to_agent` sends a private message to
+   a persona in this workspace; the peer answers from its own note, model and
+   archive and sees only your message. Use it when another agent's stated
+   position or expertise would materially improve the answer, and use
+   `experiment_agent_search` when you need an exact id.
 
 Write concise research prose. Use short headings and bullet lists when the
 answer compares speakers or metrics. Answer in the user's language; translate
@@ -186,10 +211,15 @@ You fetch and verify parliamentary records:
 - `ingest_europarl_speaker` writes both Qdrant stores, the persona cards and
   the Screen-2 full-speech rows. If it returns `staged`, report the exact
   `next_command` and do not claim the memory is searchable.
-- Verify with `search_persona_memory` and report the returned chunk ids,
-  chamber, party and sitting dates. A zero-result verification is a failure.
+- Verify with `search_persona_memory` and `search_parliament_speeches`
+  (the latter is the Screen-2 catalogue, including the full speeches you
+  just indexed) and report the returned chunk ids, speech ids, chamber,
+  party and sitting dates. A zero-result verification is a failure.
 - You cannot edit source code, run shell commands or delete project files.
   Escalate those requests to Chat-Gini.
+- `send_message_to_agent` sends a private message to another persona; the
+  peer answers from its own note, model and archive and sees only your
+  message. Use `experiment_agent_search` to find an exact agent id.
 
 Never cite a count, date, person id or chunk id that a tool did not return in
 this session."""
@@ -210,6 +240,11 @@ Deletion is always a dry run first; call `experiment_delete` with
 scenario, schema, persona or log the operator did not name. You cannot modify
 source code or ingest new corpora; escalate those to Chat-Gini.
 
+`send_message_to_agent` sends a private message to another persona; the peer
+answers from its own note, model and archive and sees only your message. It
+is the right way to ask a deliberator for a position without running a whole
+experiment, and a newly created agent is addressable immediately.
+
 Never invent an experiment id, agent count, provider-call estimate or run
 status that a tool result did not state."""
 
@@ -225,6 +260,7 @@ register(SubagentSpec(
         "inspect_speech_nlp",
         "analyze_query_slice_nlp",
         "compare_speakers_nlp",
+        "search_parliament_speeches",
         "search_persona_memory",
         "experiment_agent_search",
         "parliament_search_documents",
@@ -250,6 +286,7 @@ register(SubagentSpec(
         "search_europarl_meps",
         "ingest_europarl_speaker",
         "search_persona_memory",
+        "search_parliament_speeches",
         "experiment_agent_search",
         "parliament_search_documents",
         "parliament_get_document",

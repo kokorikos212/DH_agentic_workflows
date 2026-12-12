@@ -32,6 +32,7 @@ import shlex
 import tempfile
 import threading
 from datetime import datetime, timezone
+import logging
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
@@ -46,6 +47,21 @@ from .europarl_client import (
     display_name_for,
     normalize_agent_id,
 )
+
+logger = logging.getLogger("talos.parliament.europarl_ingest")
+
+
+def _persist_ingest(event: str, data: Dict[str, Any], *,
+                    level: str = "info") -> None:
+    """Write one EP ingestion event without failing the ingest."""
+    try:
+        from ..telemetry import log_rag_nlp
+
+        log_rag_nlp(event, data, level=level)
+    except Exception:  # noqa: BLE001 — telemetry must not break ingestion
+        logger.debug("could not persist EP ingestion telemetry",
+                     exc_info=True)
+
 
 CHAMBER = "European Parliament"
 SOURCE = "europarl-api-v2"
@@ -630,6 +646,16 @@ def ingest_europarl_speaker(
         raise ValueError("person_id must be the numeric EP person id")
     preferred = str(prefer_language or "").strip().lower()
     strict_language = str(original_language or "").strip().lower()
+    _persist_ingest("europarl_ingest_start", {
+        "agent_id": agent_id,
+        "display_name": display,
+        "person_id": person_id,
+        "user_id": user_id,
+        "date_start": date_start,
+        "date_end": date_end,
+        "prefer_language": preferred,
+        "max_speeches": max_speeches,
+    })
 
     project_text = str(project_dir or "").strip()
     project = (Path(project_text).expanduser().resolve()
@@ -662,6 +688,11 @@ def ingest_europarl_speaker(
             client.close()
 
     if not speeches:
+        _persist_ingest("europarl_ingest_complete", {
+            "agent_id": agent_id, "person_id": person_id,
+            "speeches": 0, "chunks": 0, "searchable": False,
+            "user_id": user_id,
+        })
         return {
             "ok": True,
             "agent_id": agent_id,
@@ -809,6 +840,20 @@ def ingest_europarl_speaker(
             _write_project_sidecar(project, base_result, chunks))
         base_result["persona_json"] = str(project_json)
         _write_json_atomic(manifest_path, base_result)
+        _persist_ingest("europarl_ingest_complete", {
+            "agent_id": agent_id,
+            "person_id": person_id,
+            "user_id": user_id,
+            "speeches": base_result.get("speeches"),
+            "speeches_downloaded": base_result.get("speeches_downloaded"),
+            "chunks": len(chunks),
+            "stored": base_result.get("stored"),
+            "staged": base_result.get("staged", False),
+            "searchable": base_result.get("searchable"),
+            "search_indexed": base_result.get("search_indexed"),
+            "reason": base_result.get("reason", ""),
+            "raw_jsonl": str(raw_path),
+        })
         return base_result
 
     if not write_store or not chunks:

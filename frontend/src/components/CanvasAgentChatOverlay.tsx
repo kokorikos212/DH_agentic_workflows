@@ -538,8 +538,13 @@ export default function CanvasAgentChatOverlay({
           if (index < 0) return previous;
           const target = next[index];
           const current = target.memory ?? [];
-          const identity = (trace: { via: string; query: string; reason: string }) =>
-            `${trace.via}|${trace.query}|${trace.reason}`;
+          const identity = (trace: {
+            via: string;
+            query: string;
+            effective_query?: string;
+            reason: string;
+          }) =>
+            `${trace.via}|${trace.effective_query || trace.query}|${trace.reason}`;
           const seen = new Set(current.map(identity));
           const missing = finalTraces.filter(
             trace => !seen.has(identity(trace))

@@ -1,9 +1,14 @@
 """Compile a mined persona profile into a parametric deliberation prompt.
 
 The compiler is deliberately separate from note loading and model calls: it
-takes a :class:`PersonaProfile` and returns a deterministic English prompt.
-That makes the prompt unit-testable and keeps the chat, runner and network
+takes a :class:`PersonaProfile` and returns a deterministic prompt in the
+profile's language (English by default, Greek when ``language="el"``).  That
+makes the prompt unit-testable and keeps the chat, runner and network
 surfaces from inventing their own wording.
+
+For the Greek baseline the locked note bodies remain the runtime prompt; this
+compiler is the validation/authoring path and a fallback for profiles whose
+style vector is used to compile a prompt at call time.
 
 ``token_capital`` is the **cognitive budget** left for this turn's answer
 (see :func:`estimate_cognitive_budget`), not the ~6,000-token RAG retrieval
@@ -88,6 +93,9 @@ class PersonaProfile(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     agent_id: str = Field(min_length=1)
+    #: ``en`` keeps the historical English-native compiler output; ``el``
+    #: compiles a Greek-native prompt with a Greek-only output directive.
+    language: Literal["en", "el"] = "en"
     display_name: str = Field(min_length=1)
     persona_anchor: str = ""
     style_vector: StyleVector
@@ -100,7 +108,14 @@ class PersonaProfile(BaseModel):
 
     @field_validator("display_name")
     @classmethod
-    def _display_name_english(cls, value: str) -> str:
+    def _display_name_in_language(cls, value: str, info) -> str:
+        if info.data.get("language") == "el":
+            # A Greek prompt may still carry a transliterated display name;
+            # the output-language rule lives in the prompt itself.
+            cleaned = _SPACE.sub(" ", value).strip()
+            if not cleaned:
+                raise ValueError("display_name must not be blank")
+            return cleaned
         cleaned = _SPACE.sub(" ", strip_greek(value)).strip()
         if not cleaned:
             raise ValueError("display_name must contain English text")
@@ -108,7 +123,12 @@ class PersonaProfile(BaseModel):
 
     @field_validator("persona_anchor")
     @classmethod
-    def _anchor_english(cls, value: str) -> str:
+    def _anchor_in_language(cls, value: str, info) -> str:
+        if info.data.get("language") == "el":
+            cleaned = _SPACE.sub(" ", value).strip()
+            if len(cleaned) > 600:
+                raise ValueError("persona_anchor must be at most 600 characters")
+            return cleaned
         cleaned = _SPACE.sub(" ", strip_greek(value)).strip()
         if len(cleaned) > 600:
             raise ValueError("persona_anchor must be at most 600 characters")
@@ -225,6 +245,63 @@ _SYSTEM1_RULES = (
     "multi-step qualifications."
 )
 
+#: Greek-native directives.  Each line is one concrete behaviour a model can
+#: act on, mirroring AXIS_DIRECTIVES axis by axis.
+AXIS_DIRECTIVES_EL: Dict[str, Dict[int, str]] = {
+    "combative_register": {
+        1: "να είσαι κατευναστικός και να αναζητάς κοινό έδαφος· δέξου ανοιχτά τα βάσιμα σημεία",
+        2: "να είσαι σταθερός αλλά ευγενικός· προτίμησε την πειθώ από την αντιπαράθεση",
+        3: "ισορρόπησε τη θεσμική ευγένεια με την ευθεία πρόκληση",
+        4: "πίεσε δυνατά τον αντίπαλο και ονόμασε τις διαφωνίες καθαρά",
+        5: "να είσαι ανοιχτά πολεμικός· επιτέσου στον ισχυρισμό και στον συντάκτη του",
+    },
+    "epistemic_grounding": {
+        1: "επιχειρηματολόγησε από ιδεολογικά αξιώματα και αξίες, όχι από τεχνικά τεκμήρια",
+        2: "προτίμησε αρχές και πολιτική εμπειρία από την τεχνική λεπτομέρεια",
+        3: "ανάμειξε αρχές με συγκεκριμένα νομικά ή στατιστικά τεκμήρια",
+        4: "θεμελίωσε τις περισσότερες θέσεις σε νόμους, αριθμούς ή επίσημα πορίσματα",
+        5: "αγκύρωσε κάθε ισχυρισμό σε νόμους, αριθμούς, προθεσμίες ή ελέγχους",
+    },
+    "figurative_concreteness": {
+        1: "κράτησε το επιχείρημα αφηρημένο και τεχνοκρατικό· απόφυγε τις εικόνες",
+        2: "χρησιμοποίησε απλή γλώσσα και μόνο περιστασιακά ένα παράδειγμα",
+        3: "χρησιμοποίησε συγκεκριμένα παραδείγματα όταν αποσαφηνίζουν το επιχείρημα",
+        4: "συλλογίσου μέσα από καθημερινές σκηνές, περιπτώσεις και συγκρίσεις",
+        5: "σκέψου με ζωντανές μεταφορές και βιωμένες μικρο-ιστορίες",
+    },
+    "formality_syntax": {
+        1: "μίλα με σύντομες, χτυπητές προφορικές φράσεις",
+        2: "προτίμησε απλές, άμεσες προτάσεις",
+        3: "χρησιμοποίησε καθαρές, μετρίως δομημένες προτάσεις",
+        4: "χρησιμοποίησε επίσημο, υποταγμένο κοινοβουλευτικό λόγο",
+        5: "χρησιμοποίησε υψηλό, μακροπερίοδο κοινοβουλευτικό λόγο",
+    },
+    "emotional_temperature": {
+        1: "κράτησε τον τόνο κλινικό και αποστασιοποιημένο",
+        2: "μείνε μετρημένος και συγκρατημένος",
+        3: "δείξε μετρημένη επείγουσα ανάγκη όταν το ζήτημα το απαιτεί",
+        4: "μίλα με εμφανή επείγουσα ανάγκη και ηθική ανησυχία",
+        5: "μίλα με παθιασμένη επείγουσα ανάγκη και ηθική αγανάκτηση",
+    },
+    "deliberative_openness": {
+        1: "κράτησε την αγκύρωσή σου δογματικά· μην υποχωρείς μπροστά σε αντιτεκμήρια",
+        2: "υπερασπίσου σταθερά τη γραμμή σου και υποχώρησε μόνο σε μικρά σημεία",
+        3: "διατύπωσε επιφυλάξεις όταν ένας ομότιμος προσφέρει αξιόπιστα τεκμήρια",
+        4: "αναπροσάρμοσε πρόθυμα την έμφασή σου όταν το απαιτούν τα τεκμήρια",
+        5: "αντιμετώπισε τη θέση σου ως προσωρινή και αναθεώρησέ την με ισχυρά τεκμήρια",
+    },
+}
+
+_SYSTEM2_RULES_EL = (
+    "ΣΥΣΤΗΜΑ 2 (Αναστοχαστικό): εξέτασε κριτικά την εισερχόμενη προκείμενη, "
+    "συνέθεσε τα ανακτημένα τεκμήρια αναλογικά και διατύπωσε αιτιολογημένο "
+    "συμπέρασμα."
+)
+_SYSTEM1_RULES_EL = (
+    "ΣΥΣΤΗΜΑ 1 (Ευρετικό): απάντησε από γρήγορη ιδεολογική διαίσθηση χωρίς "
+    "πολλαπλά βήματα επιφυλάξεων."
+)
+
 
 def _word_budget(mode: str, max_chars: Optional[int]) -> tuple[int, int]:
     low, high = ((55, 80) if mode == "system2" else (30, 50))
@@ -235,24 +312,17 @@ def _word_budget(mode: str, max_chars: Optional[int]) -> tuple[int, int]:
     return low, high
 
 
-def _budget_phrase(low: int, high: int) -> str:
+def _budget_phrase(low: int, high: int, language: str = "en") -> str:
+    if language == "el":
+        return (f"περίπου {low} λέξεις" if low == high
+                else f"{low}–{high} λέξεις")
     if low == high:
         return f"about {low} words"
     return f"{low}-{high} words"
 
 
-def compile_parametric_system_prompt(
-    profile: PersonaProfile,
-    system2_threshold: int = DEFAULT_SYSTEM2_THRESHOLD,
-) -> str:
-    """Render one deterministic English peer-deliberation prompt."""
-    if profile.mode_override is not None:
-        mode = profile.mode_override
-    else:
-        mode = ("system2" if profile.token_capital >= int(system2_threshold)
-                else "system1")
-    low, high = _word_budget(mode, profile.max_chars)
-
+def _compile_english(profile: PersonaProfile, mode: str, low: int,
+                     high: int) -> str:
     style = "; ".join(
         AXIS_DIRECTIVES[axis][getattr(profile.style_vector, axis)]
         for axis in _AXIS_ORDER)
@@ -267,6 +337,40 @@ STYLE: {style}.
 MODE: {mode_rules} Answer in {_budget_phrase(low, high)}.
 RULES: Explicitly endorse, conditionally qualify, or contest the incoming peer claim. Treat retrieved memory records (RAG) as primary stylistic and analogical evidence for the current topic; never switch bills or say "not recorded in the corpus". Operate strictly in English and translate Greek records seamlessly. Never open with a chair salutation ("Mr. Speaker", "Mr. President") and never mirror the incoming message's opening or syntax.""")
     return prompt if prompt.endswith((".", "!", "?", "…")) else prompt + "."
+
+
+def _compile_greek(profile: PersonaProfile, mode: str, low: int,
+                   high: int) -> str:
+    style = "; ".join(
+        AXIS_DIRECTIVES_EL[axis][getattr(profile.style_vector, axis)]
+        for axis in _AXIS_ORDER)
+    anchor = (f" ΑΓΚΥΡΑ ΠΡΟΣΩΠΙΚΟΤΗΤΑΣ: {_sentence(profile.persona_anchor)}"
+              if profile.persona_anchor else "")
+    mode_rules = (_SYSTEM2_RULES_EL if mode == "system2"
+                  else _SYSTEM1_RULES_EL)
+    prompt = f"""Είσαι ο/η **{profile.display_name}** και μιλάς σε πρώτο πρόσωπο σε ένα πολυπρακτορικό δίκτυο πολιτικής διαβούλευσης.{anchor}
+Βρίσκεσαι σε άμεσο διάλογο ομοτίμων με άλλους πολιτικούς για ένα κοινό ζήτημα πολιτικής.
+
+ΥΦΟΣ: {style}.
+ΛΕΙΤΟΥΡΓΙΑ: {mode_rules} Απάντησε σε {_budget_phrase(low, high, "el")}.
+ΚΑΝΟΝΕΣ: Τοποθετήσου ρητά υπέρ, υπό όρους ή κατά της θέσης του συνομιλητή. Χρησιμοποίησε τα ανακτημένα τεκμήρια (RAG) ως κύριο υφολογικό και αναλογικό υλικό για το τρέχον θέμα· μην αλλάζεις νομοσχέδιο και μη λες «δεν καταγράφεται στο υλικό». Ονόμασε 2–3 συγκεκριμένα μέτρα πολιτικής ή θεσμικούς μηχανισμούς σχετικούς με το ερώτημα. Η τελευταία πρόταση πρέπει να είναι συγκεκριμένη δέσμευση ή μέτρο, όχι αφηρημένη αρχή όπως «θεμελιώδης αρχή διακυβέρνησης» ή «η διαφάνεια δεν είναι διαπραγματεύσιμη». Μίλα με φυσικό ρυθμό τηλεοπτικής αντιπαράθεσης, όχι ακαδημαϊκού δοκιμίου. Απάντησε αποκλειστικά στα Ελληνικά. Μην χρησιμοποιείς ξένες λέξεις ή λατινικούς χαρακτήρες (εκτός καθιερωμένων ακρωνυμίων όπως ΕΕ, ΦΠΑ, ΕΣΠΑ, ΝΑΤΟ). Μην ανοίγεις με προσφώνηση προεδρείου («κύριε Πρόεδρε») και μην αντιγράφεις το άνοιγμα ή τη σύνταξη του εισερχόμενου μηνύματος."""
+    return prompt if prompt.endswith((".", "!", "?", "…")) else prompt + "."
+
+
+def compile_parametric_system_prompt(
+    profile: PersonaProfile,
+    system2_threshold: int = DEFAULT_SYSTEM2_THRESHOLD,
+) -> str:
+    """Render one deterministic peer-deliberation prompt in profile.language."""
+    if profile.mode_override is not None:
+        mode = profile.mode_override
+    else:
+        mode = ("system2" if profile.token_capital >= int(system2_threshold)
+                else "system1")
+    low, high = _word_budget(mode, profile.max_chars)
+    if profile.language == "el":
+        return _compile_greek(profile, mode, low, high)
+    return _compile_english(profile, mode, low, high)
 
 
 def _sentence(text: str) -> str:
@@ -287,6 +391,7 @@ def compile_or_legacy_prompt(
     system2_threshold: int = DEFAULT_SYSTEM2_THRESHOLD,
     max_chars: Optional[int] = None,
     mode_override: Optional[Literal["system1", "system2"]] = None,
+    language: Literal["en", "el"] = "en",
 ) -> str:
     """Compile when a vector exists; otherwise return the legacy note body.
 
@@ -300,6 +405,7 @@ def compile_or_legacy_prompt(
                   else StyleVector.model_validate(style_vector))
         profile = PersonaProfile(
             agent_id=agent_id,
+            language=language,
             display_name=display_name or agent_id,
             persona_anchor=persona_anchor or "",
             style_vector=vector,

@@ -1,0 +1,724 @@
+{
+	"nodes": [
+		{
+			"id": "g-login",
+			"type": "group",
+			"label": "Login & Registration (auth gate)",
+			"x": 0,
+			"y": 0,
+			"width": 520,
+			"height": 1473,
+			"color": "6"
+		},
+		{
+			"id": "g-screen1",
+			"type": "group",
+			"label": "1. Workspace Gateway & API Vault",
+			"x": 640,
+			"y": 0,
+			"width": 980,
+			"height": 1770,
+			"color": "5"
+		},
+		{
+			"id": "g-screen2",
+			"type": "group",
+			"label": "2. Research Workbench",
+			"x": 1740,
+			"y": 0,
+			"width": 980,
+			"height": 2470,
+			"color": "4"
+		},
+		{
+			"id": "g-screen3",
+			"type": "group",
+			"label": "3. Discourse Graph Studio",
+			"x": 2840,
+			"y": 0,
+			"width": 980,
+			"height": 2522,
+			"color": "3"
+		},
+		{
+			"id": "g-screen4",
+			"type": "group",
+			"label": "4. Agentic Workflow Studio",
+			"x": 3940,
+			"y": 0,
+			"width": 980,
+			"height": 2942,
+			"color": "1"
+		},
+		{
+			"id": "g-terminal",
+			"type": "group",
+			"label": "Talos Agentic Terminal (global — available on every screen)",
+			"x": 520,
+			"y": -1320,
+			"width": 980,
+			"height": 1245,
+			"color": "2"
+		},
+		{
+			"id": "c-title",
+			"type": "text",
+			"text": "# TALOS STUDIO — Complete User Function Map\n**Every screen, every control, in one canvas.** Source: `frontend/src/App.tsx` + `components/` · Branch `feat/experiment-workflow-and-studio-updates` · 2026-12-04\n\n**Flow:** Login gate → **1. Workspace Gateway & API Vault** → **2. Research Workbench** → **3. Discourse Graph Studio** → **4. Agentic Workflow Studio**. The **Talos Agentic Terminal** and the **Telemetry Dock** float above all four screens. Groups list every user-operable function; read-only badges and static labels are marked as such.\n**Telemetry (new):** every server boot writes a local split-stream run (`pipeline` · `agent_turns` · `rag_nlp` · `experiments` · `research_notes`) guarded by the 50 MB / 20-day retention policy, inspectable and writable from the dock and `chat_gini`.",
+			"x": 0,
+			"y": -1560,
+			"width": 4920,
+			"height": 200,
+			"color": "6"
+		},
+		{
+			"id": "c-login-1",
+			"type": "text",
+			"text": "### Login & registration — the auth gate\n- The SPA renders **nothing else** until authentication succeeds; every visit starts on this ballot card.\n- Presentation: \"Official Ballot\" over the assembly artwork, \"Deliberative assembly · Session access\", perforated ballot card with a \"Ballot stub\".\n- **Static preview** builds (no backend) show a notice: *\"Any credentials open the read-only demo; live experiments need the Talos server.\"* Every auth call then returns OK.\n- **This is the site's login system**: implemented in `frontend/src/components/LoggingPage.tsx` and gated in `App.tsx` (`isAuthenticated`), backed by `POST /api/auth` and the per-user `data/users/{username}` enclave.\n- No forgot-password, SSO, remember-me, or sign-out control exists.",
+			"x": 20,
+			"y": 20,
+			"width": 480,
+			"height": 396,
+			"color": "6"
+		},
+		{
+			"id": "c-login-2",
+			"type": "text",
+			"text": "### Sign-in controls\n- **Log In / Register** — ballot \"Question 01 · Session type\" radio pair; switching clears the error.\n- **Identity (01)** — required text input; pre-addressed to `Panos` when no session, placeholder \"e.g. Panos\".\n- **Secret ballot (02 on login)** — password input; preview is the literal submitted value `****`.\n- **Show / Hide** — eye toggle for both password fields.\n- **Cast ballot** — submit; `POST /api/auth` with `action: login`, username, password; spinner + \"Casting ballot…\" while pending.\n- Red **error alert** shows client checks or backend messages (\"User does not exist.\", \"Invalid password.\").",
+			"x": 20,
+			"y": 436,
+			"width": 480,
+			"height": 349,
+			"color": "6"
+		},
+		{
+			"id": "c-login-3",
+			"type": "text",
+			"text": "### Registration-only fields\n- **Email Address (02)** — required `type=email`, must contain `@`; prefilled `analyst@talos-discourse.org`.\n- **Confirm ballot (04)** — must match the password.\n- **Register & cast ballot** — `POST /api/auth action: register`; creates `data/users/{username}/` with `documents/`, `graphs/`, `input/`, `notes/` and a SHA-256 credential hash in `.credentials.json`.\n- Validation: empty identity, invalid email, password mismatch, and backend errors all render in the alert strip.\n- No password-length or strength rule is enforced client-side.",
+			"x": 20,
+			"y": 805,
+			"width": 480,
+			"height": 326,
+			"color": "6"
+		},
+		{
+			"id": "c-login-4",
+			"type": "text",
+			"text": "### Quick Demo & session start\n- **Quick Demo: Connect as researcher_alpha** — logs in as `researcher_alpha` / `demo1234`; auto-registers the demo profile on first use, then retries login.\n- On success the gate flips, the visible identity is set, the active screen resets to **1**, and telemetry is wiped/reseeded with Vis.js / RDF / namespace-color lines.\n- The user's projects are then fetched (`POST /api/projects`) and the first is selected when non-empty.\n- Session identity is plain React state (username), not a cookie/token; reloading the page returns to this ballot.",
+			"x": 20,
+			"y": 1151,
+			"width": 480,
+			"height": 302,
+			"color": "6"
+		},
+		{
+			"id": "c-s1-1",
+			"type": "text",
+			"text": "### Screen header\n- **Agent Terminal** — opens the global Talos Agentic Terminal and focuses its composer.\n- **Proceed to Ingestion and Search** — jumps to Screen 2 (no project guard).\n- H1: \"Workspace Gateway & Client Key Enclave\"; subtitle: manage multi-tenant sessions, sandboxed project storage, and model API keys.",
+			"x": 660,
+			"y": 20,
+			"width": 460,
+			"height": 232,
+			"color": "5"
+		},
+		{
+			"id": "c-s1-2",
+			"type": "text",
+			"text": "### Authentication & Session Routing\n- **● Active: {username}** — live identity badge.\n- **Username / Identity** — editable text field; drives every project, key, sandbox and API call.\n- **Verify Credentials** — fetches that user's projects, refreshes the list, selects a valid/first project, and logs \"N sandboxed project(s) synced\" (or \"no projects yet\"); failures log only and never block navigation.\n- Static note: **W3C Session Token Valid**.\n- No sign-out or account-switch button on this screen.",
+			"x": 660,
+			"y": 272,
+			"width": 460,
+			"height": 300,
+			"color": "5"
+		},
+		{
+			"id": "c-s1-3",
+			"type": "text",
+			"text": "### Project Workspaces & Sandboxes\n- **{n} Projects** badge.\n- **Size:** presets — **Compact** 420 px · **Default** 560 px · **Tall** 760 px.\n- **Expand / Restore** — collapses the right Key Enclave to a rail (workspace ~full width) or restores the split.\n- Circular-arrow **reset dimensions** (52% split, 560 px height).\n- **Select Current Project** dropdown — switches sandbox and logs the change; syncs terminal cwd.\n- **Create Project** input (placeholder `e.g. parliament_2026`) + **+** — creates the sandbox directory (spaces→underscores, lowercase), refreshes, selects it, clears the field.\n- View tabs: **Unix Terminal (CLI)** / **Files Table (GUI)**; cwd readout `/workspaces/{project}`.",
+			"x": 660,
+			"y": 592,
+			"width": 460,
+			"height": 443,
+			"color": "5"
+		},
+		{
+			"id": "c-s1-4",
+			"type": "text",
+			"text": "### Unix Terminal (CLI)\n- Titlebar `bash — {user}@talos-gateway:~/{cwd}`, red/green window dots, **FULLSCREEN** badge.\n- **clear** — clears local output; **POSIX** static badge.\n- **Full Screen / Exit Fullscreen** — fixed full-viewport terminal; **Esc** exits.\n- Quick-run chips: **$ ls -la**, **$ cd ..**, **$ cd {project}**, **$ pwd**, **$ help**.\n- **Tab Autocomplete** bar — up to 6 matching clickable commands, \"+N more\".\n- Command input (placeholder \"Type unix command…\"): supported `cd, ls, pwd, mkdir, touch, cat, rm, tree, head, whoami, history, status, help, clear`; `history` is answered locally.\n- Keys: **Enter** run · **Tab** complete · **↑/↓** history · **Esc** exit fullscreen. Footer shows \"{n} workspaces available\".",
+			"x": 660,
+			"y": 1055,
+			"width": 460,
+			"height": 467,
+			"color": "5"
+		},
+		{
+			"id": "c-s1-5",
+			"type": "text",
+			"text": "### Files Table (GUI)\n- Read-only table of sandbox files with columns **Name**, **Type**, **Size**.\n- No open, download, rename or delete actions; header-only table when empty (no empty-state copy).\n- Seed rows show Markdown / Turtle RDF / Audio until the sandbox listing loads.",
+			"x": 660,
+			"y": 1542,
+			"width": 460,
+			"height": 208,
+			"color": "5"
+		},
+		{
+			"id": "c-s1-6",
+			"type": "text",
+			"text": "### Client Key Enclave\n- **DeepSeek Reasoning API Key** — masked input, placeholder `sk-…`.\n- **Hugging Face Serverless Token** — masked input, placeholder `hf_…`.\n- **Brave Search API Key (agent web search)** — masked input, placeholder `BSA…`.\n- Each key: **Reveal / Mask** toggle + green **stored** badge when a server-side key exists.\n- **LLM Inference Provider** dropdown — **DeepSeek Chat (V3) - Default Production** or **Hugging Face Serverless (Qwen 2.5-72B-Instruct)**.\n- **Save Keys to Enclave** — submits only non-empty fields (empty never deletes stored keys); clears typed secrets on success. Notices: *\"Keys securely persisted.\"* · *\"No new key entered — stored keys were not changed.\"* · *\"Some keys were rejected — see the log.\"*\n- Read-only **Talos Namespace Color Tokens** legend (IBIS, AIF, SKOS, schema, ex).",
+			"x": 1140,
+			"y": 20,
+			"width": 460,
+			"height": 490,
+			"color": "5"
+		},
+		{
+			"id": "c-s1-7",
+			"type": "text",
+			"text": "### Panel layout controls\n- Drag the bottom horizontal separator to resize panel height (min 380 px); **double-click resets 560 px**.\n- Drag the bottom-right corner handle to resize width + height together.\n- Desktop vertical splitter between Workspaces and Key Enclave; **double-click resets 52/48**.\n- Collapse the Key Enclave to the **\"Key Enclave (Collapsed)\"** rail; **Restore** by click, Enter/Space, or dragging its left edge.\n- While dragging, a live badge reads **\"Workspaces: x% | Key Enclave: y% | Height: Npx\"**.",
+			"x": 1140,
+			"y": 530,
+			"width": 460,
+			"height": 326,
+			"color": "5"
+		},
+		{
+			"id": "c-s2-1",
+			"type": "text",
+			"text": "### Screen shell — three sub-tabs\n- **Research Workbench** (cyan) · **Ingestion** (emerald) · **User Database Files** (indigo); mobile labels Workbench / Ingest / Files.\n- Workbench and Database panes stay mounted (state preserved while hidden); Ingestion re-renders on activation.\n- Right-side hint changes per tab: hybrid retrieval · NER · stylometry · transcript / YouTube·audio·scan·channel / read-only `data/users/{user}`.",
+			"x": 1760,
+			"y": 20,
+			"width": 460,
+			"height": 255,
+			"color": "4"
+		},
+		{
+			"id": "c-s2-2",
+			"type": "text",
+			"text": "### Research Workbench — retrieval command bar\n- **Query** input — topic, question, or concepts separated by comma/\"and\"; **Enter** runs the search.\n- **Scope** select: **Hybrid** (FTS + vector over the corpus) · **Slice** (agent collections) · **Speech** (retrieval around selected speeches) · **Agent** (agent catalog; requires agent ids).\n- **Match**: **All terms** (AND) / **Any term** (OR).\n- **Agent ids** input — comma/space-separated; used by Agent/Slice scope and copied into the Studio handoff.\n- **Search corpus** — \"Retrieving…\" spinner; top-k 8, limit 50.\n- **Analyze / Re-analyze** — optional NER + stylometry pass over the working set; disabled until a response exists.\n- **Use in Studio** — disabled until a response and active speech exist.\n- **Ingest** — jumps to the Ingestion sub-tab.",
+			"x": 1760,
+			"y": 295,
+			"width": 460,
+			"height": 467,
+			"color": "4"
+		},
+		{
+			"id": "c-s2-3",
+			"type": "text",
+			"text": "### Research Workbench — filters, export & layout\n- **Filters** toggle reveals: **From date**, **To date**, **Speaker id/name**, **Chamber**, **Party id**, **Include presiding** (default off); applied on next search.\n- **Export** disclosure:\n  - **Complete speech (.txt)**\n  - **Speech + citation (.md)**\n  - **Complete record (.odt)** — server export\n  - **JSON bundle** — whole response\n  - **Entities CSV** / **Stylometry CSV** — enabled only after analysis\n- **Reset layout** icon; **Focus** toggle collapses the analytics column to an \"Analytics\" rail.\n- Query-term chips with expansion counts are feedback, not controls; an error banner appears under the bar.",
+			"x": 1760,
+			"y": 782,
+			"width": 460,
+			"height": 396,
+			"color": "4"
+		},
+		{
+			"id": "c-s2-4",
+			"type": "text",
+			"text": "### Research Workbench — results & analytics\n- **Retrieved speeches** list shows total + source; each row selects/hydrates the speech (and re-runs retrieval for just that speech when analysis is on). Rows include speaker, date/chamber, sources, snippets, concept chips, and entity-count badges after analysis.\n- Initial empty state: *\"Run Search corpus to populate the result list.\"*\n- **Stylometry** table — metric / speaker / value / baseline / delta; **All speakers** dropdown filters both tables.\n- **Extracted entities** table — entity / type / count / source; clicking a row scrolls the transcript and flashes the entity.\n- **Analyze working set** bar when analysis is off.\n- Draggable splitters between results/inspector and columns; double-click resets; layout persists in localStorage.",
+			"x": 1760,
+			"y": 1198,
+			"width": 460,
+			"height": 467,
+			"color": "4"
+		},
+		{
+			"id": "c-s2-5",
+			"type": "text",
+			"text": "### Research Workbench — transcript reader\n- **Prev / Next** — step through result speeches; center status **\"Speech N of M · date\"** or \"No speech selected\".\n- **Cite** — copies \"speaker · Record: title · date · URL\"; label flips to **Copied** for 1.6 s.\n- **Source** — opens the parliamentary record URL in a new tab.\n- Entity filter strip: **All / PER / ORG / LOC / LAW / NUM**.\n- **AnnotatedTranscript**: minimap (click/drag scrub, wheel over slider), colored ticks, hover tooltip with label/text/offset; **`[` / `]`** jump to previous/next entity.\n- Empty: *\"No transcript loaded — Run a retrieval to populate the reader.\"* Footer shows speech id, char count, engine.",
+			"x": 1760,
+			"y": 1685,
+			"width": 460,
+			"height": 443,
+			"color": "4"
+		},
+		{
+			"id": "c-s2-6",
+			"type": "text",
+			"text": "### Use in Studio — the Screen 2 → 3 handoff\n- Builds a `retrieval_selection`: label (speaker · date), query, scope, active speech id, agent ids, every result speech id, active full text + other snippets, entity filter, timestamp.\n- App stores the handoff, sets the **Ingested Corpus Buffer**, switches the Studio layout to split, moves to **Screen 3**, and logs the load.\n- Synthesis is **not** auto-started from this handoff.\n- The stored handoff also lets Screen 4 auto-open experiment setup with the query/agent cast.",
+			"x": 1760,
+			"y": 2148,
+			"width": 460,
+			"height": 302,
+			"color": "4"
+		},
+		{
+			"id": "c-s2-7",
+			"type": "text",
+			"text": "### Ingestion — mode selector & shared upload\n- Four mode buttons: **Video / Stream Feed** · **Audio Speech** (default) · **Document / PDF Scan** · **Channel Harvest**.\n- **Upload File for Transcription** — accepts audio (.mp3/.wav/.m4a), transcripts (.txt/.md/.vtt), scans/PDFs (.png/.jpg/.pdf); routing: text → corpus buffer, image/PDF → VLM OCR, audio/video → Whisper.\n- Staged-file chip shows name + size with **X** remove.\n- **Agent Link Ingestion** — opens the Talos terminal prefilled with an ingest prompt.\n- Drag & drop dropzone with accepted-format list; with a file, shows engine badge, preview/audio player, **Change** and **Remove**.",
+			"x": 2240,
+			"y": 20,
+			"width": 460,
+			"height": 380,
+			"color": "4"
+		},
+		{
+			"id": "c-s2-8",
+			"type": "text",
+			"text": "### Ingestion — Video / Stream Feed\n- **YouTube URL or Video ID (AudioDownloader queue)** input.\n- **Format** select: **MP3 Audio** / **WAV Lossless**.\n- **Harvest Stream** — runs a polled download job; harvested audio is staged into Audio Speech for a separate Whisper run (not auto-transcribed).\n- Playlist runs produce a ZIP download link.",
+			"x": 2240,
+			"y": 420,
+			"width": 460,
+			"height": 232,
+			"color": "4"
+		},
+		{
+			"id": "c-s2-9",
+			"type": "text",
+			"text": "### Ingestion — Audio Speech (Whisper ASR)\n- Sample chips: **assembly_audio_ex.mp3 (3.4 MB)**, **parliament_debate_session_04.wav (8.1 MB)**.\n- **Language**: Greek (el · Parliamentary) / English (en) / Czech (cs) / Auto-Detect.\n- **Whisper Model**: Large V3 — best accuracy · Large V3 Turbo — faster · Medium · Small · Base — fastest CPU.\n- **Task Mode**: Transcribe Speech (Original Language) / Translate to English (backend notes translation is unsupported).\n- **Transcribe File with Whisper ASR** — \"Transcribing with Whisper...\"; uploaded text bypasses ASR and is piped to the corpus buffer.\n- Server-saved transcripts appear in the staged-documents hand-off.",
+			"x": 2240,
+			"y": 672,
+			"width": 460,
+			"height": 396,
+			"color": "4"
+		},
+		{
+			"id": "c-s2-10",
+			"type": "text",
+			"text": "### Ingestion — Document / PDF Scan (VLM OCR)\n- **VLM OCR Translation** select: **Keep Original Language** / **Translate to English**.\n- **Run VLM Document OCR** — extracted text is piped to the corpus buffer.\n- Works on staged images and PDFs from the shared upload bar or dropzone.",
+			"x": 2240,
+			"y": 1088,
+			"width": 460,
+			"height": 208,
+			"color": "4"
+		},
+		{
+			"id": "c-s2-11",
+			"type": "text",
+			"text": "### Ingestion — Channel Harvest\n- **YouTube Channel URL, @handle or UC id** input; helper text explains it registers the channel + videos in the project SQL DB, then pipelines the first N.\n- **Pipeline Videos (0 = all)** number input.\n- **Register Channel & Run Pipeline** — background job polled every 1.5 s; produced transcripts populate the staged-documents panel.",
+			"x": 2240,
+			"y": 1316,
+			"width": 460,
+			"height": 250,
+			"color": "4"
+		},
+		{
+			"id": "c-s2-12",
+			"type": "text",
+			"text": "### Ingestion — progress & staged outputs\n- Live progress row: detail text + percent + emerald bar while running; run buttons disabled; errors go to the telemetry log (not inline).\n- **Staged transcripts** panel: \"N transcripts staged in sandbox documents/\", each with **Open in Studio & Synthesize** — reads the document, fills the corpus buffer, switches to Screen 3, and immediately runs synthesis.\n- **Harvested audio** download links (\"Download MP3 — name\", or playlist ZIP).",
+			"x": 2240,
+			"y": 1586,
+			"width": 460,
+			"height": 279,
+			"color": "4"
+		},
+		{
+			"id": "c-s2-13",
+			"type": "text",
+			"text": "### User Database Files — read-only browser\n- Header **User Database Files** + **Read-only** badge, root path chip, **Refresh this directory** icon.\n- Breadcrumb root/parent navigation + shortcut pills **agents/ · projects/ · documents/ · notes/ · data/**.\n- **Filter this folder…** — client-side, current folder only, with X clear.\n- Folders navigate; files open a preview. Rows show kind / size / modified.\n- Preview pane: **Download this file**, text preview; binary → *\"Binary file preview is not available.\"*; idle → *\"Select a file to preview its contents.\"*\n- Credential-file warning footer; empty states *\"This folder is empty.\"* / *\"No entries match this filter.\"* No delete or upload exists.",
+			"x": 2240,
+			"y": 1885,
+			"width": 460,
+			"height": 396,
+			"color": "4"
+		},
+		{
+			"id": "c-s3-1",
+			"type": "text",
+			"text": "### Top action bar\n- **Discourse Genre** select — overrides pre-flight triage: Auto-detect (Institutional Resolution / Multi-Speaker Deliberation / Single-Position Statement), Multi-Speaker Deliberation/Debate, Single-Source Institutional Resolution, Single-Speaker Position/Statement; disabled while synthesizing.\n- Helper text: \"Detecting…\" / \"Synthesis will use: <genre>\" / \"Synthesis will detect the genre.\"\n- **Ontology Invariants** status — \"100% Connected (I-V Verified)\" or \"N Silos — Verify Invariants\" (display only).\n- **Split:** presets — **68/32**, **50/50**, **Canvas**, **Inspector**, **Fullscreen**; rotate/reset icon restores 68/32, 700 px, 320 px HUD and exits fullscreen.\n- **Run Graph Synthesis / Synthesizing...** — synthesizes the corpus buffer into RDF, TTL, health and results.\n- **Export .ttl** — downloads `<project|case>_graph.ttl`; logs a warning when no TTL is loaded.\n- **Agent Assistant** — opens the Talos terminal focused on the composer.",
+			"x": 2860,
+			"y": 20,
+			"width": 460,
+			"height": 538,
+			"color": "3"
+		},
+		{
+			"id": "c-s3-2",
+			"type": "text",
+			"text": "### Ingested Corpus Buffer\n- Heading + description + live **N chars** counter.\n- **Load from Sandbox** select — \"Select a document — N in documents/…\", or empty state \"No documents in the sandbox yet — run an ingest first\"; choosing a document reads it, switches to Screen 3 and immediately synthesizes. Disabled while synthesizing.\n- Corpus textarea auto-fits its content (max 70vh); manual height overrides auto-fit.\n- Resize grip (aria \"Resize the Ingested Corpus Buffer\") — drag 180–1200 px; **double-click** returns to auto-fit.\n- **Synthesize & Display in RDF Viewport / Synthesizing…** — disabled while running; an empty corpus aborts with a log line only.",
+			"x": 2860,
+			"y": 578,
+			"width": 460,
+			"height": 396,
+			"color": "3"
+		},
+		{
+			"id": "c-s3-3",
+			"type": "text",
+			"text": "### RDF canvas window\n- Title **Authentic Talos RDF Network Canvas (Vis.js / PyVis)**, **ForceAtlas2 Based** badge; fullscreen badge \"FULLSCREEN (Press ESC to Exit)\".\n- Header controls: **Upload .ttl** (`.ttl` only) · **Workflow Vault / Loading…** (Obsidian vault → agent nodes/edges) · **Download .ttl** · **Save .ttl / Saving… / Saved** (writes to the graphs folder and reveals it) · **HUD Visible / HUD Hidden** · **Hide Insp. / Split** · **Full Screen / Exit Fullscreen**.\n- Vis.js iframe controls: **Search node (*)** + **Search** (wildcard, alerts when no match) · **Reset** (fit/recenter) · **Freeze (OFF/ON)** physics · **Delete Node** (confirm; local iframe only) · **Fullscreen** · legend of IBIS/AIF/SKOS/schema node & edge colours · arrow-key pan/zoom.\n- Clicking a node selects it and opens the slide-over HUD.",
+			"x": 2860,
+			"y": 994,
+			"width": 460,
+			"height": 467,
+			"color": "3"
+		},
+		{
+			"id": "c-s3-4",
+			"type": "text",
+			"text": "### Node HUD (slide-over)\n- Opens on canvas node selection (default open); close **X**.\n- Shows type badge + label, **Canonical URI**, **Speaker Attribution**, **Verbatim aif:claimText (Invariant IV)**, **Evidence Weight (Jc)** bar, **Recorded Timestamp**, **Agent Model**, and scrollable **System Prompt & Operational Context**.\n- Left-edge grip resizes the HUD 260–520 px.\n- Agent nodes expose the same prompt/context the Workflow Studio inspector reads.",
+			"x": 2860,
+			"y": 1481,
+			"width": 460,
+			"height": 302,
+			"color": "3"
+		},
+		{
+			"id": "c-s3-5",
+			"type": "text",
+			"text": "### Studio layout & Analytical Inspector shell\n- Tabs: **🔍 SPARQL Lab** · **🩺 Health** · **📊 Vocab**; icon-only maximize/minimize (\"Maximize Inspector (Hide Canvas)\" / \"Restore Split View\").\n- Drag splitter to resize Canvas vs Inspector (20–83.8%); crossing 84% auto-collapses to canvas-max. **Double-click resets ratio 68**.\n- Collapsed rail **\"Inspector (Collapsed)\"** with **Restore** — click, Enter/Space, or drag its left grip.\n- Bottom grip resizes height (min 460, max 1250); double-click resets 700 px; corner grip resizes both.\n- Live badge \"Canvas: N% | Inspector: N% | Height: Npx\".",
+			"x": 2860,
+			"y": 1803,
+			"width": 460,
+			"height": 330,
+			"color": "3"
+		},
+		{
+			"id": "c-s3-11",
+			"type": "text",
+			"text": "### Screen 3 keyboard, notes & limits\n- **Esc** exits SPARQL fullscreen first, otherwise canvas fullscreen.\n- **Enter** submits the SPARQL Assistant input; Enter/Space restores the collapsed Inspector.\n- Double-click resets: split 68, studio height 700, SPARQL editor 110, results 180, corpus to auto-fit.\n- No in-screen screen switcher (use the global nav); no document/case selector (`case_1` is hard-coded); no saved-query management, query cancel, or results export.\n- No Live Deliberation monitor, Apopsis widgets, transcript reader or spatial controls are mounted here — those live on other screens.",
+			"x": 2860,
+			"y": 2153,
+			"width": 460,
+			"height": 349,
+			"color": "3"
+		},
+		{
+			"id": "c-s3-6",
+			"type": "text",
+			"text": "### SPARQL Lab — Graph Metadata\n- Header **Graph Metadata** + **Live Store** badge.\n- **VoID Query** — loads the VoID preset and its benchmark results without executing; chevron collapses/expands detailed metadata (open by default).\n- **Named Graph:** `urn:graph:deliberation:case_1` with **Copy Named Graph URI** (transient check).\n- Core metrics: **Triples**, **Nodes |V|**, **Edges |E|**.\n- Expanded: **Density**, **Avg Degree**, **Isolates** (\"0 (100% WCC)\"), **Class Inventory (VoID Partitioning)** (ibis:Issue, ibis:Position, schema:Person, optional skos:Concept), **Predicate Relations**, **Serialization Dialect** (W3C Turtle 1.1), **Graph Payload Footprint**, **Bound Ontologies** (ibis, aif, schema, skos, rdfs, xsd).",
+			"x": 3340,
+			"y": 20,
+			"width": 460,
+			"height": 396,
+			"color": "3"
+		},
+		{
+			"id": "c-s3-7",
+			"type": "text",
+			"text": "### SPARQL Lab — SPARQL Assistant\n- Collapsible **SPARQL Assistant** header, subtitle \"natural language → query in the editor\".\n- Chat bubbles report \"query loaded into the editor\", \"worked example — model unavailable\", \"writing SPARQL…\".\n- Up to **8 example chips**, Habermasian metrics first: **DQI**, **Jc**, **R**, **Ti**, **W_hub**, **D_nd**, plus Concept Labels, Concept Connections, Claims per Speaker, Positions per Issue, Claims and Their Evidence, Graph Overview by RDF Type, Most Rebutted Claims. Clicking a chip asks its sample question.\n- Input **\"Ask the graph a question…\"**; **Enter** submits; **Ask** sends.\n- Generated SPARQL only **loads into the editor** — it never auto-runs.",
+			"x": 3340,
+			"y": 436,
+			"width": 460,
+			"height": 396,
+			"color": "3"
+		},
+		{
+			"id": "c-s3-8",
+			"type": "text",
+			"text": "### SPARQL Lab — editor & preset queries\n- **Preset Benchmark Query** select: Graph Metadata & VoID Stats · **Node Divergence (D_nd)** (default) · Hub Centrality (W_hub) · Discourse Quality Index (DQI) · Claim Justification Score (Jc) · Discourse Reciprocity (R) · Procedural Floor Time Distribution (Ti). Selecting fills the editor and benchmark results; it does not run.\n- **In-Memory rdflib.Graph() Query** editor label.\n- **Fullscreen / Exit Fullscreen** — whole-tab overlay.\n- **Run Query** — executes against the active TTL; there is no Stop/abort control.\n- Editor resize grip 80–900 px; double-click resets 110.",
+			"x": 3340,
+			"y": 852,
+			"width": 460,
+			"height": 326,
+			"color": "3"
+		},
+		{
+			"id": "c-s3-9",
+			"type": "text",
+			"text": "### SPARQL Lab — results\n- Header **SPARQL Query Results (N bindings)**; empty state **\"No query results\"**.\n- Results-pane resize grip 100–1600 px; double-click resets 180.\n- Fullscreen entry expands results to the viewport minus 460 px and restores the previous size on exit.\n- Read-only table of variable bindings; no export or copy-to-clipboard action.",
+			"x": 3340,
+			"y": 1198,
+			"width": 460,
+			"height": 255,
+			"color": "3"
+		},
+		{
+			"id": "c-s3-10",
+			"type": "text",
+			"text": "### Health tab\n- **🩺 Verify Invariants (I–V) on Active TTL** — runs the backend health report.\n- **Public Sphere Health Verdict** — default \"Habermasian Healthy (100% Connected WCC)\".\n- Metric cards: **Connectivity Ratio**, **Fragmentation F**, **Echo Silos**, **Floor Equality (1-G)**.\n- Display-only; verification is triggered by the single button.",
+			"x": 3340,
+			"y": 1473,
+			"width": 460,
+			"height": 255,
+			"color": "3"
+		},
+		{
+			"id": "c-s3-12",
+			"type": "text",
+			"text": "### Vocab tab — corpus divergence\n- **Corpus B (live divergence vs active buffer)** textarea, pre-filled with benchmark Case 2.\n- **⚡ Compute Live Divergence (Backend)** — JSD / chi² / cosine / top terms against the active corpus buffer.\n- **Corpus Divergence (Monroe et al.)**: **JSD**, **Chi2 p**, **Cosine**.\n- **Top Discriminative Words (Log-Odds z-Score)** table: Word · z-score · Freq A/B; falls back to benchmark data when no live run exists.",
+			"x": 3340,
+			"y": 1748,
+			"width": 460,
+			"height": 280,
+			"color": "3"
+		},
+		{
+			"id": "c-s4-1",
+			"type": "text",
+			"text": "### Header & global toolbar\n- **Deliberation** — opens the experiment console on Setup in \"Multi-agent deliberation\" mode.\n- **Experiments** — opens console Setup in \"Schema experiment\" mode.\n- **RDF Topology / Obsidian Canvas** toggle — switches the stage between the vis.js graph and the spatial `.canvas` layout.\n- **Graph** select — Vault workflow · Topology demos (label · N agents) · Saved runs (experiment_id · N agents); selecting reloads the RDF view.\n- **Start diffusion / Diffusing…** — for a network/topology graph with defaults; opens deliberation mode and auto-starts diffusion.\n- **Logs** — shown when a network run has a log; opens Past logs.\n- **Project** badge; **Fullscreen** stage toggle; **Reload vault / Reading…** — re-reads RDF, canvas, experiment/topology lists and private logs.\n- Completion banner: diffusion notice/error + **Open Apopsis log** → Past logs.",
+			"x": 3960,
+			"y": 20,
+			"width": 460,
+			"height": 538,
+			"color": "1"
+		},
+		{
+			"id": "c-s4-2",
+			"type": "text",
+			"text": "### RDF canvas stage\n- Stage header **Pipeline canvas** / **Network experiment** / `<topology> experiment`, with node/link counts; **Exit** leaves fullscreen.\n- Network meta row (read-only): topology, experiment id, clusters, rounds, coverage, clustering, avg path, bridges, analog.\n- Vis.js iframe: clicking a node selects it and focuses the inspector.\n- Vertical splitter resizes canvas vs inspector; horizontal splitter resizes both panes; **double-click either resets**; splitter hidden on narrow screens and while chat is minimized.\n- Stats strip above the stage: Agents/Network nodes, Data-flow edges/Neighbour links, Pipelines/Clusters, Canvas nodes/Vault/Final coverage (display only).",
+			"x": 3960,
+			"y": 578,
+			"width": 460,
+			"height": 420,
+			"color": "1"
+		},
+		{
+			"id": "c-s4-3",
+			"type": "text",
+			"text": "### Spatial canvas toolbar\n- **Canvas picker** — names suffixed \"(temporary)\" / \"(invalid)\"; a single canvas shows its name. Counts \"N nodes · M edges\"; **temporary:** and **last saved:** badges.\n- **Save schema** — disabled until ≥2 connected agents; opens a name form (placeholder \"schema name\", \"N active\", **Save / Saving…**, **×** cancel, error text).\n- **Initiate deliberation experiment** — warns when only a temporary schema exists, then opens Setup with the saved schema preselected.\n- **Select** — arms marquee drag-selection.\n- **Inspector** — toggles the selected-agent dashboard.\n- **N selected** badge + **×** clear selection.\n- Reset-layout icon (restores authored positions/sizes) · Reload-canvas icon · **Exit** fullscreen.\n- Zoom **− / + / fit** + percentage; middle-drag pan; left-drag empty background pans unless Select is armed; **Ctrl/Cmd+wheel** zooms 50–300% in 25% steps; plain wheel scrolls.",
+			"x": 3960,
+			"y": 1018,
+			"width": 460,
+			"height": 490,
+			"color": "1"
+		},
+		{
+			"id": "c-s4-4",
+			"type": "text",
+			"text": "### Spatial canvas gestures & cards\n- Click a card to select it; a persona click also opens its workspace; **Shift/Ctrl/Cmd+click** only toggles selection.\n- **Select** mode: marquee selection (additive with Shift/Ctrl/Cmd); dragging a selected card moves the whole selection.\n- Drag a card to move it; dragging a group moves contained cards; drags are session-only and never write the `.canvas`.\n- Resize handle — drag to resize; **Shift keeps aspect ratio**.\n- Four connection anchors per agent card (\"Draw a connection from the … side\"); drag to another agent to create a schema edge.\n- Click an edge to select it; **Delete/Backspace** or the **×** marker removes it; **Esc** clears.\n- Persona card actions: **Interrogate**, **Minimize** (chat cell), **open** badge, model/pipeline chips. Non-agent cards have no chat action.\n- Empty canvas: \"This canvas has no nodes yet. Add agent cards or groups in Obsidian, save the canvas and reload.\" No add/delete persona control in the Studio.",
+			"x": 3960,
+			"y": 1528,
+			"width": 460,
+			"height": 585,
+			"color": "1"
+		},
+		{
+			"id": "c-s4-5",
+			"type": "text",
+			"text": "### Agent workspace tabs & inspector\n- **Canvas** tab returns to the spatial canvas; one tab per persona card (green dot = workspace mounted and still streaming); right edge \"N persona(s)\".\n- Inspector header **Selected agent** + label/id and `model:` / `pipeline:` chips.\n- **System prompt & operational context** — read-only prompt pane.\n- **Chat with this agent** — switches the pane to chat; disabled when the note body is empty.\n- Empty states: \"Select an agent node to read its prompt or start a chat.\" / spatial \"Select a card to inspect it\" / \"No persona behind this card\".\n- Minimized rail **Chat · {label}** restores the chat; spatial selection chips focus cards; non-agent card details say \"This card is not a workflow agent.\".",
+			"x": 3960,
+			"y": 2133,
+			"width": 460,
+			"height": 420,
+			"color": "1"
+		},
+		{
+			"id": "c-s4-6",
+			"type": "text",
+			"text": "### Screen 4 keyboard shortcuts\n- **Esc** — exits Studio fullscreen (the vis iframe forwards it), then chat fullscreen, then clears a selected connection.\n- **Delete / Backspace** — deletes the selected connection.\n- **Ctrl/Cmd + wheel** — zoom; **Shift + resize** keeps card aspect; **Shift/Ctrl/Cmd + click** additive selection.\n- **Enter** send · **Shift+Enter** newline · **Ctrl/Cmd+C** in an empty composer pauses/resumes.\n- **Double-click** a splitter resets its size.\n- No in-screen screen switcher; use the global top nav.",
+			"x": 3960,
+			"y": 2573,
+			"width": 460,
+			"height": 349,
+			"color": "1"
+		},
+		{
+			"id": "c-s4-7",
+			"type": "text",
+			"text": "### Persona workspace dashboards\n- Header: agent label/id, `model:`, \"Private workspace · prompt · log · chat\", **Exit full screen** when fullscreen.\n- **Prompt engineering** (`AgentPromptEditor`):\n  - **Reload** — re-reads the persona note.\n  - Fields: **Model** (placeholder `default`), **Temperature** (0–2), **Stage**, **System prompt · note body**.\n  - **Save / Saving…** — writes the note; \"Saved. Applies to the next run.\"; validation for empty prompt/temperature/model.\n- **Private log graph** (`AgentPrivateLogView`): run picker (topic/run id · status) + refresh; stance filters **Support / Conflict / Reframe / Neutral / Self**; read-only graph + entry list (turn, speaker, stance, fallback, claim, relations, private note), run id/time and log path.\n- **Active statements & chat** — the full chat overlay.\n- Footer: switching tabs never resets the conversation; replies keep streaming in the background.",
+			"x": 4440,
+			"y": 20,
+			"width": 460,
+			"height": 514,
+			"color": "1"
+		},
+		{
+			"id": "c-s4-8",
+			"type": "text",
+			"text": "### Agent chat overlay\n- **Prompt inspector** back link; embedded header **Active statements & chat**.\n- **Edit system prompt** icon → panel **System prompt · vault note body**; **Save prompt / Saving…**, cancel **×**, notice \"Saved to the vault note. The next message uses it.\"\n- Status pill: **ready / live / pausing / paused / resuming**.\n- **Fullscreen** toggle · **Minimize chat window** · **Expand / Collapse chat**; Esc exits chat fullscreen.\n- Composer: placeholder `Message {label}…`; **Speak** mic (recording timer / Transcribing…); **Send**; while streaming **Stop** (discard), **Pause / Pausing…**, **Continue / Resuming…**.\n- Hint: \"Enter sends · Shift+Enter newline · Ctrl+C pauses\".\n- Transcript renders peer messages (\"agent message\" / \"received\"), citations and memory traces; no per-message buttons.",
+			"x": 4440,
+			"y": 554,
+			"width": 460,
+			"height": 514,
+			"color": "1"
+		},
+		{
+			"id": "c-s4-9",
+			"type": "text",
+			"text": "### Experiment console shell\n- Full-screen overlay titled **Initiate deliberation experiment**.\n- Tabs: **Setup** · **Telemetry** · **Turns** · **Past logs** · **Reports**.\n- **Close**, or **Stop & close** while a run is active (cancels before closing).\n- Setup mode toggle: **Schema experiment** / **Multi-agent deliberation**; Studio actions select the matching mode.",
+			"x": 4440,
+			"y": 1088,
+			"width": 460,
+			"height": 279,
+			"color": "1"
+		},
+		{
+			"id": "c-s4-10",
+			"type": "text",
+			"text": "### Schema experiment setup\n- Mode buttons **Existing scenario · New experiment · Topologies**; **Refresh lists / Refreshing…**.\n- **Existing scenario**: **Scenario (topic)** select + folder reveal · **Schema canvas (cast and turn order)** select + reveal · cast summary \"N agents · A → B … ↺\" · **Max statement characters**.\n- Preview chain \"(n) label → … ↺\", turns/base calls, warnings, \"Validating the chain…\"; **Create overview canvas** writes a read-only preview canvas; **Initiate deliberation experiment** starts one lap and opens Telemetry (disabled unless preview is valid).\n- **New experiment**: **Topic**, **Deliberators** checkbox list (label · model · records; \"binding…\"), **Schema canvas**, **Create & preview**.\n- **Topologies**: Graph, Default scenario, Agents, Seed, Rounds, Send probability, Spy degree, Ring k, Rewire p, Edges per new node (m), Clusters, Intra probability, Inter probability, Seed passage, Canary phrase → **Generate graph & open RDF**.\n- **Saved topology runs** table with **RDF** / **Canvas** buttons per row.",
+			"x": 4440,
+			"y": 1387,
+			"width": 460,
+			"height": 561,
+			"color": "1"
+		},
+		{
+			"id": "c-s4-11",
+			"type": "text",
+			"text": "### Multi-agent deliberation & network diffusion\n- Header **Network diffusion** or **Multi-agent deliberation**, status pill, **Settings** to reopen the form.\n- **Diffusion form**: Seed passage, Canary phrase, Scheme note (round moves) + reveal, Rounds, Send probability, Temperature, Spy neighbours, Max chars, **Live Apopsis scoring**, **Ground in Personal Belief Archive (RAG)**, **Start diffusion**, **Stop**.\n- **Deliberation form**: Topic, Scheme note, Max chars, **Observers** (Scheme roster / Whole vault), **On disconnect** (Stop / Continue), **Token accounting** (Strict / Partial), memory and live-scoring toggles, **Start run**, **Stop**.\n- Read-only live turn stream, preview roster, manifest/provenance and Apopsis panels follow the run.",
+			"x": 4440,
+			"y": 1968,
+			"width": 460,
+			"height": 400,
+			"color": "1"
+		},
+		{
+			"id": "c-s4-12",
+			"type": "text",
+			"text": "### Telemetry · Turns · Past logs · Reports\n- **Telemetry**: status Idle/Running/Complete/Cancelled/Failed, phase progress (\"Phase A · 2/3\"), log path, **Stop**; monospace stream is the exact appended log Markdown, auto-sticks to bottom unless scrolled up; footer call/ms/token totals; empty \"No run yet. Start one from the Setup tab.\"\n- **Turns**: live `ExperimentTurnCard`s only (phase, agent → target, #index, cited text, memory cell, call metrics); empty \"No turns yet — start a run from the Setup tab.\"\n- **Past logs**: source toggle **Experiment logs / Debate runs**; **Refresh**; run rows; detail tabs **Overview / Raw / Sources / Scores**; no compare, delete, trash or export.\n- **Reports**: **Refresh** + count; rows show run id, generated time, topic, turns, mean divergence, error; detail has **Baseline** + one section per branch with event text and turn cards; generation is server/CLI-side — no export button.",
+			"x": 4440,
+			"y": 2388,
+			"width": 460,
+			"height": 514,
+			"color": "1"
+		},
+		{
+			"id": "c-term-1",
+			"type": "text",
+			"text": "### Launch & window controls\n- **Agentic Terminal** navbar button — persistent across all pages; amber when closed, pulsing green when open; clicking while open refocuses the composer.\n- Floating bottom-right launcher (desktop): star roundel + **Talos Agentic Terminal** + project name.\n- Screen-local entry points: Gateway \"Agent Terminal\", Graph \"Agent Assistant\", Ingestion \"Agent Link Ingestion\".\n- Window: drag the header · eight resize grips (min 340×280) · **Maximize / Restore** · **Close** (X); no separate minimize state; position/size clamp to the viewport.\n- Header: **Talos Agentic Terminal**, **Main Session** badge, \"screen N • project\", provider chip, contextual **Stop** (\"Pausing…\") / **Continue** on a paused checkpoint.",
+			"x": 540,
+			"y": -1300,
+			"width": 460,
+			"height": 420,
+			"color": "2"
+		},
+		{
+			"id": "c-term-2",
+			"type": "text",
+			"text": "### Conversation feed\n- User bubbles right/blue with username + time; agent bubbles left labelled **Talos Agent** + time + **Copy / Copied**.\n- Live telemetry cell — collapsible \"Talos Agent · thought & telemetry\": status pill, latest step, \"N steps\", elapsed, per-event timeline with `[+ms]`, icon/label and JSON detail.\n- Legacy tool-call cards: `tool_call: …` with ✓ EXECUTED / ✗ FAILED, target/details/query.\n- Replies are plain text (`whitespace-pre-wrap`); reported file paths linkify to folder-open buttons. No citations/source popovers — a **Grounding check · N unsupported claims** warning panel appears instead.\n- **Files created** list: new/updated + size + **Open** folder (opening/opened/error feedback).\n- \"Executing with DeepSeek… inspecting project files & platform tools\" thinking indicator.\n- Collection-download strip: job status, progress bar, checkpoint detail, **Continue / Stop / Dismiss**, job id.",
+			"x": 540,
+			"y": -860,
+			"width": 460,
+			"height": 514,
+			"color": "2"
+		},
+		{
+			"id": "c-term-3",
+			"type": "text",
+			"text": "### Quick tools\n- **+ Create .ttl** — sends a TTL-creation prompt.\n- **+ Create .md** — sends a Markdown-creation prompt.\n- **▶ Ingest Link** — sends an ingest-link prompt.\n- **✕ Delete file** — sends a file-deletion prompt.\n- **📂 List files** — sends a file-listing prompt.\n- Each chip is a canned prompt, not an inline form.",
+			"x": 540,
+			"y": -326,
+			"width": 460,
+			"height": 220,
+			"color": "2"
+		},
+		{
+			"id": "c-term-4",
+			"type": "text",
+			"text": "### Enclave & session banner\n- **Enclave: {provider}** · **Key: {masked key | server key}** · **Brave: stored | not set** · **Workspace Linked** pulse.\n- The terminal shares the Client Key Enclave settings from Screen 1.\n- Conversation lives in App state: it survives screen switches and resets on reload; only the Gini main-session id persists in localStorage.",
+			"x": 1020,
+			"y": -1300,
+			"width": 460,
+			"height": 255,
+			"color": "2"
+		},
+		{
+			"id": "c-term-5",
+			"type": "text",
+			"text": "### Composer & shortcuts\n- Auto-growing textarea (cap 128 px), placeholder \"Ask agent to create/delete files, ingest links, or analyze...\"; clear **X**; **Send** (disabled when empty/thinking).\n- **Enter** sends (IME-safe) · **Shift+Enter** newline · **Ctrl/Cmd+C** in a truly empty composer stops a running agent or continues a paused one.\n- Legend: \"Enter to send • Shift+Enter for a new line\" and \"Context retained across all page tabs\".\n- No attachments/uploads.\n- Close/minimize does not clear the conversation.",
+			"x": 1020,
+			"y": -1025,
+			"width": 460,
+			"height": 302,
+			"color": "2"
+		},
+		{
+			"id": "c-term-6",
+			"type": "text",
+			"text": "### Agent capabilities & navigation\n- Stated capabilities: inspect project files; plan and author experiments; navigate the Studio; clean up redundant experiment artifacts; run ingestion, RAG and SPARQL tools.\n- Sample commands: *\"Review my experiments and list failed or redundant runs\"* · *\"Create a scenario for real_test1 about …\"* · *\"Open the experiment Reports tab\"* · *\"Move scale_free-5d3fc096 to trash\"* · *\"Ingest a YouTube link\"*.\n- UI actions returned by the agent: switch **screen 1–4**; open a network experiment, a canvas, or an experiment tab (**Setup / Telemetry / Turns / Logs / Reports**) — the last three force Screen 4 and hand a sequenced action to Workflow Studio.\n- **Local telemetry tools** (new): `inspect_telemetry_logs` (run/subsystem/query/limit), `write_telemetry_note` (note + tags → `research_notes.jsonl`), `check_log_retention_status` (read-only 50 MB/20-day verdict), `delete_telemetry_runs` (named or expired; active run refused), `compress_old_telemetry_runs` (gzip closed runs).\n- Experiment context clears when leaving Screen 4.\n- Available on **every** screen via the navbar button and the floating launcher.",
+			"x": 1020,
+			"y": -703,
+			"width": 460,
+			"height": 608,
+			"color": "2"
+		},
+		{
+			"id": "c-navbar",
+			"type": "text",
+			"text": "### Top universal navbar (all screens)\n- Identity: 🏛️ tile + **Talos Studio** + **Vis.js / PyVis** badge; amber **Static preview** badge when no backend is connected (tooltip explains actions are offline).\n- Subtitle \"Authentic RDF Viewer & In-Memory SPARQL Engine\".\n- Four-screen switcher:\n  - **1. Workspace Gateway & API Vault** (blue)\n  - **2. Research Workbench** (emerald)\n  - **3. Discourse Graph Studio** (amber)\n  - **4. Agentic Workflow Studio** (fuchsia)\n- Mobile short labels: **Workspace / Research / Graph / Workflow**; the active tab scrolls into view.\n- **Agentic Terminal** launcher with status dot (amber closed / pulsing green open).\n- Current username + active project (desktop) and initials avatar.\n- No global screen-switch keyboard shortcuts.",
+			"x": 0,
+			"y": -1320,
+			"width": 480,
+			"height": 470,
+			"color": "2"
+		},
+		{
+			"id": "c-telemetry",
+			"type": "text",
+			"text": "### Telemetry Dock — local log workbench (all screens)\n- Fixed footer, starts rolled up; click the footer row to open/close (`aria-expanded`).\n- **Run selector** — active boot (`run_<timestamp>_<pid> · LIVE`) plus every historical run with exact size and age; choosing a run reloads its events.\n- **Local disk meter** — `X.XX MB / 50 MB` threshold bar (red when triggered), logs root path and active run id.\n- **Subsystem tabs** — All · Pipeline · Agent & Tools · RAG & NLP · Experiments · Research Notes.\n- **Keyword search** across timestamps and serialized event payloads; newest-first list.\n- **Event rows** — timestamp, subsystem badge, level color, event name, expandable compact JSON payload.\n- **Retention alert banner** (auto-renders when size ≥ 50 MB AND a historical run is > 20 days old): *\"Storage ≥ 50MB with runs > 20 days old — Delete old files?\"* → **Review & Delete Expired** · **Compress Old Runs** · **Dismiss**.\n- **Add Research Note** + comma-separated tags → appends to the active run's `research_notes.jsonl`.\n- **Export JSONL** (selected run/stream) · **Delete run** (selected; the active run is refused) · **Compress old** (closed runs ≥ 7 days) · **Refresh** (auto-refresh every 5 s).\n- Destructive actions always show a confirmation dialog; nothing is deleted silently.\n- Footer strip still shows engine status: *Authentic Talos Engine Online · Vis.js/PyVis + in-memory rdflib SPARQL · Invariants I–V Verified · W3C Turtle/AIF*.",
+			"x": 1540,
+			"y": -1320,
+			"width": 480,
+			"height": 726,
+			"color": "2"
+		},
+		{
+			"id": "c-telemetry-arch",
+			"type": "text",
+			"text": "### Local telemetry architecture (behind the dock)\n- **One directory per server boot:** `TALOS_LOGS_DIR/run_<YYYYMMDD_HHMMSS>_<pid>/` (default `<repo>/logs`).\n- **`manifest.json`** — `run_id`, `pid`, `started_at_iso`, `active_model`, `vllm_endpoints`, live `event_counts`, `byte_size`, `closed_at_iso`, `compressed_streams`.\n- **Five append-only streams:**\n  - **pipeline.jsonl** — boot, Vis.js/SPARQL init, login/register, sandbox create/switch, Qdrant lock warnings, retention alerts, operator-audit mirror.\n  - **agent_turns.jsonl** — gateway / `chat_gini` / canvas persona turns: model, base_url, history turns, iterations, tool calls + elapsed/output preview, chars, grounding flags.\n  - **rag_nlp.jsonl** — RAG gate and `search_persona_memory` decisions (chunk ids, scores, rerank, reason), EP + Hellenic ingestion, Whisper ASR, VLM OCR, NER/stylometry.\n  - **experiments.jsonl** — schema runs, network diffusion, `t_freeze` forks, token-capital transitions, s-mDiCE and DQI outputs.\n  - **research_notes.jsonl** — user/agent notes with tags.\n- **Storage discipline** — compact single-line JSON, 200-char previews instead of full corpus text, secret scrubbing (`sk-…`, `hf_…`, BSA, Bearer, env API keys).\n- **Compression** — one-click gzip per closed run (`*.jsonl.gz`); the inspector and export read gzip transparently.\n- **Retention guard** — total size excluding the active boot ≥ 50 MB **AND** any historical run strictly > 20 days → typed `LogRetentionThresholdExceeded`; `app.py` catches it, records `RETENTION_ALERT` in `pipeline.jsonl`, and the server never crashes.\n- **Control surfaces** — Telemetry Dock UI plus `chat_gini` MCP tools: inspect, write note, check retention, delete runs, compress old runs.",
+			"x": 2060,
+			"y": -1320,
+			"width": 480,
+			"height": 843,
+			"color": "2"
+		},
+		{
+			"id": "c-global",
+			"type": "text",
+			"text": "### Global shell behaviour\n- **Login gate** wraps the entire shell — no screen renders before auth succeeds.\n- **Talos Agentic Terminal** is reachable from every screen: navbar button, floating bottom-right launcher, and screen-local buttons.\n- **Telemetry Dock** is fixed on every screen and now hosts the local run/log workbench.\n- Screen switches preserve the terminal conversation; Workflow Studio's experiment context clears when leaving Screen 4.\n- Site identity is the username held in React state; there is no sign-out control and a reload returns to the ballot.\n- The top-nav screen buttons are the only global navigation; the Studio screens link to each other through their in-screen actions.",
+			"x": 2580,
+			"y": -1320,
+			"width": 480,
+			"height": 443,
+			"color": "2"
+		}
+	],
+	"edges": [
+		{
+			"id": "e-login-s1",
+			"fromNode": "g-login",
+			"fromSide": "right",
+			"toNode": "g-screen1",
+			"toSide": "left",
+			"label": "auth success",
+			"color": "6"
+		},
+		{
+			"id": "e-s1-s2",
+			"fromNode": "g-screen1",
+			"fromSide": "right",
+			"toNode": "g-screen2",
+			"toSide": "left",
+			"label": "Proceed to Ingestion and Search",
+			"color": "5"
+		},
+		{
+			"id": "e-s2-s3",
+			"fromNode": "g-screen2",
+			"fromSide": "right",
+			"toNode": "g-screen3",
+			"toSide": "left",
+			"label": "Use in Studio · Open in Studio & Synthesize",
+			"color": "4"
+		},
+		{
+			"id": "e-s3-s4",
+			"fromNode": "g-screen3",
+			"fromSide": "right",
+			"toNode": "g-screen4",
+			"toSide": "left",
+			"label": "Corpus + handoff → experiment setup",
+			"color": "3"
+		},
+		{
+			"id": "e-term-g-screen1",
+			"fromNode": "g-terminal",
+			"fromSide": "bottom",
+			"toNode": "g-screen1",
+			"toSide": "top",
+			"color": "2"
+		},
+		{
+			"id": "e-term-g-screen2",
+			"fromNode": "g-terminal",
+			"fromSide": "bottom",
+			"toNode": "g-screen2",
+			"toSide": "top",
+			"color": "2"
+		},
+		{
+			"id": "e-term-g-screen3",
+			"fromNode": "g-terminal",
+			"fromSide": "bottom",
+			"toNode": "g-screen3",
+			"toSide": "top",
+			"color": "2"
+		},
+		{
+			"id": "e-term-g-screen4",
+			"fromNode": "g-terminal",
+			"fromSide": "bottom",
+			"toNode": "g-screen4",
+			"toSide": "top",
+			"color": "2"
+		}
+	]
+}

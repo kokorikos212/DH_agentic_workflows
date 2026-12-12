@@ -34,6 +34,10 @@ os.environ["TALOS_RAG_MIN_SCORE"] = "0.30"
 # The network-diffusion tuning sets TALOS_RAG_TOP_K=2 in a developer .env;
 # pin the shipped default here too, so RagSettings tests see code defaults.
 os.environ["TALOS_RAG_TOP_K"] = "4"
+# Prompt/display language is auto by default.  Pin it so a developer .env
+# that selects el for a cutoff root cannot flip every English fixture; the
+# Greek-specific tests set it explicitly.
+os.environ["TALOS_PROMPT_LANGUAGE"] = "auto"
 # English stylometry must stay offline and deterministic in the suite.  The
 # stanza tests inject a fake pipeline explicitly; everything else uses the
 # zero-dependency fallback rather than downloading/loading an English model.
@@ -64,6 +68,11 @@ def isolated_user_data(tmp_path_factory):
     Pointing both at a session temporary directory means a test run cannot
     create or modify ``data/users`` in the checkout, whether or not an
     individual test remembers to clean up after itself.
+
+    ``TALOS_LOGS_DIR`` is redirected for the same reason: every FastAPI
+    startup that a TestClient context enters creates a per-boot telemetry run,
+    and the offline suite must not leave a dozen ``run_*`` folders in the
+    checkout's ``logs/``.
     """
     from src import auth as dh_auth
     from src.config import config as dh_config
@@ -71,13 +80,19 @@ def isolated_user_data(tmp_path_factory):
     root = tmp_path_factory.mktemp("talos-data")
     previous_root = dh_config.project_root
     previous_users = dh_auth.USERS_DIR
+    previous_logs = os.environ.get("TALOS_LOGS_DIR")
     dh_config.project_root = root
     dh_auth.USERS_DIR = root / "data" / "users"
+    os.environ["TALOS_LOGS_DIR"] = str(root / "logs")
     try:
         yield root
     finally:
         dh_config.project_root = previous_root
         dh_auth.USERS_DIR = previous_users
+        if previous_logs is None:
+            os.environ.pop("TALOS_LOGS_DIR", None)
+        else:
+            os.environ["TALOS_LOGS_DIR"] = previous_logs
 
 
 class FakeYDL:

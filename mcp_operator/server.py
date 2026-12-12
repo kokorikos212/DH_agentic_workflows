@@ -251,6 +251,7 @@ def _audit(entry: Dict[str, Any]) -> None:
         append_jsonl = None
     if append_jsonl is not None:
         append_jsonl(log_path, record)
+        _mirror_audit_to_run(record)
         return
     log_path.parent.mkdir(parents=True, exist_ok=True)
     with log_path.open("a", encoding="utf-8") as handle:
@@ -262,6 +263,23 @@ def _audit(entry: Dict[str, Any]) -> None:
             pass
         handle.write(json.dumps(record, ensure_ascii=False,
                                 default=str) + "\n")
+    _mirror_audit_to_run(record)
+
+
+def _mirror_audit_to_run(record: Dict[str, Any]) -> None:
+    """Mirror the compatibility audit row into the live run's pipeline stream.
+
+    The legacy ``logs/operator_audit.jsonl`` stays readable; the unified run
+    gets the same event with credential-shaped values scrubbed. No open run
+    (Studio down) means no boot directory is created just for an audit.
+    """
+    try:
+        _talos_src()
+        from talos_src.core.telemetry import log_pipeline_external
+
+        log_pipeline_external("operator_audit", record)
+    except Exception:  # noqa: BLE001 — auditing must never fail a tool
+        pass
 
 
 mcp = FastMCP(
@@ -272,12 +290,13 @@ mcp = FastMCP(
         "logs/operator_audit.jsonl), search the workspace, run project "
         "commands, inspect experiment and persona-validation reports, read "
         "studio health and persona dossiers, search one persona's memory, "
-        "create isolated researcher session workspaces, and ingest European "
-        "Parliament speeches into a persona's searchable memory. Every path "
-        "is confined to the repository. The Studio's embedded Qdrant is "
-        "single-writer: when port 7860 is live, memory and NLP reads are "
-        "routed through its loopback API and store writes are staged rather "
-        "than opened a second time."
+        "create isolated researcher session workspaces, ingest European "
+        "Parliament speeches into a persona's searchable memory, and manage "
+        "the local per-boot telemetry runs (inspect, annotate, compress and "
+        "delete). Every path is confined to the repository. The Studio's "
+        "embedded Qdrant is single-writer: when port 7860 is live, memory "
+        "and NLP reads are routed through its loopback API and store writes "
+        "are staged rather than opened a second time."
     ),
     host="127.0.0.1",
     port=DEFAULT_HTTP_PORT,
@@ -286,6 +305,136 @@ mcp = FastMCP(
 
 
 # ── Tools ───────────────────────────────────────────────────────────────────
+
+def _telemetry_module() -> Any:
+    """Load ``talos_src.core.telemetry`` without importing the FastAPI app."""
+    _talos_src()
+    from talos_src.core import telemetry  # noqa: WPS433 — deliberate lazy load
+
+    return telemetry
+
+
+@mcp.tool()
+def inspect_telemetry_logs(
+    run_id: str = "active",
+    subsystem: str = "all",
+    limit: int = 50,
+    query: str = "",
+) -> str:
+    """Inspect local per-boot telemetry (newest first).
+
+    ``run_id`` may be ``active`` (the live/latest boot), a full
+    ``run_<timestamp>_<pid>`` id, or ``latest``. ``subsystem`` is ``all``,
+    ``pipeline``, ``agent_turns``, ``rag_nlp``, ``experiments`` or
+    ``research_notes``. ``query`` filters across the serialized event.
+    Reads both plain and ``.jsonl.gz`` streams transparently.
+    """
+    try:
+        telemetry = _telemetry_module()
+        resolved = (telemetry.resolve_active_run()
+                    if run_id in ("", "active") else run_id)
+        events = telemetry.read_events(
+            run_id=run_id, subsystem=subsystem, limit=limit, query=query)
+        return json.dumps({
+            "ok": True,
+            "run_id": resolved,
+            "count": len(events),
+            "events": events,
+        }, ensure_ascii=False, default=str)
+    except Exception as exc:  # noqa: BLE001 — return a tool-readable error
+        return json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False)
+
+
+@mcp.tool()
+def write_telemetry_note(note: str,
+                         tags: Optional[List[str]] = None) -> str:
+    """Append a research note/tag row to the active run.
+
+    Writes into ``research_notes.jsonl`` for the live run; when no run is
+    open, a new run directory is created so the note is never lost.
+    """
+    try:
+        telemetry = _telemetry_module()
+        record = telemetry.write_user_note(note, tags or [],
+                                           author="chat_gini")
+        return json.dumps({"ok": True, "record": record},
+                          ensure_ascii=False, default=str)
+    except Exception as exc:  # noqa: BLE001
+        return json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False)
+
+
+@mcp.tool()
+def check_log_retention_status() -> str:
+    """Report disk totals and the 50 MB / 20-day retention verdict.
+
+    Read-only: nothing is deleted or compressed. ``triggered`` is true only
+    when total historical size is at least 50 MB *and* at least one run is
+    older than 20 days.
+    """
+    try:
+        telemetry = _telemetry_module()
+        status = telemetry.compute_retention_status()
+        return json.dumps({"ok": True,
+                           "retention": status.model_dump(mode="json")},
+                          ensure_ascii=False)
+    except Exception as exc:  # noqa: BLE001
+        return json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False)
+
+
+@mcp.tool()
+def delete_telemetry_runs(run_ids: List[str],
+                          all_expired: bool = False) -> str:
+    """Delete explicitly named telemetry run folders.
+
+    ``all_expired`` (or ``run_ids=["expired"]``) deletes only runs older than
+    20 days. The active boot run is always refused. This is destructive; call
+    it only when the operator asked.
+    """
+    try:
+        telemetry = _telemetry_module()
+        ids = [str(item) for item in (run_ids or [])]
+        if all_expired or "expired" in ids:
+            status = telemetry.compute_retention_status()
+            ids = [run.run_id for run in status.expired_runs]
+        if not ids:
+            return json.dumps({"ok": False,
+                               "error": "No telemetry runs were selected."})
+        result = telemetry.delete_runs(ids)
+        telemetry.log_pipeline("telemetry_runs_deleted", {
+            "run_ids": result["deleted"],
+            "freed_bytes": result["freed_bytes"],
+            "errors": result["errors"],
+        })
+        return json.dumps({"ok": not result["errors"], **result},
+                          ensure_ascii=False)
+    except Exception as exc:  # noqa: BLE001
+        return json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False)
+
+
+@mcp.tool()
+def compress_old_telemetry_runs(min_age_days: int = 7,
+                                run_ids: Optional[List[str]] = None) -> str:
+    """Gzip closed telemetry streams (``*.jsonl.gz``) to reclaim disk space.
+
+    With no ``run_ids``, every closed run at least ``min_age_days`` old is
+    compressed. The active run is never touched; inspection reads gzip
+    transparently.
+    """
+    try:
+        telemetry = _telemetry_module()
+        result = telemetry.compress_runs(
+            run_ids, min_age_days=max(0, int(min_age_days)))
+        telemetry.log_pipeline("telemetry_runs_compressed", {
+            "run_ids": result["compressed"],
+            "saved_bytes": result["saved_bytes"],
+            "errors": result["errors"],
+        })
+        return json.dumps({"ok": not result["errors"], **result},
+                          ensure_ascii=False)
+    except Exception as exc:  # noqa: BLE001
+        return json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False)
+
+
 
 
 @mcp.tool()

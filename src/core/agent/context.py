@@ -37,6 +37,11 @@ class AgentRequestContext:
     ttl: str = ""
     corpus_source: str = ""
     ttl_source: str = ""
+    #: Which chat agent asked this turn. Private messaging uses it as the
+    #: sender identity, so a peer reads "Message from Chat-Gini" rather than
+    #: a generic label. Empty outside an agent request.
+    agent_id: str = ""
+    agent_label: str = ""
 
 
 _AGENT_CONTEXT: contextvars.ContextVar[Optional[AgentRequestContext]] = \
@@ -44,12 +49,14 @@ _AGENT_CONTEXT: contextvars.ContextVar[Optional[AgentRequestContext]] = \
 
 
 def set_agent_context(corpus: str = "", ttl: str = "",
-                      corpus_source: str = "", ttl_source: str = "") \
+                      corpus_source: str = "", ttl_source: str = "",
+                      agent_id: str = "", agent_label: str = "") \
         -> contextvars.Token:
     """Install the current request's context. Returns the reset token."""
     return _AGENT_CONTEXT.set(AgentRequestContext(
         corpus=corpus, ttl=ttl,
-        corpus_source=corpus_source, ttl_source=ttl_source))
+        corpus_source=corpus_source, ttl_source=ttl_source,
+        agent_id=agent_id, agent_label=agent_label))
 
 
 def reset_agent_context(token: contextvars.Token) -> None:

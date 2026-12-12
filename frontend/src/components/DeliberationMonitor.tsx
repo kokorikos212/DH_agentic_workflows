@@ -1177,13 +1177,19 @@ export default function DeliberationMonitor({
                   {(start?.roster.agents ?? []).slice(0, 24).map(agent => (
                     <span
                       key={agent.agent_id}
+                      title={`${agent.label} — ${agent.agent_id}`}
                       className={`rounded-full border px-2 py-0.5 text-[9px] font-mono ${
                         agent.role === 'speaker'
                           ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
                           : 'border-slate-700 bg-slate-900 text-slate-400'
                       }`}
                     >
-                      {agent.label} · {agent.model || 'default'}
+                      <span className="block">
+                        {agent.label} · {agent.model || 'default'}
+                      </span>
+                      <code className="block text-[8px] opacity-60">
+                        {agent.agent_id}
+                      </code>
                     </span>
                   ))}
                   {!start && (
@@ -1198,13 +1204,19 @@ export default function DeliberationMonitor({
                   {preview.agents.map(agent => (
                     <span
                       key={agent.agent_id}
+                      title={`${agent.label} — ${agent.agent_id}`}
                       className={`rounded-full border px-2 py-0.5 text-[9px] font-mono ${
                         agent.role === 'speaker'
                           ? 'border-fuchsia-500/40 bg-fuchsia-500/10 text-fuchsia-300'
                           : 'border-slate-700 bg-slate-900 text-slate-400'
                       }`}
                     >
-                      {agent.label} · {agent.model || 'default'} · {agent.role}
+                      <span className="block">
+                        {agent.label} · {agent.model || 'default'} · {agent.role}
+                      </span>
+                      <code className="block text-[8px] opacity-60">
+                        {agent.agent_id}
+                      </code>
                     </span>
                   ))}
                 </div>

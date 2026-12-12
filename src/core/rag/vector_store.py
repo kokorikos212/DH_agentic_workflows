@@ -56,6 +56,17 @@ class StoreLockedError(RuntimeError):
     """
 
 
+def _log_store_event(event: str, path: Path | str, *,
+                     level: str = "info", **data: Any) -> None:
+    """Record Qdrant lock/open events without failing the store."""
+    try:
+        from ..telemetry import log_pipeline
+
+        log_pipeline(event, {"path": str(path), **data}, level=level)
+    except Exception:  # noqa: BLE001 — telemetry must not break retrieval
+        pass
+
+
 def _store_key(path: Path | str) -> str:
     """The canonical registry key for one embedded store directory."""
     return str(Path(path).resolve())
@@ -156,6 +167,9 @@ class PersonaMemoryStore:
                 from llama_index.vector_stores.qdrant import QdrantVectorStore
 
                 if is_store_locked(self.path):
+                    _log_store_event("qdrant_lock_warning", self.path,
+                                     level="warn",
+                                     reason="lock held by another process")
                     raise StoreLockedError(
                         f"embedded Qdrant store at {self.path} is open in "
                         "another process; route reads through the Studio "
@@ -165,12 +179,16 @@ class PersonaMemoryStore:
                     self._client = QdrantClient(path=str(self.path))
                 except Exception as exc:  # noqa: BLE001 — classify lock races
                     if _looks_like_lock_error(exc):
+                        _log_store_event("qdrant_lock_warning", self.path,
+                                         level="warn",
+                                         reason=str(exc)[:200])
                         raise StoreLockedError(
                             f"embedded Qdrant store at {self.path} is open "
                             "in another process; route reads through the "
                             "Studio API on port 7860 or stop the process "
                             "holding it") from exc
                     raise
+                _log_store_event("qdrant_store_opened", self.path)
                 # Pass the dimension when we can resolve it from the model
                 # table.  QdrantVectorStore would otherwise create the
                 # collection from the first embedded vector; that is already

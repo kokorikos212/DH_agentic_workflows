@@ -713,7 +713,10 @@ export default function UnifiedWorkbench({
               <option value="any">Any term</option>
             </select>
           </label>
-          <label className="relative min-w-[180px] flex-1">
+          <label
+            className="relative min-w-[180px] flex-1"
+            title="Agent ids are shown in the agent panels (Studio tabs, Deliberators, deliberation roster). Paste one or more, comma-separated."
+          >
             <User className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
             <input
               value={agentIdsInput}

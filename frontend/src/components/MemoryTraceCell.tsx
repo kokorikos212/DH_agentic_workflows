@@ -156,6 +156,15 @@ export function MemoryTraceRows({
             </div>
           );
         }
+        // A flow-control turn (`continue`, `συνέχισε`…) searches with the
+        // question it inherited. Show that question, not the steering word,
+        // while keeping the raw command in the tooltip and an explicit chip.
+        const inherited = Boolean(
+          trace.query_inherited && trace.effective_query,
+        );
+        const shownQuery = inherited
+          ? (trace.effective_query as string)
+          : trace.query;
         return (
           <div
             key={index}
@@ -166,10 +175,23 @@ export function MemoryTraceRows({
               <span className={badgeClass(trace.via)}>{trace.via}</span>
               <span
                 className="min-w-0 flex-1 break-words text-[11px] text-slate-200"
-                title={trace.query}
+                title={
+                  inherited
+                    ? `Inherited from flow control: ${trace.query}`
+                    : trace.query
+                }
               >
-                {trace.query || '(no query)'}
+                {shownQuery || '(no query)'}
               </span>
+              {inherited ? (
+                <span
+                  data-trace-inherited
+                  className="shrink-0 rounded border border-violet-700/60 bg-violet-500/10 px-1 font-mono text-[9px] uppercase text-violet-300"
+                  title={`Flow-control command “${trace.query}” inherited the previous question`}
+                >
+                  inherited
+                </span>
+              ) : null}
               <span className="shrink-0 font-mono text-[10px] text-slate-400">
                 {trace.reason}
               </span>

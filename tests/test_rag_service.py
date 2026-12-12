@@ -20,7 +20,10 @@ import app  # noqa: E402,F401 — binds talos_src
 
 from src.config import config as dh_config  # noqa: E402
 from talos_src.core.rag.ingest import ingest_file  # noqa: E402
-from talos_src.core.rag.service import consult  # noqa: E402
+from talos_src.core.rag.service import (  # noqa: E402
+    consult,
+    is_flow_control_command,
+)
 from talos_src.core.rag.settings import RagSettings  # noqa: E402
 from talos_src.core.rag.vector_store import (  # noqa: E402
     agent_store_path,
@@ -151,3 +154,77 @@ def test_a_blank_query_is_not_sent_to_the_store():
     assert context.used is False
     assert context.reason == "no-query"
     assert context.memory_count is None
+
+
+def test_flow_control_detection_normalizes_case_accents_and_punctuation():
+    assert is_flow_control_command("Continue.")
+    assert is_flow_control_command("  ΣΥΝΕΧΙΣΕ! ")
+    assert is_flow_control_command("go on, please")
+    assert not is_flow_control_command("education budget")
+    assert not is_flow_control_command("πανεπιστήμια;")
+    assert not is_flow_control_command("   ")
+
+
+@pytest.mark.parametrize("command", [
+    "continue", "Continue.", "elaborate", " go on! ",
+    "συνέχισε", "Συνέχισε…", "ανέπτυξέ το",
+])
+def test_flow_control_without_a_topic_skips_before_opening_the_store(
+        monkeypatch, command):
+    def _store_must_not_open(*args, **kwargs):
+        raise AssertionError("flow control must not open the store")
+
+    monkeypatch.setattr("talos_src.core.rag.service.get_store",
+                        _store_must_not_open)
+
+    context = consult(user_id="alice", agent_id="dr_eleanor_vance",
+                      query=command)
+
+    assert context.used is False
+    assert context.reason == "flow-control-skip"
+    assert context.query == command
+    assert context.memory_count is None
+    assert context.chunks == []
+
+
+def test_flow_control_inherits_the_last_substantive_user_question(
+        monkeypatch):
+    _seed()
+    store = get_store(agent_store_path("alice", "dr_eleanor_vance"))
+    seen = {}
+    real_search = store.search
+
+    def spy(query, **kwargs):
+        seen["query"] = query
+        return real_search(query, **kwargs)
+
+    monkeypatch.setattr(store, "search", spy)
+    prior = "How will you vote on the education budget?"
+
+    context = consult(
+        user_id="alice", agent_id="dr_eleanor_vance", query="continue",
+        history=[
+            {"role": "user", "content": prior},
+            {"role": "assistant", "content": "I voted for it."},
+            {"role": "user", "content": "continue"},
+        ])
+
+    assert context.used is True
+    assert context.reason == "retrieved"
+    assert context.query == "continue"
+    assert context.effective_query == prior
+    assert context.query_inherited is True
+    assert "education budget" in seen["query"]
+
+
+def test_flow_control_inherits_the_scenario_topic_when_history_is_empty():
+    _seed()
+
+    context = consult(user_id="alice", agent_id="dr_eleanor_vance",
+                      query="continue", topic="education budget")
+
+    assert context.reason != "flow-control-skip"
+    assert context.query == "continue"
+    assert context.effective_query == "education budget"
+    assert context.query_inherited is True
+    assert context.retrieval_query

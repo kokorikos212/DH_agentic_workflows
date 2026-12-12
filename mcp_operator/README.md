@@ -172,6 +172,11 @@ Protect write access to the agent library and project vaults.
 | `compare_speakers_nlp` | `agent_ids`, `topic_query`, `top_k=6`, `user_id=""`, `project_dir=""` | Retrieves the same topic across two to six speakers and reports per-speaker entity usage and stylometry with baseline deltas. |
 | `search_persona_memory` | `agent_id`, `query`, `top_k=4`, `topic=""`, `political_party=""`, `sitting_date=""`, `user_id=""`, `project_dir=""` | Searches one persona's stored positions without crossing the `agent_id` boundary. When the Studio listens on 7860 the request is POSTed to `/api/rag/search` inside the process that owns the Qdrant client; otherwise the MCP process opens the store itself, and a locked store returns the exact remedy. Results are compacted (ids, scores, metadata, 1,200-char previews). |
 | `create_or_select_researcher_workspace` | `workspace_name`, `user_id=""`, `shared_baseline="gender_immigration_shared"`, `project_dir=""` | Creates or reuses `data/projects/session_<slug>` for one researcher. The manifest records the owner, the shared agent library and the read-only baseline path; re-entry preserves `created_at` and any caller-added metadata. |
+| `inspect_telemetry_logs` | `run_id="active"`, `subsystem="all"`, `limit=50`, `query=""` | Newest-first events from the local per-boot telemetry streams. `run_id` accepts `active`, `latest`, or a full `run_<timestamp>_<pid>`; `subsystem` is `all` or one of `pipeline`, `agent_turns`, `rag_nlp`, `experiments`, `research_notes`. Reads plain and `.jsonl.gz` files transparently. |
+| `write_telemetry_note` | `note`, `tags=None` | Appends a structured research note/tag row to the active run's `research_notes.jsonl`; when no run is open, creates one so the note is never lost. |
+| `check_log_retention_status` | — | Read-only local disk audit: run sizes/ages, total size excluding the active boot, and the exact 50 MB / 20-day `triggered` verdict. Never deletes. |
+| `delete_telemetry_runs` | `run_ids`, `all_expired=false` | Deletes explicitly named `run_*` folders (or every run older than 20 days with `all_expired=true`). The active run is always refused; this is destructive and requires the operator's confirmation. |
+| `compress_old_telemetry_runs` | `min_age_days=7`, `run_ids=None` | Gzips closed runs' `*.jsonl` streams to `*.jsonl.gz` and removes the plain files; inspection keeps reading them transparently. The active run is never touched. |
 
 ## Resources
 
@@ -187,7 +192,9 @@ Protect write access to the agent library and project vaults.
 - **Backups and audit** — each edit of an existing file writes a sibling
   `.bak` first, and every edit/command appends one JSON line to
   `logs/operator_audit.jsonl` (`logs/` is git-ignored). Failed block edits are
-  logged with `"ok": false`.
+  logged with `"ok": false`. While a Studio boot run is live, the same audit
+  row is mirrored into that run's `pipeline.jsonl`; no run is created just to
+  record an out-of-process audit.
 - **Shell execution is real** — `run_workspace_command` is intentionally not a
   sandbox. Only connect trusted MCP clients, and never expose the HTTP
   transport beyond loopback without an authenticating proxy.

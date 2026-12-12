@@ -311,6 +311,14 @@ def _summarize_canvas(canvas_path: Path, vault: Path) -> Dict[str, Any]:
             # A generated temporary canvas is openable in the Studio but is
             # not yet an experiment schema; the experiment picker hides it.
             summary["draft"] = True
+            if isinstance(marker.get("source"), str):
+                summary["source"] = marker["source"]
+        elif isinstance(marker, dict) and marker.get("schema") is True:
+            # A schema generated from a canvas. The Studio uses this to
+            # re-select the experiment schema for that canvas after a reload.
+            summary["schema"] = True
+            if isinstance(marker.get("source_canvas"), str):
+                summary["source_canvas"] = marker["source_canvas"]
     except (OSError, UnicodeDecodeError, json.JSONDecodeError,
             CanvasParseError) as exc:
         logger.warning("Could not summarize canvas %s: %s", canvas_path, exc)

@@ -20,6 +20,9 @@ REASON_LOW_TOKEN_CAPITAL = "low-token-capital"
 REASON_LOW_RELEVANCE = "low-relevance"
 REASON_DISABLED = "disabled"
 REASON_ERROR = "error"
+#: The turn was a flow-control command (``continue``, ``συνέχισε``…) and no
+#: earlier substantive question/topic existed to inherit, so no search ran.
+REASON_FLOW_CONTROL_SKIP = "flow-control-skip"
 
 _TRUTHY = {"1", "true", "yes", "on"}
 _FALSY = {"0", "false", "no", "off"}
@@ -92,6 +95,9 @@ class RagSettings:
     embedding_dim: Optional[int] = None
     collection: str = "persona_memory"
     top_k: int = 4
+    #: Distill a metaphor-heavy question to its policy mechanisms before the
+    #: embedding search.  The raw question is still kept in the trace.
+    query_distillation: bool = True
     # bge-m3 cross-lingual cosine scores cluster lower than MiniLM's; 0.35
     # keeps relevant Greek passages and still rejects unrelated ones.
     min_score: float = 0.35
@@ -143,6 +149,8 @@ class RagSettings:
                 minimum=1, maximum=16_384),
             collection=_env_str("TALOS_RAG_COLLECTION", "persona_memory"),
             top_k=_env_int("TALOS_RAG_TOP_K", 4, minimum=1, maximum=10),
+            query_distillation=_env_bool(
+                "TALOS_RAG_QUERY_DISTILL", True),
             min_score=_env_float("TALOS_RAG_MIN_SCORE", 0.35,
                                  minimum=0.0, maximum=1.0),
             rerank_enabled=_env_bool("TALOS_RAG_RERANK_ENABLED", False),

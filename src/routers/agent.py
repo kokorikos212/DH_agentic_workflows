@@ -23,6 +23,7 @@ from ..core.agent.grounding import ToolRecord, verify_agent_reply
 from ..core.agent.registry import TOOL_REGISTRY
 from ..core.agent.sandbox_write import build_write_file
 from ..core.agent.subagent_registry import (
+    ROOT_AGENT_ID,
     SUPERVISOR_PROMPT,
     catalogue as subagent_catalogue,
     filter_definitions as filter_subagent_definitions,
@@ -120,7 +121,12 @@ def _build_agent_system_prompt() -> str:
         "Your complete function-definition toolset is attached to this "
         "request. Use those schemas directly; do not infer an absent tool. "
         "Prefer experiment_* tools for experiment semantics and "
-        "project_write/project_delete for broad project file management.")
+        "project_write/project_delete for broad project file management. "
+        "For a question about what a politician said in the local "
+        "parliamentary record, use `search_parliament_speeches` — it is the "
+        "Screen-2 Research Workbench retrieval (politician name or agent id, "
+        "date/chamber/party filters, all/any concepts) and returns the "
+        "`speech_id` values that `inspect_speech_nlp` analyses.")
     blocks.append(
         "## Inspecting your own toolset\n"
         "When the answer must be precise, do not infer a tool's behavior from "
@@ -320,7 +326,72 @@ def _result(collector: TelemetryCollector, **payload: Any) -> Dict[str, Any]:
     payload.setdefault("cell_id", collector.cell_id)
     payload.setdefault(
         "events", [event.to_dict() for event in collector.trace.events])
+    _persist_agent_turn(collector, payload)
     return payload
+
+
+def _persist_agent_turn(collector: TelemetryCollector,
+                        payload: Dict[str, Any]) -> None:
+    """Write one compact ``agent_turns.jsonl`` record for this cell.
+
+    The per-turn telemetry cell already carries the model, timings and tool
+    results; this projection keeps the durable log small (ids, statuses and
+    200-character previews) and is a no-op before telemetry initialization.
+    Instrumentation must never break the reply path.
+    """
+    if getattr(collector, "_persisted_to_run_log", False):
+        return
+    try:
+        from ..core.telemetry import log_agent_turn
+
+        events = collector.trace.events
+        goal = next(
+            (event for event in events if event.label == "Goal received"),
+            None)
+        goal_detail = dict(goal.detail or {}) if goal is not None else {}
+        tool_log = list(payload.get("tool_calls") or [])
+        result_events = [event for event in events
+                         if event.event_type == TelemetryType.TOOL_RESULT]
+        tool_calls: List[Dict[str, Any]] = []
+        for index, entry in enumerate(tool_log):
+            result_event = (result_events[index]
+                            if index < len(result_events) else None)
+            detail = (dict(result_event.detail or {})
+                      if result_event is not None else {})
+            tool_calls.append({
+                "tool": str(entry.get("tool") or ""),
+                "arguments": str(entry.get("details") or "")[:200],
+                "status": str(detail.get("status")
+                              or entry.get("status") or ""),
+                "elapsed_ms": round(
+                    float(detail.get("seconds") or 0.0) * 1000, 1),
+                "chars": int(detail.get("chars") or 0),
+                "output_preview": str(detail.get("preview") or "")[:200],
+            })
+        llm_calls = sum(1 for event in events
+                        if event.label.startswith("LLM call "))
+        log_agent_turn(
+            agent_id=collector.trace.agent_name,
+            status=collector.trace.status,
+            model=str(goal_detail.get("model") or ""),
+            base_url=str(goal_detail.get("base_url") or ""),
+            history_turns=int(goal_detail.get("history_turns") or 0),
+            iterations=llm_calls,
+            tool_calls=tool_calls,
+            chars=len(str(payload.get("reply") or "")),
+            grounding=payload.get("grounding") or {},
+            elapsed_ms=collector.trace.total_duration_ms,
+            user_id=str(getattr(collector, "_run_user_id", "")
+                        or payload.get("user_id") or ""),
+            project_id=str(getattr(collector, "_run_project_id", "")
+                           or payload.get("project_id") or ""),
+            cell_id=collector.cell_id,
+            error=str(payload.get("error") or ""),
+        )
+        collector._persisted_to_run_log = True
+    except Exception:  # noqa: BLE001 — telemetry must never break a reply
+        logger.warning("could not persist the agent turn to the run log",
+                       exc_info=True)
 
 
 def _safe_arguments(arguments: Dict[str, Any]) -> Dict[str, Any]:
@@ -608,6 +679,10 @@ def _run_agent(payload: Dict[str, Any],
                   else "talos-agent"))
     user_id = payload.get("user_id", "")
     history = payload.get("history", []) or []
+    # Carried onto the collector so the durable agent_turns record can name
+    # the session without threading the request payload through every result.
+    collector._run_user_id = str(user_id or "")
+    collector._run_project_id = str(payload.get("project_id") or "")
 
     # Per-request ambient context for the corpus/graph tools (see
     # core.agent.context): the buffer on screen and the graph on the canvas
@@ -638,11 +713,20 @@ def _run_agent(payload: Dict[str, Any],
     entity_type_filter = str(
         payload.get("entity_type_filter") or "").strip()[:40]
     active_screen = str(payload.get("screen") or "").strip()[:8]
+    # The sender identity for private peer messages. The root supervisor and
+    # each specialist present themselves by name; a tool call dispatched
+    # through the registry reads this without knowing the router payload.
+    caller_agent_id = (subagent.agent_id if subagent is not None
+                       else ROOT_AGENT_ID)
+    caller_agent_label = (subagent.display_name if subagent is not None
+                          else "Chat-Gini")
     context_token = set_agent_context(
         corpus=corpus[:_CONTEXT_CORPUS_MAX],
         ttl=ttl[:_CONTEXT_TTL_MAX],
         corpus_source="the studio corpus buffer" if corpus else "",
         ttl_source="the active graph on the canvas" if ttl else "",
+        agent_id=caller_agent_id,
+        agent_label=caller_agent_label,
     )
     telemetry_token = bind_collector(collector)
     try:

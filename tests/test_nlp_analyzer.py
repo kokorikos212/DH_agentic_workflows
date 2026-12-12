@@ -365,3 +365,33 @@ def test_the_unknown_subagent_is_rejected_by_the_agent_stream():
     final = next(line for line in lines if line.get("type") == "final")
     assert final["ok"] is False
     assert "Unknown sub-agent" in final["error"]
+
+
+def test_greek_slice_adds_greek_stanza_style_rows(monkeypatch):
+    monkeypatch.setenv("TALOS_STANZA_ENABLED", "0")
+    bundle = analyse_items(
+        [{
+            "speech_id": "speech-el",
+            "speaker_id": "speaker-el",
+            "speaker_name": "Δοκιμαστικός Ομιλητής",
+            "text": GREEK_TEXT * 2,
+        }],
+        scope="speech",
+        use_stanza=False,
+    )
+    rows = {row.metric: row for row in bundle.stylometry}
+    assert "lemma_ttr" in rows
+    assert "lemma_mtld" in rows
+    assert rows["lemma_ttr"].engine == "regex-el"
+    assert rows["lemma_ttr"].values[0].value > 0
+
+
+def test_greek_style_metrics_regex_fallback_reports_observed_features():
+    from talos_src.core.parliament.personas import mining
+
+    metrics = mining.compute_greek_style_metrics(
+        GREEK_TEXT * 2, use_stanza=False)
+    assert metrics.engine == "regex-el"
+    assert metrics.word_count > 10
+    assert metrics.lemma_ttr > 0
+    assert metrics.mean_dependency_depth is None

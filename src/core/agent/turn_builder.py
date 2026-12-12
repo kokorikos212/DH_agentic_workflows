@@ -27,6 +27,7 @@ from ..rag.service import remaining_token_capital
 from ..rag.settings import REASON_ERROR, RagSettings
 from ..rag.trace import trace_for
 from ..rag.turn import prepare_turn
+from .language import resolve_prompt_language
 
 __all__ = ["AgentTurn", "AgentTurnBuilder", "MODES", "TurnBuilderError"]
 
@@ -179,11 +180,13 @@ class AgentTurnBuilder:
         context = RetrievalContext(
             agent_id="", query=query, used=False,
             reason=REASON_ERROR, memory_count=None, error=error)
+        language = resolve_prompt_language(system_prompt)
         return AgentTurn(
             system_prompt=system_prompt,
             user_prompt=compose_system_prompt(
                 mode_prompt, context, tool_available=False,
-                max_chunk_chars=settings.max_chunk_chars),
+                max_chunk_chars=settings.max_chunk_chars,
+                language=language),
             trace=trace_for(
                 context, via="automatic", token_capital=token_capital,
                 settings=settings),

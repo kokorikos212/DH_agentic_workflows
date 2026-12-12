@@ -29,6 +29,7 @@ Roster semantics (design §9.1):
 """
 from __future__ import annotations
 
+import logging
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -50,6 +51,12 @@ from typing import (
 import frontmatter
 
 from ..agent.identity import AgentIdError, agent_library_dir, validate_agent_id
+from ..agent.language import (
+    foreign_script_words,
+    resolve_prompt_language,
+    retry_seed,
+    strip_chunk_ids,
+)
 from ..agent.persona_chat import (
     PersonaUnavailable,
     resolve_chat_client,
@@ -368,6 +375,9 @@ class PersonaSession:
     client: Any
     system_prompt: str
     history: List[Dict[str, str]] = field(default_factory=list)
+    #: ``el`` for a Greek-native persona; selects Greek scaffolding and the
+    #: gentler Qwen repetition penalty.
+    language: str = "en"
 
 
 @dataclass(frozen=True)
@@ -382,6 +392,25 @@ class _ProviderReply:
     completion_tokens: Optional[int] = None
     total_tokens: Optional[int] = None
     error: Optional[str] = None
+    #: Provider calls made for this envelope (2 after a bleed retry).
+    attempts: int = 1
+    #: Foreign lowercase Latin words left in the guarded JSON field.
+    bleed: Tuple[str, ...] = ()
+
+
+logger = logging.getLogger("talos.core.deliberation.engine")
+
+
+def _persist_experiment(event: str, data: dict[str, Any], *,
+                        level: str = "info") -> None:
+    """Write one network-deliberation event without failing the run."""
+    try:
+        from ..telemetry import log_experiment
+
+        log_experiment(event, data, level=level)
+    except Exception:  # noqa: BLE001 — telemetry must never break a run
+        logger.debug("could not persist deliberation telemetry",
+                     exc_info=True)
 
 
 class _RunCancelled(Exception):
@@ -520,6 +549,24 @@ def run_deliberation(
             event["error"] = error
         elif terminal_error is not None:
             event["error"] = terminal_error
+        _persist_experiment(
+            "network_deliberation_final",
+            {
+                "run_id": run_id,
+                "user_id": user_id,
+                "project_id": project_id,
+                "topic": topic_text[:200],
+                "status": status,
+                "ok": ok,
+                "turns_completed": len(records),
+                "token_accounting": options_value.token_accounting,
+                "warning_count": len(warnings),
+                "error": error or terminal_error or "",
+                "timing": final_timing.summary(
+                    options_value.token_accounting),
+            },
+            level="error" if status == "failed" else "info",
+        )
         return event
 
     def _live_sync(turn_index: int, *, settle: bool = False):
@@ -643,9 +690,11 @@ def run_deliberation(
                 "elapsed_ms": round(timing.snapshot().duration_ms, 1),
             }
 
-            public_graph = render_public_graph(topic_text, records)
+            public_graph = render_public_graph(
+                topic_text, records, language=session.language)
             private_log = render_private_entries(
-                entries_by_agent[profile.agent_id])
+                entries_by_agent[profile.agent_id],
+                language=session.language)
             # §9.6: the target ids are the canvas's literal ``topic`` node plus
             # every committed ``turn_NNN`` node.
             allowed_targets = ["topic"] + [record.id for record in records]
@@ -658,6 +707,7 @@ def run_deliberation(
                 private_log=private_log,
                 allowed_targets=allowed_targets,
                 max_chars=max_chars_value,
+                language=session.language,
             )
             agent_turn = builder.build(
                 mode="deliberate",
@@ -681,7 +731,7 @@ def run_deliberation(
             # ── active call ─────────────────────────────────────────────────
             with timing.phase("active"):
                 reply = _complete(session, agent_turn.user_prompt,
-                                  clock=clock_fn)
+                                  clock=clock_fn, guard_key="reply")
             timing.add_active_call(_call_timing(
                 session, role="active", turn=scheme_turn.index, attempt=1,
                 result=reply))
@@ -711,6 +761,10 @@ def run_deliberation(
                 control=control,
             )
             _merge_warnings(warnings, parsed.warnings)
+            clean_reply = strip_chunk_ids(parsed.reply)
+            if clean_reply != parsed.reply:
+                parsed = replace(parsed, reply=clean_reply,
+                                 char_count=len(clean_reply))
             evidence_records.append({
                 "turn": scheme_turn.index,
                 "agent_id": profile.agent_id,
@@ -771,12 +825,14 @@ def run_deliberation(
                 (observer for observer in roster.observers
                  if observer.agent_id != profile.agent_id),
                 key=lambda observer: observer.agent_id)
-            observer_graph = render_public_graph(topic_text, records)
+            observer_graph = render_public_graph(
+                topic_text, records, language=session.language)
             observer_memory_query = _observer_memory_query(
                 topic=topic_text, record=record)
             observer_prompts = {
                 observer.agent_id: render_private_entries(
-                    entries_by_agent[observer.agent_id])
+                    entries_by_agent[observer.agent_id],
+                    language=sessions[observer.agent_id].language)
                 for observer in observer_profiles}
             outcomes: List[ObserverOutcome] = []
             with timing.phase("observer_wall"):
@@ -975,12 +1031,14 @@ def _build_sessions(
         if client is None:
             raise DeliberationError(
                 f"no provider client resolved for model {profile.model!r}")
+        language = resolve_prompt_language(profile.system_prompt)
         sessions[profile.agent_id] = PersonaSession(
             profile=profile,
             model=profile.model,
             client=client,
+            language=language,
             system_prompt=build_system_prompt(
-                profile.system_prompt, max_chars),
+                profile.system_prompt, max_chars, language=language),
         )
     return sessions
 
@@ -1019,10 +1077,12 @@ def _validate_active_reply(
             )
     except PromptParseError as first_error:
         attempt += 1
-        correction_prompt = build_format_correction_prompt(raw)
+        correction_prompt = build_format_correction_prompt(
+            raw, language=session.language)
         _guard_context(session, correction_prompt)
         with timing.phase("active"):
-            corrected = _complete(session, correction_prompt, clock=clock)
+            corrected = _complete(session, correction_prompt, clock=clock,
+                                  guard_key="reply")
         timing.add_active_call(_call_timing(
             session, role="active", turn=turn, attempt=attempt,
             result=corrected))
@@ -1051,10 +1111,12 @@ def _validate_active_reply(
     if parsed.over_limit:
         attempt += 1
         shorten_prompt = build_shorten_prompt(
-            parsed.reply, parsed.char_count, max_chars)
+            parsed.reply, parsed.char_count, max_chars,
+            language=session.language)
         _guard_context(session, shorten_prompt)
         with timing.phase("active"):
-            shortened = _complete(session, shorten_prompt, clock=clock)
+            shortened = _complete(session, shorten_prompt, clock=clock,
+                                  guard_key="reply")
         timing.add_active_call(_call_timing(
             session, role="active", turn=turn, attempt=attempt,
             result=shortened))
@@ -1108,7 +1170,8 @@ def _observe_turn(
     warnings: List[str] = []
 
     prompt = build_observer_prompt(
-        turn=record, public_graph=public_graph, private_log=private_log)
+        turn=record, public_graph=public_graph, private_log=private_log,
+        language=session.language)
     agent_turn = builder.build(
         mode="observe", agent_id=profile.agent_id,
         system_prompt=session.system_prompt, mode_prompt=prompt,
@@ -1117,7 +1180,8 @@ def _observe_turn(
         turn=turn_index, role="observer", agent_id=profile.agent_id,
         trace=agent_turn.trace)
     _guard_context(session, agent_turn.user_prompt)
-    result = _complete(session, agent_turn.user_prompt, clock=clock)
+    result = _complete(session, agent_turn.user_prompt, clock=clock,
+                       guard_key="note")
     if not result.ok:
         calls.append(_call_timing(
             session, role="observer", turn=turn_index, attempt=1,
@@ -1133,9 +1197,11 @@ def _observe_turn(
         calls.append(_call_timing(
             session, role="observer", turn=turn_index, attempt=1,
             result=result, ok=False))
-        retry_prompt = build_observer_format_correction_prompt(result.content)
+        retry_prompt = build_observer_format_correction_prompt(
+            result.content, language=session.language)
         _guard_context(session, retry_prompt)
-        retry = _complete(session, retry_prompt, clock=clock)
+        retry = _complete(session, retry_prompt, clock=clock,
+                          guard_key="note")
         if not retry.ok:
             calls.append(_call_timing(
                 session, role="observer", turn=turn_index, attempt=2,
@@ -1235,49 +1301,107 @@ def _observation_failure_reason(content: str) -> str:
     return "invalid observation"
 
 
+def _bleed_in_json(raw: str, key: str) -> Tuple[str, ...]:
+    """Foreign lowercase Latin words in one JSON field, or empty."""
+    try:
+        payload = extract_json_object(raw)
+    except PromptParseError:
+        return ()
+    value = payload.get(key)
+    if not isinstance(value, str):
+        return ()
+    return foreign_script_words(value)
+
+
 def _complete(
     session: PersonaSession,
     prompt: str,
     *,
     clock: Callable[[], float],
+    guard_key: Optional[str] = None,
+    seed_override: Optional[int] = None,
 ) -> _ProviderReply:
-    """Make one non-streaming Chat Completions call and measure it."""
+    """Make one non-streaming Chat Completions call and measure it.
+
+    In a Greek session the call carries the gentler Qwen repetition penalty
+    (1.06). When ``guard_key`` names a JSON field, a single retry with
+    ``seed + 1`` is made if that field contains foreign lowercase Latin
+    words; the retry is kept only when it does not increase the bleed.
+    """
     messages: List[Dict[str, str]] = [
         {"role": "system", "content": session.system_prompt}]
     messages.extend(session.history)
     messages.append({"role": "user", "content": prompt})
-    kwargs: Dict[str, Any] = {
-        "model": session.model,
-        "messages": messages,
-        "stream": False,
-    }
-    if session.profile.temperature is not None:
-        kwargs["temperature"] = session.profile.temperature
-    for key in ("top_p", "seed", "max_tokens"):
-        value = getattr(session.profile, key, None)
-        if value is not None:
-            kwargs[key] = value
-    started = _clock_value(clock)
-    try:
-        response = session.client.chat.completions.create(**kwargs)
-    except Exception as exc:  # noqa: BLE001 — transport and SDK failures
+
+    def call(seed: Optional[int]) -> Tuple[Optional[Any], Optional[str], str]:
+        kwargs: Dict[str, Any] = {
+            "model": session.model,
+            "messages": messages,
+            "stream": False,
+        }
+        if session.profile.temperature is not None:
+            kwargs["temperature"] = session.profile.temperature
+        for key in ("top_p", "seed", "max_tokens"):
+            value = getattr(session.profile, key, None)
+            if value is not None:
+                kwargs[key] = value
+        if seed is not None:
+            kwargs["seed"] = int(seed)
+        if session.language == "el" and "qwen3.6" in session.model.casefold():
+            kwargs["extra_body"] = {"repetition_penalty": 1.06}
+        started = _clock_value(clock)
+        try:
+            response = session.client.chat.completions.create(**kwargs)
+        except Exception as exc:  # noqa: BLE001 — transport and SDK failures
+            return None, None, _error_text(exc)
+        usage = _usage_of(response)
+        return response, _content_of(response), ""
+
+    def result(response, content: str, error: str, *,
+               attempts: int = 1, bleed: Tuple[str, ...] = ()) -> _ProviderReply:
+        if response is None:
+            return _ProviderReply(
+                ok=False, content="", ms=0.0, prompt_chars=len(prompt),
+                error=error, attempts=attempts, bleed=bleed)
+        prompt_tokens, completion_tokens, total_tokens = _usage_of(response)
         return _ProviderReply(
-            ok=False,
-            content="",
-            ms=_elapsed_ms(clock, started),
+            ok=True, content=content or "", ms=0.0,
             prompt_chars=len(prompt),
-            error=_error_text(exc),
-        )
-    prompt_tokens, completion_tokens, total_tokens = _usage_of(response)
-    return _ProviderReply(
-        ok=True,
-        content=_content_of(response),
-        ms=_elapsed_ms(clock, started),
-        prompt_chars=len(prompt),
-        prompt_tokens=prompt_tokens,
-        completion_tokens=completion_tokens,
-        total_tokens=total_tokens,
-    )
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=total_tokens,
+            attempts=attempts, bleed=bleed)
+
+    started = _clock_value(clock)
+    response, content, error = call(seed_override)
+    elapsed = _elapsed_ms(clock, started)
+    if response is None:
+        return _ProviderReply(
+            ok=False, content="", ms=elapsed, prompt_chars=len(prompt),
+            error=error)
+    first = replace(result(response, content or "", ""), ms=elapsed)
+    if not guard_key or not first.content or session.language != "el":
+        return first
+    bleed = _bleed_in_json(first.content, guard_key)
+    if not bleed:
+        return first
+    retry_started = _clock_value(clock)
+    retry_response, retry_content, retry_error = call(
+        retry_seed(session.profile.seed, 1))
+    retry_elapsed = _elapsed_ms(clock, retry_started)
+    if retry_response is None or not retry_content:
+        return replace(first, bleed=bleed)
+    retry_bleed = _bleed_in_json(retry_content, guard_key)
+    if len(retry_bleed) > len(bleed):
+        return replace(first, attempts=2, bleed=bleed)
+    if retry_bleed:
+        logger.warning(
+            "[deliberation] Greek bleed survived one retry for %s: %s",
+            session.profile.agent_id, ", ".join(retry_bleed[:8]))
+    return replace(
+        result(retry_response, retry_content, "", attempts=2,
+               bleed=retry_bleed),
+        ms=elapsed + retry_elapsed)
 
 
 def _remember(session: PersonaSession, prompt: str, raw_content: str) -> None:

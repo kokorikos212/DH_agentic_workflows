@@ -5,6 +5,7 @@ from .collection_tools import (
     PrepareComposerCollectionTool,
     StartCollectionDownloadTool,
 )
+from .corpus_search_tools import SearchParliamentSpeechesTool
 from .db_tools import ListDirectoryTool, QueryDatabaseTool
 from .dialogue_tools import RunDialogueExperimentTool
 from .europarl_tools import (
@@ -39,6 +40,7 @@ from .parliament_tools import (
     ParliamentSearchSessionsTool,
     ParliamentSearchTranscriptTool,
 )
+from .peer_tools import SendMessageToAgentTool
 from .project_tools import ProjectDeleteTool, ProjectWriteTool
 from .rag_tools import SearchPersonaMemoryTool
 from .research_tools import (
@@ -66,6 +68,7 @@ __all__ = [
     "ChannelPlaylistsTool",
     "ReadCurrentCorpusTool",
     "SearchPersonaMemoryTool",
+    "SearchParliamentSpeechesTool",
     "InspectSpeechNlpTool",
     "AnalyzeQuerySliceNlpTool",
     "CompareSpeakersNlpTool",
@@ -96,5 +99,6 @@ __all__ = [
     "ParliamentGetDocumentTool",
     "ParliamentSearchSessionsTool",
     "ParliamentSearchTranscriptTool",
+    "SendMessageToAgentTool",
     "ontology_brief",
 ]

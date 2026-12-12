@@ -206,3 +206,23 @@ def test_train_chunk_sample_is_deterministic_and_session_diverse():
         c["chunk_id"] for c in second]
     assert len(first) == 8
     assert len({fidelity.mining.session_key(c) for c in first}) == 4
+
+
+def test_greek_native_arm_uses_greek_compile_memory_and_prompt():
+    vector = StyleVector(
+        combative_register=2, epistemic_grounding=4,
+        figurative_concreteness=3, formality_syntax=3,
+        emotional_temperature=3, deliberative_openness=3)
+    memory = fidelity._memory_block(
+        [_Chunk("Αποθηκευμένη ομιλία.")], language="el")
+    assert "[ΑΝΑΚΤΗΜΕΝΗ ΜΝΗΜΗ ΠΡΟΣΩΠΙΚΟΤΗΤΑΣ]" in memory
+    assert "grpar-" not in memory
+    prompt = fidelity._compile_arm(
+        display_name="Δοκιμαστικός Ομιλητής",
+        anchor="Μιλάει για τη δημοσιονομική σταθερότητα.",
+        vector=vector, token_capital=500, memory=memory, language="el")
+    assert "Απάντησε αποκλειστικά στα Ελληνικά" in prompt
+    assert "ΑΓΚΥΡΑ ΠΡΟΣΩΠΙΚΟΤΗΤΑΣ" in prompt
+    user_prompt = fidelity._user_prompt(
+        {"topic_prompt": "Πληθωρισμός και μισθοί"}, language="el")
+    assert user_prompt.startswith("Ζήτημα πολιτικής υπό συζήτηση:")

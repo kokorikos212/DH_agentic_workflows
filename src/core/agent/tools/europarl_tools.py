@@ -32,6 +32,29 @@ def _project_dir(user: str, project: str):
     return resolve_project_dir(user, project)
 
 
+def _bind_to_project(user: str, project: str, agent_id: str,
+                     result: Dict[str, Any]) -> None:
+    """Make a newly ingested persona addressable from the project vault.
+
+    Private peer messaging and the experiment form read the project cast. A
+    canonical library card alone is invisible to them, so the same idempotent
+    binding note the experiment form writes is written here. A project with
+    no vault (a raw ingest workspace) is reported in the result instead of
+    failing an ingestion that already succeeded.
+    """
+    target = str(agent_id or "").strip()
+    if not target:
+        return
+    try:
+        from ...vault.agents import ensure_binding_note
+
+        note = ensure_binding_note(user, project, target)
+    except Exception as exc:  # noqa: BLE001 — binding is an enhancement
+        result["vault_binding_error"] = str(exc)
+        return
+    result["vault_binding"] = str(note)
+
+
 def _json(payload: Dict[str, Any], limit: int = _MAX_RESULT_CHARS) -> str:
     """Compact JSON, shedding candidate rows before the router's cap."""
     for key in ("candidates", "warnings"):
@@ -156,10 +179,12 @@ class IngestEuroparlSpeakerTool(BaseAgentTool):
         "Fetch one MEP's European Parliament speeches and make them "
         "searchable. Works for brand-new speakers: a Greek or human-readable "
         "agent_id is normalized automatically, project and canonical persona "
-        "cards are created, and records are indexed into both the project "
-        "store and the per-agent store read by search_persona_memory. Do not "
-        "call experiment_agent_search first and do not abort because the "
-        "speaker is absent from the local roster. If the per-agent store is "
+        "cards are created, the new persona is bound into the project vault "
+        "(so chat peers can message it immediately), and records are indexed "
+        "into both the project store and the per-agent store read by "
+        "search_persona_memory. Do not call experiment_agent_search first and "
+        "do not abort because the speaker is absent from the local roster. "
+        "If the per-agent store is "
         "locked, the result is staged and includes next_command; report that "
         "instead of claiming success."
     )
@@ -190,6 +215,11 @@ class IngestEuroparlSpeakerTool(BaseAgentTool):
                 max_speeches=max(0, min(int(max_speeches), 2000)),
                 index_for_search=bool(index_for_search),
             )
+            if result.get("ok"):
+                # A new agent must be usable by every chat surface at once.
+                _bind_to_project(
+                    user, project, str(result.get("agent_id") or agent_id),
+                    result)
             if result.get("staged"):
                 result["next_step"] = (
                     "The target Qdrant store is open. Stop the Studio (or "

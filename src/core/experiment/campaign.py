@@ -591,6 +591,15 @@ def _metric_values(ttl_path: Path) -> Dict[str, Any]:
     if frame is not None:
         values["node_divergence_pairs"] = int(len(frame))
 
+    try:
+        from ..telemetry import log_experiment
+
+        log_experiment("dqi_evaluation", {
+            "ttl": str(ttl_path)[:300],
+            **values,
+        })
+    except Exception:  # noqa: BLE001 — telemetry must not fail evaluation
+        logger.debug("could not persist DQI telemetry", exc_info=True)
     return values
 
 

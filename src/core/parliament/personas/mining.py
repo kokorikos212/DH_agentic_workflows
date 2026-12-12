@@ -21,7 +21,7 @@ import statistics
 import threading
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
@@ -1238,6 +1238,109 @@ def compute_english_style_metrics(
                 logger.warning("stanza English processing failed (%s); "
                                "using deterministic regex stylometry", exc)
     return _regex_english_metrics(text)
+
+
+# ---------------------------------------------------------------------------
+# Greek stylometry (stanza el, with the deterministic lexicon fallback)
+# ---------------------------------------------------------------------------
+
+GREEK_STANZA_PROCESSORS = "tokenize,pos,lemma,depparse"
+
+_GREEK_STANZA_LOCK = threading.RLock()
+_GREEK_STANZA_PROCESS_LOCK = threading.RLock()
+_GREEK_STANZA_PIPELINE: Any = None
+_GREEK_STANZA_UNAVAILABLE = False
+
+
+def _load_greek_stanza_pipeline() -> Any:
+    """Load the Greek pipeline; a seam tests replace with a fake."""
+    import stanza
+
+    return stanza.Pipeline(
+        "el",
+        processors=GREEK_STANZA_PROCESSORS,
+        use_gpu=False,
+        verbose=False,
+    )
+
+
+def _get_greek_stanza_pipeline() -> Any:
+    """Return the process-wide Greek pipeline, or ``None`` if unavailable."""
+    global _GREEK_STANZA_PIPELINE, _GREEK_STANZA_UNAVAILABLE
+    with _GREEK_STANZA_LOCK:
+        if _GREEK_STANZA_PIPELINE is not None:
+            return _GREEK_STANZA_PIPELINE
+        if _GREEK_STANZA_UNAVAILABLE:
+            return None
+        try:
+            _GREEK_STANZA_PIPELINE = _load_greek_stanza_pipeline()
+        except Exception as exc:  # noqa: BLE001 — optional dependency
+            _GREEK_STANZA_UNAVAILABLE = True
+            logger.info("stanza Greek pipeline unavailable (%s); using "
+                        "deterministic regex stylometry", exc)
+            return None
+        return _GREEK_STANZA_PIPELINE
+
+
+def reset_greek_stanza_pipeline() -> None:
+    """Forget the cached Greek pipeline and any failure (tests)."""
+    global _GREEK_STANZA_PIPELINE, _GREEK_STANZA_UNAVAILABLE
+    with _GREEK_STANZA_LOCK:
+        _GREEK_STANZA_PIPELINE = None
+        _GREEK_STANZA_UNAVAILABLE = False
+
+
+def _regex_greek_metrics(text: str) -> EnglishStyleMetrics:
+    """Zero-dependency fallback: word-form diversity and subordinator rate."""
+    sentences = [part for part in _SENTENCE_SPLIT.split(text)
+                 if part.strip()]
+    tokens = [word.casefold() for word in _WORD_RE.findall(text)]
+    word_count = len(tokens)
+    sentence_count = len(sentences)
+    normalised = _normalise(text)
+    subordinators = _lexicon_count("subordination", normalised)
+    return EnglishStyleMetrics(
+        word_count=word_count,
+        sentence_count=sentence_count,
+        lemma_ttr=_type_token_ratio(tokens),
+        lemma_mtld=_mtld(tokens),
+        mean_dependency_depth=None,
+        subordination_rate=(
+            subordinators / sentence_count if sentence_count else None),
+        content_word_ratio=None,
+        noun_ratio=None,
+        verb_ratio=None,
+        adjective_ratio=None,
+        adverb_ratio=None,
+        engine="regex-el",
+    )
+
+
+def compute_greek_style_metrics(
+    text: str, *, use_stanza: Optional[bool] = None,
+) -> EnglishStyleMetrics:
+    """Compute Greek lemma/POS/syntax markers for one text.
+
+    ``use_stanza=None`` follows ``TALOS_STANZA_ENABLED`` (default true).  The
+    stanza Greek pipeline provides real lemmas, POS tags and dependency
+    depth; without the model pack the deterministic Greek lexicon fallback
+    still reports token diversity and a subordination rate, with ``None`` for
+    features it cannot observe.
+    """
+    text = str(text or "")
+    if use_stanza is None:
+        use_stanza = _stanza_enabled()
+    if use_stanza and text.strip():
+        pipeline = _get_greek_stanza_pipeline()
+        if pipeline is not None:
+            try:
+                with _GREEK_STANZA_PROCESS_LOCK:
+                    metrics = _stanza_english_metrics(text, pipeline)
+                return replace(metrics, engine="stanza-el")
+            except Exception as exc:  # noqa: BLE001 — fallback is deliberate
+                logger.warning("stanza Greek processing failed (%s); "
+                               "using deterministic regex stylometry", exc)
+    return _regex_greek_metrics(text)
 
 
 AXES = (

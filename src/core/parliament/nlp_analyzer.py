@@ -27,6 +27,7 @@ import logging
 import os
 import re
 import threading
+import time
 import unicodedata
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -51,6 +52,7 @@ from .personas.mining import (
     EnglishStyleMetrics,
     StyleMetrics,
     compute_english_style_metrics,
+    compute_greek_style_metrics,
     compute_style_metrics,
 )
 
@@ -1165,6 +1167,22 @@ def _english_metrics_for(text: str) -> Tuple[Optional[EnglishStyleMetrics], List
         return None, warnings
 
 
+def _greek_metrics_for(text: str) -> Tuple[Optional[EnglishStyleMetrics], List[str]]:
+    warnings: List[str] = []
+    words = _WORD_RE.findall(text)
+    if len(words) < 30:
+        return None, warnings
+    greek_words = sum(1 for word in words if _GREEK_RE.search(word))
+    if greek_words / len(words) < 0.5:
+        return None, warnings
+    try:
+        metrics = compute_greek_style_metrics(text)
+        return metrics, warnings
+    except Exception as exc:  # noqa: BLE001 — optional measurement
+        warnings.append(f"Greek lexical diversity skipped: {exc}")
+        return None, warnings
+
+
 def _build_stylometry(
     groups: Mapping[str, Dict[str, Any]],
     *,
@@ -1240,6 +1258,40 @@ def _build_stylometry(
                 rows.append(StylometryTableRow(
                     metric=metric, label=label, unit=unit,
                     engine="english-regex", values=values))
+
+    # Greek slices gain Greek stanza lemmas, dependency syntax and
+    # subordination.  A mixed or English slice never enters this block, so
+    # the table does not imply a cross-language baseline.
+    greek: Dict[str, EnglishStyleMetrics] = {}
+    for key, group in groups.items():
+        text = "\n\n".join(group["texts"]).strip()
+        metrics, extra = _greek_metrics_for(text)
+        warnings.extend(extra)
+        if metrics is not None:
+            greek[key] = metrics
+    if greek:
+        engine = next(iter(greek.values())).engine
+        for metric, label, unit in (
+            ("lemma_ttr", "Lemma type-token ratio", "rate"),
+            ("lemma_mtld", "Lemma MTLD", "score"),
+            ("subordination_rate", "Subordination rate", "rate"),
+            ("mean_dependency_depth", "Mean dependency depth", "depth"),
+        ):
+            values = []
+            for key, metrics in greek.items():
+                group = groups[key]
+                raw = getattr(metrics, metric, None)
+                if raw is None:
+                    continue
+                values.append(StylometryCell(
+                    speaker_id=str(group.get("agent_id") or key),
+                    display_name=str(group.get("display_name") or key),
+                    value=round(float(raw), 4),
+                ))
+            if values:
+                rows.append(StylometryTableRow(
+                    metric=metric, label=label, unit=unit,
+                    engine=engine, values=values))
     return rows
 
 
@@ -1280,6 +1332,29 @@ def _coerce_item(item: Mapping[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _persist_nlp_bundle(bundle: NlpAnalysisBundle, *, started: float) -> None:
+    """Record one deterministic NER/stylometry run; never fail the analysis."""
+    try:
+        from ..telemetry import log_rag_nlp
+
+        log_rag_nlp("nlp_analysis", {
+            "scope": bundle.scope,
+            "query": (bundle.query or "")[:200],
+            "agent_ids": list(bundle.agent_ids or []),
+            "speech_count": int(bundle.speech_count or 0),
+            "entity_count": len(bundle.entities or []),
+            "stylometry_rows": len(bundle.stylometry or []),
+            "engine": bundle.engine,
+            "ok": bool(bundle.ok),
+            "error": bundle.error or "",
+            "warnings": len(bundle.warnings or []),
+            "elapsed_ms": round(
+                (time.perf_counter() - started) * 1000, 1),
+        })
+    except Exception:  # noqa: BLE001 — telemetry must not break analysis
+        logger.debug("could not persist NLP telemetry", exc_info=True)
+
+
 def analyse_items(
     items: Sequence[Mapping[str, Any]],
     *,
@@ -1290,17 +1365,20 @@ def analyse_items(
     use_stanza: Optional[bool] = None,
 ) -> NlpAnalysisBundle:
     """Analyse an arbitrary set of speech/slice items into one bundle."""
+    started = time.perf_counter()
     warnings: List[str] = []
     coerced = [_coerce_item(item) for item in items]
     coerced = [item for item in coerced if item["text"].strip()]
     if not coerced:
-        return NlpAnalysisBundle(
+        bundle = NlpAnalysisBundle(
             ok=False,
             error="No speech text was available for this analysis.",
             scope=scope, query=query,
             agent_ids=list(agent_ids or []),
             generated_at=_now(), warnings=warnings,
         )
+        _persist_nlp_bundle(bundle, started=started)
+        return bundle
 
     explicit_agents = [str(agent) for agent in (agent_ids or []) if agent]
     baselines: Dict[str, Dict[str, Any]] = {}
@@ -1387,7 +1465,7 @@ def analyse_items(
         explicit_agents + [
             item["agent_id"] for item in coerced if item["agent_id"]
         ]))
-    return NlpAnalysisBundle(
+    bundle = NlpAnalysisBundle(
         ok=True,
         scope=scope,
         query=query,
@@ -1402,6 +1480,8 @@ def analyse_items(
         warnings=list(dict.fromkeys(warnings))[:12],
         generated_at=_now(),
     )
+    _persist_nlp_bundle(bundle, started=started)
+    return bundle
 
 
 # ── catalog / retrieval adapters ────────────────────────────────────────────

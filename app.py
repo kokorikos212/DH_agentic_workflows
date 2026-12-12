@@ -104,9 +104,11 @@ except Exception as _exc:  # noqa: BLE001 — a missing .env is not fatal
 # RagSettings and the ingestion ASR settings read TALOS_RAG_* / TALOS_WHISPER_*
 # directly from os.environ, while the engine's load_env() parses .env by hand
 # without exporting it.  Export only those keys here so the project .env can
-# select the persona-memory collection and the Whisper checkpoint; an explicit
-# value in the launching shell still wins (setdefault).
-_EXPORTED_ENV_PREFIXES = ("TALOS_RAG_", "TALOS_WHISPER_")
+# select the persona-memory collection, the Whisper checkpoint and the
+# prompt/display language; an explicit value in the launching shell still wins
+# (setdefault).
+_EXPORTED_ENV_PREFIXES = (
+    "TALOS_RAG_", "TALOS_WHISPER_", "TALOS_PROMPT_LANGUAGE")
 
 
 def _export_talos_env(env_file: Path) -> None:
@@ -122,6 +124,15 @@ def _export_talos_env(env_file: Path) -> None:
         os.environ.setdefault(key.strip(), value.strip())
 
 
+# An isolated studio root (TALOS_PROJECT_ROOT) carries its own .env.  Export
+# that file first so a cutoff/trial root can select its language and RAG knobs
+# without a wrapper process; the repository .env remains the fallback and
+# setdefault keeps an explicit shell value authoritative.
+if os.environ.get("TALOS_PROJECT_ROOT"):
+    _project_env = Path(os.environ["TALOS_PROJECT_ROOT"]) / ".env"
+    if _project_env.is_file():
+        _export_talos_env(_project_env)
+
 _export_talos_env(PROJECT_ROOT / ".env")
 
 from talos_src.routers import (  # noqa: E402
@@ -133,6 +144,7 @@ from talos_src.routers import (  # noqa: E402
     ingest as ingest_router,
     rag as rag_router,
     search as search_router,
+    telemetry as telemetry_router,
     terminal as terminal_router,
 )
 
@@ -148,12 +160,85 @@ app.include_router(deliberation_router.router)
 app.include_router(experiment_router.router)
 app.include_router(search_router.router)
 app.include_router(rag_router.router)
+app.include_router(telemetry_router.router)
 
 # Shutdown: cancel every live deliberation and join its worker on one budget.
 app.add_event_handler(
     "shutdown", deliberation_router.shutdown_deliberation_runs)
 # Shutdown: ask every live experiment to stop at its next boundary.
 app.add_event_handler("shutdown", experiment_router.shutdown_experiment_runs)
+
+
+# ── 3b. Per-boot telemetry: one split-stream run directory per server boot ──
+def _telemetry_endpoints() -> list[str]:
+    """Configured vLLM/OpenAI-compatible endpoints, comma-separated."""
+    raw = (os.environ.get("TALOS_VLLM_ENDPOINTS")
+           or os.environ.get("LLM_BASE_URL") or "")
+    return [part.strip() for part in raw.split(",") if part.strip()]
+
+
+def _telemetry_startup() -> None:
+    """Create this boot's log run and run the retention guard.
+
+    The guard raising must never stop the server: the exception is recorded
+    as a RETENTION_ALERT in pipeline.jsonl and surfaced by the Telemetry Dock
+    as an actionable banner.  Deletion stays a confirmed user action.
+    """
+    from talos_src.core.telemetry import (
+        LogRetentionThresholdExceeded,
+        check_retention_policy,
+        init_run_telemetry,
+        log_pipeline,
+    )
+
+    model = (os.environ.get("TALOS_LLM_MODEL")
+             or os.environ.get("LLM_MODEL") or "")
+    manager = init_run_telemetry(
+        active_model=model, vllm_endpoints=_telemetry_endpoints(),
+        force=True)
+    log_pipeline("server_boot", {
+        "pid": manager.manifest.pid,
+        "project_root": str(PROJECT_ROOT),
+        "active_model": model,
+        "vllm_endpoints": _telemetry_endpoints(),
+        "python": sys.version.split()[0],
+    })
+    log_pipeline("visjs_initialized", {
+        "engine": "Vis.js / PyVis",
+        "mode": "in-memory RDF visualizer",
+    })
+    log_pipeline("sparql_initialized", {
+        "engine": "rdflib in-memory SPARQL",
+        "serialization": "text/turtle",
+    })
+    try:
+        status = check_retention_policy()
+    except LogRetentionThresholdExceeded as exc:
+        log_pipeline("retention_alert", {
+            "total_size_mb": exc.total_mb,
+            "expired_runs": [run.run_id for run in exc.expired_runs],
+            "message": exc.message,
+        }, level="warn")
+        app.state.retention_status = {
+            "triggered": True,
+            "total_size_mb": exc.total_mb,
+            "expired_runs": [run.model_dump(mode="json")
+                             for run in exc.expired_runs],
+            "message": exc.message,
+        }
+    else:
+        app.state.retention_status = status.model_dump(mode="json")
+    logger.info("[telemetry] run directory: %s", manager.run_dir)
+
+
+def _telemetry_shutdown() -> None:
+    from talos_src.core.telemetry import shutdown_run_telemetry
+
+    shutdown_run_telemetry()
+
+
+app.add_event_handler("startup", _telemetry_startup)
+app.add_event_handler("shutdown", _telemetry_shutdown)
 
 # One-time user-data migrations (idempotent).
 auth_router.ensure_all_user_skeletons()

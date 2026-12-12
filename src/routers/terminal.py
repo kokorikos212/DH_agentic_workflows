@@ -191,6 +191,8 @@ def api_terminal(payload: Dict[str, Any] = Body(...)):
     from src.auth_keys import resolve_llm_provider  # Digital_Humanities
     from src.tools.terminal import execute_project_bash  # Digital_Humanities
 
+    from ..core.telemetry import log_pipeline
+
     user_id = payload.get("user_id", "")
     project_id = payload.get("project_id", "")
     command = payload.get("command", "").strip()
@@ -198,6 +200,13 @@ def api_terminal(payload: Dict[str, Any] = Body(...)):
     head = command.split()[0].lower() if command else ""
     logger.info("[terminal] user=%s project=%s cwd=%r command=%r",
                 user_id, project_id, cwd, command)
+    if head == "cd":
+        log_pipeline("sandbox_switch", {
+            "user": user_id,
+            "project": project_id,
+            "cwd": cwd,
+            "command": command,
+        })
 
     # Virtual commands answered server-side without touching the shell
     if head == "help":

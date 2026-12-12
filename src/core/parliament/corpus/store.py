@@ -10,6 +10,7 @@ quality-based fallback across formats, idempotent resume and the per-session
 
 from __future__ import annotations
 
+import logging
 import os
 import random
 import shutil
@@ -46,6 +47,21 @@ from .state import (
     read_json,
     save_state,
 )
+
+
+logger = logging.getLogger("talos.parliament.corpus.store")
+
+
+def _persist_ingest(event: str, data: Dict[str, Any], *,
+                    level: str = "info") -> None:
+    """Record one Hellenic corpus event without failing the download."""
+    try:
+        from ...telemetry import log_rag_nlp
+
+        log_rag_nlp(event, data, level=level)
+    except Exception:  # noqa: BLE001 — telemetry must not break ingestion
+        logger.debug("could not persist corpus ingestion telemetry",
+                     exc_info=True)
 
 
 class HostUnavailable(RuntimeError):
@@ -441,6 +457,12 @@ def run_download(
     store = TranscriptStore(root, **kwargs)
     if check_space:
         store.check_disk_space(estimated_gb)
+    _persist_ingest("hellenic_corpus_download_start", {
+        "root": str(root),
+        "sessions": len(refs),
+        "limit": limit,
+        "force": force,
+    })
     processed = skipped = failed = needs_review = 0
     outcomes: List[DownloadOutcome] = []
     try:
@@ -450,6 +472,10 @@ def run_download(
             try:
                 outcome = store.process(ref, force=force)
             except HostUnavailable as exc:
+                _persist_ingest("hellenic_corpus_download_stopped", {
+                    "root": str(root), "error": str(exc),
+                    "processed": processed, "failed": failed,
+                }, level="error")
                 return {
                     "stopped": "host_unavailable",
                     "error": str(exc),
@@ -470,10 +496,17 @@ def run_download(
                 needs_review += 1
     finally:
         store.close()
-    return {
+    report = {
         "processed": processed,
         "skipped": skipped,
         "failed": failed,
         "needs_review": needs_review,
         "outcomes": [item.to_dict() for item in outcomes],
     }
+    _persist_ingest("hellenic_corpus_download_complete", {
+        "root": str(root),
+        "sessions": len(refs),
+        **{key: report[key] for key in
+           ("processed", "skipped", "failed", "needs_review")},
+    }, level="warn" if failed else "info")
+    return report

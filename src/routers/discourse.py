@@ -4,10 +4,11 @@ import json
 import logging
 import os
 import re
+import tempfile
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Body, File, Form, Response, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -377,6 +378,441 @@ def api_obsidian_canvas(response: Response,
         return {"ok": False, "error": str(exc)}
 
 
+class _SchemaWriteError(ValueError):
+    """A canvas that cannot become a draft or an experiment schema."""
+
+
+def _canvas_marker(path: Path) -> Dict[str, Any]:
+    """The ``talos`` marker of a canvas file, or ``{}`` when it has none."""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return {}
+    marker = raw.get("talos") if isinstance(raw, dict) else None
+    return marker if isinstance(marker, dict) else {}
+
+
+def _write_canvas_atomic(path: Path, document: Dict[str, Any]) -> None:
+    """Write one canvas via a unique sibling temp file.
+
+    Auto-save can be called from more than one browser tab at once; a shared
+    ``.canvas.tmp`` name would let one request consume the other's temp file.
+    A failure leaves the previous canvas untouched.
+    """
+    temp_path: Optional[Path] = None
+    try:
+        handle, temp_name = tempfile.mkstemp(
+            dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+        temp_path = Path(temp_name)
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            stream.write(
+                json.dumps(document, ensure_ascii=False, indent="\t") + "\n")
+        os.replace(temp_path, path)
+    except OSError as exc:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
+        raise _SchemaWriteError(
+            f"Could not write '{path.name}': {exc}") from exc
+
+
+def _draft_nodes_and_edges(
+        parsed: Dict[str, Any], raw_edges: Any,
+) -> tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Keep only agent file cards and edges between them.
+
+    A drawn edge must win over an authored edge for the same ordered pair
+    (the Studio's in-memory merge says so), so the last occurrence supplies
+    the sides/label while first-seen order is preserved.
+    """
+    nodes = []
+    for node in parsed.get("nodes") or []:
+        if not node.get("is_agent") or not isinstance(node.get("file"), str):
+            continue
+        nodes.append({
+            "id": node["id"],
+            "type": "file",
+            "file": node["file"],
+            "x": node.get("x", 0),
+            "y": node.get("y", 0),
+            "width": node.get("width", 300),
+            "height": node.get("height", 200),
+        })
+    node_ids = {node["id"] for node in nodes}
+    if len(nodes) < 2:
+        raise _SchemaWriteError(
+            "the canvas needs at least two agent cards.")
+
+    sides = {"top", "right", "bottom", "left"}
+    by_pair: Dict[tuple[str, str], Dict[str, Any]] = {}
+    order: List[tuple[str, str]] = []
+    for index, raw_edge in enumerate(raw_edges):
+        if not isinstance(raw_edge, dict):
+            continue
+        from_node = str(raw_edge.get("fromNode") or "").strip()
+        to_node = str(raw_edge.get("toNode") or "").strip()
+        if (from_node not in node_ids or to_node not in node_ids
+                or from_node == to_node):
+            continue
+        pair = (from_node, to_node)
+        if pair not in by_pair:
+            order.append(pair)
+        edge = {
+            "id": str(raw_edge.get("id")
+                      or f"draft-edge-{index + 1}"),
+            "fromNode": from_node,
+            "toNode": to_node,
+            "label": str(raw_edge.get("label") or "passesOutputTo"),
+        }
+        from_side = str(raw_edge.get("fromSide") or "").strip()
+        to_side = str(raw_edge.get("toSide") or "").strip()
+        if from_side in sides:
+            edge["fromSide"] = from_side
+        if to_side in sides:
+            edge["toSide"] = to_side
+        by_pair[pair] = edge
+    return nodes, [by_pair[pair] for pair in order]
+
+
+def _materialize_draft(vault_path: Path, source_path: Path,
+                       parsed: Dict[str, Any],
+                       raw_edges: Any) -> Dict[str, Any]:
+    """Write the temporary schema for the current edge set and report it."""
+    nodes, edges = _draft_nodes_and_edges(parsed, raw_edges)
+
+    schemas_dir = vault_path / "EXPERIMENTS" / "Schemas"
+    schemas_dir.mkdir(parents=True, exist_ok=True)
+    # Preserve Unicode (Greek canvas names included) so two differently
+    # named canvases cannot collapse onto the same draft file.
+    stem = _schema_stem(source_path.stem) or "canvas"
+    if (source_path.parent == schemas_dir
+            and source_path.stem.startswith("draft-")):
+        # Editing a generated draft updates it in place instead of nesting
+        # draft-draft-… files.
+        target = source_path
+    else:
+        target = schemas_dir / f"draft-{stem}.canvas"
+    try:
+        target.resolve().relative_to(vault_path.resolve())
+    except (OSError, ValueError) as exc:
+        raise _SchemaWriteError("draft path escapes the vault.") from exc
+
+    source_ref = str(
+        parsed.get("path")
+        or source_path.relative_to(vault_path).as_posix())
+    source_marker = _canvas_marker(source_path)
+    if source_marker.get("schema") is True:
+        # Editing a generated schema keeps naming the canvas it came from,
+        # so its updated draft still belongs to the same experiment.
+        origin = source_marker.get("source_canvas")
+        if isinstance(origin, str) and origin.strip():
+            source_ref = origin
+    if target.exists():
+        marker = _canvas_marker(target)
+        if marker.get("draft") is not True:
+            raise _SchemaWriteError(
+                f"'{target.name}' already exists and is not a generated "
+                "draft; rename it or choose another canvas.")
+        # Editing a draft keeps pointing at the canvas it originally came
+        # from, even though this write now goes through the draft.
+        if isinstance(marker.get("source"), str) and marker["source"].strip():
+            source_ref = marker["source"]
+
+    document = {
+        "nodes": nodes,
+        "edges": edges,
+        "talos": {
+            "draft": True,
+            "source": source_ref,
+            "generated_at": datetime.now(timezone.utc).strftime(
+                "%Y-%m-%dT%H:%M:%SZ"),
+        },
+    }
+    _write_canvas_atomic(target, document)
+    logger.info("[canvas-schema] wrote %s (%d nodes, %d edges)",
+                target, len(nodes), len(edges))
+    return {
+        "ok": True,
+        "path": target.relative_to(vault_path).as_posix(),
+        "nodes": len(nodes),
+        "edges": len(edges),
+        "target": target,
+        "document": document,
+    }
+
+
+def _schema_stem(raw_name: str) -> str:
+    """A safe, human-readable file stem for a saved experiment schema.
+
+    Spaces become hyphens (matching the vault's authoring convention), the
+    optional ``.canvas`` suffix is accepted but not doubled, and everything
+    that could make a path ambiguous is collapsed to a hyphen.
+    """
+    name = str(raw_name or "").strip()
+    if name.lower().endswith(".canvas"):
+        name = name[:-len(".canvas")]
+    name = re.sub(r"\s+", "-", name)
+    # Keep Unicode letters (Greek schema names included); only path
+    # separators and characters with no place in a filename collapse.
+    name = "".join(
+        char if char.isalnum() or char in "._-" else "-"
+        for char in name
+    )
+    name = re.sub(r"-{2,}", "-", name)
+    return name.strip(".-_")
+
+
+def _auto_schema_name(source_path: Path, marker: Dict[str, Any]) -> str:
+    """The stable experiment-schema name for the canvas being edited.
+
+    A generated schema keeps its own name, so editing it updates the same
+    experiment schema. A draft is named after the canvas it came from. Any
+    other canvas becomes ``<stem>-schema``, the same default the Studio's
+    Save dialog shows.
+    """
+    if marker.get("schema") is True:
+        raw = source_path.stem
+    else:
+        origin = str(marker.get("source") or "").strip()
+        stem = (Path(origin.replace("\\", "/")).stem
+                if origin else source_path.stem)
+        stem = stem.removeprefix("draft-")
+        raw = f"{stem}-schema"
+    return _schema_stem(raw) or "schema"
+
+
+def _schema_chain_error(agent_edges: List[tuple[str, str]],
+                        agent_ids: List[str]) -> str:
+    """Refuse an edge set that is not one continuous pass chain.
+
+    This mirrors :func:`derive_cast` before the file exists, so a schema is
+    never saved that the experiment planner would reject a moment later.
+    """
+    outgoing: Dict[str, List[str]] = {}
+    incoming: Dict[str, List[str]] = {}
+    for source, target in agent_edges:
+        outgoing.setdefault(source, []).append(target)
+        incoming.setdefault(target, []).append(source)
+    for agent_id, targets in outgoing.items():
+        if len(targets) > 1:
+            return (f"the schema branches at '{agent_id}'; each agent may "
+                    "pass to only one next agent.")
+    starts = [agent for agent in agent_ids if not incoming.get(agent)]
+    current = starts[0] if starts else agent_ids[0]
+    order: List[str] = []
+    while current not in order:
+        order.append(current)
+        targets = outgoing.get(current, [])
+        if not targets:
+            break
+        current = targets[0]
+    missing = [agent for agent in agent_ids if agent not in order]
+    if missing:
+        return ("the schema does not connect every agent into one pass "
+                "chain; unconnected: " + ", ".join(missing) + ".")
+    return ""
+
+
+def _read_draft(vault_path: Path, draft_ref: str) \
+        -> tuple[Path, Dict[str, Any], Dict[str, Any]]:
+    """Resolve and validate one generated temporary schema canvas."""
+    schemas_dir = vault_path / "EXPERIMENTS" / "Schemas"
+    try:
+        draft_path = resolve_canvas_file(vault_path, draft_ref)
+        draft_path.resolve().relative_to(schemas_dir.resolve())
+    except (CanvasParseError, FileNotFoundError, OSError, ValueError) as exc:
+        raise _SchemaWriteError(
+            f"Temporary schema not found under EXPERIMENTS/Schemas: "
+            f"{exc}") from exc
+
+    try:
+        document = json.loads(draft_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise _SchemaWriteError(
+            f"Could not read the temporary schema: {exc}") from exc
+    marker = document.get("talos") if isinstance(document, dict) else None
+    if not (isinstance(marker, dict) and marker.get("draft") is True):
+        raise _SchemaWriteError(
+            f"'{draft_path.name}' is not a generated temporary schema; "
+            "draw connections on a canvas first.")
+    return draft_path, document, marker
+
+
+def _promote_draft(vault_path: Path, draft_path: Path,
+                   document: Dict[str, Any], marker: Dict[str, Any],
+                   name: str, overwrite: bool) -> Dict[str, Any]:
+    """Promote a draft into a durable schema that mirrors the canvas cast.
+
+    Every agent card in the temporary schema is written — the saved set is
+    exactly the canvas's set, never a silently reduced "active" subset. To
+    keep that schema directly testable, the edge set must form one pass
+    chain covering every agent; a missing connection is refused by name.
+    """
+    try:
+        parsed = ObsidianCanvasParser(draft_path, vault_path).parse_canvas()
+    except (CanvasParseError, FileNotFoundError, OSError) as exc:
+        raise _SchemaWriteError(
+            f"Could not parse the temporary schema: {exc}") from exc
+
+    nodes = []
+    agent_ids_by_node: Dict[str, str] = {}
+    for node in parsed.get("nodes") or []:
+        if not node.get("is_agent") or not isinstance(node.get("file"), str):
+            continue
+        nodes.append({
+            "id": node["id"],
+            "type": "file",
+            "file": node["file"],
+            "x": node.get("x", 0),
+            "y": node.get("y", 0),
+            "width": node.get("width", 300),
+            "height": node.get("height", 200),
+        })
+        agent_ids_by_node[node["id"]] = str(
+            node.get("agent_id") or node["id"])
+    node_ids = set(agent_ids_by_node)
+    if len(nodes) < 2:
+        raise _SchemaWriteError(
+            "the temporary schema needs at least two agent cards.")
+
+    # A note that disappeared between materializing and promoting would
+    # silently shrink the schema cast. Refuse instead of saving a subset.
+    expected_ids: set[str] = set()
+    raw_nodes = document.get("nodes") if isinstance(document, dict) else None
+    if isinstance(raw_nodes, list):
+        for node in raw_nodes:
+            if isinstance(node, dict):
+                node_id = str(node.get("id") or "").strip()
+                if node_id:
+                    expected_ids.add(node_id)
+    missing = sorted(expected_ids - node_ids)
+    if missing:
+        raise _SchemaWriteError(
+            "the temporary schema references agent card(s) that are no "
+            "longer readable: " + ", ".join(missing) + ".")
+
+    sides = {"top", "right", "bottom", "left"}
+    by_pair: Dict[tuple[str, str], Dict[str, Any]] = {}
+    order: List[tuple[str, str]] = []
+    for index, raw_edge in enumerate(parsed.get("edges") or []):
+        if not isinstance(raw_edge, dict):
+            continue
+        from_node = str(raw_edge.get("fromNode") or "").strip()
+        to_node = str(raw_edge.get("toNode") or "").strip()
+        if (from_node not in node_ids or to_node not in node_ids
+                or from_node == to_node):
+            continue
+        pair = (from_node, to_node)
+        if pair not in by_pair:
+            order.append(pair)
+        edge = {
+            "id": str(raw_edge.get("id")
+                      or f"schema-edge-{index + 1}"),
+            "fromNode": from_node,
+            "toNode": to_node,
+            "label": str(raw_edge.get("label") or "passesOutputTo"),
+        }
+        from_side = str(raw_edge.get("fromSide") or "").strip()
+        to_side = str(raw_edge.get("toSide") or "").strip()
+        if from_side in sides:
+            edge["fromSide"] = from_side
+        if to_side in sides:
+            edge["toSide"] = to_side
+        by_pair[pair] = edge
+    edges = [by_pair[pair] for pair in order]
+
+    if not edges:
+        raise _SchemaWriteError(
+            "the temporary schema has no connections; connect at least two "
+            "agents before saving it as an experiment schema.")
+
+    agent_ids = [agent_ids_by_node[node["id"]] for node in nodes]
+    if len(agent_ids) != len(set(agent_ids)):
+        raise _SchemaWriteError(
+            "an agent appears more than once among the cards; remove the "
+            "duplicate before saving the schema.")
+
+    active_ids = {edge["fromNode"] for edge in edges}
+    active_ids.update(edge["toNode"] for edge in edges)
+    isolated = [agent_ids_by_node[node["id"]] for node in nodes
+                if node["id"] not in active_ids]
+    if isolated:
+        raise _SchemaWriteError(
+            "every agent in the canvas must be connected to the pass chain; "
+            "not connected: " + ", ".join(isolated) + ".")
+    chain_error = _schema_chain_error(
+        [(agent_ids_by_node[edge["fromNode"]],
+          agent_ids_by_node[edge["toNode"]]) for edge in edges],
+        agent_ids)
+    if chain_error:
+        raise _SchemaWriteError(chain_error)
+
+    stem = _schema_stem(name)
+    if not stem:
+        raise _SchemaWriteError("A schema name is required.")
+    if len(stem) > 80:
+        raise _SchemaWriteError(
+            "The schema name is too long (80 characters max).")
+
+    schemas_dir = vault_path / "EXPERIMENTS" / "Schemas"
+    target = schemas_dir / f"{stem}.canvas"
+    try:
+        target.resolve().relative_to(vault_path.resolve())
+    except (OSError, ValueError) as exc:
+        raise _SchemaWriteError("schema path escapes the vault.") from exc
+    if target.resolve() == draft_path.resolve():
+        raise _SchemaWriteError(
+            "Choose a name that differs from the temporary draft's name.")
+
+    existed = target.exists()
+    if existed:
+        existing_marker = _canvas_marker(target)
+        if existing_marker.get("schema") is not True:
+            raise _SchemaWriteError(
+                f"Schema '{target.name}' already exists and was not generated "
+                "by Talos; choose another name.")
+        if not overwrite:
+            raise _SchemaWriteError(
+                f"Schema '{target.name}' already exists; choose another name "
+                "or confirm overwrite.")
+        # Two canvases with the same file stem in different folders would
+        # otherwise overwrite each other's schema silently.
+        existing_source = existing_marker.get("source_canvas")
+        incoming_source = marker.get("source")
+        if (isinstance(existing_source, str) and existing_source.strip()
+                and isinstance(incoming_source, str)
+                and incoming_source.strip()
+                and existing_source != incoming_source):
+            raise _SchemaWriteError(
+                f"Schema '{target.name}' was generated from "
+                f"'{existing_source}', not this canvas; choose another "
+                "name.")
+
+    document = {
+        "nodes": nodes,
+        "edges": edges,
+        "talos": {
+            "schema": True,
+            "name": stem,
+            "created_at": datetime.now(timezone.utc).strftime(
+                "%Y-%m-%dT%H:%M:%SZ"),
+            "source_draft": draft_path.relative_to(vault_path).as_posix(),
+            "source_canvas": marker.get("source"),
+            "active_agent_ids": agent_ids,
+        },
+    }
+    _write_canvas_atomic(target, document)
+    logger.info("[canvas-schema] saved %s (%d agents, %d edges)",
+                target, len(nodes), len(edges))
+    return {
+        "ok": True,
+        "path": target.relative_to(vault_path).as_posix(),
+        "nodes": len(nodes),
+        "edges": len(edges),
+        "active_agents": len(nodes),
+        "overwritten": existed,
+    }
+
+
 @router.post("/api/discourse/canvas-schema")
 def api_save_canvas_schema(response: Response,
                            payload: Dict[str, Any] = Body(...)):
@@ -408,136 +844,18 @@ def api_save_canvas_schema(response: Response,
     try:
         source_path = resolve_canvas_file(vault_path, canvas)
         parsed = ObsidianCanvasParser(source_path, vault_path).parse_canvas()
-    except (CanvasParseError, FileNotFoundError, OSError) as exc:
+        result = _materialize_draft(
+            vault_path, source_path, parsed, raw_edges)
+    except (CanvasParseError, FileNotFoundError, OSError,
+            _SchemaWriteError) as exc:
         return {"ok": False, "error": str(exc)}
 
-    nodes = []
-    for node in parsed.get("nodes") or []:
-        if not node.get("is_agent") or not isinstance(node.get("file"), str):
-            continue
-        nodes.append({
-            "id": node["id"],
-            "type": "file",
-            "file": node["file"],
-            "x": node.get("x", 0),
-            "y": node.get("y", 0),
-            "width": node.get("width", 300),
-            "height": node.get("height", 200),
-        })
-    node_ids = {node["id"] for node in nodes}
-    if len(nodes) < 2:
-        return {"ok": False,
-                "error": "the canvas needs at least two agent cards."}
-
-    sides = {"top", "right", "bottom", "left"}
-    edges = []
-    seen_pairs = set()
-    for index, raw_edge in enumerate(raw_edges):
-        if not isinstance(raw_edge, dict):
-            continue
-        from_node = str(raw_edge.get("fromNode") or "").strip()
-        to_node = str(raw_edge.get("toNode") or "").strip()
-        if (from_node not in node_ids or to_node not in node_ids
-                or from_node == to_node):
-            continue
-        pair = (from_node, to_node)
-        if pair in seen_pairs:
-            continue
-        seen_pairs.add(pair)
-        edge = {
-            "id": str(raw_edge.get("id")
-                      or f"draft-edge-{index + 1}"),
-            "fromNode": from_node,
-            "toNode": to_node,
-            "label": str(raw_edge.get("label") or "passesOutputTo"),
-        }
-        from_side = str(raw_edge.get("fromSide") or "").strip()
-        to_side = str(raw_edge.get("toSide") or "").strip()
-        if from_side in sides:
-            edge["fromSide"] = from_side
-        if to_side in sides:
-            edge["toSide"] = to_side
-        edges.append(edge)
-
-    schemas_dir = vault_path / "EXPERIMENTS" / "Schemas"
-    schemas_dir.mkdir(parents=True, exist_ok=True)
-    stem = re.sub(r"[^A-Za-z0-9._-]+", "-", source_path.stem).strip("-")
-    stem = stem or "canvas"
-    if (source_path.parent == schemas_dir
-            and source_path.stem.startswith("draft-")):
-        # Editing a generated draft updates it in place instead of nesting
-        # draft-draft-… files.
-        target = source_path
-    else:
-        target = schemas_dir / f"draft-{stem}.canvas"
-    try:
-        target.resolve().relative_to(vault_path.resolve())
-    except (OSError, ValueError):
-        return {"ok": False, "error": "draft path escapes the vault."}
-
-    if target.exists():
-        try:
-            existing = json.loads(target.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-            existing = None
-        marker = existing.get("talos") if isinstance(existing, dict) else None
-        if not (isinstance(marker, dict) and marker.get("draft") is True):
-            return {"ok": False, "error": (
-                f"'{target.name}' already exists and is not a generated "
-                "draft; rename it or choose another canvas.")}
-
-    document = {
-        "nodes": nodes,
-        "edges": edges,
-        "talos": {
-            "draft": True,
-            "source": parsed.get("path")
-            or source_path.relative_to(vault_path).as_posix(),
-            "generated_at": datetime.now(timezone.utc).strftime(
-                "%Y-%m-%dT%H:%M:%SZ"),
-        },
-    }
-    temp_path = target.with_suffix(".canvas.tmp")
-    try:
-        temp_path.write_text(
-            json.dumps(document, ensure_ascii=False, indent="\t") + "\n",
-            encoding="utf-8")
-        os.replace(temp_path, target)
-    except OSError as exc:
-        temp_path.unlink(missing_ok=True)
-        logger.warning("[canvas-schema] write failed: %s", exc)
-        return {"ok": False,
-                "error": f"Could not write the draft schema: {exc}"}
-
-    logger.info("[canvas-schema] wrote %s (%d nodes, %d edges)",
-                target, len(nodes), len(edges))
     return {
         "ok": True,
-        "path": target.relative_to(vault_path).as_posix(),
-        "nodes": len(nodes),
-        "edges": len(edges),
+        "path": result["path"],
+        "nodes": result["nodes"],
+        "edges": result["edges"],
     }
-
-
-def _schema_stem(raw_name: str) -> str:
-    """A safe, human-readable file stem for a saved experiment schema.
-
-    Spaces become hyphens (matching the vault's authoring convention), the
-    optional ``.canvas`` suffix is accepted but not doubled, and everything
-    that could make a path ambiguous is collapsed to a hyphen.
-    """
-    name = str(raw_name or "").strip()
-    if name.lower().endswith(".canvas"):
-        name = name[:-len(".canvas")]
-    name = re.sub(r"\s+", "-", name)
-    # Keep Unicode letters (Greek schema names included); only path
-    # separators and characters with no place in a filename collapse.
-    name = "".join(
-        char if char.isalnum() or char in "._-" else "-"
-        for char in name
-    )
-    name = re.sub(r"-{2,}", "-", name)
-    return name.strip(".-_")
 
 
 @router.post("/api/discourse/canvas-schema/save")
@@ -545,9 +863,10 @@ def api_save_experiment_schema(response: Response,
                                payload: Dict[str, Any] = Body(...)):
     """Promote a temporary draft into a durable experiment schema.
 
-    The saved canvas keeps only the *active* cast: agent cards incident to at
-    least one connection.  Isolated cards remain available in the temporary
-    draft but never enter an experiment by accident.  A generated schema can
+    The saved canvas keeps exactly the canvas's agent set: every agent card
+    in the temporary schema.  Isolated cards are refused by name rather than
+    silently dropped, because a schema that omits an author's agent would
+    run a different experiment than the one drawn.  A generated schema can
     be replaced after confirmation; a hand-authored canvas with the same name
     is never overwritten.
     """
@@ -568,173 +887,72 @@ def api_save_experiment_schema(response: Response,
     if not vault_path.is_dir():
         return {"ok": False, "error": f"Vault path '{vault_path}' not found."}
 
-    schemas_dir = vault_path / "EXPERIMENTS" / "Schemas"
     try:
-        draft_path = resolve_canvas_file(vault_path, draft_ref)
-        draft_path.resolve().relative_to(schemas_dir.resolve())
-    except (CanvasParseError, FileNotFoundError, OSError, ValueError) as exc:
-        return {"ok": False,
-                "error": f"Temporary schema not found under "
-                         f"EXPERIMENTS/Schemas: {exc}"}
+        draft_path, document, marker = _read_draft(vault_path, draft_ref)
+        return _promote_draft(
+            vault_path, draft_path, document, marker, name, overwrite)
+    except (CanvasParseError, FileNotFoundError, OSError,
+            _SchemaWriteError) as exc:
+        return {"ok": False, "error": str(exc)}
 
+
+@router.post("/api/discourse/canvas-schema/auto")
+def api_auto_save_experiment_schema(response: Response,
+                                    payload: Dict[str, Any] = Body(...)):
+    """Save the drawn topology as an experiment schema in one request.
+
+    The Studio calls this after every connection change, so creating a
+    topology *is* creating the schema: the file lands under
+    ``EXPERIMENTS/Schemas`` and is immediately selectable by the experiment
+    console.  The temporary draft is still written first, so a topology that
+    cannot yet be saved (an agent is not connected, or a hand-authored file
+    owns the name) leaves the author something to inspect and fix.
+    """
+    from src.config import resolve_project_dir  # Digital_Humanities
+
+    response.headers["Cache-Control"] = "no-store"
+    user_id = str(payload.get("user_id") or "").strip()
+    project_id = str(payload.get("project_id") or "").strip()
+    canvas = str(payload.get("canvas") or "").strip()
+    raw_edges = payload.get("edges") or []
+    requested_name = str(payload.get("name") or "").strip()
+    if not user_id or not project_id or not canvas:
+        return {"ok": False,
+                "error": "user_id, project_id and canvas are required."}
+    if not isinstance(raw_edges, list):
+        return {"ok": False, "error": "edges must be a list."}
+
+    vault_path = (resolve_project_dir(user_id, project_id)
+                  / "Verse" / "02.research_vault")
+    if not vault_path.is_dir():
+        return {"ok": False, "error": f"Vault path '{vault_path}' not found."}
+
+    draft_target: Optional[Path] = None
     try:
-        draft_document = json.loads(draft_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        return {"ok": False,
-                "error": f"Could not read the temporary schema: {exc}"}
-    marker = draft_document.get("talos") if isinstance(
-        draft_document, dict) else None
-    if not (isinstance(marker, dict) and marker.get("draft") is True):
-        return {"ok": False, "error": (
-            f"'{draft_path.name}' is not a generated temporary schema; "
-            "draw connections on a canvas first.")}
+        source_path = resolve_canvas_file(vault_path, canvas)
+        # Read the source marker before materializing: editing a draft
+        # rewrites its marker, and the original canvas name is the one the
+        # durable schema should carry.
+        source_marker = _canvas_marker(source_path)
+        parsed = ObsidianCanvasParser(source_path, vault_path).parse_canvas()
+        materialized = _materialize_draft(
+            vault_path, source_path, parsed, raw_edges)
+        draft_target = materialized["target"]
+        name = requested_name or _auto_schema_name(
+            source_path, source_marker)
+        result = _promote_draft(
+            vault_path, draft_target, materialized["document"],
+            materialized["document"]["talos"], name, overwrite=True)
+    except (CanvasParseError, FileNotFoundError, OSError,
+            _SchemaWriteError) as exc:
+        failure: Dict[str, Any] = {"ok": False, "error": str(exc)}
+        if draft_target is not None:
+            failure["draft_path"] = draft_target.relative_to(
+                vault_path).as_posix()
+        return failure
 
-    try:
-        parsed = ObsidianCanvasParser(draft_path, vault_path).parse_canvas()
-    except (CanvasParseError, FileNotFoundError, OSError) as exc:
-        return {"ok": False,
-                "error": f"Could not parse the temporary schema: {exc}"}
-
-    nodes = []
-    agent_ids_by_node: Dict[str, str] = {}
-    for node in parsed.get("nodes") or []:
-        if not node.get("is_agent") or not isinstance(node.get("file"), str):
-            continue
-        nodes.append({
-            "id": node["id"],
-            "type": "file",
-            "file": node["file"],
-            "x": node.get("x", 0),
-            "y": node.get("y", 0),
-            "width": node.get("width", 300),
-            "height": node.get("height", 200),
-        })
-        agent_ids_by_node[node["id"]] = str(
-            node.get("agent_id") or node["id"])
-    node_ids = {node["id"] for node in nodes}
-    if len(nodes) < 2:
-        return {"ok": False,
-                "error": "the temporary schema needs at least two agent cards."}
-
-    sides = {"top", "right", "bottom", "left"}
-    edges = []
-    seen_pairs = set()
-    for index, raw_edge in enumerate(parsed.get("edges") or []):
-        if not isinstance(raw_edge, dict):
-            continue
-        from_node = str(raw_edge.get("fromNode") or "").strip()
-        to_node = str(raw_edge.get("toNode") or "").strip()
-        if (from_node not in node_ids or to_node not in node_ids
-                or from_node == to_node):
-            continue
-        pair = (from_node, to_node)
-        if pair in seen_pairs:
-            continue
-        seen_pairs.add(pair)
-        edge = {
-            "id": str(raw_edge.get("id")
-                      or f"schema-edge-{index + 1}"),
-            "fromNode": from_node,
-            "toNode": to_node,
-            "label": str(raw_edge.get("label") or "passesOutputTo"),
-        }
-        from_side = str(raw_edge.get("fromSide") or "").strip()
-        to_side = str(raw_edge.get("toSide") or "").strip()
-        if from_side in sides:
-            edge["fromSide"] = from_side
-        if to_side in sides:
-            edge["toSide"] = to_side
-        edges.append(edge)
-
-    if not edges:
-        return {"ok": False, "error": (
-            "the temporary schema has no connections; connect at least two "
-            "agents before saving it as an experiment schema.")}
-
-    active_ids = {edge["fromNode"] for edge in edges}
-    active_ids.update(edge["toNode"] for edge in edges)
-    active_nodes = [node for node in nodes if node["id"] in active_ids]
-    if len(active_nodes) < 2:
-        return {"ok": False, "error": (
-            "the temporary schema needs a connection between at least two "
-            "agents.")}
-    active_agent_ids = [agent_ids_by_node[node["id"]]
-                        for node in active_nodes]
-    if len(active_agent_ids) != len(set(active_agent_ids)):
-        return {"ok": False, "error": (
-            "an agent appears more than once among the connected cards; "
-            "remove the duplicate before saving the schema.")}
-
-    stem = _schema_stem(name)
-    if not stem:
-        return {"ok": False, "error": "A schema name is required."}
-    if len(stem) > 80:
-        return {"ok": False,
-                "error": "The schema name is too long (80 characters max)."}
-
-    target = schemas_dir / f"{stem}.canvas"
-    try:
-        target.resolve().relative_to(vault_path.resolve())
-    except (OSError, ValueError):
-        return {"ok": False, "error": "schema path escapes the vault."}
-    if target.resolve() == draft_path.resolve():
-        return {"ok": False, "error": (
-            "Choose a name that differs from the temporary draft's name.")}
-
-    existed = target.exists()
-    if existed:
-        try:
-            existing = json.loads(target.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-            existing = None
-        existing_marker = existing.get("talos") if isinstance(
-            existing, dict) else None
-        generated = (isinstance(existing_marker, dict)
-                     and existing_marker.get("schema") is True)
-        if not generated:
-            return {"ok": False, "error": (
-                f"Schema '{target.name}' already exists and was not generated "
-                "by Talos; choose another name.")}
-        if not overwrite:
-            return {"ok": False, "error": (
-                f"Schema '{target.name}' already exists; choose another name "
-                "or confirm overwrite.")}
-
-    document = {
-        "nodes": active_nodes,
-        "edges": edges,
-        "talos": {
-            "schema": True,
-            "name": stem,
-            "created_at": datetime.now(timezone.utc).strftime(
-                "%Y-%m-%dT%H:%M:%SZ"),
-            "source_draft": draft_path.relative_to(vault_path).as_posix(),
-            "source_canvas": marker.get("source"),
-            "active_agent_ids": active_agent_ids,
-        },
-    }
-    temp_path = target.with_suffix(".canvas.tmp")
-    try:
-        temp_path.write_text(
-            json.dumps(document, ensure_ascii=False, indent="\t") + "\n",
-            encoding="utf-8")
-        os.replace(temp_path, target)
-    except OSError as exc:
-        temp_path.unlink(missing_ok=True)
-        logger.warning("[canvas-schema] save failed: %s", exc)
-        return {"ok": False,
-                "error": f"Could not write the experiment schema: {exc}"}
-
-    logger.info("[canvas-schema] saved %s (%d active agents, %d edges)",
-                target, len(active_nodes), len(edges))
-    return {
-        "ok": True,
-        "path": target.relative_to(vault_path).as_posix(),
-        "nodes": len(active_nodes),
-        "edges": len(edges),
-        "active_agents": len(active_nodes),
-        "overwritten": existed,
-    }
+    result["draft_path"] = materialized["path"]
+    return result
 
 
 def _prompt_target(vault_path: Path, user_id: str, agent_id: str) -> Path:

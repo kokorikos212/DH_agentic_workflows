@@ -126,6 +126,8 @@ falls back to the Studio's loopback `/api/rag/search` endpoint; set
 `runs/factorial_interaction_heatmap.png` for `--split test`; the train run
 writes the same names with a `_train` suffix so both analyses coexist.
 
+Supervisor-facing material: [the ARSM factorial Verse](Verse/factorial_baseline_verse/00_Index_ARSM_Factorial_Verse.md) and the updated [presentation canvas](runs/presentation/presentation.canvas).
+
 Full-grid test-split results (one seed; see `runs/FACTORIAL_SUMMARY.md` for
 CIs): A has significant positive main effects on `Sim_target` (+0.0176),
 `Delta_gain` (+0.0186) and `Cos_residual` (+0.0227); R and S add significant

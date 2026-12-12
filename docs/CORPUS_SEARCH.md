@@ -223,9 +223,13 @@ REST endpoints:
 
 Agent tools (`ToolRegistry`) and MCP tools expose the same operations as
 `inspect_speech_nlp`, `analyze_query_slice_nlp` and `compare_speakers_nlp`.
-The hierarchical `chat_gini` supervisor routes analyst turns to
-`gini_chat_analyst`; curator and experimenter specialists have their own
-allowlists. See `src/core/agent/subagent_registry.py`.
+`search_parliament_speeches` adds the Research Workbench retrieval itself to
+Chat-Gini: it accepts a topic, a politician name or speaker filter, the same
+date/chamber/party filters and `all`/`any` concept matching, and returns the
+ranked `speech_id` values those analysis tools consume. The hierarchical
+`chat_gini` supervisor routes analyst turns to `gini_chat_analyst`; curator
+and experimenter specialists have their own allowlists. See
+`src/core/agent/subagent_registry.py`.
 
 `scripts/export_nlp_bundle.py` writes the same three browser downloads
 (`talos-nlp-bundle.json`, `talos-entities.csv`, `talos-stylometry.csv`) from

@@ -221,6 +221,14 @@ ingest.
   binding body is a pointer; the canonical record is the prompt.
 - **Ids are refused, not repaired.** A rejected `agent_id` is a caller bug;
   fix the caller rather than loosening the validator.
+- **Private messaging is one capability on every chat surface.** The canvas
+  persona turn, Chat-Gini and each specialist all offer
+  `send_message_to_agent`. The roster is read from the project vault plus the
+  canonical library on every call, so an ingested agent is messageable
+  immediately; the curator's `ingest_europarl_speaker` also writes its
+  project binding note so the canvas cast sees it. The peer answers from its
+  own note, model, temperature and archive, and never sees the caller's
+  transcript.
 
 ## 9. Reading the chat: citations and telemetry
 
@@ -346,6 +354,20 @@ the run resolves the same record chat uses. **Create & preview** then
 selects the new note and hands it to the existing validator; **Initiate**
 runs it. Creation writes a note and reuses the runner; no second execution
 path exists.
+
+### 10.4 Drawing a topology creates its schema
+
+A connection drawn or removed in the spatial canvas is saved through
+`POST /api/discourse/canvas-schema/auto`: the backend writes the marked
+temporary draft and promotes it to `EXPERIMENTS/Schemas/<canvas>-schema.canvas`
+in one call, so the experiment console can select it immediately. The saved
+schema keeps **exactly the canvas's agent cards** — there is no reduced
+"active subset" — and its edge set must be one pass chain covering every
+agent; an unconnected card is refused by name and the draft is left for the
+author to fix. Repeating a save updates the same generated schema in place,
+including after a reload (the `talos.source_canvas` marker re-selects it). A
+hand-authored canvas with the same name is never overwritten; **Save schema**
+remains the explicit, rename-able path.
 
 ### Verifying the audit trail
 

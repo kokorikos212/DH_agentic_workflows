@@ -77,6 +77,34 @@ def test_tool_is_not_offered_without_records(env):
     assert "search_persona_memory" not in turn.prompt
 
 
+def test_flow_control_turn_inherits_the_previous_substantive_question(env):
+    _seed("zoe")
+
+    turn = prepare_turn(
+        user_id="alice", agent_id="zoe", system_prompt="P",
+        query="continue",
+        history=[
+            {"role": "user", "content": "education funding"},
+            {"role": "assistant", "content": "It must be restored."},
+        ])
+
+    assert turn.trace["query"] == "continue"
+    assert turn.trace["effective_query"] == "education funding"
+    assert turn.trace["query_inherited"] is True
+    assert turn.trace["reason"] != "flow-control-skip"
+
+
+def test_flow_control_turn_without_history_skips_retrieval(env):
+    _seed("zoe")
+
+    turn = prepare_turn(user_id="alice", agent_id="zoe",
+                        system_prompt="P", query="continue")
+
+    assert turn.trace["reason"] == "flow-control-skip"
+    assert turn.trace["used"] is False
+    assert "[SYSTEM CONTEXT" not in turn.prompt
+
+
 def test_gate_error_still_returns_a_composed_turn(env):
     def broken(**kwargs):
         raise RuntimeError("embedding failed")

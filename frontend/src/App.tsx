@@ -86,6 +86,7 @@ import {
 import { STATIC_DEMO } from './apiConfig';
 import LoggingPage from './components/LoggingPage';
 import IngestionSearchTabs from './components/IngestionSearchTabs';
+import TelemetryWorkbench from './components/TelemetryWorkbench';
 import WorkflowStudio from './components/WorkflowStudio';
 import {
   TYPE_COLOR_MAP,
@@ -642,12 +643,6 @@ interface TelemetryEntry {
 
 const telemetryLine = (msg: string, level: LogLevel = 'info'): TelemetryEntry =>
   ({ at: new Date().toLocaleTimeString(), msg, level });
-
-const LOG_LEVEL_CLASS: Record<LogLevel, string> = {
-  info: '',
-  warn: 'text-amber-300',
-  error: 'text-red-400',
-};
 
 // ── Upload classification ────────────────────────────────────────────────────
 // One uploader serves every panel, so it decides which panel a file belongs to
@@ -6423,21 +6418,9 @@ export default function App() {
             id="telemetry-dock"
             role="region"
             aria-label="Telemetry and pipeline logs"
-            className="absolute bottom-full left-0 right-0 max-h-[38vh] overflow-y-auto border-t border-slate-700 bg-slate-950/95 px-5 py-2.5 shadow-2xl shadow-slate-950/60 space-y-1"
+            className="absolute bottom-full left-0 right-0 overflow-hidden border-t border-slate-700 bg-slate-950/95 shadow-2xl shadow-slate-950/60"
           >
-            <div className="flex items-center gap-2 pb-1 text-slate-500">
-              <Terminal className="h-3 w-3 text-emerald-400" />
-              <span className="uppercase tracking-wide">
-                Telemetry Dock &amp; Pipeline Logs
-              </span>
-              <span className="text-slate-600">·</span>
-              <span>{telemetryLogs.length} entries</span>
-            </div>
-            {telemetryLogs.map((log, i) => (
-              <div key={i} className={LOG_LEVEL_CLASS[log.level]}>
-                <span className="text-blue-400">&gt;</span> [{log.at}] {log.msg}
-              </div>
-            ))}
+            <TelemetryWorkbench />
           </div>
         )}
         <button

@@ -202,6 +202,19 @@ def test_greek_compiler_forbids_synthetic_vocatives():
     assert "Κύριε αντίπαλε" in prompt
 
 
+def test_greek_compiler_enforces_lexical_hygiene_and_turn_novelty():
+    profile = _profile(
+        language="el",
+        display_name="Δοκιμαστικός Ομιλητής",
+        persona_anchor="Μιλάει για τη δημοσιονομική σταθερότητα.")
+    prompt = compile_parametric_system_prompt(profile)
+
+    assert "ΓΛΩΣΣΙΚΗ ΚΑΘΑΡΟΤΗΤΑ" in prompt
+    assert "«Legitimacy» → «νομιμοποίηση»" in prompt
+    assert "PSI" in prompt and "ESM" in prompt
+    assert "μην επαναλαμβάνεις αυτολεξεί" in prompt
+
+
 def test_compile_or_legacy_prompt_prepends_the_static_base_prompt():
     prompt = compile_or_legacy_prompt(
         agent_id="test_agent",
@@ -221,6 +234,7 @@ def test_core_rag_and_agent_modules_have_no_agent_specific_branch():
     core = PROJECT_ROOT / "src" / "core"
     paths = list((core / "rag").rglob("*.py")) + list(
         (core / "agent").rglob("*.py"))
+    paths.append(core / "experiment" / "runner.py")
     offenders = [
         str(path.relative_to(PROJECT_ROOT)) for path in paths
         if "varoufakis" in path.read_text(

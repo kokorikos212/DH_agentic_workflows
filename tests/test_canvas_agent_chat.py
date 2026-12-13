@@ -307,8 +307,11 @@ def test_chat_history_is_sent_between_the_persona_and_the_new_message(
               {"role": "assistant", "content": "Growth with fairness."},
           ])
 
+    expected_system = _expected_system(SYRIZA_PROMPT) + (
+        "\n\n[CONTINUITY: Answer the new turn. Do not reuse sentences, "
+        "closings, or the final conclusion of your previous reply verbatim.]")
     assert fake.requests[0]["messages"] == [
-        {"role": "system", "content": _expected_system(SYRIZA_PROMPT)},
+        {"role": "system", "content": expected_system},
         {"role": "user", "content": "What is your position?"},
         {"role": "assistant", "content": "Growth with fairness."},
         {"role": "user", "content": "And on taxation?"},

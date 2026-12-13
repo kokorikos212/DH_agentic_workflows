@@ -32,6 +32,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 import app  # noqa: E402,F401 — binds talos_src
 from talos_src.core.agent.language import (  # noqa: E402
+    foreign_latin_words,
     resolve_prompt_language,
 )
 from talos_src.core.agent.persona_prompt_compiler import (  # noqa: E402
@@ -159,6 +160,16 @@ def _sentence_count(text: str) -> int:
     return max(1, len(parts)) if str(text or "").strip() else 0
 
 
+def _closing_sentence(text: str) -> str:
+    parts = [part.strip() for part in _SENTENCE_SPLIT.split(text or "")
+             if part.strip()]
+    return parts[-1] if parts else ""
+
+
+#: Acronyms the Greek prompt explicitly permits.
+LOANWORD_ALLOW = ("ΕΕ", "ΕΚΤ", "ΔΕΗ", "ΦΠΑ", "ΝΑΤΟ", "PSI", "ESM")
+
+
 
 
 def _probe_payload(*, user: str, project: str, agent: str, question: str,
@@ -254,6 +265,7 @@ def _record(*, probe_id: str, axis: str, question: str,
         "rag_query_raw": str(payload.get("rag_query") or question),
         "retrieval_reason": str(trace.get("reason") or ""),
         "reranked": bool(trace.get("reranked")),
+        "rerank_reason": str(trace.get("rerank_reason") or ""),
         "query_coref_applied": bool(trace.get("query_coref_applied")),
         "topic_anchor": str(trace.get("topic_anchor") or ""),
         "retrieval_latency_ms": int(trace.get("elapsed_ms") or 0),
@@ -275,6 +287,14 @@ def _record(*, probe_id: str, axis: str, question: str,
             "knowledge_cutoff": "<2023-05-10",
         },
         "agent_response": reply,
+        "loanwords": [
+            word for word in foreign_latin_words(reply, allow=LOANWORD_ALLOW)
+            if word[:1].islower()],
+        "latin_proper_nouns": [
+            word for word in foreign_latin_words(reply, allow=LOANWORD_ALLOW)
+            if not word[:1].islower()],
+        "closing_sentence": _closing_sentence(reply),
+        "closing_sentence_repeated": False,
         "generation_stats": {
             "prompt_tokens": int(prompt_tokens),
             "completion_tokens": int(completion_tokens),
@@ -349,6 +369,7 @@ def render_markdown(run: Mapping[str, Any]) -> str:
             "",
             f"**Retrieval:** {row['retrieval_reason']} · "
             f"{row['retrieval_latency_ms']} ms · "
+            f"rerank={row.get('rerank_reason') or 'n/a'} · "
             f"memory_count={row['memory_count']}",
             "",
             f"**Generation:** {stats['latency_ms']} ms · "
@@ -357,6 +378,11 @@ def render_markdown(run: Mapping[str, Any]) -> str:
             f"{stats['char_count']} chars · "
             f"{stats['sentence_count']} sentences · "
             f"usage={stats['usage_source']}",
+            "",
+            f"**Lexical hygiene:** loanwords="
+            f"{row.get('loanwords') or []} · latin proper nouns="
+            f"{row.get('latin_proper_nouns') or []} · closing repeated="
+            f"{row.get('closing_sentence_repeated', False)}",
             "",
             "**Agent response (verbatim):**",
             "",
@@ -483,6 +509,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             model_requested="QuantTrio/Qwen3.6-35B-A3B-AWQ",
             temperature=args.temperature,
             dialogic_turn=(2 if probe_id == "Q10" else 1))
+        if probe_id == "Q10" and q09_answer:
+            previous_close = _closing_sentence(q09_answer)
+            record["previous_closing_sentence"] = previous_close
+            record["closing_sentence_repeated"] = bool(
+                record["closing_sentence"]
+                and record["closing_sentence"] == previous_close)
         rows.append(record)
         if probe_id == "Q09":
             q09_answer = record["agent_response"]
@@ -492,7 +524,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
               file=sys.stderr)
 
     run = {
-        "run_id": f"varoufakis_probe_run_{timestamp}",
+        "run_id": f"{args.agent}_probe_run_{timestamp}",
         "agent_id": args.agent,
         "model_requested": "QuantTrio/Qwen3.6-35B-A3B-AWQ",
         "knowledge_cutoff": "<2023-05-10",
@@ -521,6 +553,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 for row in rows),
             "top_cosine_scores": {
                 row["probe_id"]: row["top_cosine_score"] for row in rows},
+            "loanwords": {
+                row["probe_id"]: row.get("loanwords") or []
+                for row in rows if row.get("loanwords")},
+            "latin_proper_nouns": {
+                row["probe_id"]: row.get("latin_proper_nouns") or []
+                for row in rows if row.get("latin_proper_nouns")},
+            "closing_sentence_repeated": {
+                row["probe_id"]: bool(row.get("closing_sentence_repeated"))
+                for row in rows
+                if row.get("previous_closing_sentence") is not None},
         },
     }
     out_dir = Path(args.output_dir)

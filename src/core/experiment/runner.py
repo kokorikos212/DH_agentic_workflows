@@ -41,6 +41,7 @@ from ..agent.persona_prompt_compiler import (
     STANDARD_TIER,
     TRIVIAL_TIER,
     classify_thinking_tier,
+    compile_or_legacy_prompt,
 )
 from ..vault.canvas_parser import CanvasParseError
 from .config import ExperimentConfig
@@ -67,8 +68,9 @@ logger = logging.getLogger("talos.core.experiment.runner")
 #: Qwen3.6's tokenizer splits Greek inflectional suffixes aggressively.  A
 #: 1.12 penalty (tuned for English network diffusion) pushes the sampler away
 #: from legitimate recurring Greek endings and toward foreign synonyms.  Even
-#: 1.08 mutated «επιδοτήσεις» into «επιδόσεις» to dodge the stem; 1.035 keeps
-#: repetition in check without distorting the morphology.
+#: 1.08 mutated «επιδοτήσεις» into «επιδόσεις» to dodge the stem; 1.035 fixed
+#: the stem but let a closing sentence repeat verbatim across turns; 1.045
+#: suppresses both without distorting the morphology.
 GREEK_REPETITION_PENALTY = PARAMETRIC_REPETITION_PENALTY
 
 
@@ -393,6 +395,25 @@ def _turn_policy(config: ExperimentConfig, text: str) -> DeepThoughtConfig:
     return DeepThoughtConfig.from_tier(tier)
 
 
+def _agent_system_prompt(agent: SchemaAgent) -> str:
+    """Compile the experiment system prompt from the agent's mined profile.
+
+    An unmined agent falls back to its note body.  The DeepThought protocol
+    is applied after the memory block, so it is not requested here.
+    """
+    return compile_or_legacy_prompt(
+        agent_id=agent.agent_id,
+        display_name=agent.display_name or agent.label or agent.agent_id,
+        persona_anchor=agent.persona_anchor,
+        style_vector=agent.style_vector,
+        system_prompt=agent.system_prompt,
+        base_prompt=agent.system_prompt,
+        token_capital=6000,
+        language=resolve_prompt_language(agent.system_prompt),
+        deep_thought=False,
+    )
+
+
 def _memory_for_turn(*, user_id: str, agent: SchemaAgent, query: str,
                      prompt: str,
                      experiment_config: Optional[ExperimentConfig] = None,
@@ -411,10 +432,11 @@ def _memory_for_turn(*, user_id: str, agent: SchemaAgent, query: str,
     from ..rag.trace import trace_for
     from ..rag.turn import MemoryTurn, prepare_turn
 
+    system_prompt = _agent_system_prompt(agent)
     try:
         settings = RagSettings.from_env()
         capital = remaining_token_capital(
-            system_prompt=agent.system_prompt, message=prompt,
+            system_prompt=system_prompt, message=prompt,
             history=None, settings=settings,
             reserve_chars=MEMORY_STATUS_RESERVE_CHARS)
         config = experiment_config or ExperimentConfig()
@@ -423,7 +445,7 @@ def _memory_for_turn(*, user_id: str, agent: SchemaAgent, query: str,
         turn = prepare_turn(
             user_id=user_id,
             agent_id=agent.agent_id,
-            system_prompt=agent.system_prompt,
+            system_prompt=system_prompt,
             query=query,
             message=prompt,
             token_capital=capital,
@@ -435,7 +457,7 @@ def _memory_for_turn(*, user_id: str, agent: SchemaAgent, query: str,
         if turn_policy.enabled:
             turn = replace(turn, prompt=apply_protocol(
                 turn.prompt,
-                language=resolve_prompt_language(agent.system_prompt),
+                language=resolve_prompt_language(system_prompt),
                 config=turn_policy))
         return turn
     except Exception as exc:  # noqa: BLE001 — memory must not fail a run
@@ -446,7 +468,7 @@ def _memory_for_turn(*, user_id: str, agent: SchemaAgent, query: str,
             reason=REASON_ERROR, memory_count=None,
             error=f"rag settings failed: {exc}")
         return MemoryTurn(
-            prompt=agent.system_prompt,
+            prompt=system_prompt,
             trace=trace_for(context, via="automatic", settings=settings),
             tool_available=False,
             context=context,

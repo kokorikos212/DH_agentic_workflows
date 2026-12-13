@@ -52,7 +52,15 @@ still wins. The 2023 cutoff root sets `TALOS_PROMPT_LANGUAGE=el`.
   the next whole sentence. `scripts/repair_rag_boundaries.py` applies it to
   one agent (`--agent-id`, repeatable), the whole library (`--all-agents`) or
   an audit (`--dry-run`), checks the embedded Qdrant `.lock`, and writes a
-  per-agent report. The Varoufakis-only script is a thin alias.
+  per-agent report that is updated after every agent. `--changed-only
+  --merge` re-embeds only the damaged minority; `--exclude-done` resumes a
+  batch from the report. Legacy stores predate the stable
+  `uuid5(agent, chunk_id)` point ids, so a merge upserts beside the old
+  point; the script now deletes those stale duplicates
+  (`stale_points_deleted`) before auditing. The report re-reads the stored
+  collection and records `persisted.known_fragments`, so a zero is measured,
+  not assumed.
+  The Varoufakis-only script is a thin alias.
 - **Reranking budget**: `bge-reranker-v2-m3` is a process-wide singleton per
   configuration. It reads 128-token pairs (query + the passage's opening
   claim) on eight threads and uses CUDA/FP16 when available. The pre-rerank
@@ -60,7 +68,10 @@ still wins. The 2023 cutoff root sets `TALOS_PROMPT_LANGUAGE=el`.
   ``TALOS_RAG_CANDIDATE_K=4`` to keep a turn under 800 ms. If the best probability is below `TALOS_RAG_RERANK_MIN_SCORE`
   (0.05), its ordering is treated as noise and the dense order is kept; this
   is what preserves the banking/ECB record for an anaphoric follow-up whose
-  rerank probabilities collapse to ~0.01.
+  rerank probabilities collapse to ~0.01. Every retrieval records
+  `rerank_reason` (`applied`, `disabled`, `no-candidates`, `unavailable`,
+  `score-count-mismatch`, `below-floor`, `not-run`) beside `reranked`, so
+  the same decision is visible in telemetry and in probe output.
 - **Turn scaffolding**: Greek consideration/statement/shorten builders for the
   graph runner, and a Greek deliberation protocol plus active/observer/
   correction prompts. The Greek statement builder renders the persona's
@@ -68,9 +79,16 @@ still wins. The 2023 cutoff root sets `TALOS_PROMPT_LANGUAGE=el`.
   slogan closing. JSON keys and `support|conflict|reframe|neutral`, relation
   and aspect values stay English because the parsers depend on them.
 - **Decoding**: compiled parametric prompts default to
-  `temperature=0.50`, `repetition_penalty=1.035` for Greek (English
-  diffusion keeps 1.12). The lower penalty avoids the stem mutation a 1.08
-  penalty produced («επιδοτήσεις» → «επιδόσεις»). A public text containing any non-Greek word triggers
+  `temperature=0.50`, `repetition_penalty=1.045` for Greek (English
+  diffusion keeps 1.12). 1.08 mutated stems («επιδοτήσεις» → «επιδόσεις»);
+  1.035 fixed the stem but let a closing sentence repeat verbatim across
+  turns; 1.045 suppresses both. Greek prompts also carry a lexical-hygiene
+  rule that forbids English loanwords in spoken turns (e.g. «Legitimacy» →
+  «νομιμοποίηση») and allows only ΕΕ, ΕΚΤ, ΔΕΗ, ΦΠΑ, ΝΑΤΟ, PSI, ESM. A
+  deterministic fail-safe, `normalize_greek_loanwords`, replaces the small
+  set of anglicisms seen in the audit (bad bank, legitimacy, funds, spreads,
+  recovery fund) in the final Greek reply, the same way `strip_chunk_ids`
+  removes leaked record ids. A public text containing any non-Greek word triggers
   one retry with `seed + 1`; the retry is kept only when it does not increase
   the bleed. Uppercase Latin acronyms (RAG, NATO) are allowed, and the guard
   covers Latin Extended, CJK and Cyrillic — not only ASCII. Attempts are

@@ -134,6 +134,39 @@ def bleeds_foreign_latin(
     return bool(foreign_latin_words(text, allow=allow))
 
 
+#: Common English anglicisms the Greek runtime replaces deterministically
+#: after generation.  The prompt asks the model to translate them; this is
+#: the fail-safe (the same role ``strip_chunk_ids`` plays for record ids).
+GREEK_LOANWORD_REPLACEMENTS = {
+    "bad bank": "εταιρεία διαχείρισης κόκκινων δανείων",
+    "recovery fund": "Ταμείο Ανάκαμψης",
+    "legitimacy": "νομιμοποίηση",
+    "recovery": "ανάκαμψη",
+    "funds": "ταμεία",
+    "fund": "ταμείο",
+    "spreads": "περιθώρια",
+}
+_LOANWORD_PATTERNS = tuple(
+    (re.compile(rf"(?<![A-Za-z]){re.escape(source)}(?![A-Za-z])",
+                re.IGNORECASE), target)
+    for source, target in sorted(
+        GREEK_LOANWORD_REPLACEMENTS.items(), key=lambda item: -len(item[0])))
+
+
+def normalize_greek_loanwords(text: str) -> str:
+    """Replace known English anglicisms with their Greek equivalents.
+
+    Only whole Latin words/phrases are replaced, so a Greek word containing
+    the same letters is untouched.  The map is deliberately small and
+    explicit; it covers the slips seen in the probe audit without rewriting
+    the persona's vocabulary.
+    """
+    result = str(text or "")
+    for pattern, replacement in _LOANWORD_PATTERNS:
+        result = pattern.sub(replacement, result)
+    return result
+
+
 def retry_seed(base_seed: int | None, attempt: int) -> int:
     """The seed for a deterministic retry: the base seed plus the attempt."""
     return int(base_seed or 0) + max(1, int(attempt))

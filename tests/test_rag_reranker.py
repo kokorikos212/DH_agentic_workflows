@@ -197,6 +197,7 @@ def test_search_memory_reranks_widened_candidates_and_slices(monkeypatch):
     assert [chunk.metadata["retrieval_score"] for chunk in context.chunks] == [
         0.5, 0.4]
     assert context.reranked is True
+    assert context.rerank_reason == "applied"
     assert seen["query"] == "pensions"
     assert len(seen["passages"]) == 6
     assert seen["model"] == "test-reranker"
@@ -219,6 +220,22 @@ def test_reranker_failure_keeps_embedding_order(monkeypatch):
     assert store.search_calls == [6]
     assert [chunk.chunk_id for chunk in context.chunks] == ["c0", "c1"]
     assert context.reranked is False
+    assert context.rerank_reason == "unavailable"
+
+
+def test_score_count_mismatch_keeps_embedding_order(monkeypatch):
+    store = _FakeStore([_chunk("c0", 0.9), _chunk("c1", 0.8)])
+    monkeypatch.setattr(service, "get_store", lambda path: store)
+    monkeypatch.setattr(service, "rerank_scores",
+                        lambda *args, **kwargs: [0.9])
+
+    context = service.search_memory(
+        user_id="alice", agent_id="zoe", query="pensions", top_k=2,
+        settings=_settings())
+
+    assert [chunk.chunk_id for chunk in context.chunks] == ["c0", "c1"]
+    assert context.reranked is False
+    assert context.rerank_reason == "score-count-mismatch"
 
 
 def test_disabled_reranking_uses_the_requested_top_k(monkeypatch):
@@ -235,6 +252,7 @@ def test_disabled_reranking_uses_the_requested_top_k(monkeypatch):
     assert store.search_calls == [2]
     assert [chunk.chunk_id for chunk in context.chunks] == ["c0", "c1"]
     assert context.reranked is False
+    assert context.rerank_reason == "disabled"
 
 
 def test_consult_gates_on_the_embedding_score_not_the_rerank_probability(
@@ -250,6 +268,7 @@ def test_consult_gates_on_the_embedding_score_not_the_rerank_probability(
 
     assert store.search_calls == [4]
     assert context.reranked is True
+    assert context.rerank_reason == "applied"
     assert context.reason == "low-relevance"
     assert context.used is False
 
@@ -267,6 +286,7 @@ def test_low_confidence_reranker_keeps_the_embedding_order(monkeypatch):
     assert context.used is True
     assert context.reason == "retrieved"
     assert context.reranked is False
+    assert context.rerank_reason == "below-floor"
     assert [chunk.chunk_id for chunk in context.chunks] == ["c0", "c1"]
     assert context.chunks[0].score == 0.90
 
@@ -284,6 +304,7 @@ def test_consult_gate_sees_candidates_the_reranker_did_not_keep(monkeypatch):
 
     assert context.used is True
     assert context.reranked is True
+    assert context.rerank_reason == "applied"
     assert [chunk.chunk_id for chunk in context.chunks] == ["c0", "c1"]
 
 
@@ -300,6 +321,7 @@ def test_consult_retrieves_when_a_reranked_score_clears_the_floor(monkeypatch):
     assert context.used is True
     assert context.reason == "retrieved"
     assert context.reranked is True
+    assert context.rerank_reason == "applied"
     assert [chunk.chunk_id for chunk in context.chunks] == ["c1", "c0"]
     assert context.chunks[0].score == 0.9
 

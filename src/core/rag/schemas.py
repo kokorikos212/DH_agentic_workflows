@@ -101,6 +101,10 @@ class RetrievalContext(BaseModel):
     # True only when a cross-encoder actually rescored this retrieval's
     # candidates; chunk scores are then [0, 1] relevance probabilities.
     reranked: bool = False
+    #: Why reranking shaped or did not shape the order: ``applied``,
+    #: ``disabled``, ``no-candidates``, ``unavailable``,
+    #: ``score-count-mismatch``, ``below-floor`` or ``not-run``.
+    rerank_reason: str = ""
     reason: str = ""
     # ``None`` means the gate never counted (disabled, blank query, error);
     # ``0`` means it counted and the agent has no stored records.

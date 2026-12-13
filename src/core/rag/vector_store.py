@@ -308,6 +308,64 @@ class PersonaMemoryStore:
             self._index = index
             return len(chunks)
 
+    def dedupe_agent(self, agent_id: str) -> int:
+        """Delete stale duplicate points for ``agent_id``.
+
+        Legacy stores were built with point ids that did not follow the
+        current stable ``uuid5(agent, chunk_id)`` scheme.  Upserting a
+        repaired chunk with its stable id therefore adds a second point next
+        to the legacy one instead of replacing it.  For every duplicated
+        ``chunk_id`` this keeps the stable point (the one just written) and
+        deletes the rest.  Returns the number of deleted points.
+        """
+        agent_id = agent_id.strip()
+        if not agent_id:
+            return 0
+        with self._lock:
+            from qdrant_client import models
+
+            client = self._ensure_open()
+            if not self._collection_exists():
+                return 0
+            points = []
+            offset = None
+            while True:
+                page, offset = client.scroll(
+                    collection_name=self.settings.collection,
+                    scroll_filter=self._agent_filter(agent_id),
+                    limit=1000,
+                    offset=offset,
+                    with_payload=["chunk_id"],
+                    with_vectors=False,
+                )
+                points.extend(page)
+                if offset is None or not page:
+                    break
+
+            by_chunk: Dict[str, List[Any]] = {}
+            for point in points:
+                payload = dict(point.payload or {})
+                chunk_id = str(payload.get("chunk_id") or "")
+                if chunk_id:
+                    by_chunk.setdefault(chunk_id, []).append(point)
+
+            stale: List[Any] = []
+            for chunk_id, group in by_chunk.items():
+                if len(group) < 2:
+                    continue
+                stable = str(uuid.uuid5(
+                    _POINT_NAMESPACE, f"{agent_id}\x00{chunk_id}"))
+                keep = next(
+                    (point for point in group if str(point.id) == stable),
+                    group[0])
+                stale.extend(point.id for point in group
+                             if str(point.id) != str(keep.id))
+            if stale:
+                client.delete(
+                    collection_name=self.settings.collection,
+                    points_selector=models.PointIdsList(points=stale))
+            return len(stale)
+
     def _insert_batched(self, index: Any, chunks: Sequence[MemoryChunk],
                         batch_size: int, progress: Optional[Any]) -> None:
         size = max(1, int(batch_size))

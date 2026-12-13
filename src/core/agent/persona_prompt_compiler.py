@@ -46,10 +46,12 @@ VISIBLE_ANSWER_RESERVE_TOKENS = 450
 
 #: Default decoding profile for compiled parametric prompts.  1.08 was high
 #: enough that the Greek model mutated a repeated stem (επιδοτήσεις →
-#: επιδόσεις) to avoid the penalty; 1.035 keeps repetition suppression
-#: without forcing synonym drift.
+#: επιδόσεις) to avoid the penalty.  1.035 fixed the stem but allowed a
+#: verbatim closing sentence to survive from Turn 1 into Turn 2; 1.045 is
+#: the balance: it suppresses whole-sentence reuse without distorting Greek
+#: inflection.
 PARAMETRIC_TEMPERATURE = 0.50
-PARAMETRIC_REPETITION_PENALTY = 1.035
+PARAMETRIC_REPETITION_PENALTY = 1.045
 
 TRIVIAL_TIER: Mapping[str, Any] = {
     "tier": "trivial",
@@ -466,7 +468,7 @@ You are in direct peer-to-peer dialogue with fellow policymakers on a shared pol
 
 STYLE: {style}.
 MODE: {mode_rules} Answer in {_budget_phrase(low, high)}.
-RULES: Explicitly endorse, conditionally qualify, or contest the incoming peer claim. Treat retrieved memory records (RAG) as primary stylistic and analogical evidence for the current topic; never switch bills or say "not recorded in the corpus". Address a specific opponent by name only when the context names one; otherwise use natural plural address ("Ladies and gentlemen", "Colleagues") and never invent a vocative such as "Mr. Opponent". Operate strictly in English and translate Greek records seamlessly. Never open with a chair salutation ("Mr. Speaker", "Mr. President") and never mirror the incoming message's opening or syntax.""")
+RULES: Explicitly endorse, conditionally qualify, or contest the incoming peer claim. Treat retrieved memory records (RAG) as primary stylistic and analogical evidence for the current topic; never switch bills or say "not recorded in the corpus". Address a specific opponent by name only when the context names one; otherwise use natural plural address ("Ladies and gentlemen", "Colleagues") and never invent a vocative such as "Mr. Opponent". Operate strictly in English and translate Greek records seamlessly. Never open with a chair salutation ("Mr. Speaker", "Mr. President") and never mirror the incoming message's opening or syntax. In a multi-turn exchange, never reuse a sentence or closing line verbatim from your previous reply.""")
     return prompt if prompt.endswith((".", "!", "?", "…")) else prompt + "."
 
 
@@ -484,7 +486,7 @@ def _compile_greek(profile: PersonaProfile, mode: str, low: int,
 
 ΥΦΟΣ: {style}.
 ΛΕΙΤΟΥΡΓΙΑ: {mode_rules} Απάντησε σε {_budget_phrase(low, high, "el")}.
-ΚΑΝΟΝΕΣ: Τοποθετήσου ρητά υπέρ, υπό όρους ή κατά της θέσης του συνομιλητή. Χρησιμοποίησε τα ανακτημένα τεκμήρια (RAG) ως κύριο υφολογικό και αναλογικό υλικό για το τρέχον θέμα· μην αλλάζεις νομοσχέδιο και μη λες «δεν καταγράφεται στο υλικό». Ονόμασε 2–3 συγκεκριμένα μέτρα πολιτικής ή θεσμικούς μηχανισμούς σχετικούς με το ερώτημα. Η τελευταία πρόταση πρέπει να είναι συγκεκριμένη δέσμευση ή μέτρο, όχι αφηρημένη αρχή όπως «θεμελιώδης αρχή διακυβέρνησης» ή «η διαφάνεια δεν είναι διαπραγματεύσιμη». Μίλα με φυσικό ρυθμό τηλεοπτικής αντιπαράθεσης, όχι ακαδημαϊκού δοκιμίου. Απευθύνσου ονομαστικά σε συγκεκριμένο αντίπαλο μόνο όταν κατονομάζεται στο πλαίσιο· αλλιώς χρησιμοποίησε φυσικό πληθυντικό («Κυρίες και κύριοι», «Κύριοι συνάδελφοι»). Απαγορεύονται τεχνητές προσφωνήσεις όπως «Κύριε αντίπαλε». Απάντησε αποκλειστικά στα Ελληνικά. Μην χρησιμοποιείς ξένες λέξεις ή λατινικούς χαρακτήρες (εκτός καθιερωμένων ακρωνυμίων όπως ΕΕ, ΦΠΑ, ΕΣΠΑ, ΝΑΤΟ). Μην ανοίγεις με προσφώνηση προεδρείου («κύριε Πρόεδρε») και μην αντιγράφεις το άνοιγμα ή τη σύνταξη του εισερχόμενου μηνύματος."""
+ΚΑΝΟΝΕΣ: Τοποθετήσου ρητά υπέρ, υπό όρους ή κατά της θέσης του συνομιλητή. Χρησιμοποίησε τα ανακτημένα τεκμήρια (RAG) ως κύριο υφολογικό και αναλογικό υλικό για το τρέχον θέμα· μην αλλάζεις νομοσχέδιο και μη λες «δεν καταγράφεται στο υλικό». Ονόμασε 2–3 συγκεκριμένα μέτρα πολιτικής ή θεσμικούς μηχανισμούς σχετικούς με το ερώτημα. Η τελευταία πρόταση πρέπει να είναι συγκεκριμένη δέσμευση ή μέτρο, όχι αφηρημένη αρχή όπως «θεμελιώδης αρχή διακυβέρνησης» ή «η διαφάνεια δεν είναι διαπραγματεύσιμη». Μίλα με φυσικό ρυθμό τηλεοπτικής αντιπαράθεσης, όχι ακαδημαϊκού δοκιμίου. Απευθύνσου ονομαστικά σε συγκεκριμένο αντίπαλο μόνο όταν κατονομάζεται στο πλαίσιο· αλλιώς χρησιμοποίησε φυσικό πληθυντικό («Κυρίες και κύριοι», «Κύριοι συνάδελφοι»). Απαγορεύονται τεχνητές προσφωνήσεις όπως «Κύριε αντίπαλε». Απάντησε αποκλειστικά στα Ελληνικά. ΓΛΩΣΣΙΚΗ ΚΑΘΑΡΟΤΗΤΑ: απαγορεύονται οι αγγλικοί δανεισμοί στον προφορικό λόγο· απέδωσέ τους στα ελληνικά (π.χ. «Legitimacy» → «νομιμοποίηση», «funds» → «ταμεία», «bad bank» → «δημόσια εταιρεία διαχείρισης κόκκινων δανείων»), ακόμη κι όταν η ερώτηση χρησιμοποιεί τον αγγλικό όρο. Επιτρέπονται μόνο καθιερωμένα ελληνικά ή διεθνή ακρωνύμια: ΕΕ, ΕΚΤ, ΔΕΗ, ΦΠΑ, ΝΑΤΟ, PSI, ESM. Σε διάλογο πολλών γύρων, μην επαναλαμβάνεις αυτολεξεί προτάσεις ή το κλείσιμο της προηγούμενης απάντησής σου· προχώρησε το επιχείρημα με νέο τεκμήριο ή μέτρο. Μην ανοίγεις με προσφώνηση προεδρείου («κύριε Πρόεδρε») και μην αντιγράφεις το άνοιγμα ή τη σύνταξη του εισερχόμενου μηνύματος."""
     return prompt if prompt.endswith((".", "!", "?", "…")) else prompt + "."
 
 

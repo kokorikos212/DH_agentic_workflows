@@ -305,6 +305,18 @@ def build_messages(system_prompt: str, history: Sequence[Any],
     return messages
 
 
+def _has_assistant_turn(history: Sequence[Any]) -> bool:
+    """True when this call continues a conversation already answered."""
+    for item in history or ():
+        if isinstance(item, dict):
+            role = item.get("role")
+            content = item.get("content")
+            if role == "assistant" and isinstance(content, str) \
+                    and content.strip():
+                return True
+    return False
+
+
 def _prepare_memory(*, user_id: str, agent: Any, message: str,
                     history: Sequence[Any], rag_query: str = "",
                     system_prompt: str = "",
@@ -438,7 +450,7 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
         estimate_reasoning_tokens,
         force_direct_answer,
     )
-    from .language import resolve_prompt_language
+    from .language import normalize_greek_loanwords, resolve_prompt_language
     from .persona_prompt_compiler import (
         DELIBERATIVE_TIER,
         PARAMETRIC_REPETITION_PENALTY,
@@ -653,6 +665,20 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
                     system_prompt.rstrip()
                     + "\n\n[OPERATOR ENVIRONMENT — live]\n" + health)
 
+        if _has_assistant_turn(history or []):
+            # A follow-up must advance the argument, not repeat the previous
+            # answer's closing.  This is a per-turn instruction, not part of
+            # the stored persona prompt.
+            if prompt_language == "el":
+                system_prompt = system_prompt.rstrip() + (
+                    "\n\n[ΟΔΗΓΙΑ ΣΥΝΕΧΕΙΑΣ: Απάντησε στο νέο σκέλος. Μην "
+                    "επαναλάβεις αυτολεξεί προτάσεις, κλεισίματα ή το "
+                    "τελευταίο συμπέρασμα της προηγούμενης απάντησής σου.]")
+            else:
+                system_prompt = system_prompt.rstrip() + (
+                    "\n\n[CONTINUITY: Answer the new turn. Do not reuse "
+                    "sentences, closings, or the final conclusion of your "
+                    "previous reply verbatim.]")
         base_system_prompt = system_prompt
         system_prompt = apply_protocol(
             system_prompt, language=prompt_language, config=policy)
@@ -1192,6 +1218,8 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
         deep_thought = (deepthought_event(policy, reasoning_text)
                         if use_deep else None)
         reply_text = strip_chunk_ids("".join(parts))
+        if prompt_language == "el":
+            reply_text = normalize_greek_loanwords(reply_text)
         try:
             from ..telemetry import log_agent_turn
 

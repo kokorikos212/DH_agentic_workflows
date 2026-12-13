@@ -14,6 +14,7 @@ from talos_src.core.agent.language import (  # noqa: E402
     foreign_latin_words,
     foreign_script_words,
     greek_ratio,
+    normalize_greek_loanwords,
     resolve_prompt_language,
     retry_seed,
     strip_chunk_ids,
@@ -169,3 +170,22 @@ def test_generated_text_sanitizer_removes_stored_record_ids():
     assert "epar-" not in cleaned
     assert "Κείμενο και" in cleaned
     assert "Δεύτερη παράγραφος." in cleaned
+
+
+def test_greek_loanword_normalizer_replaces_known_anglicisms():
+    text = ("Η πολιτική Legitimacy της δημόσιας bad bank και τα funds "
+            "αυξάνουν τα spreads. Το recovery fund και το fund βοηθούν.")
+    cleaned = normalize_greek_loanwords(text)
+
+    assert "Legitimacy" not in cleaned
+    assert "bad bank" not in cleaned
+    assert "funds" not in cleaned
+    assert "spreads" not in cleaned
+    assert "recovery" not in cleaned
+    assert "fund" not in cleaned
+    assert "νομιμοποίηση" in cleaned
+    assert "εταιρεία διαχείρισης κόκκινων δανείων" in cleaned
+    assert "ταμεία" in cleaned
+    assert "περιθώρια" in cleaned
+    assert "Ταμείο Ανάκαμψης" in cleaned
+    assert "ταμείο" in cleaned

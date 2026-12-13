@@ -82,6 +82,17 @@ _FLOW_CONTROL_MAX_FILLER_TOKENS = 3
 
 _PUNCTUATION_RE = re.compile(r"[^\w\s]+", re.UNICODE)
 
+#: Why the cross-encoder did or did not shape the final order.  Every
+#: retrieval carries one of these in ``rerank_reason`` so a trace explains
+#: the same decision the latency budget sees.
+RERANK_APPLIED = "applied"
+RERANK_DISABLED = "disabled"
+RERANK_NO_CANDIDATES = "no-candidates"
+RERANK_UNAVAILABLE = "unavailable"
+RERANK_SCORE_MISMATCH = "score-count-mismatch"
+RERANK_BELOW_FLOOR = "below-floor"
+RERANK_NOT_RUN = "not-run"
+
 
 def _normalize_command(text: str) -> str:
     """Case-, accent- and punctuation-insensitive form of *text*."""
@@ -270,6 +281,7 @@ def _persist_retrieval(context: RetrievalContext, *, user_id: str,
             "used": bool(context.used),
             "reason": context.reason,
             "reranked": bool(context.reranked),
+            "rerank_reason": context.rerank_reason,
             "memory_count": context.memory_count,
             "chunk_count": len(chunks),
             "chunk_ids": [str(getattr(chunk, "chunk_id", ""))
@@ -342,7 +354,7 @@ def _retrieve_chunks(
     *, store: Any, agent_id: str, query: str, top_k: int,
     topic: str = "", political_party: str = "", sitting_date: str = "",
     settings: RagSettings,
-) -> Tuple[List[RetrievedChunk], bool, float]:
+) -> Tuple[List[RetrievedChunk], bool, float, str]:
     """Retrieve under the process-wide concurrency gate."""
     with _search_gate():
         return _retrieve_chunks_unlocked(
@@ -355,8 +367,9 @@ def _retrieve_chunks_unlocked(
     *, store: Any, agent_id: str, query: str, top_k: int,
     topic: str = "", political_party: str = "", sitting_date: str = "",
     settings: RagSettings,
-) -> Tuple[List[RetrievedChunk], bool, float]:
-    """Search, optionally rerank, and return ``(chunks, reranked, best)``.
+) -> Tuple[List[RetrievedChunk], bool, float, str]:
+    """Search, optionally rerank, and return
+    ``(chunks, reranked, best, rerank_reason)``.
 
     ``best`` is the highest calibrated embedding score among everything the
     search fetched, so the gate can decide relevance even when the
@@ -378,12 +391,12 @@ def _retrieve_chunks_unlocked(
     if not settings.rerank_enabled:
         chunks = store.search(query, top_k=limit, **common)
         best = max((chunk.score for chunk in chunks), default=0.0)
-        return chunks, False, float(best)
+        return chunks, False, float(best), RERANK_DISABLED
 
     candidate_k = max(limit, int(settings.rerank_candidate_k))
     candidates = store.search(query, top_k=candidate_k, **common)
     if not candidates:
-        return [], False, 0.0
+        return [], False, 0.0, RERANK_NO_CANDIDATES
     best = float(max(chunk.score for chunk in candidates))
     try:
         scores = rerank_scores(
@@ -397,11 +410,11 @@ def _retrieve_chunks_unlocked(
     except RerankerUnavailable as exc:
         logger.warning("[rag] reranking unavailable for model=%s: %s",
                        settings.rerank_model, exc)
-        return candidates[:limit], False, best
+        return candidates[:limit], False, best, RERANK_UNAVAILABLE
     if len(scores) != len(candidates):
         logger.warning("[rag] reranker returned %d scores for %d candidates; "
                        "keeping embedding order", len(scores), len(candidates))
-        return candidates[:limit], False, best
+        return candidates[:limit], False, best, RERANK_SCORE_MISMATCH
 
     rescored = []
     for chunk, score in zip(candidates, scores):
@@ -421,8 +434,8 @@ def _retrieve_chunks_unlocked(
         logger.debug(
             "[rag] reranker top=%.4f below floor=%.4f; keeping embedding order",
             top, settings.rerank_min_score)
-        return candidates[:limit], False, best
-    return rescored[:limit], True, best
+        return candidates[:limit], False, best, RERANK_BELOW_FLOOR
+    return rescored[:limit], True, best, RERANK_APPLIED
 
 
 def search_memory(*, user_id: str, agent_id: str,
@@ -447,7 +460,7 @@ def search_memory(*, user_id: str, agent_id: str,
     # compression/diacritic folding belongs to a separate lexical index; on
     # bge-m3 it destroys the alignment it was meant to help.
     retrieval_query = query
-    chunks, reranked, _best = _retrieve_chunks(
+    chunks, reranked, _best, rerank_reason = _retrieve_chunks(
         store=store, agent_id=agent_id, query=retrieval_query or query,
         top_k=top_k, topic=topic, political_party=political_party,
         sitting_date=sitting_date, settings=settings)
@@ -458,6 +471,7 @@ def search_memory(*, user_id: str, agent_id: str,
         chunks=chunks,
         used=bool(chunks),
         reranked=reranked,
+        rerank_reason=rerank_reason,
         reason=REASON_RETRIEVED if chunks else REASON_NO_RELEVANT_MEMORY,
         elapsed_ms=_elapsed_ms(started),
     )
@@ -490,7 +504,8 @@ def consult(*, user_id: str, agent_id: str, query: str,
                  chunks: Optional[List[Any]] = None,
                  error: str = "",
                  memory_count: Optional[int] = None,
-                 reranked: bool = False) -> RetrievalContext:
+                 reranked: bool = False,
+                 rerank_reason: str = RERANK_NOT_RUN) -> RetrievalContext:
         context = RetrievalContext(
             agent_id=agent_id or "",
             query=raw_query,
@@ -502,6 +517,7 @@ def consult(*, user_id: str, agent_id: str, query: str,
             chunks=chunks or [],
             used=used,
             reranked=reranked,
+            rerank_reason=rerank_reason,
             reason=reason,
             memory_count=memory_count,
             elapsed_ms=_elapsed_ms(started),
@@ -550,20 +566,23 @@ def consult(*, user_id: str, agent_id: str, query: str,
         if token_capital is not None and token_capital < settings.min_token_capital:
             return decision(False, REASON_LOW_TOKEN_CAPITAL,
                             memory_count=count)
-        chunks, reranked, best = _retrieve_chunks(
+        chunks, reranked, best, rerank_reason = _retrieve_chunks(
             store=store, agent_id=agent_id,
             query=retrieval_query or effective_query,
             top_k=settings.top_k, settings=settings)
         if not chunks:
             return decision(False, REASON_NO_RELEVANT_MEMORY,
-                            memory_count=count, reranked=reranked)
+                            memory_count=count, reranked=reranked,
+                            rerank_reason=rerank_reason)
         # The floor stays on the embedding cosine, the signal it was tuned
         # for; reranking changes order but stores its probability separately.
         if best < settings.min_score:
             return decision(False, REASON_LOW_RELEVANCE, chunks=chunks,
-                            memory_count=count, reranked=reranked)
+                            memory_count=count, reranked=reranked,
+                            rerank_reason=rerank_reason)
         return decision(True, REASON_RETRIEVED, chunks=chunks,
-                        memory_count=count, reranked=reranked)
+                        memory_count=count, reranked=reranked,
+                        rerank_reason=rerank_reason)
     except Exception as exc:  # noqa: BLE001 — a turn must not die on memory
         logger.warning("[rag] retrieval failed for agent=%s path=%s: %s",
                        agent_id, path, exc)

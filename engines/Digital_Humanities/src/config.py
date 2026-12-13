@@ -243,6 +243,19 @@ class Config:
     llm_thinking: bool = field(
         default_factory=lambda: _env_flag("LLM_THINKING", False)
     )
+    #: Slow System-2 DeepThought: allocate reasoning tokens and ask a
+    #: thinking-capable endpoint to emit its private trace.  On by default
+    #: for deliberation; a request can still turn it off per turn.
+    llm_deepthought_enabled: bool = field(
+        default_factory=lambda: _env_flag("LLM_DEEPTHOUGHT_ENABLED", False)
+    )
+    #: Provider output budget: enough for the trace plus the spoken answer.
+    llm_max_tokens: int = field(
+        default_factory=lambda: int(os.getenv("LLM_MAX_TOKENS", "3072"))
+    )
+    llm_reasoning_effort: str = field(
+        default_factory=lambda: os.getenv("LLM_REASONING_EFFORT", "high")
+    )
     bytez_key: str = field(default_factory=lambda: os.getenv("BYTEZ_API_KEY", ""))
     hf_token: str = field(
         default_factory=lambda: os.getenv("HF_TOKEN", "")
@@ -362,6 +375,19 @@ class Config:
                     self.llm_thinking = (
                         line.split("=", 1)[1].strip().lower()
                         in {"1", "true", "yes", "on"})
+                elif line.startswith("LLM_DEEPTHOUGHT_ENABLED="):
+                    self.llm_deepthought_enabled = (
+                        line.split("=", 1)[1].strip().lower()
+                        in {"1", "true", "yes", "on"})
+                elif line.startswith("LLM_MAX_TOKENS="):
+                    try:
+                        self.llm_max_tokens = int(
+                            line.split("=", 1)[1].strip())
+                    except ValueError:
+                        pass
+                elif line.startswith("LLM_REASONING_EFFORT="):
+                    self.llm_reasoning_effort = (
+                        line.split("=", 1)[1].strip())
                 elif line.startswith("LLM_PROVIDER="):
                     env_provider = line.split("=", 1)[1].strip().lower()
                     self.llm_provider = env_provider

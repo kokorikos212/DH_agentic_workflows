@@ -26,6 +26,7 @@ from talos_src.core.rag.trace import trace_for  # noqa: E402
 from talos_src.core.rag.vector_store import reset_stores  # noqa: E402
 
 TRACE_KEYS = {"via", "query", "effective_query", "query_inherited",
+              "query_coref_applied", "topic_anchor",
               "retrieval_query", "used", "reranked", "reason",
               "memory_count", "elapsed_ms", "token_capital", "error",
               "chunks"}

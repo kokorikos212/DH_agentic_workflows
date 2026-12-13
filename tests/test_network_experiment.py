@@ -20,6 +20,10 @@ sys.path.insert(0, str(PROJECT_ROOT))
 import app  # noqa: E402,F401 — binds talos_src
 
 from tests.deliberation_stub import LoopbackServer  # noqa: E402
+from talos_src.core.agent.deepthought import DeepThoughtConfig  # noqa: E402
+from talos_src.core.agent.persona_prompt_compiler import (  # noqa: E402
+    DELIBERATIVE_TIER,
+)
 from talos_src.core.agent.turn_budget import (  # noqa: E402
     TurnBudget,
     derive_max_tokens,
@@ -784,6 +788,11 @@ def test_live_diffusion_uses_provider_calls_and_streams_live_apopsis(
         max_tokens=(
             derive_max_tokens(400) + ASSERTION_ENVELOPE_TOKENS)).max_tokens
     assert all(turn["max_tokens"] == expected_tokens for turn in turns)
+    # DeepThought's provider cap covers the private trace as well as the
+    # visible claim; the turn contract itself stays on expected_tokens.
+    request_tokens = max(
+        expected_tokens,
+        DeepThoughtConfig.from_tier(DELIBERATIVE_TIER).max_tokens)
     assert all(turn["truncated"] is False for turn in turns)
     assert all(turn["repair"] == "" for turn in turns)
     assert all(turn["finish_reason"] == "stop" for turn in turns)
@@ -791,7 +800,7 @@ def test_live_diffusion_uses_provider_calls_and_streams_live_apopsis(
     assert final["summary"]["structured_assertions"] == 0
     assert final["summary"]["assertion_fallbacks"] == len(turns)
     assert all(
-        request["max_tokens"] == expected_tokens
+        request["max_tokens"] == request_tokens
         for request in stub.state.requests)
     # The stream really waited for the provider.
     assert elapsed >= 0.02 * final["summary"]["provider_calls"]

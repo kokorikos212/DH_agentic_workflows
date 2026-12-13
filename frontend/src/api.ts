@@ -969,10 +969,32 @@ export interface CanvasChatPeer {
   text: string;
   error?: string;
   memory?: MemorySearchTrace[];
+  /** The peer's own private System-2 trace, when it ran DeepThought. */
+  deep_thought?: DeepThoughtTrace;
 }
 
 export interface CanvasChatAgentMessage extends CanvasChatPeer {
   type: 'agent_message';
+}
+
+/** The slow-System-2 trace attached to one turn.
+ *
+ * The reasoning text is private: it is displayed in a collapsed accordion
+ * and never becomes part of the spoken transcript or the sent history. */
+export interface DeepThoughtTrace {
+  enabled: boolean;
+  mode: string;
+  reasoning_text: string;
+  reasoning_tokens: number;
+  self_critique_applied: boolean;
+  depth?: string;
+  tier?: string;
+  thinking_tier?: string;
+  thinking_budget?: number;
+  thinking_budget_cap?: number;
+  actual_reasoning_tokens?: number;
+  reserve_tokens?: number;
+  max_tokens?: number;
 }
 
 /** One turn in a Screen 4 agent chat cell.
@@ -989,6 +1011,8 @@ export interface CanvasChatMessage {
   peer?: CanvasChatPeer;
   /** Every memory trace the turn produced, in order. */
   memory?: MemorySearchTrace[];
+  /** The private System-2 trace; never rendered in the message bubble. */
+  deepThought?: DeepThoughtTrace;
 }
 
 export interface CanvasChatStart {
@@ -1028,6 +1052,10 @@ export interface CanvasChatFinal {
   rag?: MemorySearchTrace;
   /** Every trace for the turn, in order. */
   memory?: MemorySearchTrace[];
+  /** The turn's slow-System-2 trace, when DeepThought ran. */
+  deep_thought?: DeepThoughtTrace;
+  /** Where the transcript was saved under Verse/conversations_log. */
+  conversation?: { json: string; markdown: string };
 }
 
 /** Reply from `POST /api/discourse/canvas-agent-chat/transcribe`.
@@ -1223,6 +1251,8 @@ export interface DeliberationTurnRecord {
   rag?: NetworkRagTelemetry;
   /** SYSTEM_2 when retrieval was used, SYSTEM_1 otherwise. */
   cognitive_mode?: string;
+  /** The reaction's private slow-System-2 trace. */
+  deep_thought?: DeepThoughtTrace;
 }
 
 /** First event of a deliberation stream: the resolved configuration and the
@@ -1250,6 +1280,8 @@ export interface DeliberationStart {
     output_contract_sha256?: string;
     /** The argumentation assertion schema a live network requested. */
     assertion_schema?: string;
+    /** Slow System-2 policy for this diffusion run. */
+    experiment_config?: ExperimentCognitiveConfig;
   };
   roster: {
     participants: string[];
@@ -1532,6 +1564,11 @@ export interface NetworkDiffusionRequest {
   num_clusters?: number;
   intra_cluster_prob?: number;
   inter_cluster_prob?: number;
+  /** Slow System 2 (DeepThought) is the diffusion default. */
+  deep_thought?: boolean;
+  reasoning_depth?: 'standard' | 'deep' | 'exhaustive';
+  /** Explicit fatigue ablation; off enforces System 2. */
+  allow_system1_fatigue?: boolean;
 }
 
 /** Start envelope: the deliberation shape plus the topology run metadata. */
@@ -2505,6 +2542,17 @@ export interface ExperimentStart {
   max_chars: number;
   closed_loop: boolean;
   started_at: string;
+  experiment_config?: ExperimentCognitiveConfig;
+}
+
+/** One experiment run's slow-System-2 policy, echoed in start and turns. */
+export interface ExperimentCognitiveConfig {
+  cognitive_mode: string;
+  deep_thought: boolean;
+  reasoning_depth: string;
+  thinking_tier: string;
+  initial_token_capital: number;
+  enforce_slow_system2: boolean;
 }
 
 export interface ExperimentAppend {
@@ -2529,6 +2577,9 @@ export interface ExperimentTurnEvent {
   rag?: MemorySearchTrace;
   /** Every memory trace for the turn, in order. */
   memory?: MemorySearchTrace[];
+  /** The private System-2 reasoning trace, rendered in the turn inspector. */
+  deep_thought?: DeepThoughtTrace;
+  experiment_config?: ExperimentCognitiveConfig;
 }
 
 export interface ExperimentFinal {
@@ -2547,6 +2598,9 @@ export interface ExperimentFinal {
     turns: number;
   };
   warnings?: string[];
+  experiment_config?: ExperimentCognitiveConfig;
+  /** Where the run's transcript was saved under Verse/conversations_log. */
+  conversation?: { json: string; markdown: string };
 }
 
 export type ExperimentEvent =
@@ -2987,6 +3041,59 @@ export interface TelemetryEventRecord {
   data: Record<string, unknown>;
 }
 
+/** One saved transcript under `<project>/Verse/conversations_log`. */
+export interface SavedConversationSummary {
+  name: string;
+  markdown_name: string;
+  conversation_id: string;
+  title: string;
+  kind: string;
+  turns: number;
+  started_at: string;
+  updated_at: string;
+  cognitive_mode: string;
+  deep_thought_enabled: boolean;
+  bytes: number;
+  modified: string;
+}
+
+export interface SavedConversationList {
+  ok: boolean;
+  directory: string;
+  conversations: SavedConversationSummary[];
+  error?: string;
+}
+
+export interface SavedConversationRecord {
+  version: number;
+  conversation_id: string;
+  kind: string;
+  title: string;
+  user_id: string;
+  project_id: string;
+  cognitive_mode: string;
+  deep_thought_enabled: boolean;
+  started_at: string;
+  updated_at: string;
+  turns: Array<{
+    index: number;
+    role: string;
+    agent_id: string;
+    label: string;
+    timestamp: string;
+    text: string;
+    deep_thought: Partial<DeepThoughtTrace>;
+    rag: {
+      reason?: string;
+      query?: string;
+      effective_query?: string;
+      chunk_ids?: string[];
+    };
+    metadata?: Record<string, unknown>;
+  }>;
+  name?: string;
+}
+
 export const api = {
   synthesize: (text: string, userId: string, projectId: string,
                genre?: DiscourseGenre) =>
@@ -3156,7 +3263,14 @@ export const api = {
     userMessage: string,
     history: CanvasChatMessage[],
     handlers: CanvasChatHandlers = {},
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    options: {
+      deepThought?: boolean;
+      reasoningDepth?: 'standard' | 'deep' | 'exhaustive';
+      thinkingTier?: 'auto' | 'trivial' | 'standard' | 'deliberative';
+      sessionId?: string;
+      title?: string;
+    } = {}
   ): Promise<CanvasChatFinal> =>
     streamCanvasChat(
       {
@@ -3165,10 +3279,67 @@ export const api = {
         agent_id: agentId,
         user_message: userMessage,
         history: history.map(({ role, content }) => ({ role, content })),
+        ...(options.deepThought === undefined
+          ? {}
+          : { deep_thought: options.deepThought }),
+        ...(options.reasoningDepth
+          ? { reasoning_depth: options.reasoningDepth }
+          : {}),
+        ...(options.thinkingTier
+          ? { thinking_tier: options.thinkingTier }
+          : {}),
+        ...(options.sessionId ? { session_id: options.sessionId } : {}),
+        ...(options.title ? { title: options.title } : {}),
       },
       handlers,
       signal
     ),
+
+  /** Saved chat/deliberation transcripts under Verse/conversations_log. */
+  listConversations: async (
+    userId: string,
+    projectId: string
+  ): Promise<SavedConversationList> => {
+    const query = new URLSearchParams({ user_id: userId,
+                                       project_id: projectId });
+    const res = await apiFetch(`/api/discourse/conversations?${query}`);
+    if (!res.ok) {
+      throw new Error(`API ${res.status} on /api/discourse/conversations`);
+    }
+    return res.json() as Promise<SavedConversationList>;
+  },
+
+  loadConversation: async (
+    userId: string,
+    projectId: string,
+    name: string
+  ): Promise<SavedConversationRecord> => {
+    const query = new URLSearchParams({ user_id: userId,
+                                       project_id: projectId, name });
+    const res = await apiFetch(
+      `/api/discourse/conversations/file?${query}`);
+    if (!res.ok) {
+      throw new Error(`API ${res.status} on conversations/file`);
+    }
+    return res.json() as Promise<SavedConversationRecord>;
+  },
+
+  saveConversation: (
+    payload: Record<string, unknown>
+  ): Promise<{ ok: boolean; json: string; markdown: string;
+                conversation_id: string; turns: number; error?: string }> =>
+    post('/api/discourse/conversations/save', payload),
+
+  /** A browser-downloadable URL for one saved `.json` or `.md` file. */
+  conversationFileUrl: (
+    userId: string,
+    projectId: string,
+    name: string
+  ): string => {
+    const query = new URLSearchParams({ user_id: userId,
+                                       project_id: projectId, name });
+    return apiUrl(`/api/discourse/conversations/file?${query}`);
+  },
 
   /** Hold a live persona reply at its next provider chunk. The reply keeps
    *  its text and its place: Continue releases the same stream. */
@@ -4003,7 +4174,15 @@ export const api = {
   startExperiment: (
     userId: string,
     projectId: string,
-    request: { scenario: string; schema?: string; max_chars?: number },
+    request: {
+      scenario: string;
+      schema?: string;
+      max_chars?: number;
+      deep_thought?: boolean;
+      reasoning_depth?: 'standard' | 'deep' | 'exhaustive';
+      thinking_tier?: 'auto' | 'trivial' | 'standard' | 'deliberative';
+      allow_system1_fatigue?: boolean;
+    },
     handlers: ExperimentHandlers = {},
     signal?: AbortSignal
   ): Promise<ExperimentFinal> =>

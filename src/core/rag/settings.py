@@ -95,9 +95,10 @@ class RagSettings:
     embedding_dim: Optional[int] = None
     collection: str = "persona_memory"
     top_k: int = 4
-    #: Distill a metaphor-heavy question to its policy mechanisms before the
-    #: embedding search.  The raw question is still kept in the trace.
-    query_distillation: bool = True
+    #: Legacy keyword distillation.  The dense bge-m3 path embeds the clean,
+    #: accented natural-language query verbatim; keyword compression and
+    #: accent folding are for a separate lexical/BM25 index only.
+    query_distillation: bool = False
     # bge-m3 cross-lingual cosine scores cluster lower than MiniLM's; 0.35
     # keeps relevant Greek passages and still rejects unrelated ones.
     min_score: float = 0.35
@@ -106,7 +107,24 @@ class RagSettings:
     # candidates and the cross-encoder picks the final ``top_k``.
     rerank_enabled: bool = False
     rerank_model: str = "BAAI/bge-reranker-v2-m3"
+    #: The embedding search is widened to this many candidates before the
+    #: cross-encoder rescores them.  ``top_k * 2`` is the intended ceiling;
+    #: the cross-encoder is the expensive step, not the vector search.
     rerank_candidate_k: int = 8
+    #: Cross-encoder inference knobs.  A 128-token ceiling keeps the pair
+    #: short enough to rerank on CPU in well under a second while still
+    #: showing the query and the passage's opening claim to the model.
+    rerank_batch_size: int = 8
+    rerank_max_length: int = 128
+    rerank_threads: int = 8
+    rerank_device: str = "auto"
+    rerank_fp16: bool = True
+    #: When the cross-encoder's best probability is below this floor it has
+    #: found no candidate it can defend; its ordering is noise, so the
+    #: embedding order is kept instead.  A follow-up such as Q10 produced
+    #: scores around 0.01 for every candidate, and the dense order was the
+    #: one that put the banking/ECB record first.
+    rerank_min_score: float = 0.05
     max_chunk_chars: int = 1200
     trace_max_chunk_chars: int = 4000
     max_tool_calls: int = 4
@@ -130,6 +148,17 @@ class RagSettings:
             raise ValueError("embedding_dim must be positive")
         if self.rerank_candidate_k < 1:
             raise ValueError("rerank_candidate_k must be positive")
+        if self.rerank_batch_size < 1:
+            raise ValueError("rerank_batch_size must be positive")
+        if self.rerank_max_length < 16:
+            raise ValueError("rerank_max_length must be at least 16")
+        if self.rerank_threads < 1:
+            raise ValueError("rerank_threads must be positive")
+        if str(self.rerank_device).strip().lower() not in ("auto", "cpu", "cuda"):
+            raise ValueError(
+                "rerank_device must be 'auto', 'cpu' or 'cuda'")
+        if not 0.0 <= self.rerank_min_score <= 1.0:
+            raise ValueError("rerank_min_score must be in [0, 1]")
 
     @classmethod
     def from_env(cls) -> "RagSettings":
@@ -150,7 +179,7 @@ class RagSettings:
             collection=_env_str("TALOS_RAG_COLLECTION", "persona_memory"),
             top_k=_env_int("TALOS_RAG_TOP_K", 4, minimum=1, maximum=10),
             query_distillation=_env_bool(
-                "TALOS_RAG_QUERY_DISTILL", True),
+                "TALOS_RAG_QUERY_DISTILL", False),
             min_score=_env_float("TALOS_RAG_MIN_SCORE", 0.35,
                                  minimum=0.0, maximum=1.0),
             rerank_enabled=_env_bool("TALOS_RAG_RERANK_ENABLED", False),
@@ -158,6 +187,18 @@ class RagSettings:
                 "TALOS_RAG_RERANK_MODEL", "BAAI/bge-reranker-v2-m3"),
             rerank_candidate_k=_env_int(
                 "TALOS_RAG_CANDIDATE_K", 8, minimum=1, maximum=100),
+            rerank_batch_size=_env_int(
+                "TALOS_RAG_RERANK_BATCH_SIZE", 8, minimum=1, maximum=64),
+            rerank_max_length=_env_int(
+                "TALOS_RAG_RERANK_MAX_LENGTH", 128,
+                minimum=16, maximum=8192),
+            rerank_threads=_env_int(
+                "TALOS_RAG_RERANK_THREADS", 8, minimum=1, maximum=64),
+            rerank_device=_env_str("TALOS_RAG_RERANK_DEVICE", "auto"),
+            rerank_fp16=_env_bool("TALOS_RAG_RERANK_FP16", True),
+            rerank_min_score=_env_float(
+                "TALOS_RAG_RERANK_MIN_SCORE", 0.05,
+                minimum=0.0, maximum=1.0),
             max_chunk_chars=_env_int("TALOS_RAG_MAX_CHUNK_CHARS", 1200,
                                      minimum=100, maximum=8000),
             trace_max_chunk_chars=_env_int(

@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Check,
   FilePenLine,
+  FolderOpen,
   Loader2,
   Maximize2,
   MessageSquare,
@@ -28,8 +29,10 @@ import {
 import { sourcesFromTraces } from '../citations';
 import CitedChatBubble from './CitedChatBubble';
 import CitedText from './CitedText';
+import DeepThoughtTraceCell from './DeepThoughtTraceCell';
 import MemoryTelemetryDock from './MemoryTelemetryDock';
 import MemoryTraceCell from './MemoryTraceCell';
+import SavedConversationsPanel from './SavedConversationsPanel';
 import type { GraphNodeData } from '../graph/vis';
 
 /** The turn's transport state. ``pausing``/``resuming`` cover the gap between
@@ -239,6 +242,18 @@ export default function CanvasAgentChatOverlay({
   const [promptSaving, setPromptSaving] = useState(false);
   const [promptError, setPromptError] = useState<string | null>(null);
   const [promptNotice, setPromptNotice] = useState<string | null>(null);
+  // Slow System 2 is the deliberation default; the toggle is per chat cell
+  // and the selector maps to the provider reasoning budget.
+  const [deepThought, setDeepThought] = useState(true);
+  const [thinkingTier, setThinkingTier] =
+    useState<'auto' | 'standard' | 'deliberative'>('auto');
+  const [showConversations, setShowConversations] = useState(false);
+  const [sessionId] = useState(() => {
+    if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+      return `chat-${crypto.randomUUID()}`;
+    }
+    return `chat-${Date.now().toString(36)}`;
+  });
   // The chat session can take over the viewport. Esc, the header toggle, or
   // switching away from this leaf leaves it.
   const [isChatFullscreen, setIsChatFullscreen] = useState(false);
@@ -495,7 +510,13 @@ export default function CanvasAgentChatOverlay({
             if (mountedRef.current) setPauseState('running');
           },
         },
-        controller.signal
+        controller.signal,
+        {
+          deepThought,
+          thinkingTier,
+          sessionId,
+          title: `${agent.label} chat`,
+        }
       );
 
       if (!final.ok) {
@@ -553,6 +574,10 @@ export default function CanvasAgentChatOverlay({
           next[index] = { ...target, memory: [...current, ...missing] };
           return next;
         });
+      }
+
+      if (final.deep_thought?.reasoning_text) {
+        replaceLastAssistant({ deepThought: final.deep_thought });
       }
     } catch (err) {
       if (controller.signal.aborted) {
@@ -914,6 +939,15 @@ export default function CanvasAgentChatOverlay({
           </div>
         )}
         <div className="mt-0.5 flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setShowConversations(true)}
+            title="Saved conversations (Verse/conversations_log)"
+            aria-label="Saved conversations"
+            className="flex h-6 w-6 items-center justify-center rounded-md border border-slate-700 bg-slate-800 text-slate-300 transition-colors hover:bg-slate-700 hover:text-white cursor-pointer"
+          >
+            <FolderOpen className="h-3 w-3" />
+          </button>
           {onSavePrompt && (
             <button
               type="button"
@@ -1146,6 +1180,12 @@ export default function CanvasAgentChatOverlay({
                   {peer.memory?.length ? (
                     <MemoryTraceCell traces={peer.memory} />
                   ) : null}
+                  {peer.deep_thought ? (
+                    <DeepThoughtTraceCell
+                      trace={peer.deep_thought}
+                      compact
+                    />
+                  ) : null}
                   {peer.error && (
                     <div className="mt-1 flex items-start gap-1.5 text-[11px] text-amber-300">
                       <AlertCircle className="mt-0.5 h-3 w-3 shrink-0" />
@@ -1195,6 +1235,9 @@ export default function CanvasAgentChatOverlay({
                       sources={turnSources.get(index) ?? EMPTY_SOURCES}
                       isStreaming={isReplyTail && isStreaming}
                     />
+                    {message.deepThought ? (
+                      <DeepThoughtTraceCell trace={message.deepThought} />
+                    ) : null}
                   </>
                 )}
               </div>
@@ -1208,6 +1251,33 @@ export default function CanvasAgentChatOverlay({
       ) : null}
 
       <div className="border-t border-slate-800 pt-3 space-y-2">
+        <div className="flex flex-wrap items-center gap-2 rounded border border-slate-800 bg-slate-900/40 px-2 py-1">
+          <label className="flex cursor-pointer items-center gap-1.5 text-[10px] text-slate-300">
+            <input
+              type="checkbox"
+              checked={deepThought}
+              onChange={event => setDeepThought(event.target.checked)}
+              className="h-3 w-3 accent-violet-500"
+            />
+            <span>DeepThought (Slow System 2)</span>
+          </label>
+          <select
+            value={thinkingTier}
+            onChange={event => setThinkingTier(
+              event.target.value as
+                'auto' | 'standard' | 'deliberative')}
+            disabled={!deepThought}
+            title="Thinking ceiling: auto is the adaptive size"
+            className="rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[10px] text-slate-300 disabled:opacity-50"
+          >
+            <option value="auto">Auto · adaptive</option>
+            <option value="standard">Standard · 1024 ceiling</option>
+            <option value="deliberative">Deliberative · 4000 ceiling</option>
+          </select>
+          <span className="ml-auto font-mono text-[9px] text-slate-600">
+            trace stays out of the transcript
+          </span>
+        </div>
         <textarea
           id={ids.input}
           ref={inputRef}
@@ -1369,6 +1439,18 @@ export default function CanvasAgentChatOverlay({
         </div>
       </div>
       </div>
+      {showConversations ? (
+        <SavedConversationsPanel
+          user={user}
+          project={project}
+          messages={messages}
+          sessionId={sessionId}
+          title={`${agent.label} chat`}
+          onClose={() => setShowConversations(false)}
+          onLoad={loaded => onMessages(() => loaded)}
+          onLog={onLog}
+        />
+      ) : null}
     </div>
   );
 }

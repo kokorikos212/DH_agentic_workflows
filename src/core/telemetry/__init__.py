@@ -18,6 +18,16 @@ Public surface::
     )
 """
 
+from .conversation_store import (
+    ConversationLog,
+    ConversationLogError,
+    conversations_dir,
+    list_conversations,
+    load_conversation,
+    render_markdown,
+    resolve_conversation_file,
+    save_transcript,
+)
 from .logger import (
     TelemetryRunManager,
     attach_run,
@@ -56,6 +66,14 @@ from .models import (
 )
 
 __all__ = [
+    "ConversationLog",
+    "ConversationLogError",
+    "conversations_dir",
+    "list_conversations",
+    "load_conversation",
+    "render_markdown",
+    "resolve_conversation_file",
+    "save_transcript",
     "DEFAULT_MAX_AGE_DAYS",
     "DEFAULT_THRESHOLD_BYTES",
     "SUBSYSTEMS",

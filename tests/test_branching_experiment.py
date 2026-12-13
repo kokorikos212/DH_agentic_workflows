@@ -29,6 +29,7 @@ from talos_src.core.experiment.branching import (  # noqa: E402
     render_report_markdown,
     run_experiment,
 )
+from talos_src.core.experiment.config import ExperimentConfig  # noqa: E402
 from talos_src.core.rag.schemas import RetrievalContext  # noqa: E402
 from talos_src.core.rag.settings import RagSettings  # noqa: E402
 from talos_src.core.vault.agents import VaultAgent  # noqa: E402
@@ -110,13 +111,35 @@ def test_baseline_alternates_and_records_the_gate_decision():
     baseline = report["baseline"]["turns"]
     assert [turn["speaker"] for turn in baseline] == [
         "alpha", "beta", "alpha", "beta"]
+    # Slow System 2 is enforced by default even when the gate returns no
+    # memory for the second speaker.
     assert [turn["mode_used"] for turn in baseline] == [
-        SYSTEM_2, SYSTEM_1, SYSTEM_2, SYSTEM_1]
+        SYSTEM_2, SYSTEM_2, SYSTEM_2, SYSTEM_2]
     assert baseline[0]["rag_chunks_retrieved"] == ["a-1", "a-2"]
     assert baseline[1]["rag_reason"] == "no-memory"
-    assert all(turn["token_capital_remaining"] > 0 for turn in baseline)
+    assert all(turn["token_capital_remaining"] >= 10_000
+               for turn in baseline)
     assert all(turn["utterance_text"].startswith("reply-")
                for turn in baseline)
+    assert report["baseline"]["mode_counts"] == {
+        SYSTEM_1: 0, SYSTEM_2: 4}
+
+
+def test_the_fatigue_ablation_is_the_only_way_to_downshift():
+    provider = FakeProvider()
+    consult = _consult({
+        "alpha": _context("alpha", chunks=("a-1", "a-2")),
+        "beta": _context("beta", used=False, chunks=()),
+    })
+
+    report = _run(
+        provider, consult,
+        experiment_config=ExperimentConfig.for_run(
+            allow_system1_fatigue=True))
+
+    baseline = report["baseline"]["turns"]
+    assert [turn["mode_used"] for turn in baseline] == [
+        SYSTEM_2, SYSTEM_1, SYSTEM_2, SYSTEM_1]
     assert report["baseline"]["mode_counts"] == {
         SYSTEM_1: 2, SYSTEM_2: 2}
 

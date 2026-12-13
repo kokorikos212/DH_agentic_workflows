@@ -73,6 +73,12 @@ def main(argv=None) -> int:
     parser.add_argument("--turns-per-agent", type=int, default=3)
     parser.add_argument("--branch-steps", type=int, default=5)
     parser.add_argument("--temperature", type=float, default=0.0)
+    parser.add_argument("--reasoning-depth", default="",
+                        choices=["", "standard", "deep", "exhaustive"],
+                        help="DeepThought reasoning budget (default: deep)")
+    parser.add_argument("--allow-system1-fatigue", action="store_true",
+                        help="let token pressure downshift turns to System 1 "
+                             "(off by default: slow System 2 is enforced)")
     parser.add_argument("--run-id", default="",
                         help="report id (default: UTC timestamp)")
     parser.add_argument("--output", default="",
@@ -86,12 +92,25 @@ def main(argv=None) -> int:
 
     try:
         from src.config import resolve_project_dir
+        from talos_src.core.agent.deepthought import (
+            DeepThoughtConfig,
+            combine_reasoning,
+            create_completion,
+            extract_message_reasoning,
+        )
+        from talos_src.core.agent.persona_prompt_compiler import (
+            DELIBERATIVE_TIER,
+            STANDARD_TIER,
+            TRIVIAL_TIER,
+            classify_thinking_tier,
+        )
         from talos_src.core.agent.persona_chat import resolve_chat_client
         from talos_src.core.experiment.branching import (
             Completion,
             render_report_markdown,
             run_experiment,
         )
+        from talos_src.core.experiment.config import ExperimentConfig
         from talos_src.core.experiment.vault import vault_root
         from talos_src.core.rag.embeddings import get_embedding_model
         from talos_src.core.rag.service import consult
@@ -99,6 +118,9 @@ def main(argv=None) -> int:
         from talos_src.core.vault.agents import load_agents
 
         settings = RagSettings.from_env()
+        experiment_config = ExperimentConfig.for_run(
+            reasoning_depth=args.reasoning_depth or None,
+            allow_system1_fatigue=args.allow_system1_fatigue)
         by_id = {agent.agent_id: agent
                  for agent in load_agents(vault_root(args.user, args.project),
                                           user_id=args.user)}
@@ -116,17 +138,46 @@ def main(argv=None) -> int:
             client, model = clients[agent.agent_id]
 
             def complete(system_prompt, prompt, temperature):
-                response = client.chat.completions.create(
-                    model=model,
-                    messages=[{"role": "system", "content": system_prompt},
-                              {"role": "user", "content": prompt}],
-                    temperature=temperature, stream=False)
+                forced = {
+                    "trivial": TRIVIAL_TIER,
+                    "standard": STANDARD_TIER,
+                    "deliberative": DELIBERATIVE_TIER,
+                }.get(experiment_config.thinking_tier)
+                turn_policy = (
+                    DeepThoughtConfig.from_tier(
+                        forced or classify_thinking_tier(
+                            prompt, is_experiment=True))
+                    if experiment_config.deep_thought
+                    else DeepThoughtConfig.from_tier(TRIVIAL_TIER))
+                kwargs = {
+                    "model": model,
+                    "messages": [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": prompt}],
+                    "temperature": temperature,
+                    "stream": False,
+                    **turn_policy.request_kwargs(),
+                }
+                response = create_completion(client, kwargs)
+                message = response.choices[0].message
+                visible, reasoning = extract_message_reasoning(
+                    message, getattr(message, "content", None))
+                if not visible.strip() and reasoning and turn_policy.enabled:
+                    retry_kwargs = dict(kwargs)
+                    retry_kwargs["max_tokens"] = max(
+                        int(turn_policy.max_tokens) * 2, 4096)
+                    response = create_completion(client, retry_kwargs)
+                    message = response.choices[0].message
+                    visible, retry_reasoning = extract_message_reasoning(
+                        message, getattr(message, "content", None))
+                    reasoning = combine_reasoning(reasoning, retry_reasoning)
                 usage = getattr(response, "usage", None)
                 return Completion(
-                    text=response.choices[0].message.content or "",
+                    text=visible.strip() or "",
                     prompt_tokens=getattr(usage, "prompt_tokens", None),
                     completion_tokens=getattr(
-                        usage, "completion_tokens", None))
+                        usage, "completion_tokens", None),
+                    reasoning=reasoning)
             return complete
 
         embedder = get_embedding_model(settings.embedding_model)
@@ -138,7 +189,8 @@ def main(argv=None) -> int:
             branch_steps=args.branch_steps,
             temperature=args.temperature, settings=settings,
             complete_for=complete_for, consult_memory=consult,
-            embed=lambda text: embedder.get_text_embedding(text))
+            embed=lambda text: embedder.get_text_embedding(text),
+            experiment_config=experiment_config)
     except Exception as exc:  # noqa: BLE001 — the CLI reports, never traces
         print(json.dumps({"ok": False, "error": str(exc)}))
         return 2
@@ -172,6 +224,41 @@ def main(argv=None) -> int:
     for agent_id, row in (report.get("agents") or {}).items():
         if agent_id in effective_models:
             row["effective_model"] = effective_models[agent_id]
+    # Mirror the counterfactual transcript into the project's conversations
+    # log alongside the experiment report.
+    try:
+        from talos_src.core.telemetry.conversation_store import ConversationLog
+
+        conversation = ConversationLog(
+            user_id=args.user, project_id=args.project,
+            conversation_id=run_id, kind="branching",
+            title=f"Counterfactual branching · {run_id}",
+            cognitive_mode=experiment_config.cognitive_mode,
+            deep_thought_enabled=experiment_config.deep_thought,
+            metadata={"topic": args.topic,
+                      "event_a": args.event_a, "event_b": args.event_b,
+                      "experiment_config": experiment_config.to_dict()})
+        for branch_id, rows in [
+                ("Baseline", (report.get("baseline") or {}).get("turns") or []),
+                *((
+                    name, (branch or {}).get("turns") or [])
+                  for name, branch in (report.get("branches") or {}).items())]:
+            for row in rows:
+                conversation.add_turn(
+                    role="assistant", text=str(row.get("utterance_text") or ""),
+                    agent_id=str(row.get("speaker") or ""),
+                    label=str(row.get("speaker") or ""),
+                    deep_thought=row.get("deep_thought") or {},
+                    rag={"reason": row.get("rag_reason", ""),
+                         "query": row.get("rag_query", ""),
+                         "chunk_ids": list(
+                             row.get("rag_chunks_retrieved") or [])},
+                    extra={"branch_id": branch_id,
+                           "mode_used": row.get("mode_used", "")})
+        report["conversation"] = conversation.files
+    except Exception:  # noqa: BLE001 — the report is the CLI's contract
+        pass
+
     output = (Path(args.output) if args.output else
               resolve_project_dir(args.user, args.project)
               / "EXPERIMENTS" / "branching" / run_id / "report.json")

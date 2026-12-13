@@ -45,6 +45,7 @@ from ..core.experiment.network_live import (
     memory_ready_agent_ids,
     run_live_network,
 )
+from ..core.experiment.config import ExperimentConfig
 from ..core.experiment.overview import write_overview
 from ..core.experiment.runner import (
     ActiveExperiments,
@@ -80,7 +81,9 @@ _NDJSON_HEADERS = {"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
 _NO_STORE = {"Cache-Control": "no-store"}
 
 _REQUEST_FIELDS = frozenset({
-    "user_id", "project_id", "scenario", "schema", "max_chars"})
+    "user_id", "project_id", "scenario", "schema", "max_chars",
+    "deep_thought", "reasoning_depth", "thinking_tier",
+    "allow_system1_fatigue"})
 _SCENARIO_FIELDS = frozenset({
     "user_id", "project_id", "topic", "schema", "cast", "max_chars"})
 _BIND_FIELDS = frozenset({"user_id", "project_id", "agent_id", "schema"})
@@ -92,7 +95,8 @@ _NETWORK_FIELDS = frozenset({
 })
 _NETWORK_LIVE_FIELDS = _NETWORK_FIELDS | {
     "scheme", "max_chars", "max_output_tokens", "apopsis_live",
-    "memory_enabled", "temperature",
+    "memory_enabled", "temperature", "deep_thought", "reasoning_depth",
+    "thinking_tier", "allow_system1_fatigue",
 }
 _NETWORK_STREAM_END = object()
 _NETWORK_LIVE_MAX_CHARS = 2000
@@ -173,12 +177,22 @@ def _parse_request(payload: Any) -> Tuple[Dict[str, Any], str]:
             max_chars = int(raw_max)
         except (TypeError, ValueError):
             return {}, "max_chars must be an integer"
+    deep_thought = payload.get("deep_thought")
+    if deep_thought is not None and not isinstance(deep_thought, bool):
+        return {}, "deep_thought must be a boolean"
     return {
         "user_id": user_id,
         "project_id": project_id,
         "scenario": scenario,
         "schema": schema,
         "max_chars": max_chars,
+        "deep_thought": deep_thought,
+        "reasoning_depth": str(
+            payload.get("reasoning_depth") or "").strip() or None,
+        "thinking_tier": str(
+            payload.get("thinking_tier") or "").strip() or None,
+        "allow_system1_fatigue": bool(
+            payload.get("allow_system1_fatigue", False)),
     }, ""
 
 
@@ -472,6 +486,21 @@ def _live_network_request(
         experiment_id = slugify_experiment_id(
             str(payload.get("experiment_id")
                 or f"{topology}-{uuid.uuid4().hex[:8]}"))
+        deep_thought = payload.get("deep_thought")
+        if deep_thought is not None and not isinstance(deep_thought, bool):
+            raise NetworkExperimentError("deep_thought must be a boolean")
+        thinking_tier = str(
+            payload.get("thinking_tier") or "auto").strip().lower()
+        if thinking_tier not in {
+                "auto", "trivial", "standard", "deliberative"}:
+            raise NetworkExperimentError(
+                "thinking_tier must be auto, trivial, standard or "
+                "deliberative")
+        allow_system1_fatigue = payload.get(
+            "allow_system1_fatigue", False)
+        if not isinstance(allow_system1_fatigue, bool):
+            raise NetworkExperimentError(
+                "allow_system1_fatigue must be a boolean")
         params = GraphTopologyParams(
             topology=topology,
             seed=seed,
@@ -505,6 +534,11 @@ def _live_network_request(
         "apopsis_live": apopsis_live,
         "memory_enabled": memory_enabled,
         "temperature": temperature,
+        "deep_thought": deep_thought,
+        "reasoning_depth": str(
+            payload.get("reasoning_depth") or "").strip() or None,
+        "thinking_tier": thinking_tier,
+        "allow_system1_fatigue": allow_system1_fatigue,
     }, None
 
 
@@ -561,7 +595,48 @@ async def api_run_live_network(request: Request):
     events: "queue.Queue[Any]" = queue.Queue()
     detached = threading.Event()
 
+    # The diffusion transcript mirrors the standard deliberation log: one
+    # JSON + Obsidian Markdown pair under Verse/conversations_log, flushed
+    # after every completed turn.
+    conversation = None
+    try:
+        from ..core.telemetry.conversation_store import ConversationLog
+
+        conversation = ConversationLog(
+            user_id=fields["user_id"], project_id=fields["project_id"],
+            conversation_id=run_id, kind="network_diffusion",
+            title=f"{fields['topology']} diffusion · {run_id}",
+            cognitive_mode="SYSTEM_2",
+            deep_thought_enabled=bool(fields.get("deep_thought", True)),
+            metadata={"topology": fields["topology"],
+                      "scheme": fields["scheme"],
+                      "experiment_config": ExperimentConfig.for_run(
+                          deep_thought=fields.get("deep_thought"),
+                          reasoning_depth=fields.get("reasoning_depth"),
+                          thinking_tier=fields.get("thinking_tier"),
+                          allow_system1_fatigue=fields.get(
+                              "allow_system1_fatigue", False)).to_dict()},
+        )
+    except Exception:  # noqa: BLE001 — transcript logging is not the run
+        conversation = None
+
     def push(event: Dict[str, Any]) -> None:
+        if conversation is not None and event.get("type") == "turn":
+            turn = event.get("turn") or {}
+            rag = event.get("rag") or {}
+            try:
+                conversation.add_turn(
+                    role="assistant",
+                    text=str(turn.get("reply") or ""),
+                    agent_id=str(turn.get("agent_id") or ""),
+                    label=str(turn.get("label") or ""),
+                    deep_thought=event.get("deep_thought"),
+                    rag={"reason": rag.get("reason", ""),
+                         "query": rag.get("query", ""),
+                         "effective_query": rag.get("effective_query", ""),
+                         "chunk_ids": list(rag.get("chunk_ids") or [])})
+            except Exception:  # noqa: BLE001 — never stop the stream
+                pass
         if not detached.is_set():
             events.put(event)
 
@@ -588,6 +663,12 @@ async def api_run_live_network(request: Request):
                 temperature=fields["temperature"],
                 push=push,
                 cancel_event=control.cancel_event,
+                experiment_config=ExperimentConfig.for_run(
+                    deep_thought=fields.get("deep_thought"),
+                    reasoning_depth=fields.get("reasoning_depth"),
+                    thinking_tier=fields.get("thinking_tier"),
+                    allow_system1_fatigue=fields.get(
+                        "allow_system1_fatigue", False)),
             )
         except Exception as exc:  # noqa: BLE001 — always answer the stream
             final = {
@@ -600,6 +681,15 @@ async def api_run_live_network(request: Request):
                 "warnings": [],
             }
         finally:
+            if conversation is not None:
+                try:
+                    conversation.metadata["status"] = str(
+                        final.get("status") or "complete")
+                    conversation.metadata["turns_completed"] = int(
+                        final.get("turns_completed") or 0)
+                    final["conversation"] = conversation.save()
+                except Exception:  # noqa: BLE001 — transcript is not the run
+                    pass
             try:
                 push(final)
             finally:
@@ -903,6 +993,12 @@ async def api_run_experiment(request: Request):
     if not ACTIVE.register(run_id, control):
         return _rejection("too many live experiments")
 
+    config = ExperimentConfig.for_run(
+        deep_thought=fields.get("deep_thought"),
+        reasoning_depth=fields.get("reasoning_depth"),
+        thinking_tier=fields.get("thinking_tier"),
+        allow_system1_fatigue=fields.get("allow_system1_fatigue", False))
+
     def generate() -> Iterator[str]:
         try:
             for event in run_experiment(
@@ -913,7 +1009,8 @@ async def api_run_experiment(request: Request):
                     max_chars=fields["max_chars"],
                     run_id=run_id,
                     control=control,
-                    active=ACTIVE):
+                    active=ACTIVE,
+                    experiment_config=config):
                 yield json.dumps(event, ensure_ascii=False) + "\n"
         finally:
             ACTIVE.release(run_id)

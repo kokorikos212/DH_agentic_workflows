@@ -17,7 +17,7 @@ exposes, and the agent id — not the display label — is the exact key.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence
 
 from ..vault.agents import VaultAgent, load_agents
@@ -61,6 +61,8 @@ class PeerReply:
     #: agent that answered without carrying the peer object into its result.
     agent_id: str = ""
     label: str = ""
+    #: The peer turn's slow-System-2 trace, when DeepThought ran.
+    deep_thought: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -273,7 +275,9 @@ def _peer_query(message: str, history: Optional[Sequence[Any]]) -> str:
 
 def peer_reply(client: Any, *, peer: VaultAgent, model: str,
                sender: Any, message: str, user_id: str = "",
-               history: Optional[Sequence[Any]] = None) -> PeerReply:
+               history: Optional[Sequence[Any]] = None,
+               deep_thought: Optional[bool] = None,
+               reasoning_depth: Optional[str] = None) -> PeerReply:
     """Ask one peer for its reply, with the peer's own memory in its prompt.
 
     This deliberately uses a non-streamed call: the caller's UI shows the
@@ -282,6 +286,14 @@ def peer_reply(client: Any, *, peer: VaultAgent, model: str,
     the peer's own archive — the caller's memory is never involved.
     """
     from ..rag.turn import prepare_turn
+    from .deepthought import (
+        DeepThoughtConfig,
+        apply_protocol,
+        create_completion,
+        deepthought_event,
+        extract_message_reasoning,
+    )
+    from .language import resolve_prompt_language
 
     if not peer.system_prompt.strip():
         raise PeerMessageError(
@@ -296,27 +308,42 @@ def peer_reply(client: Any, *, peer: VaultAgent, model: str,
         history=history,
         allow_tool=False,
     )
+    policy = DeepThoughtConfig.from_env(
+        enabled=deep_thought, depth=reasoning_depth)
+    system_prompt = apply_protocol(
+        memory_turn.prompt,
+        language=resolve_prompt_language(peer.system_prompt),
+        config=policy)
 
     kwargs: dict[str, Any] = {
         "model": model,
         "messages": [
-            {"role": "system", "content": memory_turn.prompt},
+            {"role": "system", "content": system_prompt},
             {"role": "user", "content": peer_prompt(sender, message)},
         ],
         "stream": False,
+        **policy.request_kwargs(),
     }
     if peer.temperature is not None:
         kwargs["temperature"] = peer.temperature
 
-    completion = client.chat.completions.create(**kwargs)
+    completion = create_completion(client, kwargs)
     choices = getattr(completion, "choices", None) or []
     if not choices:
         raise PeerMessageError(f"Agent '{peer.agent_id}' returned no reply.")
-    raw = getattr(getattr(choices[0], "message", None), "content", None)
-    if not isinstance(raw, str) or not raw.strip():
+    message_obj = getattr(choices[0], "message", None)
+    visible, reasoning = extract_message_reasoning(
+        message_obj,
+        getattr(message_obj, "content", None)
+        if message_obj is not None else None)
+    if not visible.strip():
         raise PeerMessageError(
             f"Agent '{peer.agent_id}' returned an empty reply.")
-    reply = raw.strip()
+    reply = visible.strip()
     if len(reply) > MAX_PEER_REPLY_CHARS:
         reply = reply[:MAX_PEER_REPLY_CHARS].rstrip() + " …[truncated]"
-    return PeerReply(text=reply, memory=[memory_turn.trace])
+    telemetry = (deepthought_event(policy, reasoning)
+                 if policy.enabled else {})
+    return PeerReply(text=reply, memory=[memory_turn.trace],
+                     agent_id=peer.agent_id, label=peer.label,
+                     deep_thought=telemetry)

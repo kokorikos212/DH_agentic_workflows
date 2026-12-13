@@ -36,20 +36,41 @@ still wins. The 2023 cutoff root sets `TALOS_PROMPT_LANGUAGE=el`.
   rule forbids record ids, sitting dates and `[...]` brackets in spoken turns,
   and every turn runner applies `strip_chunk_ids` as a fail-safe before text
   enters history or a metric.
-- **Policy-query distillation** (`src/core/rag/query.py`): a deterministic
-  Greek policy lexicon drops metaphor clauses and turns a journalistic
-  question into mechanisms (`αναλυτική κοστολόγηση`, `13η σύνταξη`,
-  `φορολόγηση υπερκερδών`, …) before embedding. The raw question stays in
-  `RetrievalContext.query`; the embedded query is `retrieval_query`.
-  `TALOS_RAG_QUERY_DISTILL=false` disables it for ablation.
+- **RAG query fidelity** (`src/core/rag/query.py`): the dense bge-m3 path
+  embeds the clean, accented, natural-language question verbatim; accent
+  folding and keyword compression are legacy utilities for a separate
+  lexical/BM25 index and are off by default (`TALOS_RAG_QUERY_DISTILL=false`).
+  The raw and effective queries both stay in the trace (`query`,
+  `effective_query`, `retrieval_query`). Multi-turn probes embed only the
+  current turn, never the concatenated prior turn. A follow-up whose only
+  object is a demonstrative (`αυτό`, `αυτή`, `τέτοιο`…) additionally gets a
+  compact `[Θέμα: …]` anchor extracted from the previous user question;
+  `query_coref_applied` and `topic_anchor` make that visible in the trace.
+- **Chunk boundaries** (`src/core/rag/chunking.py`): every ingestion path
+  chunks on sentence boundaries; `sanitize_and_chunk_text()` also repairs a
+  legacy character-cut chunk by dropping the partial token and snapping to
+  the next whole sentence. `scripts/repair_rag_boundaries.py` applies it to
+  one agent (`--agent-id`, repeatable), the whole library (`--all-agents`) or
+  an audit (`--dry-run`), checks the embedded Qdrant `.lock`, and writes a
+  per-agent report. The Varoufakis-only script is a thin alias.
+- **Reranking budget**: `bge-reranker-v2-m3` is a process-wide singleton per
+  configuration. It reads 128-token pairs (query + the passage's opening
+  claim) on eight threads and uses CUDA/FP16 when available. The pre-rerank
+  pool defaults to ``top_k * 2 = 8``; a CPU-only host sets
+  ``TALOS_RAG_CANDIDATE_K=4`` to keep a turn under 800 ms. If the best probability is below `TALOS_RAG_RERANK_MIN_SCORE`
+  (0.05), its ordering is treated as noise and the dense order is kept; this
+  is what preserves the banking/ECB record for an anaphoric follow-up whose
+  rerank probabilities collapse to ~0.01.
 - **Turn scaffolding**: Greek consideration/statement/shorten builders for the
   graph runner, and a Greek deliberation protocol plus active/observer/
   correction prompts. The Greek statement builder renders the persona's
   concrete `persona_anchor`, names 2–3 mechanisms and forbids an abstract
   slogan closing. JSON keys and `support|conflict|reframe|neutral`, relation
   and aspect values stay English because the parsers depend on them.
-- **Decoding**: Qwen3.6 uses `repetition_penalty=1.06` for Greek (English
-  diffusion keeps 1.12). A public text containing any non-Greek word triggers
+- **Decoding**: compiled parametric prompts default to
+  `temperature=0.50`, `repetition_penalty=1.035` for Greek (English
+  diffusion keeps 1.12). The lower penalty avoids the stem mutation a 1.08
+  penalty produced («επιδοτήσεις» → «επιδόσεις»). A public text containing any non-Greek word triggers
   one retry with `seed + 1`; the retry is kept only when it does not increase
   the bleed. Uppercase Latin acronyms (RAG, NATO) are allowed, and the guard
   covers Latin Extended, CJK and Cyrillic — not only ASCII. Attempts are

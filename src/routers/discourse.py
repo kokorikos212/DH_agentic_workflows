@@ -11,7 +11,11 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Body, File, Form, Response, UploadFile
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import (
+    FileResponse,
+    JSONResponse,
+    StreamingResponse,
+)
 from rdflib.namespace import RDF
 
 from ..core.discourse_graph import (
@@ -48,6 +52,8 @@ from ..core.vault.parser import TALOS_WF, ObsidianWorkflowParser
 logger = logging.getLogger("talos.routers.discourse")
 
 router = APIRouter()
+
+_NO_STORE = {"Cache-Control": "no-store"}
 
 
 def _overlay_canonical_prompts(vault_path: Path, user_id: str,
@@ -1162,6 +1168,29 @@ def api_canvas_agent_chat(payload: Dict[str, Any] = Body(...)):
     from ..core.agent.persona_chat import stream_canvas_agent_response
 
     history = payload.get("history")
+    deep_thought = payload.get("deep_thought")
+    raw_max_tokens = payload.get("max_tokens")
+    try:
+        max_tokens_override = (int(raw_max_tokens)
+                               if raw_max_tokens not in (None, "") else None)
+    except (TypeError, ValueError):
+        max_tokens_override = None
+    raw_temperature = payload.get("temperature")
+    try:
+        temperature_override = (float(raw_temperature)
+                                if raw_temperature not in (None, "")
+                                else None)
+    except (TypeError, ValueError):
+        temperature_override = None
+    raw_repetition = payload.get("repetition_penalty")
+    try:
+        repetition_penalty = (float(raw_repetition)
+                              if raw_repetition not in (None, "")
+                              else None)
+    except (TypeError, ValueError):
+        repetition_penalty = None
+    system_prompt_override = str(
+        payload.get("system_prompt_override") or "").strip()[:200_000]
     return StreamingResponse(
         stream_canvas_agent_response(
             user_id=str(payload.get("user_id", "")).strip(),
@@ -1169,10 +1198,103 @@ def api_canvas_agent_chat(payload: Dict[str, Any] = Body(...)):
             agent_id=str(payload.get("agent_id", "")),
             user_message=str(payload.get("user_message", "")),
             history=history if isinstance(history, list) else [],
+            deep_thought=(deep_thought if isinstance(deep_thought, bool)
+                          else None),
+            reasoning_depth=str(
+                payload.get("reasoning_depth") or "").strip() or None,
+            thinking_tier=str(
+                payload.get("thinking_tier") or "").strip() or None,
+            max_tokens_override=max_tokens_override,
+            temperature_override=temperature_override,
+            repetition_penalty=repetition_penalty,
+            system_prompt_override=system_prompt_override,
+            rag_query=str(payload.get("rag_query") or "").strip(),
+            session_id=str(payload.get("session_id") or "").strip(),
+            title=str(payload.get("title") or "").strip(),
         ),
         media_type="application/x-ndjson",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )
+
+
+@router.get("/api/discourse/conversations")
+def api_list_conversations(user_id: str = "", project_id: str = ""):
+    """Saved chat/deliberation transcripts under ``Verse/conversations_log``."""
+    from ..core.telemetry.conversation_store import (
+        conversations_dir,
+        list_conversations,
+    )
+
+    if not user_id.strip() or not project_id.strip():
+        return JSONResponse({"ok": False, "error": (
+            "user_id and project_id are required")}, headers=_NO_STORE)
+    try:
+        directory = conversations_dir(user_id, project_id)
+        rows = list_conversations(user_id, project_id)
+    except Exception as exc:  # noqa: BLE001 — a listing must answer
+        logger.warning("[conversations] list failed: %s", exc)
+        return JSONResponse({"ok": False, "error": str(exc)},
+                            headers=_NO_STORE)
+    return JSONResponse(
+        {"ok": True, "directory": str(directory), "conversations": rows},
+        headers=_NO_STORE)
+
+
+@router.get("/api/discourse/conversations/file")
+def api_conversation_file(user_id: str = "", project_id: str = "",
+                          name: str = ""):
+    """Download one saved ``.json`` or ``.md`` transcript."""
+    from ..core.telemetry.conversation_store import (
+        ConversationLogError,
+        resolve_conversation_file,
+    )
+
+    try:
+        path = resolve_conversation_file(user_id, project_id, name)
+    except (ConversationLogError, OSError, ValueError) as exc:
+        return JSONResponse({"ok": False, "error": str(exc)},
+                            headers=_NO_STORE)
+    media = ("application/json" if path.suffix == ".json"
+             else "text/markdown")
+    return FileResponse(path, media_type=media, filename=path.name)
+
+
+@router.post("/api/discourse/conversations/save")
+def api_save_conversation(payload: Dict[str, Any] = Body(...)):
+    """Manual snapshot of the browser's transcript for one chat session."""
+    from ..core.telemetry.conversation_store import (
+        ConversationLogError,
+        save_transcript,
+    )
+
+    user_id = str(payload.get("user_id") or "").strip()
+    project_id = str(payload.get("project_id") or "").strip()
+    conversation_id = str(payload.get("session_id")
+                          or payload.get("conversation_id") or "").strip()
+    turns = payload.get("turns")
+    if not user_id or not project_id:
+        return JSONResponse({"ok": False, "error": (
+            "user_id and project_id are required")}, headers=_NO_STORE)
+    if not conversation_id:
+        return JSONResponse({"ok": False, "error": (
+            "session_id is required")}, headers=_NO_STORE)
+    if not isinstance(turns, list) or not turns:
+        return JSONResponse({"ok": False, "error": (
+            "turns must be a non-empty array")}, headers=_NO_STORE)
+    try:
+        result = save_transcript(
+            user_id=user_id, project_id=project_id,
+            conversation_id=conversation_id, turns=turns,
+            kind=str(payload.get("kind") or "chat"),
+            title=str(payload.get("title") or ""),
+            cognitive_mode=str(payload.get("cognitive_mode") or "SYSTEM_2"),
+            deep_thought_enabled=bool(
+                payload.get("deep_thought_enabled", True)),
+            metadata={"manual": True})
+    except (ConversationLogError, OSError, ValueError) as exc:
+        return JSONResponse({"ok": False, "error": str(exc)},
+                            headers=_NO_STORE)
+    return JSONResponse({"ok": True, **result}, headers=_NO_STORE)
 
 
 @router.post("/api/discourse/canvas-agent-chat/{run_id}/pause")

@@ -7,11 +7,13 @@
  * without a cell — an old payload is never a crash. */
 import { useMemo } from 'react';
 import type {
+  DeepThoughtTrace,
   ExperimentCallMetrics,
   MemoryChunkView,
   MemorySearchTrace,
 } from '../api';
 import CitedText from './CitedText';
+import DeepThoughtTraceCell from './DeepThoughtTraceCell';
 import MemoryTraceCell from './MemoryTraceCell';
 
 interface Props {
@@ -27,6 +29,8 @@ interface Props {
   /** Traces recorded with this turn; absent on runs that predate them. */
   memory?: MemorySearchTrace[];
   metrics?: ExperimentCallMetrics | null;
+  /** The turn's private System-2 trace, when the run recorded one. */
+  deepThought?: Partial<DeepThoughtTrace> | null;
 }
 
 /** Every record any trace of this turn returned, keyed by chunk id. */
@@ -71,6 +75,7 @@ export default function ExperimentTurnCard({
   text,
   memory = [],
   metrics = null,
+  deepThought = null,
 }: Props) {
   const sources = useMemo(() => sourcesFromMemory(memory), [memory]);
   return (
@@ -93,6 +98,9 @@ export default function ExperimentTurnCard({
       <blockquote className="mt-2 whitespace-pre-wrap break-words border-l-2 border-slate-700 pl-3 text-[12px] leading-relaxed text-slate-200">
         <CitedText text={text} sources={sources} />
       </blockquote>
+      {deepThought?.reasoning_text ? (
+        <DeepThoughtTraceCell trace={deepThought} compact />
+      ) : null}
       {memory.length > 0 ? <MemoryTraceCell traces={memory} /> : null}
       {metrics ? (
         <p className="mt-1 font-mono text-[10px] text-slate-500">

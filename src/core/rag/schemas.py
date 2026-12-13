@@ -88,6 +88,11 @@ class RetrievalContext(BaseModel):
     #: True when ``query`` was a flow-control command (``continue``,
     #: ``συνέχισε``…) and retrieval used an earlier substantive query.
     query_inherited: bool = False
+    #: True when a follow-up demonstrative was resolved with a compact topic
+    #: anchor from the previous user turn.
+    query_coref_applied: bool = False
+    #: The anchor prepended for coreference resolution, if any.
+    topic_anchor: str = ""
     #: The distilled policy query actually embedded for retrieval, when
     #: distillation ran; empty means the raw query was used.
     retrieval_query: str = ""

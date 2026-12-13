@@ -55,6 +55,11 @@ _ABBREVIATIONS = frozenset({
 _LEADING_PUNCT = "«»\"'“‘([{"
 _TRAILING_PUNCT = "»\"'”’)]}"
 
+#: The stored ``[Speaker: … | Date: …]`` header.  It is metadata for the
+#: reader, not prose, so chunk repair must never cut into it.
+_CONTEXT_PREFIX = re.compile(r"^(\[[^\]]*:[^\]]*\])\s*")
+_GREEK_LETTER = re.compile(r"[Ͱ-Ͽἀ-῿]")
+
 
 @dataclass(frozen=True)
 class TextChunk:
@@ -122,6 +127,135 @@ def split_sentences(text: str) -> List[str]:
     if tail:
         sentences.append(tail)
     return sentences
+
+
+def split_context_prefix(text: str) -> tuple[str, str]:
+    """Separate a stored ``[Speaker: … | Date: …]`` header from content."""
+    match = _CONTEXT_PREFIX.match(text or "")
+    if match is None:
+        return "", str(text or "").strip()
+    return match.group(1), text[match.end():].strip()
+
+
+def first_word(text: str) -> str:
+    """The first whitespace-delimited token of *text*, or ``""``."""
+    stripped = (text or "").lstrip()
+    return stripped.split(None, 1)[0] if stripped else ""
+
+
+def starts_mid_word(text: str) -> bool:
+    """True when *text* looks cut at a character, not a word boundary.
+
+    Parliamentary prose starts a sentence with an uppercase letter, a digit
+    or an opening quote followed by one of those.  A lowercase first token is
+    a continuation from an overlapping split; a one- or two-character token
+    is the tail of a word (``μεία``, ``ιδήποτε``, ``κο``, ``α``, ``υχώς``).
+    """
+    token = first_word(text).lstrip(_LEADING_PUNCT)
+    core = token.rstrip(_TRAILING_PUNCT)
+    if not core:
+        return False
+    if core[0].isdigit() or core[0].isupper():
+        return False
+    if not core[0].isalpha():
+        return False
+    # A one- or two-character token is a cut fragment in any language.  A
+    # longer lowercase token is treated as a continuation only in Greek
+    # prose; synthetic English fixtures and bullet points legitimately start
+    # lowercase and must not lose their first word.
+    return len(core) <= 2 or bool(_GREEK_LETTER.search(text or ""))
+
+
+def drop_partial_prefix(text: str) -> str:
+    """Drop the first token of a chunk known to start mid-word."""
+    stripped = (text or "").lstrip()
+    parts = stripped.split(None, 1)
+    return parts[1].lstrip() if len(parts) == 2 else ""
+
+
+@dataclass(frozen=True)
+class LeadingRepair:
+    """What a leading-fragment repair removed, for auditability."""
+
+    body: str
+    dropped_token: str = ""
+    dropped_sentences: int = 0
+    changed: bool = False
+
+
+def repair_leading_text(text: str) -> LeadingRepair:
+    """Snap a character-cut chunk to the next whole sentence.
+
+    A corpus split that starts at an arbitrary character offset can begin in
+    the middle of a word and therefore in the middle of a sentence.  The
+    partial token is dropped first; when the remainder is still a lowercase
+    continuation, the broken sentence is dropped too so every surviving
+    chunk starts at a real sentence boundary.  A body that already starts a
+    sentence is returned unchanged.
+    """
+    body = (text or "").strip()
+    if not body or not starts_mid_word(body):
+        return LeadingRepair(body=body)
+    token = first_word(body)
+    remainder = drop_partial_prefix(body)
+    sentences = split_sentences(remainder)
+    dropped_sentences = 0
+    if len(sentences) > 1:
+        dropped_sentences = 1
+        remainder = " ".join(sentences[1:]).strip()
+    if not remainder:
+        # The chunk was one unfinished sentence; keep what remains rather
+        # than returning an empty record.
+        return LeadingRepair(body=body, dropped_token=token, changed=True)
+    return LeadingRepair(
+        body=remainder, dropped_token=token,
+        dropped_sentences=dropped_sentences, changed=True)
+
+
+def sanitize_and_chunk_text(
+    text: str, *,
+    target_words: int = DEFAULT_TARGET_WORDS,
+    overlap_words: int = DEFAULT_OVERLAP_WORDS,
+    min_words: int = DEFAULT_MIN_WORDS,
+    max_words: int = DEFAULT_MAX_WORDS,
+    include_prefix: bool = True,
+) -> List[TextChunk]:
+    """Repair a possibly character-cut passage and chunk it sentence-aware.
+
+    This is the ingestion entry point that keeps raw or legacy text from
+    leaking a mid-word fragment into the first embedded chunk.  A stored
+    ``[Speaker: …]`` header is split off before repair and re-attached to
+    every returned passage when ``include_prefix`` is true, so a retrieved
+    record stays self-describing.
+
+    The prefix consumes part of the word budget exactly as
+    :func:`chunk_memory_chunk` does, so ``max_words`` remains an upper bound
+    on the indexed text rather than on the body alone.
+    """
+    prefix, body = split_context_prefix(text)
+    body = repair_leading_text(body).body
+    if not body:
+        return []
+
+    prefix_words = _word_count(prefix) if (prefix and include_prefix) else 0
+    content_max = max(1, int(max_words) - prefix_words)
+    content_target = min(int(target_words), content_max)
+    content_min = min(int(min_words), content_max)
+    content_overlap = min(int(overlap_words), max(0, content_target - 1))
+    pieces = chunk_text(
+        body, target_words=content_target, overlap_words=content_overlap,
+        min_words=content_min, max_words=content_max)
+    if not pieces or not prefix or not include_prefix:
+        return pieces
+    return [
+        TextChunk(
+            text=f"{prefix} {piece.text}".strip(),
+            word_count=piece.word_count + prefix_words,
+            sentence_start=piece.sentence_start,
+            sentence_end=piece.sentence_end,
+        )
+        for piece in pieces
+    ]
 
 
 def _split_long_sentences(sentences: Iterable[str], *, target_words: int,
@@ -285,8 +419,11 @@ def chunk_memory_chunk(
         if include_context else ""
     prefix_words = _word_count(prefix)
     content_max = max(1, max_words - prefix_words)
+    # The parent text is body, not a stored record: repair a leading
+    # fragment but never reinterpret a bracketed aside as a context header.
+    body = repair_leading_text(chunk.text).body
     pieces = chunk_text(
-        chunk.text, target_words=target_words, overlap_words=overlap_words,
+        body, target_words=target_words, overlap_words=overlap_words,
         min_words=min_words, max_words=content_max)
     if not pieces:
         return []

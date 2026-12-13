@@ -189,3 +189,41 @@ def test_greek_compiler_requires_concrete_mechanisms_and_oral_register():
     assert "τηλεοπτικής αντιπαράθεσης" in prompt
     assert "συγκεκριμένη δέσμευση ή μέτρο" in prompt
     assert "αφηρημένη αρχή" in prompt
+
+
+def test_greek_compiler_forbids_synthetic_vocatives():
+    profile = _profile(
+        language="el",
+        display_name="Δοκιμαστικός Ομιλητής",
+        persona_anchor="Μιλάει για τη δημοσιονομική σταθερότητα.")
+    prompt = compile_parametric_system_prompt(profile)
+    assert "φυσικό πληθυντικό" in prompt
+    assert "Απαγορεύονται τεχνητές προσφωνήσεις" in prompt
+    assert "Κύριε αντίπαλε" in prompt
+
+
+def test_compile_or_legacy_prompt_prepends_the_static_base_prompt():
+    prompt = compile_or_legacy_prompt(
+        agent_id="test_agent",
+        display_name="Test Speaker",
+        persona_anchor="An anchor.",
+        style_vector=VECTOR.as_dict(),
+        system_prompt="Legacy body.",
+        base_prompt="LOCKED PERSONA RULES.",
+        token_capital=500,
+    )
+
+    assert prompt.startswith("LOCKED PERSONA RULES.")
+    assert "You are **Test Speaker**" in prompt
+
+
+def test_core_rag_and_agent_modules_have_no_agent_specific_branch():
+    core = PROJECT_ROOT / "src" / "core"
+    paths = list((core / "rag").rglob("*.py")) + list(
+        (core / "agent").rglob("*.py"))
+    offenders = [
+        str(path.relative_to(PROJECT_ROOT)) for path in paths
+        if "varoufakis" in path.read_text(
+            encoding="utf-8", errors="ignore").casefold()
+    ]
+    assert offenders == []

@@ -33,6 +33,7 @@ import time
 import unicodedata
 from typing import Any, List, Optional, Sequence, Tuple
 
+from .chunking import split_sentences
 from .reranker import RerankerUnavailable, rerank_scores
 from .schemas import RetrievalContext, RetrievedChunk
 from .settings import (
@@ -53,7 +54,6 @@ from .vector_store import (
     get_store,
     reset_stores,
 )
-from .query import distill_policy_query
 
 logger = logging.getLogger("talos.rag")
 
@@ -143,6 +143,112 @@ def substantive_query_from_history(history: Optional[Sequence[Any]]) -> str:
     return ""
 
 
+#: Demonstratives that point backwards to the previous turn.  A follow-up
+#: such as "θα το απορρίψουν αυτό" carries no topic of its own: embedding it
+#: alone retrieves whatever noun happened to sit near the pronoun.
+_ANAPHORIC_TOKENS = frozenset({
+    "αυτό", "αυτή", "αυτόν", "αυτήν", "αυτά", "αυτές", "αυτούς", "αυτών",
+    "τέτοιο", "τέτοια", "τέτοιον", "τέτοιαν", "τέτοιας", "εκείνο", "εκείνη",
+    "εκείνον", "εκείνην", "εκείνα",
+    "this", "that", "these", "those", "it", "them",
+})
+_ANAPHORIC_NORMALIZED = frozenset(
+    _normalize_command(token) for token in _ANAPHORIC_TOKENS)
+
+_QUOTED_TERM = re.compile(r"[«\"“]([^»\"”]{2,80})[»\"”]")
+_LATIN_PHRASE = re.compile(
+    r"\b[A-Za-z][A-Za-z0-9&.+/-]*(?:\s+[A-Za-z][A-Za-z0-9&.+/-]*){0,2}\b")
+
+#: Greek policy stems used to pick a compact topic anchor out of the prior
+#: question.  They are deliberately stems, not words: parliamentary Greek
+#: inflects heavily (τράπεζα/τράπεζες/τραπεζών).
+_TOPIC_STEMS = (
+    "τραπεζ", "δανει", "μνημον", "κεφαλαι", "ανακεφαλαι", "οδυσσ", "ηρακλ",
+    "δεη", "ενεργει", "ρευμ", "επιδοτ", "χρε", "δημοσ", "ιδιωτικοποι",
+    "εθνικοποι", "πανεπιστημ", "υγει", "παιδει", "σδιτ", "φορο", "συνταξ",
+    "μισθ", "ανεργ", "πληθωρισμ", "ακριβει", "στεγα", "ενοικι",
+    "μεταναστευ", "δικαιοσυν", "συνταγμ", "δημοκρα", "τχσ", "εκτ", "ευρω",
+)
+_ANCHOR_TRIM = " ,;:·…!?.\"'“”«»()[]{}"
+_ANCHOR_STOPWORDS = frozenset({
+    "ας", "ποιος", "ποια", "ποιο", "ποιες", "ποιοι", "πως", "γιατι", "τι",
+    "μα", "και", "ομως", "ενω", "η", "ο", "το", "οι", "τα", "στο", "στη",
+    "στον", "στην", "σε", "με", "για", "αν", "οταν", "επειδη", "διοτι",
+    "αλλα", "ωστοσο", "επισης", "μονο", "αυτο", "αυτη", "αυτο",
+})
+
+
+def has_unresolved_anaphora(text: str) -> bool:
+    """True when *text* points back with a demonstrative pronoun."""
+    normalized = _normalize_command(text)
+    return any(token in _ANAPHORIC_NORMALIZED
+               for token in normalized.split())
+
+
+def topic_anchor_from(text: str, *, max_terms: int = 8) -> str:
+    """Extract a compact noun-phrase anchor from a prior user turn.
+
+    The anchor favours quoted terms, Latin phrases (``bad bank``), policy
+    stems and proper nouns, in that order.  It is intentionally short: it is
+    prepended to the current query for the embedding only, never shown to
+    the model as a replacement for the user's words.
+    """
+    source = str(text or "").strip()
+    if not source:
+        return ""
+    terms: List[str] = []
+    seen = set()
+
+    def add(term: str) -> None:
+        cleaned = re.sub(r"\s+", " ", str(term or "")).strip(_ANCHOR_TRIM)
+        key = _normalize_command(cleaned)
+        if len(key) < 2 or key in seen or key in _ANCHOR_STOPWORDS:
+            return
+        seen.add(key)
+        terms.append(cleaned)
+
+    for match in _QUOTED_TERM.finditer(source):
+        add(match.group(1))
+    for match in _LATIN_PHRASE.finditer(source):
+        add(match.group(0))
+    for sentence in split_sentences(source):
+        tokens = sentence.split()
+        for token in tokens[1:]:
+            core = token.strip(_ANCHOR_TRIM)
+            if not core:
+                continue
+            folded = _normalize_command(core)
+            if len(folded) < 3:
+                continue
+            if any(stem in folded for stem in _TOPIC_STEMS):
+                add(core)
+            elif core[0].isupper():
+                add(core)
+    if not terms:
+        return ""
+    return " ".join(terms[:max_terms])[:160].rstrip()
+
+
+def resolve_anaphoric_query(query: str,
+                            history: Optional[Sequence[Any]]) -> tuple[str, str]:
+    """Prepend a topic anchor when a follow-up contains a demonstrative.
+
+    The whole previous turn is never concatenated: only a short anchor
+    (``[Θέμα: bad bank Οδυσσέας τράπεζες …]``) is added to the current
+    query.  Returns ``(query, anchor)``; the anchor is empty when the turn
+    is self-contained or no prior user question exists.
+    """
+    if not has_unresolved_anaphora(query):
+        return query, ""
+    previous = substantive_query_from_history(history)
+    if not previous:
+        return query, ""
+    anchor = topic_anchor_from(previous)
+    if not anchor:
+        return query, ""
+    return f"[Θέμα: {anchor}] {query}", anchor
+
+
 def _persist_retrieval(context: RetrievalContext, *, user_id: str,
                        source: str) -> None:
     """Write one compact RAG row without ever failing the turn."""
@@ -158,6 +264,8 @@ def _persist_retrieval(context: RetrievalContext, *, user_id: str,
             "effective_query": (
                 context.effective_query or context.query or "")[:200],
             "query_inherited": bool(context.query_inherited),
+            "query_coref_applied": bool(context.query_coref_applied),
+            "topic_anchor": (context.topic_anchor or "")[:200],
             "retrieval_query": (context.retrieval_query or "")[:200],
             "used": bool(context.used),
             "reason": context.reason,
@@ -280,7 +388,12 @@ def _retrieve_chunks_unlocked(
     try:
         scores = rerank_scores(
             query, [chunk.text for chunk in candidates],
-            model_name=settings.rerank_model)
+            model_name=settings.rerank_model,
+            batch_size=settings.rerank_batch_size,
+            max_length=settings.rerank_max_length,
+            device=settings.rerank_device,
+            fp16=settings.rerank_fp16,
+            threads=settings.rerank_threads)
     except RerankerUnavailable as exc:
         logger.warning("[rag] reranking unavailable for model=%s: %s",
                        settings.rerank_model, exc)
@@ -300,6 +413,15 @@ def _retrieve_chunks_unlocked(
         rescored.append(chunk.model_copy(
             update={"score": float(score), "metadata": metadata}))
     rescored.sort(key=lambda chunk: chunk.score, reverse=True)
+    top = rescored[0].score if rescored else 0.0
+    if top < settings.rerank_min_score:
+        # The cross-encoder found nothing it can defend (all probabilities
+        # near zero).  Its ordering is then less trustworthy than the dense
+        # similarity that selected these candidates, so keep embedding order.
+        logger.debug(
+            "[rag] reranker top=%.4f below floor=%.4f; keeping embedding order",
+            top, settings.rerank_min_score)
+        return candidates[:limit], False, best
     return rescored[:limit], True, best
 
 
@@ -321,8 +443,10 @@ def search_memory(*, user_id: str, agent_id: str,
     settings = settings or RagSettings.from_env()
     started = time.perf_counter()
     store = get_store(agent_store_path(user_id, agent_id))
-    retrieval_query = (distill_policy_query(query)
-                       if settings.query_distillation else query)
+    # Dense retrieval embeds the clean, accented query verbatim.  Keyword
+    # compression/diacritic folding belongs to a separate lexical index; on
+    # bge-m3 it destroys the alignment it was meant to help.
+    retrieval_query = query
     chunks, reranked, _best = _retrieve_chunks(
         store=store, agent_id=agent_id, query=retrieval_query or query,
         top_k=top_k, topic=topic, political_party=political_party,
@@ -358,6 +482,8 @@ def consult(*, user_id: str, agent_id: str, query: str,
     raw_query = query or ""
     effective_query = raw_query
     query_inherited = False
+    query_coref_applied = False
+    topic_anchor = ""
     retrieval_query = ""
 
     def decision(used: bool, reason: str,
@@ -370,6 +496,8 @@ def consult(*, user_id: str, agent_id: str, query: str,
             query=raw_query,
             effective_query=effective_query,
             query_inherited=query_inherited,
+            query_coref_applied=query_coref_applied,
+            topic_anchor=topic_anchor,
             retrieval_query=retrieval_query or "",
             chunks=chunks or [],
             used=used,
@@ -398,9 +526,16 @@ def consult(*, user_id: str, agent_id: str, query: str,
             return decision(False, REASON_FLOW_CONTROL_SKIP)
         effective_query = inherited_query
         query_inherited = True
+    else:
+        # A follow-up such as «θα το απορρίψουν αυτό» depends on the prior
+        # turn.  Add a compact anchor for the embedding without replaying the
+        # prior turn's prose.
+        effective_query, topic_anchor = resolve_anaphoric_query(
+            effective_query, history)
+        query_coref_applied = bool(topic_anchor)
 
-    retrieval_query = (distill_policy_query(effective_query)
-                       if settings.query_distillation else effective_query)
+    # Embed the clean effective query verbatim (current turn, accented).
+    retrieval_query = effective_query
 
     path = None
     count: Optional[int] = None

@@ -18,6 +18,7 @@ from __future__ import annotations
 import re
 from typing import List
 
+from ..agent.deepthought import deepthought_protocol  # re-exported for callers
 from .schemas import RetrievalContext
 from .settings import (
     REASON_DISABLED,

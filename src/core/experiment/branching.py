@@ -23,6 +23,18 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from ..agent.deepthought import (
+    DeepThoughtConfig,
+    apply_protocol,
+    deepthought_event,
+)
+from ..agent.language import resolve_prompt_language
+from ..agent.persona_prompt_compiler import (
+    DELIBERATIVE_TIER,
+    STANDARD_TIER,
+    TRIVIAL_TIER,
+    classify_thinking_tier,
+)
 from ..rag.prompts import MEMORY_STATUS_RESERVE_CHARS
 from ..rag.schemas import RetrievalContext
 from ..rag.service import remaining_token_capital
@@ -30,6 +42,8 @@ from ..rag.settings import RagSettings
 from ..rag.turn import prepare_turn
 from ..rag.vector_store import memory_count_for
 from ..vault.agents import resolve_agent_note
+from .config import ExperimentConfig
+from .config import SYSTEM_1, SYSTEM_2
 from .logbook import _memory_callout
 from .vault import vault_root
 
@@ -47,8 +61,6 @@ def _persist_branching(event: str, data: Dict[str, Any], *,
         logger.debug("could not persist branching telemetry", exc_info=True)
 
 
-SYSTEM_1 = "SYSTEM_1"
-SYSTEM_2 = "SYSTEM_2"
 BASELINE = "Baseline"
 BRANCH_A = "Branch_A"
 BRANCH_B = "Branch_B"
@@ -65,6 +77,7 @@ class Completion:
     text: str
     prompt_tokens: Optional[int] = None
     completion_tokens: Optional[int] = None
+    reasoning: str = ""
 
 
 Complete = Callable[[str, str, float], Completion]
@@ -133,6 +146,7 @@ class TurnRecord:
     prompt_tokens: Optional[int] = None
     completion_tokens: Optional[int] = None
     elapsed_ms: int = 0
+    deep_thought: Dict[str, Any] = field(default_factory=dict)
 
 
 def freeze_state(state: EnvironmentState) -> EnvironmentState:
@@ -209,8 +223,10 @@ def run_turn(
         settings: RagSettings, user_id: str, project_id: str,
         temperature: float, max_context_tokens: int = 2048,
         clock: Callable[[], float] = time.monotonic,
+        experiment_config: Optional[ExperimentConfig] = None,
 ) -> TurnRecord:
     """One grounded reply, appended to the state and returned as a record."""
+    config = experiment_config or ExperimentConfig()
     query_parts = [state.topic, state.event,
                    _last_incoming(state, speaker)]
     query = "\n\n".join(part for part in query_parts if part)
@@ -220,10 +236,20 @@ def run_turn(
     draft_prompt = build_turn_prompt(
         state=state, speaker=speaker, agent_label=agent.label,
         max_chars=draft_chars)
-    capital_before = remaining_token_capital(
+    forced = {
+        "trivial": TRIVIAL_TIER,
+        "standard": STANDARD_TIER,
+        "deliberative": DELIBERATIVE_TIER,
+    }.get(config.thinking_tier)
+    policy = (DeepThoughtConfig.from_tier(
+        forced or classify_thinking_tier(
+            query, is_experiment=True))
+        if config.deep_thought
+        else DeepThoughtConfig.from_tier(TRIVIAL_TIER))
+    capital_before = config.budget(remaining_token_capital(
         system_prompt=agent.system_prompt, message=draft_prompt,
         history=_history_for_capital(history),
-        settings=settings, reserve_chars=MEMORY_STATUS_RESERVE_CHARS)
+        settings=settings, reserve_chars=MEMORY_STATUS_RESERVE_CHARS))
     memory_turn = prepare_turn(
         user_id=user_id, agent_id=speaker,
         system_prompt=agent.system_prompt, query=query,
@@ -232,14 +258,19 @@ def run_turn(
         settings=settings, consult_fn=consult_memory)
     trace = memory_turn.trace
     system_prompt = memory_turn.prompt
+    if config.deep_thought:
+        system_prompt = apply_protocol(
+            system_prompt,
+            language=resolve_prompt_language(agent.system_prompt),
+            config=policy)
 
     max_chars = max(400, max_context_tokens * 4 - len(system_prompt) - 600)
     prompt = build_turn_prompt(
         state=state, speaker=speaker, agent_label=agent.label,
         max_chars=max_chars)
-    capital = remaining_token_capital(
+    capital = config.budget(remaining_token_capital(
         system_prompt=system_prompt, message=prompt,
-        history=_history_for_capital(history), settings=settings)
+        history=_history_for_capital(history), settings=settings))
 
     started = clock()
     completion = complete(system_prompt, prompt, temperature)
@@ -247,6 +278,10 @@ def run_turn(
     text = (completion.text or "").strip()
     if not text:
         raise BranchingError(f"empty reply from {speaker}")
+    requested_mode = SYSTEM_2 if trace["used"] else SYSTEM_1
+    mode_used = config.mode_for(requested=requested_mode)
+    deep_thought = (deepthought_event(policy, completion.reasoning)
+                    if policy.enabled else {})
 
     _persist_branching("token_capital_transition", {
         "branch_id": branch_id,
@@ -254,14 +289,16 @@ def run_turn(
         "speaker": speaker,
         "capital_before": capital_before,
         "capital_after": capital,
-        "mode_used": SYSTEM_2 if trace["used"] else SYSTEM_1,
+        "mode_used": mode_used,
         "rag_used": bool(trace["used"]),
         "rag_reason": trace["reason"],
+        "deep_thought": bool(deep_thought),
+        "reasoning_tokens": (deep_thought or {}).get("reasoning_tokens", 0),
     })
     record = TurnRecord(
         branch_id=branch_id, step=state.step + 1, speaker=speaker,
         utterance_text=text,
-        mode_used=SYSTEM_2 if trace["used"] else SYSTEM_1,
+        mode_used=mode_used,
         rag_chunks_retrieved=[chunk["chunk_id"]
                               for chunk in trace["chunks"]],
         rag_reason=trace["reason"],
@@ -273,7 +310,8 @@ def run_turn(
         rag_chunks=trace["chunks"],
         prompt_tokens=completion.prompt_tokens,
         completion_tokens=completion.completion_tokens,
-        elapsed_ms=elapsed_ms)
+        elapsed_ms=elapsed_ms,
+        deep_thought=deep_thought)
     state.append_turn(speaker, text)
     return record
 
@@ -380,11 +418,13 @@ def run_experiment(
         embed: Embed,
         max_context_tokens: int = 2048,
         clock: Callable[[], float] = time.monotonic,
+        experiment_config: Optional[ExperimentConfig] = None,
 ) -> Dict[str, Any]:
     """Run baseline, freeze, fork, both branches, and assemble the report."""
     if turns_per_agent < 1 or branch_steps < 1:
         raise BranchingError("turns_per_agent and branch_steps must be >= 1")
     settings = settings or RagSettings.from_env()
+    config = experiment_config or ExperimentConfig()
     by_id = _agent_map(agents)
     agent_a, agent_b = agents[0], agents[1]
     _persist_branching("counterfactual_branching_start", {
@@ -409,6 +449,7 @@ def run_experiment(
             state, speaker, branch_id=BASELINE, agent=by_id[speaker],
             complete=complete_for(by_id[speaker]),
             consult_memory=consult_memory, settings=settings,
+            experiment_config=config,
             user_id=user_id, project_id=project_id,
             temperature=temperature,
             max_context_tokens=max_context_tokens, clock=clock))
@@ -437,6 +478,7 @@ def run_experiment(
                 agent=by_id[speaker],
                 complete=complete_for(by_id[speaker]),
                 consult_memory=consult_memory, settings=settings,
+                experiment_config=config,
                 user_id=user_id, project_id=project_id,
                 temperature=temperature,
                 max_context_tokens=max_context_tokens, clock=clock))
@@ -495,6 +537,7 @@ def run_experiment(
             "event_a": event_a,
             "event_b": event_b,
             "rag": asdict(settings),
+            "experiment_config": config.to_dict(),
         },
         "freeze": {"step": frozen.step,
                    "history_digest": frozen_digest},

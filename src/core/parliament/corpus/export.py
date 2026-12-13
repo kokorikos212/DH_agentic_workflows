@@ -299,10 +299,28 @@ def _write_style(
     return manifest
 
 
+def _word_bounded_overlap(text: str, overlap: int) -> str:
+    """A trailing overlap that starts on a whole word, never mid-word.
+
+    The old ``text[-overlap:]`` slice could start inside a Greek word, so
+    every following chunk began with a fragment such as ``μεία`` or
+    ``ιδήποτε``.  If the raw cut is not already at a space, advance to the
+    next space and drop the partial token.
+    """
+    if overlap <= 0 or not text:
+        return ""
+    tail = text[-overlap:]
+    boundary = len(text) - len(tail)
+    if boundary == 0 or text[boundary - 1].isspace():
+        return tail
+    space = tail.find(" ")
+    return tail[space + 1:] if space >= 0 else ""
+
+
 def _split_long_text(text: str, *, min_chars: int = 1_500,
                      max_chars: int = 2_500,
                      overlap: int = 100) -> List[Tuple[str, int, int]]:
-    """Split a long turn at sentence boundaries with a small overlap."""
+    """Split a long turn at sentence boundaries with a word-bounded overlap."""
     text = text or ""
     if len(text) <= max_chars:
         return [(text, 0, len(text))]
@@ -315,14 +333,14 @@ def _split_long_text(text: str, *, min_chars: int = 1_500,
         if current and len(current) + len(sentence) + 1 > max_chars:
             end = start + len(current)
             chunks.append((current.strip(), start, end))
-            overlap_text = current[-overlap:] if overlap else ""
+            overlap_text = _word_bounded_overlap(current, overlap)
             start = max(0, end - len(overlap_text))
             current = overlap_text
         current = f"{current} {sentence}".strip() if current else sentence
         if len(current) >= max_chars:
             end = start + len(current)
             chunks.append((current.strip(), start, end))
-            overlap_text = current[-overlap:] if overlap else ""
+            overlap_text = _word_bounded_overlap(current, overlap)
             start = max(0, end - len(overlap_text))
             current = overlap_text
     if current.strip():

@@ -155,7 +155,7 @@ def test_reranker_loader_runs_once_under_six_threads(monkeypatch):
     calls: List[str] = []
     calls_lock = threading.Lock()
 
-    def fake_loader(name: str) -> Any:
+    def fake_loader(name: str, **kwargs: Any) -> Any:
         with calls_lock:
             calls.append(name)
         time.sleep(0.05)
@@ -171,7 +171,7 @@ def test_reranker_loader_runs_once_under_six_threads(monkeypatch):
         assert calls == [model_name]
         assert len({id(model) for model in models}) == 1
     finally:
-        reranker._MODELS.pop(model_name, None)
+        reranker.reset_rerankers()
 
 
 def test_stanza_pipeline_loads_once_under_six_threads(monkeypatch):

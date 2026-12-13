@@ -36,6 +36,17 @@ from typing import (
     Tuple,
 )
 
+from ..agent.deepthought import (
+    DeepThoughtConfig,
+    apply_protocol,
+    combine_reasoning,
+    create_completion,
+    deepthought_event,
+    direct_answer_kwargs,
+    estimate_reasoning_tokens,
+    extract_message_reasoning,
+    force_direct_answer,
+)
 from ..agent.language import (
     foreign_script_words,
     resolve_prompt_language,
@@ -43,6 +54,12 @@ from ..agent.language import (
     strip_chunk_ids,
 )
 from ..agent.persona_chat import PersonaUnavailable, resolve_chat_client
+from ..agent.persona_prompt_compiler import (
+    DELIBERATIVE_TIER,
+    STANDARD_TIER,
+    TRIVIAL_TIER,
+    classify_thinking_tier,
+)
 from ..agent.turn_budget import TurnBudget, derive_max_tokens
 from ..deliberation.assertion import ASSERTION_SCHEMA
 from ..deliberation.prompts import PromptParseError
@@ -62,6 +79,7 @@ from .assertion import (
     plain_text_assertion,
 )
 from .branching import SYSTEM_1, SYSTEM_2
+from .config import ExperimentConfig
 from .network import (
     DEFAULT_LIVE_SCHEME,
     NETWORKS_DIR,
@@ -140,6 +158,8 @@ class _Completion:
     prompt_tokens: Optional[int] = None
     completion_tokens: Optional[int] = None
     total_tokens: Optional[int] = None
+    reasoning: str = ""
+    reasoning_tokens: int = 0
 
 
 def _sum_usage(*completions: _Completion) -> Dict[str, Optional[int]]:
@@ -188,7 +208,9 @@ class LivePassageFactory:
         settings: Optional[RagSettings] = None,
         consult_fn: Optional[Any] = None,
         corpus_rag_dir: Optional[Path] = None,
+        experiment_config: Optional[ExperimentConfig] = None,
     ) -> None:
+        self.experiment_config = experiment_config or ExperimentConfig()
         self.user_id = user_id
         self.vault = Path(vault)
         self.scheme = scheme
@@ -315,6 +337,21 @@ class LivePassageFactory:
             citation_guidance=False,
         )
         trace = memory_turn.trace
+        forced = {
+            "trivial": TRIVIAL_TIER,
+            "standard": STANDARD_TIER,
+            "deliberative": DELIBERATIVE_TIER,
+        }.get(self.experiment_config.thinking_tier)
+        if self.experiment_config.deep_thought:
+            turn_policy = DeepThoughtConfig.from_tier(
+                forced or classify_thinking_tier(
+                    prompt, is_experiment=True))
+        else:
+            turn_policy = DeepThoughtConfig.from_tier(TRIVIAL_TIER)
+        system_prompt = apply_protocol(
+            memory_turn.prompt,
+            language=resolve_prompt_language(receiver.system_prompt),
+            config=turn_policy)
         budget = self.budget_for(receiver)
         chunk_ids = tuple(
             str(chunk.get("chunk_id") or "")
@@ -336,10 +373,11 @@ class LivePassageFactory:
         def call(user_prompt: str,
                  seed_override: Optional[int] = None) -> str:
             completion = self._complete(
-                receiver, system_prompt=memory_turn.prompt,
+                receiver, system_prompt=system_prompt,
                 prompt=user_prompt, history=history,
                 max_tokens=budget.max_tokens, json_mode=True,
-                seed_override=seed_override)
+                seed_override=seed_override,
+                deepthought=turn_policy)
             completions.append(completion)
             return completion.text
 
@@ -468,12 +506,21 @@ class LivePassageFactory:
             "elapsed_ms": int(trace.get("elapsed_ms") or 0),
             "memory_count": trace.get("memory_count"),
             "query": str(trace.get("query") or incoming),
+            "effective_query": str(trace.get("effective_query") or ""),
+            "query_inherited": bool(trace.get("query_inherited")),
             "token_capital": trace.get("token_capital"),
         }
         key = (recipient, round_number)
         self._memory[key] = trace
         attempts = len(completions)
         self.provider_calls += attempts
+        reasoning = "\n\n".join(
+            part for part in (item.reasoning for item in completions) if part)
+        deep_thought = (deepthought_event(
+            turn_policy, reasoning,
+            reasoning_tokens=sum(item.reasoning_tokens
+                                 for item in completions))
+            if turn_policy.enabled else None)
         return {
             "text": claim,
             "relation": assertion.relation,
@@ -484,7 +531,9 @@ class LivePassageFactory:
             "rejected_evidence_ids": list(assertion.rejected_evidence_ids),
             "rag": rag,
             "trace": trace,
-            "cognitive_mode": SYSTEM_2 if trace.get("used") else SYSTEM_1,
+            "experiment_config": self.experiment_config.to_dict(),
+            **({"deep_thought": deep_thought} if deep_thought else {}),
+            "cognitive_mode": self.experiment_config.mode_for(),
             "duration_ms": round(sum(item.ms for item in completions), 1),
             "truncated": truncated,
             "finish_reason": finish_reason,
@@ -585,6 +634,7 @@ class LivePassageFactory:
         max_tokens: int,
         json_mode: bool = False,
         seed_override: Optional[int] = None,
+        deepthought: Optional[DeepThoughtConfig] = None,
     ) -> _Completion:
         client, model = self._client_for(agent)
         messages = [
@@ -592,15 +642,34 @@ class LivePassageFactory:
             *[dict(message) for message in history],
             {"role": "user", "content": prompt},
         ]
+        # The visible output contract keeps the claim short; the provider cap
+        # must additionally cover the private DeepThought trace, so the
+        # reasoning budget is a floor on max_tokens, never a second contract.
+        # An explicit run-level max_output_tokens is the experiment's own
+        # decision and is used as given. The DeepThought floor applies only
+        # when the budget was derived from max_chars.
+        request_tokens = int(max_tokens)
+        if (deepthought is not None and deepthought.enabled
+                and self.max_output_tokens is None):
+            request_tokens = max(request_tokens, int(deepthought.max_tokens))
         kwargs: Dict[str, Any] = {
             "model": model,
             "messages": messages,
             "stream": False,
-            # The turn budget is the only token cap. A persona note's
+            # The turn budget is the only visible token cap. A persona note's
             # max_tokens may tighten it in ``budget_for``; it never bypasses
             # the run-level value here.
-            "max_tokens": int(max_tokens),
+            "max_tokens": request_tokens,
         }
+        if deepthought is not None and deepthought.enabled:
+            for key, value in deepthought.request_kwargs().items():
+                if key == "max_tokens":
+                    continue
+                existing = kwargs.get(key)
+                if isinstance(value, dict) and isinstance(existing, dict):
+                    kwargs[key] = {**value, **existing}
+                else:
+                    kwargs[key] = value
         if json_mode:
             # The lab's vLLM and the common OpenAI-compatible providers
             # support this. A provider that does not is retried once without
@@ -623,21 +692,25 @@ class LivePassageFactory:
             penalty = (NETWORK_REPETITION_PENALTY
                        if resolve_prompt_language(system_prompt) == "el"
                        else NETWORK_REPETITION_PENALTY_EN)
-            kwargs["extra_body"] = {
-                "repetition_penalty": penalty,
-            }
-        def complete_once() -> Tuple[Any, str, str]:
-            response = client.chat.completions.create(**kwargs)
+            extra = dict(kwargs.get("extra_body") or {})
+            extra["repetition_penalty"] = penalty
+            kwargs["extra_body"] = extra
+        def complete_once() -> Tuple[Any, str, str, str]:
+            response = create_completion(client, kwargs)
             choice = response.choices[0]
+            message = choice.message
+            visible, reasoning = extract_message_reasoning(
+                message, getattr(message, "content", None))
             return (
                 response,
-                (choice.message.content or "").strip(),
+                visible.strip(),
                 str(getattr(choice, "finish_reason", "") or ""),
+                reasoning,
             )
 
         started = time.monotonic()
         try:
-            response, content, finish_reason = complete_once()
+            response, content, finish_reason, reasoning = complete_once()
         except Exception as exc:  # noqa: BLE001 — reported on the stream
             if json_mode and _response_format_unsupported(exc):
                 logger.warning(
@@ -645,7 +718,7 @@ class LivePassageFactory:
                     "response_format: %s", agent.agent_id, exc)
                 kwargs.pop("response_format", None)
                 try:
-                    response, content, finish_reason = complete_once()
+                    response, content, finish_reason, reasoning = complete_once()
                 except Exception as second:
                     raise NetworkExperimentError(
                         f"provider call for {agent.agent_id} failed: "
@@ -655,6 +728,35 @@ class LivePassageFactory:
                     f"provider call for {agent.agent_id} failed: "
                     f"{type(exc).__name__}: {exc}") from exc
         elapsed_ms = (time.monotonic() - started) * 1000.0
+        if (not content and reasoning and deepthought is not None
+                and deepthought.enabled):
+            # The trace consumed its ceiling. Answer directly with the
+            # reserved visible budget; otherwise give it a doubled retry.
+            spent = estimate_reasoning_tokens(reasoning)
+            if (deepthought.thinking_budget > 0
+                    and spent >= deepthought.thinking_budget):
+                retry_kwargs = direct_answer_kwargs(
+                    kwargs,
+                    reserve_tokens=max(450, deepthought.reserve_tokens))
+                retry_kwargs["messages"] = force_direct_answer(
+                    kwargs["messages"],
+                    resolve_prompt_language(system_prompt))
+            else:
+                retry_kwargs = dict(kwargs)
+                retry_kwargs["max_tokens"] = max(
+                    int(kwargs.get("max_tokens") or 0) * 2,
+                    int(deepthought.max_tokens) * 2, 4096)
+            retry_started = time.monotonic()
+            response = create_completion(client, retry_kwargs)
+            choice = response.choices[0]
+            retry_message = choice.message
+            retry_content, retry_reasoning = extract_message_reasoning(
+                retry_message, getattr(retry_message, "content", None))
+            content = retry_content.strip()
+            finish_reason = str(
+                getattr(choice, "finish_reason", "") or "")
+            elapsed_ms += (time.monotonic() - retry_started) * 1000.0
+            reasoning = combine_reasoning(reasoning, retry_reasoning)
         if not content:
             raise NetworkExperimentError(
                 f"provider returned an empty reaction for {agent.agent_id}")
@@ -666,6 +768,8 @@ class LivePassageFactory:
             prompt_tokens=getattr(usage, "prompt_tokens", None),
             completion_tokens=getattr(usage, "completion_tokens", None),
             total_tokens=getattr(usage, "total_tokens", None),
+            reasoning=reasoning,
+            reasoning_tokens=estimate_reasoning_tokens(reasoning),
         )
 
     # ── prompt construction ─────────────────────────────────────────────────
@@ -935,6 +1039,7 @@ def run_live_network(
     temperature: Optional[float] = None,
     consult_fn: Optional[Any] = None,
     corpus_rag_dir: Optional[Path] = None,
+    experiment_config: Optional[ExperimentConfig] = None,
 ) -> Dict[str, Any]:
     """Run one live diffusion, pushing NDJSON envelopes as passages commit.
 
@@ -960,6 +1065,7 @@ def run_live_network(
         temperature=temperature,
         consult_fn=consult_fn,
         corpus_rag_dir=corpus_rag_dir,
+        experiment_config=experiment_config,
     )
     run_id = prepared.experiment_id
     started = time.monotonic()
@@ -988,6 +1094,7 @@ def run_live_network(
             "max_output_tokens": factory.default_budget.max_tokens,
             "output_contract_sha256": factory.default_budget.contract_sha256,
             "assertion_schema": ASSERTION_SCHEMA,
+            "experiment_config": factory.experiment_config.to_dict(),
         },
         "roster": {
             "participants": [agent.agent_id for agent in prepared.agents],
@@ -1065,6 +1172,10 @@ def run_live_network(
             "rag": rag,
             "cognitive_mode": message.get("cognitive_mode"),
         }
+        if message.get("deep_thought"):
+            event["deep_thought"] = message["deep_thought"]
+        if message.get("experiment_config"):
+            event["experiment_config"] = message["experiment_config"]
         trace = message.get("trace")
         if isinstance(trace, dict) and trace:
             event["memory"] = [trace]

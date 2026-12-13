@@ -118,6 +118,10 @@ export default function ExperimentConsole({
   const [schemaClosedLoop, setSchemaClosedLoop] = useState(false);
   const [isLoadingSchema, setIsLoadingSchema] = useState(false);
   const [maxChars, setMaxChars] = useState(600);
+  const [deepThought, setDeepThought] = useState(true);
+  const [thinkingTier, setThinkingTier] =
+    useState<'auto' | 'standard' | 'deliberative'>('auto');
+  const [allowSystem1Fatigue, setAllowSystem1Fatigue] = useState(false);
   const [preview, setPreview] = useState<ExperimentPreview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
@@ -515,7 +519,14 @@ export default function ExperimentConsole({
       .startExperiment(
         user,
         project,
-        { scenario: scenarioPath, schema: schemaPath, max_chars: maxChars },
+        {
+          scenario: scenarioPath,
+          schema: schemaPath,
+          max_chars: maxChars,
+          deep_thought: deepThought,
+          thinking_tier: thinkingTier,
+          allow_system1_fatigue: allowSystem1Fatigue,
+        },
         {
           onStart: event => {
             runIdRef.current = event.run_id;
@@ -727,6 +738,9 @@ export default function ExperimentConsole({
                 scenarioPath={scenarioPath}
                 schemaPath={schemaPath}
                 maxChars={maxChars}
+                deepThought={deepThought}
+                thinkingTier={thinkingTier}
+                allowSystem1Fatigue={allowSystem1Fatigue}
                 preview={preview}
                 isPreviewing={isPreviewing}
                 error={previewError}
@@ -742,6 +756,15 @@ export default function ExperimentConsole({
                   }
                   if (next.maxChars !== undefined) {
                     setMaxChars(next.maxChars);
+                  }
+                  if (next.deepThought !== undefined) {
+                    setDeepThought(next.deepThought);
+                  }
+                  if (next.thinkingTier !== undefined) {
+                    setThinkingTier(next.thinkingTier);
+                  }
+                  if (next.allowSystem1Fatigue !== undefined) {
+                    setAllowSystem1Fatigue(next.allowSystem1Fatigue);
                   }
                 }}
                 onInitiate={initiate}
@@ -828,6 +851,7 @@ export default function ExperimentConsole({
                       text={turn.text}
                       memory={turn.memory ?? (turn.rag ? [turn.rag] : [])}
                       metrics={turn.metrics}
+                      deepThought={turn.deep_thought}
                     />
                   ))}
                 </div>

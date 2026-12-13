@@ -218,7 +218,8 @@ def is_operator_agent(agent: Any) -> bool:
 def _agent_message(message_id: str, direction: str, *, from_agent: str,
                    from_label: str, to_agent: str, to_label: str,
                    text: str, error: str = "",
-                   memory: Optional[List[Dict[str, Any]]] = None) -> str:
+                   memory: Optional[List[Dict[str, Any]]] = None,
+                   deep_thought: Optional[Dict[str, Any]] = None) -> str:
     """One leg of an inter-agent exchange.
 
     ``sent`` and ``received`` share a ``message_id`` so a chat cell can
@@ -241,6 +242,8 @@ def _agent_message(message_id: str, direction: str, *, from_agent: str,
         payload["error"] = error
     if memory is not None:
         payload["memory"] = memory
+    if deep_thought:
+        payload["deep_thought"] = deep_thought
     return _envelope(payload)
 
 
@@ -303,7 +306,8 @@ def build_messages(system_prompt: str, history: Sequence[Any],
 
 
 def _prepare_memory(*, user_id: str, agent: Any, message: str,
-                    history: Sequence[Any],
+                    history: Sequence[Any], rag_query: str = "",
+                    system_prompt: str = "",
                     ) -> tuple[Any, Any]:
     """Compose the memory-aware prompt and the trace for one turn.
 
@@ -319,11 +323,12 @@ def _prepare_memory(*, user_id: str, agent: Any, message: str,
 
     try:
         settings = RagSettings.from_env()
+        prompt = system_prompt or agent.system_prompt
         turn = prepare_turn(
             user_id=user_id,
             agent_id=agent.agent_id,
-            system_prompt=agent.system_prompt,
-            query=message,
+            system_prompt=prompt,
+            query=rag_query or message,
             message=message,
             history=history,
             allow_tool=True,
@@ -343,7 +348,7 @@ def _prepare_memory(*, user_id: str, agent: Any, message: str,
             error=f"rag settings failed: {exc}",
         )
         return MemoryTurn(
-            prompt=agent.system_prompt,
+            prompt=system_prompt or agent.system_prompt,
             trace=trace_for(context, via="automatic", settings=settings),
             tool_available=False,
             context=context,
@@ -394,6 +399,16 @@ def resolve_chat_client(
 def stream_canvas_agent_response(*, user_id: str, project_id: str,
                                  agent_id: str, user_message: str,
                                  history: Optional[Sequence[Any]] = None,
+                                 deep_thought: Optional[bool] = None,
+                                 reasoning_depth: Optional[str] = None,
+                                 thinking_tier: Optional[str] = None,
+                                 max_tokens_override: Optional[int] = None,
+                                 temperature_override: Optional[float] = None,
+                                 repetition_penalty: Optional[float] = None,
+                                 system_prompt_override: str = "",
+                                 rag_query: str = "",
+                                 session_id: str = "",
+                                 title: str = "",
                                  ) -> Iterator[str]:
     """Yield one persona turn as NDJSON envelopes.
 
@@ -412,6 +427,28 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
     started = time.monotonic()
     from src.config import resolve_project_dir
 
+    from .deepthought import (
+        DeepThoughtConfig,
+        ThinkTagFilter,
+        apply_protocol,
+        combine_reasoning,
+        create_completion,
+        deepthought_event,
+        direct_answer_kwargs,
+        estimate_reasoning_tokens,
+        force_direct_answer,
+    )
+    from .language import resolve_prompt_language
+    from .persona_prompt_compiler import (
+        DELIBERATIVE_TIER,
+        PARAMETRIC_REPETITION_PENALTY,
+        PARAMETRIC_TEMPERATURE,
+        STANDARD_TIER,
+        TRIVIAL_TIER,
+        classify_thinking_tier,
+        compile_or_legacy_prompt,
+        estimate_cognitive_budget,
+    )
     from ..rag.schemas import RetrievalContext
     from ..rag.service import search_memory
     from ..rag.settings import REASON_ERROR
@@ -475,6 +512,55 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
              and agent.agent_id in project_ids
              and agent.system_prompt.strip()]
 
+    # Slow System 2 is resolved per turn.  The adaptive classifier chooses
+    # the smallest tier that can answer this prompt; an explicit tier (or
+    # the legacy depth aliases) can force one.  A toggle-off turn is Tier 0.
+    deployed = DeepThoughtConfig.from_env(
+        enabled=None, depth=reasoning_depth)
+    use_deep = deployed.enabled if deep_thought is None else bool(deep_thought)
+    if not use_deep:
+        tier = dict(TRIVIAL_TIER)
+    else:
+        tier = classify_thinking_tier(message, is_experiment=False)
+        choice = str(thinking_tier or "").strip().lower()
+        if choice == "trivial":
+            tier = dict(TRIVIAL_TIER)
+        elif choice == "standard":
+            tier = dict(STANDARD_TIER)
+        elif choice == "deliberative":
+            tier = dict(DELIBERATIVE_TIER)
+        elif not choice:
+            depth = str(reasoning_depth or "").strip().lower()
+            if depth == "standard":
+                tier = dict(STANDARD_TIER)
+            elif depth == "exhaustive":
+                tier = dict(DELIBERATIVE_TIER)
+            # "deep" and auto deliberately keep the classifier's choice.
+    policy = DeepThoughtConfig.from_tier(tier)
+    override = system_prompt_override.strip()
+    parametric_prompt = False
+    if override:
+        # An explicit override is the caller's contract; never recompile it.
+        effective_system_prompt = override
+    else:
+        static_prompt = caller.system_prompt
+        effective_system_prompt = compile_or_legacy_prompt(
+            agent_id=caller.agent_id,
+            display_name=(caller.display_name or caller.label
+                          or caller.agent_id),
+            persona_anchor=caller.persona_anchor,
+            style_vector=caller.style_vector,
+            system_prompt=static_prompt,
+            base_prompt=static_prompt,
+            token_capital=estimate_cognitive_budget(
+                system_prompt=static_prompt, message=message,
+                history=history or ()),
+            language=resolve_prompt_language(static_prompt),
+            deep_thought=False,
+        )
+        parametric_prompt = caller.style_vector is not None
+    prompt_language = resolve_prompt_language(effective_system_prompt)
+
     try:
         client, model = resolve_chat_client(user_id, caller.model)
     except PersonaUnavailable as exc:
@@ -485,7 +571,8 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
     # The same turn decides whether the archive tool is worth offering.
     memory_turn, settings = _prepare_memory(
         user_id=user_id, agent=caller, message=message,
-        history=history or [])
+        history=history or [], rag_query=rag_query,
+        system_prompt=effective_system_prompt)
     trace = memory_turn.trace
     if trace["used"]:
         logger.info("[rag] agent=%s used=True reason=%s chunks=%s "
@@ -506,7 +593,36 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
     gate = register_run(run_id)
     operator_bridge: Optional[Any] = None
 
+    # The transcript is opened before the provider call and flushed after
+    # the answer, so a failed or interrupted turn still leaves the user's
+    # message (and any later replay) in the project's conversations log.
+    conversation = None
+    try:
+        from ..telemetry.conversation_store import ConversationLog
+
+        conversation = ConversationLog(
+            user_id=user_id,
+            project_id=project_id,
+            conversation_id=session_id or run_id,
+            kind="chat",
+            title=title or f"{caller.label} chat",
+            cognitive_mode=policy.cognitive_mode,
+            deep_thought_enabled=policy.enabled,
+            metadata={"agent_id": caller.agent_id, "model": model},
+        )
+        conversation.add_turn(role="user", text=message,
+                              label=user_id or "user")
+    except Exception:  # noqa: BLE001 — logging must never end a chat turn
+        logger.debug("could not open the conversations log", exc_info=True)
+        conversation = None
+
     parts: List[str] = []
+    reasoning_parts: List[str] = []
+    think_filter = ThinkTagFilter()
+    thinking_ceiling_hit = False
+    usage_prompt: Optional[int] = None
+    usage_completion: Optional[int] = None
+    usage_total: Optional[int] = None
     peer_calls = 0
     memory_calls = 0
     memory_traces: List[Dict[str, Any]] = [trace]
@@ -537,6 +653,9 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
                     system_prompt.rstrip()
                     + "\n\n[OPERATOR ENVIRONMENT — live]\n" + health)
 
+        base_system_prompt = system_prompt
+        system_prompt = apply_protocol(
+            system_prompt, language=prompt_language, config=policy)
         tools = tool_schemas or None
         max_tool_rounds = (
             _OPERATOR_MAX_TOOL_ROUNDS if operator_bridge is not None
@@ -582,9 +701,26 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
                 "model": model,
                 "messages": messages,
                 "stream": True,
+                # vLLM/OpenAI send one final usage-only chunk when asked.
+                "stream_options": {"include_usage": True},
+                **policy.request_kwargs(),
             }
-            if caller.temperature is not None:
-                kwargs["temperature"] = caller.temperature
+            if max_tokens_override is not None:
+                kwargs["max_tokens"] = max(1, int(max_tokens_override))
+            effective_temperature = (
+                temperature_override if temperature_override is not None
+                else caller.temperature)
+            if effective_temperature is None and parametric_prompt:
+                effective_temperature = PARAMETRIC_TEMPERATURE
+            if effective_temperature is not None:
+                kwargs["temperature"] = effective_temperature
+            effective_repetition = repetition_penalty
+            if effective_repetition is None and parametric_prompt:
+                effective_repetition = PARAMETRIC_REPETITION_PENALTY
+            if effective_repetition is not None:
+                extra = dict(kwargs.get("extra_body") or {})
+                extra["repetition_penalty"] = float(effective_repetition)
+                kwargs["extra_body"] = extra
             if allow_tools:
                 kwargs["tools"] = tools
 
@@ -592,7 +728,13 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
             pending: Dict[int, Dict[str, str]] = {}
             stream = None
             try:
-                stream = client.chat.completions.create(**kwargs)
+                try:
+                    stream = create_completion(client, kwargs)
+                except Exception as exc:  # noqa: BLE001 — optional usage field
+                    if "stream_options" not in str(exc).lower():
+                        raise
+                    kwargs.pop("stream_options", None)
+                    stream = create_completion(client, kwargs)
                 for chunk in stream:
                     # A pause lands here, between two provider chunks. The
                     # browser sees the acknowledgement only once the stream
@@ -602,17 +744,49 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
                         gate, run_id, caller.agent_id)
                     if outcome in ("cancelled", "expired"):
                         return
+                    chunk_usage = getattr(chunk, "usage", None)
+                    if chunk_usage is not None:
+                        usage_prompt = getattr(
+                            chunk_usage, "prompt_tokens", usage_prompt)
+                        usage_completion = getattr(
+                            chunk_usage, "completion_tokens",
+                            usage_completion)
+                        usage_total = getattr(
+                            chunk_usage, "total_tokens", usage_total)
                     choices = getattr(chunk, "choices", None) or []
                     if not choices:
                         continue
                     delta = getattr(choices[0], "delta", None)
                     if delta is None:
                         continue
+                    # DeepSeek/vLLM put the trace on ``reasoning_content``
+                    # (or ``reasoning``); inline templates use <think> tags
+                    # inside the content stream. Neither may reach the
+                    # spoken transcript, so reasoning is captured separately
+                    # and the content passes through the tag filter.
+                    thought = (getattr(delta, "reasoning_content", None)
+                               or getattr(delta, "reasoning", None))
+                    if thought:
+                        reasoning_parts.append(str(thought))
+                        if (policy.enabled and policy.thinking_budget > 0
+                                and not "".join(parts).strip()
+                                and estimate_reasoning_tokens(
+                                    "\n".join(reasoning_parts)
+                                    + think_filter.reasoning
+                                ) >= policy.thinking_budget):
+                            # The private trace hit its ceiling before any
+                            # spoken text. Stop paying for it; the fallback
+                            # below answers directly with reserved tokens.
+                            thinking_ceiling_hit = True
+                            break
                     text = getattr(delta, "content", None)
                     if text:
-                        round_parts.append(text)
-                        parts.append(text)
-                        yield _envelope({"type": "delta", "text": text})
+                        visible = think_filter.feed(str(text))
+                        if visible:
+                            round_parts.append(visible)
+                            parts.append(visible)
+                            yield _envelope(
+                                {"type": "delta", "text": visible})
                     for call in getattr(delta, "tool_calls", None) or []:
                         index = getattr(call, "index", 0)
                         if not isinstance(index, int):
@@ -649,6 +823,8 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
 
             if gate.is_cancelled():
                 return
+            if thinking_ceiling_hit:
+                break
             if not pending:
                 break
             if not allow_tools:
@@ -826,7 +1002,9 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
                     peer_result = peer_reply(
                         client, peer=peer, model=peer_model,
                         sender=caller, message=text,
-                        user_id=user_id, history=history or [])
+                        user_id=user_id, history=history or [],
+                        deep_thought=policy.enabled,
+                        reasoning_depth=policy.depth)
                 except Exception as exc:  # noqa: BLE001 — one peer's failure
                     logger.warning("[peer] %s -> %s failed: %s",
                                    caller.agent_id, peer.agent_id, exc)
@@ -854,6 +1032,7 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
                     to_label=caller.label,
                     text=peer_result.text,
                     memory=peer_result.memory,
+                    deep_thought=peer_result.deep_thought or None,
                 )
                 messages.append(_tool_result(call_id, {
                     "ok": True,
@@ -864,6 +1043,154 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
 
         from .language import strip_chunk_ids
 
+        tail = think_filter.flush()
+        if tail:
+            parts.append(tail)
+        reasoning_text = "\n\n".join(
+            part for part in (
+                "\n".join(reasoning_parts).strip(),
+                think_filter.reasoning.strip(),
+            ) if part)
+
+        # Watchdog: the trace hit its ceiling (or the model stopped before
+        # speaking). Ask once more with thinking disabled and 450+ tokens
+        # reserved for the visible answer, so the turn is never empty.
+        if (policy.enabled and not "".join(parts).strip()
+                and (thinking_ceiling_hit or reasoning_text.strip())):
+            direct_messages = force_direct_answer(
+                build_messages(base_system_prompt, history or [], message),
+                prompt_language)
+            direct_kwargs: Dict[str, Any] = {
+                "model": model,
+                "messages": direct_messages,
+                "stream": True,
+                **direct_answer_kwargs(
+                    {"max_tokens": max(450, policy.reserve_tokens)},
+                    reserve_tokens=max(450, policy.reserve_tokens)),
+            }
+            effective_temperature = (
+                temperature_override if temperature_override is not None
+                else caller.temperature)
+            if effective_temperature is None and parametric_prompt:
+                effective_temperature = PARAMETRIC_TEMPERATURE
+            if effective_temperature is not None:
+                direct_kwargs["temperature"] = effective_temperature
+            effective_repetition = repetition_penalty
+            if effective_repetition is None and parametric_prompt:
+                effective_repetition = PARAMETRIC_REPETITION_PENALTY
+            if effective_repetition is not None:
+                extra = dict(direct_kwargs.get("extra_body") or {})
+                extra["repetition_penalty"] = float(effective_repetition)
+                direct_kwargs["extra_body"] = extra
+            direct_filter = ThinkTagFilter()
+            direct_parts: List[str] = []
+            direct_stream = None
+            try:
+                direct_stream = create_completion(client, direct_kwargs)
+                for chunk in direct_stream:
+                    chunk_usage = getattr(chunk, "usage", None)
+                    if chunk_usage is not None:
+                        usage_prompt = getattr(
+                            chunk_usage, "prompt_tokens", usage_prompt)
+                        usage_completion = getattr(
+                            chunk_usage, "completion_tokens",
+                            usage_completion)
+                        usage_total = getattr(
+                            chunk_usage, "total_tokens", usage_total)
+                    choices = getattr(chunk, "choices", None) or []
+                    if not choices:
+                        continue
+                    delta = getattr(choices[0], "delta", None)
+                    if delta is None:
+                        continue
+                    text = getattr(delta, "content", None)
+                    if text:
+                        visible = direct_filter.feed(str(text))
+                        if visible:
+                            direct_parts.append(visible)
+                            yield _envelope(
+                                {"type": "delta", "text": visible})
+            except Exception as exc:  # noqa: BLE001 — keep the empty turn
+                logger.warning(
+                    "[persona] direct-answer fallback failed for %s: %s",
+                    caller.agent_id, exc)
+            finally:
+                if direct_stream is not None:
+                    try:
+                        direct_stream.close()
+                    except Exception:  # noqa: BLE001 — close is best effort
+                        logger.debug("[persona] direct stream close failed",
+                                     exc_info=True)
+            direct_tail = direct_filter.flush()
+            if direct_tail:
+                direct_parts.append(direct_tail)
+            if "".join(direct_parts).strip():
+                parts = direct_parts
+                if thinking_ceiling_hit:
+                    reasoning_text = combine_reasoning(
+                        reasoning_text,
+                        "[Thinking ceiling reached — output final Greek "
+                        "response now.]\n</think>")
+
+        # A reasoning model can spend the whole max_tokens budget on the
+        # trace and stop before saying anything. That is not a useful turn:
+        # retry once with double the budget, still keeping the trace private.
+        if policy.enabled and not "".join(parts).strip() and reasoning_text:
+            retry_kwargs: Dict[str, Any] = {
+                "model": model,
+                "messages": messages,
+                "stream": True,
+                **policy.request_kwargs(),
+            }
+            retry_kwargs["max_tokens"] = max(policy.max_tokens * 2, 4096)
+            if caller.temperature is not None:
+                retry_kwargs["temperature"] = caller.temperature
+            retry_filter = ThinkTagFilter()
+            retry_parts: List[str] = []
+            retry_reasoning: List[str] = []
+            retry_stream = None
+            try:
+                retry_stream = create_completion(client, retry_kwargs)
+                for chunk in retry_stream:
+                    choices = getattr(chunk, "choices", None) or []
+                    if not choices:
+                        continue
+                    delta = getattr(choices[0], "delta", None)
+                    if delta is None:
+                        continue
+                    thought = (getattr(delta, "reasoning_content", None)
+                               or getattr(delta, "reasoning", None))
+                    if thought:
+                        retry_reasoning.append(str(thought))
+                    text = getattr(delta, "content", None)
+                    if text:
+                        visible = retry_filter.feed(str(text))
+                        if visible:
+                            retry_parts.append(visible)
+                            yield _envelope(
+                                {"type": "delta", "text": visible})
+            except Exception as exc:  # noqa: BLE001 — fall through to empty
+                logger.warning(
+                    "[persona] DeepThought retry failed for %s: %s",
+                    caller.agent_id, exc)
+            finally:
+                if retry_stream is not None:
+                    try:
+                        retry_stream.close()
+                    except Exception:  # noqa: BLE001 — close is best effort
+                        logger.debug("[persona] retry stream close failed",
+                                     exc_info=True)
+            retry_tail = retry_filter.flush()
+            if retry_tail:
+                retry_parts.append(retry_tail)
+            if "".join(retry_parts).strip():
+                parts = retry_parts
+                reasoning_text = combine_reasoning(
+                    reasoning_text,
+                    "\n".join(retry_reasoning + [retry_filter.reasoning]))
+
+        deep_thought = (deepthought_event(policy, reasoning_text)
+                        if use_deep else None)
         reply_text = strip_chunk_ids("".join(parts))
         try:
             from ..telemetry import log_agent_turn
@@ -885,9 +1212,49 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
                 elapsed_ms=round((time.monotonic() - started) * 1000, 1),
                 user_id=user_id,
                 project_id=project_id,
+                extra=({"deep_thought": deep_thought}
+                       if deep_thought else None),
             )
         except Exception:  # noqa: BLE001 — telemetry must not break the turn
             logger.debug("could not persist canvas agent turn", exc_info=True)
+        usage_source = "provider"
+        if usage_prompt is None or usage_completion is None:
+            prompt_chars = len(base_system_prompt or "") + len(message)
+            for item in history or ():
+                content = (item.get("content")
+                           if isinstance(item, dict)
+                           else getattr(item, "content", ""))
+                if isinstance(content, str):
+                    prompt_chars += len(content)
+            usage_prompt = (prompt_chars + 3) // 4
+            usage_completion = (len(reply_text) + 3) // 4
+            usage_total = (usage_prompt or 0) + (usage_completion or 0)
+            usage_source = "estimated"
+        usage_payload = {
+            "prompt_tokens": usage_prompt,
+            "completion_tokens": usage_completion,
+            "total_tokens": usage_total,
+            "source": usage_source,
+        }
+
+        saved_conversation: Dict[str, str] = {}
+        if conversation is not None:
+            try:
+                rag_row = {
+                    "reason": trace.get("reason", ""),
+                    "query": trace.get("query", ""),
+                    "effective_query": trace.get("effective_query", ""),
+                    "chunk_ids": [chunk["chunk_id"]
+                                  for chunk in trace.get("chunks") or []],
+                }
+                conversation.add_turn(
+                    role="assistant", text=reply_text,
+                    agent_id=caller.agent_id, label=caller.label,
+                    deep_thought=deep_thought, rag=rag_row)
+                saved_conversation = conversation.files
+            except Exception:  # noqa: BLE001 — save errors never fail a turn
+                logger.debug("could not save the conversations log",
+                             exc_info=True)
         yield _envelope({
             "type": "final",
             "ok": True,
@@ -896,6 +1263,10 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
             "reply": reply_text,
             "rag": trace,
             "memory": memory_traces,
+            "usage": usage_payload,
+            **({"deep_thought": deep_thought} if deep_thought else {}),
+            **({"conversation": saved_conversation}
+               if saved_conversation else {}),
         })
     finally:
         if operator_bridge is not None:

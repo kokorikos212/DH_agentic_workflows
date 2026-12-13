@@ -21,9 +21,12 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Dict, Literal, Optional, Sequence
+import unicodedata
+from typing import Any, Dict, Literal, Mapping, Optional, Sequence
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from .deepthought import DeepThoughtConfig, apply_protocol
 
 #: Qwen3.6's served context window.  A caller with another model passes its
 #: own ``model_context_tokens`` to :func:`estimate_cognitive_budget`.
@@ -37,6 +40,132 @@ _GREEK_CLASS = "Ͱ-Ͽἀ-῿"
 _GREEK_TOKEN = re.compile(f"[{_GREEK_CLASS}][{_GREEK_CLASS}'’\\-]*")
 _GREEK_ANY = re.compile(f"[{_GREEK_CLASS}]")
 _SPACE = re.compile(r"\s+")
+
+#: The visible answer room reserved even when the thinking ceiling is hit.
+VISIBLE_ANSWER_RESERVE_TOKENS = 450
+
+#: Default decoding profile for compiled parametric prompts.  1.08 was high
+#: enough that the Greek model mutated a repeated stem (επιδοτήσεις →
+#: επιδόσεις) to avoid the penalty; 1.035 keeps repetition suppression
+#: without forcing synonym drift.
+PARAMETRIC_TEMPERATURE = 0.50
+PARAMETRIC_REPETITION_PENALTY = 1.035
+
+TRIVIAL_TIER: Mapping[str, Any] = {
+    "tier": "trivial",
+    "enable_thinking": False,
+    "thinking_budget": 0,
+    "max_tokens": 220,
+    "reserve_tokens": 220,
+}
+STANDARD_TIER: Mapping[str, Any] = {
+    "tier": "standard",
+    "enable_thinking": True,
+    "thinking_budget": 1024,
+    "max_tokens": 1024 + VISIBLE_ANSWER_RESERVE_TOKENS,
+    "reserve_tokens": VISIBLE_ANSWER_RESERVE_TOKENS,
+}
+DELIBERATIVE_TIER: Mapping[str, Any] = {
+    "tier": "deliberative",
+    "enable_thinking": True,
+    "thinking_budget": 4000,
+    "max_tokens": 4000 + VISIBLE_ANSWER_RESERVE_TOKENS,
+    "reserve_tokens": VISIBLE_ANSWER_RESERVE_TOKENS,
+}
+
+#: Terms that make even a short prompt a policy question, not a greeting.
+_POLICY_KEYWORDS = frozenset("""
+θέση πολιτική πολιτικός κόμμα κυβέρνηση αντιπολίτευση νόμος νομοσχέδιο μέτρα
+μέτρο μεταρρύθμιση πρόγραμμα πρόταση σχέδιο πολιτικής οικονομία οικονομικά
+κρίση ανάπτυξη ανεργία ακρίβεια πληθωρισμός φόρος φορολογία φορολογίας
+συντάξεις σύνταξη μισθοί μισθός δάνεια δάνειο τράπεζες τράπεζα πανεπιστήμια
+πανεπιστήμιο υγεία παιδεία ενέργεια ρεύμα τιμές στέγαση ενοίκια μετανάστευση
+εκλογές βουλή δικαιοσύνη σύνταγμα δημοκρατία χρέος προϋπολογισμός δαπάνες
+χρηματοδότηση ΕΕ ΝΑΤΟ ΑΟΖ ΕΣΠΑ ΔΕΗ ΕΒΕ ΦΠΑ ΕΝΦΙΑ
+position policy party government opposition law bill measures reform program
+proposal plan economy crisis growth unemployment inflation tax taxes pensions
+wages loans banks universities health education energy prices housing rents
+immigration elections parliament justice constitution democracy debt budget
+spending funding EU NATO GDP
+""".split())
+
+#: Contrast/comparison markers that signal a multi-constraint deliberation.
+_CONTRAST_KEYWORDS = frozenset("""
+αλλά όμως ωστόσο ενώ αντίθετα διαφέρει διαφορά σύγκριση συγκρίνω σε αντίθεση
+αντί έναντι πλεονέκτημα μειονέκτημα κόστος όφελος ρίσκο κίνδυνος όριο
+περιορισμός προϋπόθεση ταυτόχρονα και τα δύο πολλαπλά
+but however whereas while contrast compare difference differs versus instead
+trade-off advantage disadvantage cost benefit risk constraint limit
+simultaneously both multiple
+""".split())
+
+_NUMBERED_CONSTRAINT = re.compile(r"(?:^|\s)(?:\d+[.)]|[-•*])\s+")
+
+
+def _fold_text(text: str) -> str:
+    value = unicodedata.normalize("NFD", str(text or ""))
+    value = "".join(char for char in value
+                    if not unicodedata.combining(char))
+    return value.casefold().replace("ς", "σ")
+
+
+_POLICY_FOLDED = frozenset(_fold_text(word) for word in _POLICY_KEYWORDS)
+_CONTRAST_FOLDED = frozenset(
+    _fold_text(word) for word in _CONTRAST_KEYWORDS)
+
+
+def _tier_payload(template: Mapping[str, Any], *, reason: str,
+                  words: int) -> Dict[str, Any]:
+    payload = dict(template)
+    payload["words"] = words
+    payload["reason"] = reason
+    return payload
+
+
+def classify_thinking_tier(user_message: str,
+                           is_experiment: bool = False) -> Dict[str, Any]:
+    """Pick the smallest reasoning tier that can answer *user_message*.
+
+    The classifier is deterministic and offline.  It is deliberately
+    conservative about *raising* effort: a short or steering prompt is
+    trivial, a normal single question is standard, and only multi-constraint
+    or experiment prompts get the deliberative ceiling.
+    """
+    text = str(user_message or "").strip()
+    words = len(text.split())
+    folded = _fold_text(text)
+    contrast_hits = sum(1 for word in _CONTRAST_FOLDED if word in folded)
+    has_policy = any(word in folded for word in _POLICY_FOLDED)
+    numbered = len(_NUMBERED_CONSTRAINT.findall(text))
+
+    try:
+        from ..rag.service import is_flow_control_command
+
+        flow = is_flow_control_command(text)
+    except Exception:  # noqa: BLE001 — the classifier must never fail a turn
+        flow = False
+
+    # An experiment topic is thematic even when it is short: a six-word
+    # "Decide the fate of the harbour" must not lose its audit. Only chat
+    # greetings/clarifications qualify as short-non-thematic.
+    if flow or (not is_experiment and words <= 10
+                and not has_policy and contrast_hits == 0):
+        return _tier_payload(
+            TRIVIAL_TIER,
+            reason=("flow-control" if flow else "short-non-thematic"),
+            words=words)
+
+    multi_constraint = (
+        words >= 40 or contrast_hits >= 2 or text.count("?") >= 2
+        or numbered >= 2)
+    if multi_constraint and (is_experiment or words >= 30
+                             or contrast_hits >= 2 or numbered >= 2):
+        return _tier_payload(
+            DELIBERATIVE_TIER, reason="multi-constraint", words=words)
+    if is_experiment and words >= 25:
+        return _tier_payload(
+            DELIBERATIVE_TIER, reason="experiment-context", words=words)
+    return _tier_payload(STANDARD_TIER, reason="policy-question", words=words)
 
 
 class StyleVector(BaseModel):
@@ -105,6 +234,8 @@ class PersonaProfile(BaseModel):
     max_chars: Optional[int] = Field(default=None, ge=20)
     #: Explicit mode for controlled ablations; ``None`` uses token_capital.
     mode_override: Optional[Literal["system1", "system2"]] = None
+    #: Append the mandatory draft -> re-audit -> revised-answer protocol.
+    deep_thought: bool = False
 
     @field_validator("display_name")
     @classmethod
@@ -335,7 +466,7 @@ You are in direct peer-to-peer dialogue with fellow policymakers on a shared pol
 
 STYLE: {style}.
 MODE: {mode_rules} Answer in {_budget_phrase(low, high)}.
-RULES: Explicitly endorse, conditionally qualify, or contest the incoming peer claim. Treat retrieved memory records (RAG) as primary stylistic and analogical evidence for the current topic; never switch bills or say "not recorded in the corpus". Operate strictly in English and translate Greek records seamlessly. Never open with a chair salutation ("Mr. Speaker", "Mr. President") and never mirror the incoming message's opening or syntax.""")
+RULES: Explicitly endorse, conditionally qualify, or contest the incoming peer claim. Treat retrieved memory records (RAG) as primary stylistic and analogical evidence for the current topic; never switch bills or say "not recorded in the corpus". Address a specific opponent by name only when the context names one; otherwise use natural plural address ("Ladies and gentlemen", "Colleagues") and never invent a vocative such as "Mr. Opponent". Operate strictly in English and translate Greek records seamlessly. Never open with a chair salutation ("Mr. Speaker", "Mr. President") and never mirror the incoming message's opening or syntax.""")
     return prompt if prompt.endswith((".", "!", "?", "…")) else prompt + "."
 
 
@@ -353,7 +484,7 @@ def _compile_greek(profile: PersonaProfile, mode: str, low: int,
 
 ΥΦΟΣ: {style}.
 ΛΕΙΤΟΥΡΓΙΑ: {mode_rules} Απάντησε σε {_budget_phrase(low, high, "el")}.
-ΚΑΝΟΝΕΣ: Τοποθετήσου ρητά υπέρ, υπό όρους ή κατά της θέσης του συνομιλητή. Χρησιμοποίησε τα ανακτημένα τεκμήρια (RAG) ως κύριο υφολογικό και αναλογικό υλικό για το τρέχον θέμα· μην αλλάζεις νομοσχέδιο και μη λες «δεν καταγράφεται στο υλικό». Ονόμασε 2–3 συγκεκριμένα μέτρα πολιτικής ή θεσμικούς μηχανισμούς σχετικούς με το ερώτημα. Η τελευταία πρόταση πρέπει να είναι συγκεκριμένη δέσμευση ή μέτρο, όχι αφηρημένη αρχή όπως «θεμελιώδης αρχή διακυβέρνησης» ή «η διαφάνεια δεν είναι διαπραγματεύσιμη». Μίλα με φυσικό ρυθμό τηλεοπτικής αντιπαράθεσης, όχι ακαδημαϊκού δοκιμίου. Απάντησε αποκλειστικά στα Ελληνικά. Μην χρησιμοποιείς ξένες λέξεις ή λατινικούς χαρακτήρες (εκτός καθιερωμένων ακρωνυμίων όπως ΕΕ, ΦΠΑ, ΕΣΠΑ, ΝΑΤΟ). Μην ανοίγεις με προσφώνηση προεδρείου («κύριε Πρόεδρε») και μην αντιγράφεις το άνοιγμα ή τη σύνταξη του εισερχόμενου μηνύματος."""
+ΚΑΝΟΝΕΣ: Τοποθετήσου ρητά υπέρ, υπό όρους ή κατά της θέσης του συνομιλητή. Χρησιμοποίησε τα ανακτημένα τεκμήρια (RAG) ως κύριο υφολογικό και αναλογικό υλικό για το τρέχον θέμα· μην αλλάζεις νομοσχέδιο και μη λες «δεν καταγράφεται στο υλικό». Ονόμασε 2–3 συγκεκριμένα μέτρα πολιτικής ή θεσμικούς μηχανισμούς σχετικούς με το ερώτημα. Η τελευταία πρόταση πρέπει να είναι συγκεκριμένη δέσμευση ή μέτρο, όχι αφηρημένη αρχή όπως «θεμελιώδης αρχή διακυβέρνησης» ή «η διαφάνεια δεν είναι διαπραγματεύσιμη». Μίλα με φυσικό ρυθμό τηλεοπτικής αντιπαράθεσης, όχι ακαδημαϊκού δοκιμίου. Απευθύνσου ονομαστικά σε συγκεκριμένο αντίπαλο μόνο όταν κατονομάζεται στο πλαίσιο· αλλιώς χρησιμοποίησε φυσικό πληθυντικό («Κυρίες και κύριοι», «Κύριοι συνάδελφοι»). Απαγορεύονται τεχνητές προσφωνήσεις όπως «Κύριε αντίπαλε». Απάντησε αποκλειστικά στα Ελληνικά. Μην χρησιμοποιείς ξένες λέξεις ή λατινικούς χαρακτήρες (εκτός καθιερωμένων ακρωνυμίων όπως ΕΕ, ΦΠΑ, ΕΣΠΑ, ΝΑΤΟ). Μην ανοίγεις με προσφώνηση προεδρείου («κύριε Πρόεδρε») και μην αντιγράφεις το άνοιγμα ή τη σύνταξη του εισερχόμενου μηνύματος."""
     return prompt if prompt.endswith((".", "!", "?", "…")) else prompt + "."
 
 
@@ -368,9 +499,14 @@ def compile_parametric_system_prompt(
         mode = ("system2" if profile.token_capital >= int(system2_threshold)
                 else "system1")
     low, high = _word_budget(mode, profile.max_chars)
-    if profile.language == "el":
-        return _compile_greek(profile, mode, low, high)
-    return _compile_english(profile, mode, low, high)
+    prompt = (_compile_greek(profile, mode, low, high)
+              if profile.language == "el"
+              else _compile_english(profile, mode, low, high))
+    if profile.deep_thought:
+        prompt = apply_protocol(
+            prompt, language=profile.language,
+            config=DeepThoughtConfig(enabled=True, self_critique=True))
+    return prompt
 
 
 def _sentence(text: str) -> str:
@@ -388,15 +524,20 @@ def compile_or_legacy_prompt(
     style_vector: Optional[StyleVector | Dict[str, int]],
     system_prompt: str,
     token_capital: int,
+    base_prompt: str = "",
     system2_threshold: int = DEFAULT_SYSTEM2_THRESHOLD,
     max_chars: Optional[int] = None,
     mode_override: Optional[Literal["system1", "system2"]] = None,
     language: Literal["en", "el"] = "en",
+    deep_thought: bool = False,
 ) -> str:
     """Compile when a vector exists; otherwise return the legacy note body.
 
     This is the single precedence rule every runtime surface should call.
     An invalid vector is treated as missing rather than crashing a turn.
+    ``base_prompt`` is the agent's static prompt: when a vector exists it is
+    prepended to the compiled template so the persona's locked voice and
+    positions survive, while the six style axes add the mined cadence.
     """
     if style_vector is None:
         return system_prompt
@@ -412,8 +553,11 @@ def compile_or_legacy_prompt(
             token_capital=max(0, int(token_capital)),
             max_chars=max_chars,
             mode_override=mode_override,
+            deep_thought=deep_thought,
         )
     except Exception:  # noqa: BLE001 — a malformed note falls back to its body
         return system_prompt
-    return compile_parametric_system_prompt(
+    compiled = compile_parametric_system_prompt(
         profile, system2_threshold=system2_threshold)
+    base = (base_prompt or "").strip()
+    return f"{base}\n\n{compiled}" if base else compiled

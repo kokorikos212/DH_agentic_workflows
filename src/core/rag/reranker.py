@@ -30,7 +30,7 @@ logger = logging.getLogger("talos.rag")
 #: BAAI family as the embedding model, and 1024-d-capable on either side.
 DEFAULT_RERANK_MODEL = "BAAI/bge-reranker-v2-m3"
 
-_DEFAULT_BATCH_SIZE = 16
+_DEFAULT_BATCH_SIZE = 8
 
 _MODELS: Dict[str, Any] = {}
 _LOAD_ERRORS: Dict[str, str] = {}
@@ -44,18 +44,63 @@ class RerankerUnavailable(RuntimeError):
     """The cross-encoder could not be loaded or scored the candidate list."""
 
 
-def _load_cross_encoder(model_name: str) -> Any:
-    """Import and load the checkpoint; a seam tests replace with a fake."""
+def _resolve_device(requested: str) -> str:
+    """Resolve ``auto``/``cuda``/``cpu`` against the installed runtime.
+
+    A CUDA request on a CPU-only box is a misconfiguration, not a failed
+    persona turn: warn once and fall back rather than making retrieval
+    unavailable.
+    """
+    choice = str(requested or "auto").strip().lower()
+    if choice not in ("auto", "cpu", "cuda"):
+        choice = "auto"
+    try:
+        import torch
+    except Exception:  # noqa: BLE001 — sentence-transformers will report it
+        return "cpu"
+    if choice == "auto":
+        return "cuda" if torch.cuda.is_available() else "cpu"
+    if choice == "cuda" and not torch.cuda.is_available():
+        logger.warning("[rag] rerank_device=cuda but CUDA is unavailable; "
+                       "using cpu")
+        return "cpu"
+    return choice
+
+
+def _load_cross_encoder(model_name: str, *, max_length: int = 128,
+                        device: str = "auto", fp16: bool = True,
+                        threads: int = 8) -> Any:
+    """Import and load the checkpoint; a seam tests replace with a fake.
+
+    The checkpoint is a singleton per ``(model, max_length, device, fp16)``
+    configuration.  ``max_length`` is the single largest latency lever on
+    CPU: the model advertises an 8192-token window, and letting it see whole
+    parliamentary passages took ~5.5 s per turn.  A 128-token pair keeps the
+    query and the passage's opening claim and reranks eight candidates in
+    roughly 0.6 s on eight threads.
+    """
     from huggingface_hub.constants import HF_HUB_CACHE
     from sentence_transformers import CrossEncoder
 
+    resolved = _resolve_device(device)
     model = CrossEncoder(
         model_name,
-        device="cpu",
+        device=resolved,
         cache_folder=HF_HUB_CACHE,
     )
+    if int(max_length) > 0:
+        try:
+            model.max_seq_length = int(max_length)
+        except (AttributeError, TypeError, ValueError):
+            logger.warning("[rag] could not set reranker max_length=%s",
+                           max_length)
+    if resolved == "cuda" and fp16:
+        try:
+            model.model.half()
+        except (AttributeError, RuntimeError):
+            logger.warning("[rag] reranker fp16 requested but not applied")
     # The import above pulled torch into the process; apply the budget now.
-    apply_torch_threads()
+    apply_torch_threads(max(1, int(threads)))
     return model
 
 
@@ -68,36 +113,47 @@ def _load_lock(model_name: str) -> threading.Lock:
         return lock
 
 
-def get_cross_encoder(model_name: str = DEFAULT_RERANK_MODEL) -> Any:
-    """Return the process-wide ``CrossEncoder`` for ``model_name``.
+def _cache_key(model_name: str, max_length: int, device: str,
+               fp16: bool) -> str:
+    return (f"{model_name}|ml={int(max_length)}|dev={str(device).lower()}"
+            f"|fp16={int(bool(fp16))}")
+
+
+def get_cross_encoder(model_name: str = DEFAULT_RERANK_MODEL, *,
+                      max_length: int = 128, device: str = "auto",
+                      fp16: bool = True, threads: int = 8) -> Any:
+    """Return the process-wide ``CrossEncoder`` for this configuration.
 
     A failed load is remembered (not retried on every retrieval): without
     network or disk the load can take minutes, and the gate's contract is to
-    keep answering.  The load itself happens under a per-checkpoint lock,
+    keep answering.  The load itself happens under a per-configuration lock,
     with the registry and the failure map checked again after acquiring it,
-    so simultaneous first requests cannot allocate two ~2.2 GB copies.
+    so simultaneous first requests cannot allocate two model copies.
     ``reset_rerankers`` clears the cache for tests and for a deliberate
     reload.
     """
     name = (model_name or DEFAULT_RERANK_MODEL).strip()
-    cached = _MODELS.get(name)
+    key = _cache_key(name, max_length, device, fp16)
+    cached = _MODELS.get(key)
     if cached is not None:
         return cached
-    with _load_lock(name):
-        cached = _MODELS.get(name)
+    with _load_lock(key):
+        cached = _MODELS.get(key)
         if cached is not None:
             return cached
-        previous_error = _LOAD_ERRORS.get(name)
+        previous_error = _LOAD_ERRORS.get(key)
         if previous_error:
             raise RerankerUnavailable(previous_error)
         try:
-            model = _load_cross_encoder(name)
+            model = _load_cross_encoder(
+                name, max_length=max_length, device=device, fp16=fp16,
+                threads=threads)
         except Exception as exc:  # noqa: BLE001 — reported as unavailable
             message = f"could not load reranker '{name}': {exc}"
-            _LOAD_ERRORS[name] = message
+            _LOAD_ERRORS[key] = message
             logger.warning("[rag] %s", message)
             raise RerankerUnavailable(message) from exc
-        _MODELS[name] = model
+        _MODELS[key] = model
         return model
 
 
@@ -199,6 +255,10 @@ def rerank_scores(
     *,
     model_name: Optional[str] = None,
     batch_size: int = _DEFAULT_BATCH_SIZE,
+    max_length: int = 128,
+    device: str = "auto",
+    fp16: bool = True,
+    threads: int = 8,
 ) -> List[float]:
     """Score every ``(query, passage)`` pair with the cross-encoder.
 
@@ -214,7 +274,8 @@ def rerank_scores(
     if not (query or "").strip():
         return [0.0 for _ in texts]
 
-    model = get_cross_encoder(name)
+    model = get_cross_encoder(
+        name, max_length=max_length, device=device, fp16=fp16, threads=threads)
     pairs = [(query, text) for text in texts]
     try:
         try:

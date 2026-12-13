@@ -22,6 +22,7 @@ from talos_src.core.experiment.branching import (  # noqa: E402
     Completion,
     run_experiment,
 )
+from talos_src.core.experiment.config import ExperimentConfig  # noqa: E402
 from talos_src.core.experiment.vault import vault_root  # noqa: E402
 from talos_src.core.rag.embeddings import get_embedding_model  # noqa: E402
 from talos_src.core.rag.schemas import MemoryChunk  # noqa: E402
@@ -136,7 +137,8 @@ def test_a_branching_run_completes_over_real_http(env):
     baseline = report["baseline"]["turns"]
     assert baseline[0]["mode_used"] == SYSTEM_2
     assert baseline[0]["rag_chunks_retrieved"] == ["alpha-edu-01"]
-    assert baseline[1]["mode_used"] == SYSTEM_1
+    # Slow System 2 is enforced even when beta's gate finds no memory.
+    assert baseline[1]["mode_used"] == SYSTEM_2
     assert baseline[1]["rag_reason"] == "no-memory"
     assert report["isolation"]["isolation_verified"] is True
     assert report["divergence"]["steps"]
@@ -157,7 +159,11 @@ def test_the_token_capital_gate_can_refuse_retrieval(env):
         temperature=0.0, settings=RagSettings(min_token_capital=6000),
         complete_for=_complete_for(stub),
         consult_memory=consult,
-        embed=lambda text: model.get_text_embedding(text))
+        embed=lambda text: model.get_text_embedding(text),
+        # The slow-System-2 floor would make the gate pass; the fatigue
+        # ablation is the supported way to test a low-capital refusal.
+        experiment_config=ExperimentConfig.for_run(
+            allow_system1_fatigue=True))
 
     first = report["baseline"]["turns"][0]
     assert first["mode_used"] == SYSTEM_1

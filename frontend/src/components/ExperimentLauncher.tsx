@@ -58,6 +58,11 @@ interface Props {
   scenarioPath: string;
   schemaPath: string;
   maxChars: number;
+  /** Slow System 2 (DeepThought) is on by default for deliberation. */
+  deepThought: boolean;
+  thinkingTier: 'auto' | 'standard' | 'deliberative';
+  /** The explicit fatigue ablation; off means System 2 is enforced. */
+  allowSystem1Fatigue: boolean;
   preview: ExperimentPreview | null;
   isPreviewing: boolean;
   error: string | null;
@@ -68,6 +73,9 @@ interface Props {
     scenarioPath?: string;
     schemaPath?: string;
     maxChars?: number;
+    deepThought?: boolean;
+    thinkingTier?: 'auto' | 'standard' | 'deliberative';
+    allowSystem1Fatigue?: boolean;
   }) => void;
   onInitiate: () => void;
   onCreateOverview: () => void;
@@ -127,6 +135,9 @@ export default function ExperimentLauncher({
   scenarioPath,
   schemaPath,
   maxChars,
+  deepThought,
+  thinkingTier,
+  allowSystem1Fatigue,
   preview,
   isPreviewing,
   error,
@@ -773,6 +784,53 @@ export default function ExperimentLauncher({
         A read-only canvas of this cast on the schema layout — open it in
         Obsidian beside the schema.
       </p>
+
+      <div
+        id="experiment-cognitive-policy"
+        className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-violet-900/50 bg-violet-950/20 px-3 py-2"
+      >
+        <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-violet-100">
+          <input
+            type="checkbox"
+            checked={deepThought}
+            onChange={event => onChange({ deepThought: event.target.checked })}
+            disabled={disabled}
+            className="h-3 w-3 accent-violet-500"
+          />
+          DeepThought (Slow System 2)
+        </label>
+        <label className="flex items-center gap-1.5 text-[10px] text-slate-400">
+          Reasoning budget
+          <select
+            value={thinkingTier}
+            onChange={event => onChange({
+              thinkingTier: event.target.value as
+                'auto' | 'standard' | 'deliberative',
+            })}
+            disabled={disabled || !deepThought}
+            className="rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[10px] text-slate-200 disabled:opacity-50"
+          >
+            <option value="auto">Auto · adaptive</option>
+            <option value="standard">Standard · 1024 ceiling</option>
+            <option value="deliberative">Deliberative · 4000 ceiling</option>
+          </select>
+        </label>
+        <label
+          className="flex cursor-pointer items-center gap-1.5 text-[10px] text-amber-200/80"
+          title="Controlled ablation: let token pressure drop turns into System-1 heuristics."
+        >
+          <input
+            type="checkbox"
+            checked={allowSystem1Fatigue}
+            onChange={event => onChange({
+              allowSystem1Fatigue: event.target.checked,
+            })}
+            disabled={disabled}
+            className="h-3 w-3 accent-amber-500"
+          />
+          Allow System-1 fatigue (ablation)
+        </label>
+      </div>
 
       <div>
         <button

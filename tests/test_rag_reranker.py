@@ -74,7 +74,7 @@ def _settings(**overrides):
 
 def test_scores_are_sigmoid_normalized_and_stay_in_input_order(monkeypatch):
     model = _FakeCrossEncoder([2.0, -2.0, 0.0])
-    monkeypatch.setattr(reranker, "_load_cross_encoder", lambda name: model)
+    monkeypatch.setattr(reranker, "_load_cross_encoder", lambda name, **kwargs: model)
 
     scores = reranker.rerank_scores("pension reform", ["a", "b", "c"])
 
@@ -88,7 +88,7 @@ def test_scores_are_sigmoid_normalized_and_stay_in_input_order(monkeypatch):
 
 def test_probability_matrix_uses_the_positive_class(monkeypatch):
     model = _FakeCrossEncoder([[0.05, 0.95], [0.80, 0.20]])
-    monkeypatch.setattr(reranker, "_load_cross_encoder", lambda name: model)
+    monkeypatch.setattr(reranker, "_load_cross_encoder", lambda name, **kwargs: model)
 
     assert reranker.rerank_scores("q", ["a", "b"]) == pytest.approx(
         [0.95, 0.20])
@@ -98,7 +98,7 @@ def test_model_is_loaded_once_per_process(monkeypatch):
     loads = []
     model = _FakeCrossEncoder([0.7])
 
-    def loader(name):
+    def loader(name, **kwargs):
         loads.append(name)
         return model
 
@@ -114,7 +114,7 @@ def test_model_is_loaded_once_per_process(monkeypatch):
 def test_load_failure_is_reported_and_not_retried(monkeypatch):
     calls = []
 
-    def loader(name):
+    def loader(name, **kwargs):
         calls.append(name)
         raise OSError("checkpoint unavailable")
 
@@ -131,7 +131,7 @@ def test_load_failure_is_reported_and_not_retried(monkeypatch):
 def test_empty_inputs_never_load_the_model(monkeypatch):
     monkeypatch.setattr(
         reranker, "_load_cross_encoder",
-        lambda name: pytest.fail("empty input must not load a checkpoint"))
+        lambda name, **kwargs: pytest.fail("empty input must not load a checkpoint"))
 
     assert reranker.rerank_scores("q", []) == []
     assert reranker.rerank_scores("  ", ["a", "b"]) == [0.0, 0.0]
@@ -146,15 +146,30 @@ def test_rerank_settings_defaults_and_env_overrides(monkeypatch):
     assert settings.rerank_enabled is False
     assert settings.rerank_model == "BAAI/bge-reranker-v2-m3"
     assert settings.rerank_candidate_k == 8
+    assert settings.rerank_batch_size == 8
+    assert settings.rerank_max_length == 128
+    assert settings.rerank_threads == 8
+    assert settings.rerank_device == "auto"
+    assert settings.rerank_min_score == 0.05
 
     monkeypatch.setenv("TALOS_RAG_RERANK_ENABLED", "true")
     monkeypatch.setenv("TALOS_RAG_RERANK_MODEL", "custom/reranker")
     monkeypatch.setenv("TALOS_RAG_CANDIDATE_K", "12")
+    monkeypatch.setenv("TALOS_RAG_RERANK_BATCH_SIZE", "4")
+    monkeypatch.setenv("TALOS_RAG_RERANK_MAX_LENGTH", "256")
+    monkeypatch.setenv("TALOS_RAG_RERANK_THREADS", "6")
+    monkeypatch.setenv("TALOS_RAG_RERANK_DEVICE", "cpu")
+    monkeypatch.setenv("TALOS_RAG_RERANK_MIN_SCORE", "0.2")
 
     settings = RagSettings.from_env()
     assert settings.rerank_enabled is True
     assert settings.rerank_model == "custom/reranker"
     assert settings.rerank_candidate_k == 12
+    assert settings.rerank_batch_size == 4
+    assert settings.rerank_max_length == 256
+    assert settings.rerank_threads == 6
+    assert settings.rerank_device == "cpu"
+    assert settings.rerank_min_score == 0.2
 
 
 # ── service integration ─────────────────────────────────────────────────────
@@ -165,7 +180,8 @@ def test_search_memory_reranks_widened_candidates_and_slices(monkeypatch):
     monkeypatch.setattr(service, "get_store", lambda path: store)
     seen = {}
 
-    def fake_rerank(query, passages, *, model_name=None, batch_size=16):
+    def fake_rerank(query, passages, *, model_name=None, batch_size=16,
+                    **kwargs):
         seen.update(query=query, passages=passages, model=model_name)
         return [0.1, 0.2, 0.3, 0.4, 0.95, 0.5]
 
@@ -238,8 +254,7 @@ def test_consult_gates_on_the_embedding_score_not_the_rerank_probability(
     assert context.used is False
 
 
-def test_consult_keeps_a_relevant_embedding_candidate_with_a_low_rerank(
-        monkeypatch):
+def test_low_confidence_reranker_keeps_the_embedding_order(monkeypatch):
     store = _FakeStore([_chunk("c0", 0.90), _chunk("c1", 0.80)])
     monkeypatch.setattr(service, "get_store", lambda path: store)
     monkeypatch.setattr(service, "rerank_scores",
@@ -251,7 +266,9 @@ def test_consult_keeps_a_relevant_embedding_candidate_with_a_low_rerank(
 
     assert context.used is True
     assert context.reason == "retrieved"
-    assert context.chunks[0].metadata["retrieval_score"] == 0.90
+    assert context.reranked is False
+    assert [chunk.chunk_id for chunk in context.chunks] == ["c0", "c1"]
+    assert context.chunks[0].score == 0.90
 
 
 def test_consult_gate_sees_candidates_the_reranker_did_not_keep(monkeypatch):

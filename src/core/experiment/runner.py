@@ -18,13 +18,32 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
 
+from ..agent.deepthought import (
+    DeepThoughtConfig,
+    apply_protocol,
+    combine_reasoning,
+    create_completion,
+    deepthought_event,
+    direct_answer_kwargs,
+    estimate_reasoning_tokens,
+    extract_message_reasoning,
+    force_direct_answer,
+)
 from ..agent.language import (
     foreign_script_words,
     resolve_prompt_language,
     retry_seed,
     strip_chunk_ids,
 )
+from ..agent.persona_prompt_compiler import (
+    DELIBERATIVE_TIER,
+    PARAMETRIC_REPETITION_PENALTY,
+    STANDARD_TIER,
+    TRIVIAL_TIER,
+    classify_thinking_tier,
+)
 from ..vault.canvas_parser import CanvasParseError
+from .config import ExperimentConfig
 from .logbook import CallMetrics, Logbook, log_path
 from .overview import write_overview
 from .prompts import (
@@ -47,9 +66,10 @@ logger = logging.getLogger("talos.core.experiment.runner")
 
 #: Qwen3.6's tokenizer splits Greek inflectional suffixes aggressively.  A
 #: 1.12 penalty (tuned for English network diffusion) pushes the sampler away
-#: from legitimate recurring Greek endings and toward foreign synonyms.  1.06
-#: keeps repetition in check without distorting the morphology.
-GREEK_REPETITION_PENALTY = 1.06
+#: from legitimate recurring Greek endings and toward foreign synonyms.  Even
+#: 1.08 mutated «επιδοτήσεις» into «επιδόσεις» to dodge the stem; 1.035 keeps
+#: repetition in check without distorting the morphology.
+GREEK_REPETITION_PENALTY = PARAMETRIC_REPETITION_PENALTY
 
 
 def _persist_experiment(event: str, data: Dict[str, Any],
@@ -143,16 +163,34 @@ class _CallResult:
     attempts: int = 1
     #: Foreign lowercase Latin words left in the accepted text.
     bleed: Tuple[str, ...] = ()
+    #: Private System-2 trace, stripped from ``text`` before it becomes a turn.
+    reasoning: str = ""
+    reasoning_tokens: int = 0
 
 
 def _elapsed_ms(clock, started: float) -> int:
     return int(round((clock() - started) * 1000))
 
 
+def _merge_deepthought_kwargs(kwargs: Dict[str, Any],
+                              policy: Optional[DeepThoughtConfig]) -> None:
+    """Add the policy's fields without dropping a nested extra_body value."""
+    if policy is None or not policy.enabled:
+        return
+    for key, value in policy.request_kwargs().items():
+        existing = kwargs.get(key)
+        if isinstance(value, dict) and isinstance(existing, dict):
+            kwargs[key] = {**value, **existing}
+        else:
+            kwargs[key] = value
+
+
 def _complete(client, model: str, system_prompt: str, prompt: str,
               temperature: Optional[float], clock, *,
               language: str = "en",
-              seed: Optional[int] = None) -> _CallResult:
+              seed: Optional[int] = None,
+              deepthought: Optional[DeepThoughtConfig] = None,
+              ) -> _CallResult:
     messages = [{"role": "system", "content": system_prompt},
                 {"role": "user", "content": prompt}]
     kwargs: Dict[str, Any] = {"model": model, "messages": messages,
@@ -166,10 +204,37 @@ def _complete(client, model: str, system_prompt: str, prompt: str,
         # merged underneath by the client wrapper.
         kwargs["extra_body"] = {
             "repetition_penalty": GREEK_REPETITION_PENALTY}
+    _merge_deepthought_kwargs(kwargs, deepthought)
     started = clock()
     try:
-        response = client.chat.completions.create(**kwargs)
-        content = (response.choices[0].message.content or "").strip()
+        response = create_completion(client, kwargs)
+        message = response.choices[0].message
+        content, reasoning = extract_message_reasoning(
+            message, getattr(message, "content", None))
+        content = content.strip()
+        # A reasoning model may exhaust the budget before speaking. When the
+        # ceiling was reached, answer directly with the visible reserve;
+        # otherwise give the trace one doubled-budget retry.
+        if (not content and reasoning
+                and deepthought is not None and deepthought.enabled):
+            spent = estimate_reasoning_tokens(reasoning)
+            if (deepthought.thinking_budget > 0
+                    and spent >= deepthought.thinking_budget):
+                retry_kwargs = direct_answer_kwargs(
+                    kwargs,
+                    reserve_tokens=max(450, deepthought.reserve_tokens))
+                retry_kwargs["messages"] = force_direct_answer(
+                    kwargs["messages"], language)
+            else:
+                retry_kwargs = dict(kwargs)
+                retry_kwargs["max_tokens"] = max(
+                    int(deepthought.max_tokens) * 2, 4096)
+            response = create_completion(client, retry_kwargs)
+            message = response.choices[0].message
+            retry_content, retry_reasoning = extract_message_reasoning(
+                message, getattr(message, "content", None))
+            content = retry_content.strip()
+            reasoning = combine_reasoning(reasoning, retry_reasoning)
     except Exception as exc:  # noqa: BLE001 — transport and SDK failures
         return _CallResult(False, "", _elapsed_ms(clock, started),
                            None, None, None, str(exc))
@@ -178,12 +243,16 @@ def _complete(client, model: str, system_prompt: str, prompt: str,
         True, content, _elapsed_ms(clock, started),
         getattr(usage, "prompt_tokens", None),
         getattr(usage, "completion_tokens", None),
-        getattr(usage, "total_tokens", None), None)
+        getattr(usage, "total_tokens", None), None,
+        reasoning=reasoning,
+        reasoning_tokens=estimate_reasoning_tokens(reasoning))
 
 
 def _complete_guarded(client, model: str, system_prompt: str, prompt: str,
                       temperature: Optional[float], clock, *,
-                      language: str, seed: Optional[int]) -> _CallResult:
+                      language: str, seed: Optional[int],
+                      deepthought: Optional[DeepThoughtConfig] = None,
+                      ) -> _CallResult:
     """One call, plus one deterministic retry if Greek text bleeds Latin.
 
     The retry uses ``seed + 1`` as the specification requires and is recorded
@@ -192,7 +261,8 @@ def _complete_guarded(client, model: str, system_prompt: str, prompt: str,
     the result for telemetry.
     """
     first = _complete(client, model, system_prompt, prompt, temperature,
-                      clock, language=language, seed=seed)
+                      clock, language=language, seed=seed,
+                      deepthought=deepthought)
     if not first.ok or language != "el" or not first.text:
         return first
     bleed = foreign_script_words(first.text)
@@ -200,7 +270,7 @@ def _complete_guarded(client, model: str, system_prompt: str, prompt: str,
         return first
     retry = _complete(client, model, system_prompt, prompt, temperature,
                       clock, language=language,
-                      seed=retry_seed(seed, 1))
+                      seed=retry_seed(seed, 1), deepthought=deepthought)
     if not retry.ok or not retry.text:
         return replace(first, bleed=bleed)
     retry_bleed = foreign_script_words(retry.text)
@@ -310,8 +380,23 @@ def _provider_metadata(user_id: str = "") -> Dict[str, Any]:
     }
 
 
+def _turn_policy(config: ExperimentConfig, text: str) -> DeepThoughtConfig:
+    """The adaptive thinking tier for one deliberation turn."""
+    if not config.deep_thought:
+        return DeepThoughtConfig.from_tier(TRIVIAL_TIER)
+    forced = {
+        "trivial": TRIVIAL_TIER,
+        "standard": STANDARD_TIER,
+        "deliberative": DELIBERATIVE_TIER,
+    }.get(config.thinking_tier)
+    tier = forced or classify_thinking_tier(text, is_experiment=True)
+    return DeepThoughtConfig.from_tier(tier)
+
+
 def _memory_for_turn(*, user_id: str, agent: SchemaAgent, query: str,
-                     prompt: str):
+                     prompt: str,
+                     experiment_config: Optional[ExperimentConfig] = None,
+                     policy: Optional[DeepThoughtConfig] = None):
     """Compose the speaker's memory-aware prompt and its trace.
 
     The token capital is estimated from the prompt this call is actually
@@ -332,7 +417,10 @@ def _memory_for_turn(*, user_id: str, agent: SchemaAgent, query: str,
             system_prompt=agent.system_prompt, message=prompt,
             history=None, settings=settings,
             reserve_chars=MEMORY_STATUS_RESERVE_CHARS)
-        return prepare_turn(
+        config = experiment_config or ExperimentConfig()
+        turn_policy = policy or _turn_policy(config, prompt)
+        capital = config.budget(capital)
+        turn = prepare_turn(
             user_id=user_id,
             agent_id=agent.agent_id,
             system_prompt=agent.system_prompt,
@@ -342,6 +430,14 @@ def _memory_for_turn(*, user_id: str, agent: SchemaAgent, query: str,
             allow_tool=False,
             settings=settings,
         )
+        # The protocol is appended after the memory block so the model
+        # re-audits every instruction above, including retrieved records.
+        if turn_policy.enabled:
+            turn = replace(turn, prompt=apply_protocol(
+                turn.prompt,
+                language=resolve_prompt_language(agent.system_prompt),
+                config=turn_policy))
+        return turn
     except Exception as exc:  # noqa: BLE001 — memory must not fail a run
         logger.warning("[rag] gate failed for %s: %s", agent.agent_id, exc)
         settings = RagSettings()
@@ -361,10 +457,19 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
                    schema: str = "", max_chars: Optional[int] = None,
                    run_id: str, control: ExperimentControl,
                    active: Optional[ActiveExperiments] = None,
-                   clock=None) -> Iterator[Dict[str, Any]]:
-    """Yield start/phase/append/turn/final envelopes for one lap."""
+                   clock=None,
+                   experiment_config: Optional[ExperimentConfig] = None,
+                   ) -> Iterator[Dict[str, Any]]:
+    """Yield start/phase/append/turn/final envelopes for one lap.
+
+    Deliberation defaults to ``ExperimentConfig()``: slow System 2 with
+    DeepThought on and a 10,000-token cognitive floor.  The configuration is
+    echoed in ``start`` and in every turn so the saved transcript and the UI
+    can attribute the mode without reading the server environment.
+    """
     active = active if active is not None else ActiveExperiments()
     clock = clock or time.monotonic
+    config = experiment_config or ExperimentConfig()
 
     try:
         plan = prepare_plan(user_id, project_id, scenario, schema, max_chars)
@@ -405,6 +510,34 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
     private_views: Dict[str, str] = {}
     started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     provider_meta = _provider_metadata(user_id)
+
+    # Mirror the lap into the project's conversations log. Each completed
+    # turn flushes the JSON + Obsidian Markdown pair, so an interrupted run
+    # keeps everything committed so far.
+    conversation = None
+    try:
+        from ..telemetry.conversation_store import ConversationLog
+
+        conversation = ConversationLog(
+            user_id=user_id,
+            project_id=project_id,
+            conversation_id=run_id,
+            kind="deliberation",
+            title=f"{plan.scenario.title} · {run_id}",
+            cognitive_mode=config.cognitive_mode,
+            deep_thought_enabled=config.deep_thought,
+            metadata={
+                "scenario": plan.scenario.title,
+                "schema": plan.schema.name,
+                "closed_loop": plan.closed_loop,
+                "experiment_config": config.to_dict(),
+            },
+        )
+    except Exception:  # noqa: BLE001 — transcript logging is not the run
+        logger.debug("could not open the experiment conversations log",
+                     exc_info=True)
+        conversation = None
+
     _persist_experiment("experiment_start", {
         "run_id": run_id,
         "user_id": user_id,
@@ -438,6 +571,7 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
             "closed_loop": plan.closed_loop,
             "provider": provider_meta,
             "started_at": started_at,
+            "experiment_config": config.to_dict(),
         }
         yield {"type": "append", "run_id": run_id,
                "markdown": begin_chunk, "offset": book.start_offset}
@@ -450,14 +584,20 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
             client, model = clients[agent.model]
             prompt = build_consideration_prompt(plan.scenario,
                                                 language=language)
+            # Classify the task the persona is asked to do, not the prompt
+            # scaffolding: a single-axis scenario (Q01–Q08) stays standard,
+            # while a multi-constraint topic/incoming earns deliberative.
+            turn_policy = _turn_policy(config, plan.scenario.topic)
             memory_turn = _memory_for_turn(
                 user_id=user_id, agent=agent,
-                query=plan.scenario.topic, prompt=prompt)
+                query=plan.scenario.topic, prompt=prompt,
+                experiment_config=config, policy=turn_policy)
             result = _complete_guarded(
                 client, model, memory_turn.prompt, prompt,
                 agent.temperature, clock,
                 language=language,
-                seed=getattr(agent, "seed", None))
+                seed=getattr(agent, "seed", None),
+                deepthought=turn_policy)
             if result.ok and result.text:
                 result = replace(result, text=strip_chunk_ids(result.text))
             if not result.ok or not result.text:
@@ -475,10 +615,31 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
                 total_tokens=result.total_tokens,
                 attempts=result.attempts, truncated=False)
             rows.append(metrics)
+            deep_thought = (deepthought_event(
+                turn_policy, result.reasoning,
+                reasoning_tokens=result.reasoning_tokens)
+                if turn_policy.enabled else None)
+            memory_row = dict(memory_turn.trace)
+            if deep_thought:
+                memory_row["deep_thought"] = deep_thought
+            if conversation is not None:
+                try:
+                    conversation.add_turn(
+                        role="consideration", text=result.text,
+                        agent_id=agent.agent_id, label=agent.label,
+                        deep_thought=deep_thought,
+                        rag={"reason": memory_turn.trace.get("reason", ""),
+                             "query": plan.scenario.topic,
+                             "chunk_ids": [
+                                 chunk["chunk_id"] for chunk in
+                                 memory_turn.trace.get("chunks") or []]})
+                except Exception:  # noqa: BLE001 — never fail the lap
+                    logger.debug("consideration transcript save failed",
+                                 exc_info=True)
             offset = book.offset
             chunk = book.consideration(index=index, agent=agent,
                                        text=result.text, metrics=metrics,
-                                       memory=memory_turn.trace)
+                                       memory=memory_row)
             yield {"type": "append", "run_id": run_id,
                    "markdown": chunk, "offset": offset}
             yield {"type": "turn", "run_id": run_id,
@@ -488,7 +649,10 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
                    "chars": len(result.text), "metrics": asdict(metrics),
                    "provider": provider_meta,
                    "rag": memory_turn.trace,
-                   "memory": [memory_turn.trace]}
+                   "memory": [memory_turn.trace],
+                   "experiment_config": config.to_dict(),
+                   **({"deep_thought": deep_thought}
+                      if deep_thought else {})}
 
         _raise_if_cancelled(control)
         yield {"type": "phase", "phase": "statements", "index": 0,
@@ -512,13 +676,16 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
             query = plan.scenario.topic
             if incoming:
                 query = f"{query}\n\n{incoming}"
+            turn_policy = _turn_policy(config, query)
             memory_turn = _memory_for_turn(
-                user_id=user_id, agent=speaker, query=query, prompt=prompt)
+                user_id=user_id, agent=speaker, query=query, prompt=prompt,
+                experiment_config=config, policy=turn_policy)
             result = _complete_guarded(
                 client, model, memory_turn.prompt, prompt,
                 speaker.temperature, clock,
                 language=language,
-                seed=getattr(speaker, "seed", None))
+                seed=getattr(speaker, "seed", None),
+                deepthought=turn_policy)
             if not result.ok or not result.text:
                 raise ExperimentError(
                     f"statement call for {speaker.label} failed: "
@@ -555,10 +722,33 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
                 total_tokens=result.total_tokens,
                 attempts=attempts, truncated=truncated)
             rows.append(metrics)
+            deep_thought = (deepthought_event(
+                turn_policy, result.reasoning,
+                reasoning_tokens=result.reasoning_tokens)
+                if turn_policy.enabled else None)
+            memory_row = dict(memory_turn.trace)
+            if deep_thought:
+                memory_row["deep_thought"] = deep_thought
+            if conversation is not None:
+                try:
+                    conversation.add_turn(
+                        role="assistant", text=text,
+                        agent_id=speaker.agent_id, label=speaker.label,
+                        deep_thought=deep_thought,
+                        rag={"reason": memory_turn.trace.get("reason", ""),
+                             "query": memory_turn.trace.get("query", ""),
+                             "effective_query": memory_turn.trace.get(
+                                 "effective_query", ""),
+                             "chunk_ids": [
+                                 chunk["chunk_id"] for chunk in
+                                 memory_turn.trace.get("chunks") or []]})
+                except Exception:  # noqa: BLE001 — never fail the lap
+                    logger.debug("statement transcript save failed",
+                                 exc_info=True)
             offset = book.offset
             chunk = book.statement(turn=turn, text=text, metrics=metrics,
                                    attempts=attempts,
-                                   memory=memory_turn.trace)
+                                   memory=memory_row)
             yield {"type": "append", "run_id": run_id,
                    "markdown": chunk, "offset": offset}
             yield {"type": "turn", "run_id": run_id,
@@ -568,7 +758,10 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
                    "text": text, "chars": len(text),
                    "metrics": asdict(metrics), "provider": provider_meta,
                    "rag": memory_turn.trace,
-                   "memory": [memory_turn.trace]}
+                   "memory": [memory_turn.trace],
+                   "experiment_config": config.to_dict(),
+                   **({"deep_thought": deep_thought}
+                      if deep_thought else {})}
             incoming = text
             turns_completed += 1
 
@@ -577,6 +770,14 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
         yield {"type": "append", "run_id": run_id,
                "markdown": chunk, "offset": offset}
         metrics = _aggregate(rows)
+        conversation_files: Dict[str, str] = {}
+        if conversation is not None:
+            try:
+                conversation.metadata["status"] = STATUS_COMPLETE
+                conversation.metadata["turns_completed"] = turns_completed
+                conversation_files = conversation.save()
+            except Exception:  # noqa: BLE001 — transcript is not the run
+                logger.debug("final transcript save failed", exc_info=True)
         _persist_experiment("experiment_complete", {
             "run_id": run_id,
             "user_id": user_id,
@@ -588,13 +789,17 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
             "metrics": metrics,
             "provider": provider_meta,
             "warnings": list(plan.warnings),
+            "experiment_config": config.to_dict(),
         })
         yield {"type": "final", "ok": True, "status": STATUS_COMPLETE,
                "run_id": run_id, "log_path": book.relative_path,
                "turns_completed": turns_completed,
                "metrics": metrics,
                "provider": provider_meta,
-               "warnings": list(plan.warnings)}
+               "warnings": list(plan.warnings),
+               "experiment_config": config.to_dict(),
+               **({"conversation": conversation_files}
+                  if conversation_files else {})}
 
     except _Cancelled:
         if book is not None:

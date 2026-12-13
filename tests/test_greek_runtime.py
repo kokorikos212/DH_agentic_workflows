@@ -19,6 +19,7 @@ from talos_src.core.agent.language import (  # noqa: E402
     strip_chunk_ids,
 )
 from talos_src.core.agent.persona_prompt_compiler import (  # noqa: E402
+    PARAMETRIC_REPETITION_PENALTY,
     PersonaProfile,
     StyleVector,
     compile_parametric_system_prompt,
@@ -156,7 +157,8 @@ def test_greek_bleed_triggers_one_seeded_retry():
     assert result.text == "Καλημέρα, συνάδελφε."
     assert result.attempts == 2
     assert completions.calls[1]["seed"] == 1
-    assert completions.calls[0]["extra_body"]["repetition_penalty"] == 1.06
+    assert (completions.calls[0]["extra_body"]["repetition_penalty"]
+            == PARAMETRIC_REPETITION_PENALTY)
 
 
 def test_generated_text_sanitizer_removes_stored_record_ids():

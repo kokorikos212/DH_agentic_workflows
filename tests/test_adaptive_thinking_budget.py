@@ -291,3 +291,24 @@ def test_the_stream_watchdog_answers_after_the_ceiling(
     trace = final["deep_thought"]
     assert "Thinking ceiling reached" in trace["reasoning_text"]
     assert trace["actual_reasoning_tokens"] > 1024
+
+
+def test_streamed_reasoning_deltas_keep_word_boundaries(
+        vault, project_root, fake_llm):
+    # Providers emit the private trace one token-ish delta at a time.  The
+    # audit view must join those deltas verbatim; inserting a newline per
+    # delta turned «Kyriakos» into «Kyriak\nos» in saved conversations.
+    fake = fake_llm([_Stream([
+        _delta(reasoning="The user is "),
+        _delta(reasoning="asking about "),
+        _delta(reasoning="universities."),
+        _delta(content="Η θέση είναι σαφής."),
+    ])])
+
+    final = _post(
+        "Ποια είναι η θέση σας για τη χρηματοδότηση των πανεπιστημίων;")[-1]
+
+    assert final["ok"] is True
+    assert final["reply"] == "Η θέση είναι σαφής."
+    assert final["deep_thought"]["reasoning_text"] == (
+        "The user is asking about universities.")

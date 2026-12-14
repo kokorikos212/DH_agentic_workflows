@@ -70,14 +70,15 @@ def test_options_lists_scenarios_and_schemas(env):
         "path": "EXPERIMENTS/Senarios/Harbour.md",
         "max_chars": 600,
     }
-    # The options endpoint also ensures and lists the four topology demos.
+    # The options endpoint also ensures and lists the five topology demos.
     assert {
+        "EXPERIMENTS/Senarios/complete-assembly-floor.md",
         "EXPERIMENTS/Senarios/bureaucratic-briefing-chain.md",
         "EXPERIMENTS/Senarios/cross-party-committee-leak.md",
         "EXPERIMENTS/Senarios/hub-gated-tax-exemption.md",
         "EXPERIMENTS/Senarios/two-bloc-hospital-grant.md",
     } <= set(scenarios)
-    assert len(data["topologies"]) == 4
+    assert len(data["topologies"]) == 5
     assert data["schemas"][0]["path"] == "EXPERIMENTS/Schemas/triad.canvas"
 
 

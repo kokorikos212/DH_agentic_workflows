@@ -22,6 +22,7 @@ import pandas as pd
 import yaml
 
 from ..agent.identity import AgentIdError, validate_agent_id
+from ..agent.persona_prompt_compiler import parse_style_vector
 from ..apopsis_bridge import compile_apopsis_bundle
 from ..apopsis_bridge.client import (
     ApopsisClientError,
@@ -43,6 +44,11 @@ from ..deliberation.types import (
 )
 from ..discourse_graph.sparql import PRESET_QUERIES, execute_query
 from ..rag.vector_store import reset_stores
+from .quality import (
+    compute_dqi_components,
+    deliberative_quality_score,
+    style_diversity_from_vectors,
+)
 
 logger = logging.getLogger("talos.core.experiment.campaign")
 
@@ -52,6 +58,13 @@ SUMMARY_COLUMNS = (
     "memory_enabled", "model", "temperature", "scheme", "roster",
     "repetition",
     "dqi_mean", "dqi_max", "jc_mean", "jc_grounded", "jc_claims",
+    "dqi_inclusivity", "dqi_justification", "dqi_respect",
+    "dqi_constructive_politics", "dqi_composite",
+    "canary_survival_rate",
+    "q_structure", "q_style", "q_cognitive", "q_procedural",
+    "q_interaction_structure_procedural",
+    "q_interaction_cognitive_procedural",
+    "deliberative_quality_score",
     "reciprocity", "cross_speaker_interactions", "floor_time_total_s",
     "floor_time_speakers", "hub_degree_max", "hub_concepts",
     "node_divergence_pairs",
@@ -621,6 +634,109 @@ def _evidence_counts(manifest: Mapping[str, Any]) -> Dict[str, int]:
     }
 
 
+def _personal_entries(
+    run_dir: Path, manifest: Mapping[str, Any],
+) -> List[Any]:
+    """Every parsed personal-log entry in a completed run."""
+    entries: List[Any] = []
+    roster = manifest.get("roster") or {}
+    for row in roster.get("agents") or ():
+        if not isinstance(row, Mapping):
+            continue
+        log_path = row.get("log_path")
+        if not isinstance(log_path, str) or not log_path.strip():
+            continue
+        try:
+            view = parse_personal_log(
+                (run_dir / log_path).read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001 — a missing log is not a run failure
+            continue
+        entries.extend(view.entries)
+    return entries
+
+
+def _roster_style_vectors(
+    vault: Path, manifest: Mapping[str, Any],
+) -> Dict[str, Dict[str, float]]:
+    """Read each roster member's mined style vector from its note."""
+    vectors: Dict[str, Dict[str, float]] = {}
+    for row in (manifest.get("roster") or {}).get("agents") or ():
+        if not isinstance(row, Mapping):
+            continue
+        agent_id = str(row.get("agent_id") or "")
+        note_path = row.get("note_path")
+        if not agent_id or not isinstance(note_path, str):
+            continue
+        try:
+            note = frontmatter.load(vault / note_path)
+            vector = parse_style_vector(note.metadata.get("style_vector"))
+        except Exception:  # noqa: BLE001 — an unmined note is not a failure
+            continue
+        if vector is not None:
+            vectors[agent_id] = vector.model_dump()
+    return vectors
+
+
+def _dqi_values(
+    run_dir: Path, manifest: Mapping[str, Any],
+    *, style_vectors: Optional[Mapping[str, Mapping[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """DQI-4 and Q(M) for one deliberation cell."""
+    roster = manifest.get("roster") or {}
+    participants = [str(value) for value in roster.get("participants") or ()]
+    evidence = (manifest.get("evidence") or {}).get("turns") or ()
+    scheme = (manifest.get("scheme") or {}).get("turns") or ()
+    scheme_by_index = {
+        int(item.get("index") or 0): item
+        for item in scheme if isinstance(item, Mapping)}
+    turns: List[Dict[str, Any]] = []
+    for item in evidence:
+        if not isinstance(item, Mapping):
+            continue
+        index = int(item.get("turn") or 0)
+        row = scheme_by_index.get(index) or {}
+        turns.append({
+            "speaker": item.get("agent_id") or row.get("speaker"),
+            "turn_index": index,
+            "evidence_ids": list(item.get("evidence_ids") or ()),
+            "relation": str(row.get("ontology_hint") or ""),
+            "target": row.get("target_concept"),
+        })
+    components = compute_dqi_components(
+        turns=turns, participants=participants,
+        personal_entries=_personal_entries(run_dir, manifest))
+    n = max(len(participants), 2)
+    quality = deliberative_quality_score(
+        graph_metrics={
+            "num_nodes": n,
+            "average_degree": n - 1,
+            "min_degree": n - 1,
+            "max_degree": n - 1,
+            "connected": True,
+        },
+        style_diversity=style_diversity_from_vectors(
+            style_vectors or {}),
+        cognitive_budget_mean=10_000.0,
+        procedural_metrics=components.to_dict())
+    return {
+        "dqi_inclusivity": components.inclusivity,
+        "dqi_justification": components.justification,
+        "dqi_respect": components.respect,
+        "dqi_constructive_politics": components.constructive_politics,
+        "dqi_composite": components.composite,
+        "canary_survival_rate": None,
+        "q_structure": quality.structure,
+        "q_style": quality.style,
+        "q_cognitive": quality.cognitive,
+        "q_procedural": quality.procedural,
+        "q_interaction_structure_procedural":
+            quality.structure_procedural_interaction,
+        "q_interaction_cognitive_procedural":
+            quality.cognitive_procedural_interaction,
+        "deliberative_quality_score": quality.score,
+    }
+
+
 def _stance_counts(
     run_dir: Path, manifest: Mapping[str, Any],
 ) -> Dict[str, int]:
@@ -702,11 +818,14 @@ def _summary_row(
     *, factors: Mapping[str, Any], roster: Sequence[str], scheme_path: str,
     run_dir: Path, manifest: Mapping[str, Any],
     metrics_path: Path, apopsis_path: Path,
+    style_vectors: Optional[Mapping[str, Mapping[str, Any]]] = None,
 ) -> Dict[str, Any]:
     row = _row_for(factors, roster, scheme_path)
     row.update(_metric_values(metrics_path))
     row.update(_evidence_counts(manifest))
     row.update(_stance_counts(run_dir, manifest))
+    row.update(_dqi_values(
+        run_dir, manifest, style_vectors=style_vectors))
     row["run_id"] = str(manifest.get("run_id") or "")
     row["status"] = "completed"
     row["run_dir"] = str(run_dir)
@@ -796,7 +915,8 @@ def _run_cell(
     row = _summary_row(
         factors=factors, roster=roster, scheme_path=scheme_path,
         run_dir=run_dir, manifest=manifest,
-        metrics_path=metrics_path, apopsis_path=apopsis_path)
+        metrics_path=metrics_path, apopsis_path=apopsis_path,
+        style_vectors=_roster_style_vectors(vault, manifest))
     row.update(apopsis_values)
     return row
 

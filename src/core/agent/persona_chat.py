@@ -797,7 +797,7 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
                         if (policy.enabled and policy.thinking_budget > 0
                                 and not "".join(parts).strip()
                                 and estimate_reasoning_tokens(
-                                    "\n".join(reasoning_parts)
+                                    "".join(reasoning_parts)
                                     + think_filter.reasoning
                                 ) >= policy.thinking_budget):
                             # The private trace hit its ceiling before any
@@ -1074,7 +1074,11 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
             parts.append(tail)
         reasoning_text = "\n\n".join(
             part for part in (
-                "\n".join(reasoning_parts).strip(),
+                # Providers stream the private trace in tiny token deltas;
+                # joining those deltas with a newline broke words apart in
+                # the audit view ("Kyriak\nos").  Only distinct channels
+                # (field trace vs inline <think> trace) get a blank line.
+                "".join(reasoning_parts).strip(),
                 think_filter.reasoning.strip(),
             ) if part)
 
@@ -1213,7 +1217,7 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
                 parts = retry_parts
                 reasoning_text = combine_reasoning(
                     reasoning_text,
-                    "\n".join(retry_reasoning + [retry_filter.reasoning]))
+                    "".join(retry_reasoning + [retry_filter.reasoning]))
 
         deep_thought = (deepthought_event(policy, reasoning_text)
                         if use_deep else None)

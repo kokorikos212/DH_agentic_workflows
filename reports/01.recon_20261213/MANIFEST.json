@@ -1,0 +1,70 @@
+{
+  "bundle": "talos-recon-20261213",
+  "generated_at": "2026-12-13T14:30:32.014638+00:00",
+  "source": {
+    "host": "panos-OptiPlex-7080",
+    "address": "139.91.183.157",
+    "repository": "/home/panos/Desktop/Talos/DH_agentic_workflows",
+    "branch": "feat/experiment-workflow-and-studio-updates",
+    "head": "de6841dd9c030dc159243a2fde28579f048059bc"
+  },
+  "test_summary": "2530 passed, 13 skipped, 0 failed in 359.24s (2543 collected)",
+  "files": [
+    {
+      "path": "DOWNLOAD.txt",
+      "bytes": 597,
+      "sha256": "13241fd62305c1994e02f19134c84c487742dbf0001678af0acd4cd440abf8fc"
+    },
+    {
+      "path": "EVIDENCE_INDEX.md",
+      "bytes": 8542,
+      "sha256": "904f28e4656c1bb04343c0e5a0df4f53252b6d6326376a8dbed39710058ebadb"
+    },
+    {
+      "path": "READINESS_MATRIX.md",
+      "bytes": 8776,
+      "sha256": "d7ff5a5b4c4201d089119bd8c73a85a9d052a4f60690b2f74522a743d8b3f54b"
+    },
+    {
+      "path": "RECON_COMMANDS.md",
+      "bytes": 2606,
+      "sha256": "6f9be18646e5561bcc073296ef89f17b162649c85234c2d782c984b80544ddab"
+    },
+    {
+      "path": "RUNTIME_AND_DATA.md",
+      "bytes": 3906,
+      "sha256": "20e50bd45603ab3af9a4d353555cc754ad56fb507600f848fd3ae42ad721d30f"
+    },
+    {
+      "path": "SUMMARY.md",
+      "bytes": 2215,
+      "sha256": "d34f8d8b7d785442a0ca0a3ffbd7934e1161c0816b70b3f3a0f98c20707991de"
+    },
+    {
+      "path": "TEST_RESULTS.txt",
+      "bytes": 1566,
+      "sha256": "31b5df2462e7c76c0fc2fddda91805f54f725c08d8cb2c4fd6647786bafaae98"
+    },
+    {
+      "path": "data_inventory.json",
+      "bytes": 6449,
+      "sha256": "ffae64b901a496a42f62ab49fbd7b6c3659aa43253bc23bab32ce399238ec8b1"
+    },
+    {
+      "path": "pytest_full.log",
+      "bytes": 6115,
+      "sha256": "48b69191573cdbe0644d9a6e12b6b7a49794239104bc42d41153834448011f64"
+    },
+    {
+      "path": "runtime_state.json",
+      "bytes": 3045,
+      "sha256": "0a2484018d2f9cebf3b4a20c14d17c591a4d922888cd874bb97e0b10336cbd9b"
+    }
+  ],
+  "total_bytes": 43817,
+  "notes": [
+    "No source files were modified.",
+    "No .env, credentials, API keys, or private data stores are included.",
+    "Qdrant stores were not opened; locks were probed with non-blocking flock."
+  ]
+}

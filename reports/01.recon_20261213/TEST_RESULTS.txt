@@ -1,0 +1,46 @@
+Talos platform — test suite health
+Captured: 2026-12-13
+Branch: feat/experiment-workflow-and-studio-updates
+HEAD: de6841dd9c030dc159243a2fde28579f048059bc
+
+Command
+-------
+cd /home/panos/Desktop/Talos/DH_agentic_workflows
+venv/bin/python -m pytest -q
+
+Collection
+----------
+venv/bin/python -m pytest --collect-only -q
+2543 tests collected in 3.57s
+
+Result
+------
+2530 passed, 13 skipped, 9 warnings in 359.24s (0:05:59)
+Exit code: 0
+
+Warnings (9)
+------------
+- Starlette: PendingDeprecationWarning for `python_multipart` import.
+- Starlette TestClient: `anyio.abc.BlockingPortal` deprecation.
+- pytest compat: `_mock_name` not defined in namespace XSD.
+- LlamaIndex Qdrant: payload indexes have no effect in local Qdrant.
+- Matplotlib tight_layout warnings from the cutoff-project PCA visualizer (5).
+
+Environment / isolation
+-----------------------
+- The suite is offline and pins `sentence-transformers/all-MiniLM-L6-v2`
+  (`tests/conftest.py:25`), min score 0.30, top-k 4, prompt language auto,
+  stanza disabled.
+- User data and logs are redirected to a pytest temp directory
+  (`tests/conftest.py:60-90`).
+- Tests use temporary vector stores; the running studios' embedded Qdrant
+  stores were not opened by the suite.
+- Production bge-m3 / bge-reranker-v2-m3 behavior is covered by recorded live
+  smoke reports, not by this default suite:
+    reports/GREEK_RUNTIME_SMOKE.md
+    reports/GREEK_TURN_BENCHMARK.md
+
+Full output
+-----------
+See `pytest_full.log` in this bundle. The log records dots/progress, the
+warnings summary, the final result, and EXIT=0.

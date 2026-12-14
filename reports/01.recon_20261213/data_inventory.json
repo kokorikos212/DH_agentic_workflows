@@ -1,0 +1,199 @@
+{
+  "generated_at": "2026-12-13T14:30:05.820729+00:00",
+  "greek_corpus": {
+    "path": "data/parliament_corpus",
+    "bytes": 24758962858,
+    "files": 17072,
+    "sessions": 2525,
+    "turns": 747056,
+    "authors": 1761,
+    "roster": 1594,
+    "roster_full": 859
+  },
+  "temporal_cutoff": {
+    "path": "data/temporal_cutoff_20230509",
+    "bytes": 2345448471,
+    "audit": {
+      "cutoff_date": "2023-05-10",
+      "generated_at": "2026-11-29T13:45:49Z",
+      "store_root": "/home/panos/Desktop/Talos/DH_agentic_workflows/data/temporal_cutoff_20230509",
+      "agents": {
+        "kyriakos_mitsotakis_agent": {
+          "agent_id": "kyriakos_mitsotakis_agent",
+          "store": "/home/panos/Desktop/Talos/DH_agentic_workflows/data/temporal_cutoff_20230509/data/users/Panos/agents/kyriakos_mitsotakis_agent/rag/qdrant/collection/persona_memory/storage.sqlite",
+          "total_points": 6727,
+          "kept_points": 6727,
+          "post_cutoff_points": 0,
+          "undated_points": 0,
+          "foreign_agent_points": 0,
+          "first_kept_date": "2013-01-10",
+          "last_kept_date": "2023-02-22",
+          "stances": {
+            "speech": 6727
+          },
+          "sources": {
+            "hellenic-parliament-plenary": 6727
+          },
+          "passes": true
+        },
+        "alexis_tsipras_agent": {
+          "agent_id": "alexis_tsipras_agent",
+          "store": "/home/panos/Desktop/Talos/DH_agentic_workflows/data/temporal_cutoff_20230509/data/users/Panos/agents/alexis_tsipras_agent/rag/qdrant/collection/persona_memory/storage.sqlite",
+          "total_points": 7855,
+          "kept_points": 7855,
+          "post_cutoff_points": 0,
+          "undated_points": 0,
+          "foreign_agent_points": 0,
+          "first_kept_date": "2015-02-10",
+          "last_kept_date": "2023-04-11",
+          "stances": {
+            "speech": 7855
+          },
+          "sources": {
+            "hellenic-parliament-plenary": 7855
+          },
+          "passes": true
+        },
+        "nikos_androulakis_agent": {
+          "agent_id": "nikos_androulakis_agent",
+          "store": "/home/panos/Desktop/Talos/DH_agentic_workflows/data/temporal_cutoff_20230509/data/users/Panos/agents/nikos_androulakis_agent/rag/qdrant/collection/persona_memory/storage.sqlite",
+          "total_points": 521,
+          "kept_points": 521,
+          "post_cutoff_points": 0,
+          "undated_points": 0,
+          "foreign_agent_points": 0,
+          "first_kept_date": "2014-10-22",
+          "last_kept_date": "2023-03-30",
+          "stances": {
+            "speech": 146,
+            "vote_explanation": 375
+          },
+          "sources": {
+            "europarl-cre": 521
+          },
+          "passes": true
+        },
+        "dimitrios_koutsoumpas_agent": {
+          "agent_id": "dimitrios_koutsoumpas_agent",
+          "store": "/home/panos/Desktop/Talos/DH_agentic_workflows/data/temporal_cutoff_20230509/data/users/Panos/agents/dimitrios_koutsoumpas_agent/rag/qdrant/collection/persona_memory/storage.sqlite",
+          "total_points": 4307,
+          "kept_points": 4307,
+          "post_cutoff_points": 0,
+          "undated_points": 0,
+          "foreign_agent_points": 0,
+          "first_kept_date": "2015-02-09",
+          "last_kept_date": "2023-04-11",
+          "stances": {
+            "speech": 4307
+          },
+          "sources": {
+            "hellenic-parliament-plenary": 4307
+          },
+          "passes": true
+        },
+        "kyriakos_velopoulos_agent": {
+          "agent_id": "kyriakos_velopoulos_agent",
+          "store": "/home/panos/Desktop/Talos/DH_agentic_workflows/data/temporal_cutoff_20230509/data/users/Panos/agents/kyriakos_velopoulos_agent/rag/qdrant/collection/persona_memory/storage.sqlite",
+          "total_points": 7402,
+          "kept_points": 7402,
+          "post_cutoff_points": 0,
+          "undated_points": 0,
+          "foreign_agent_points": 0,
+          "first_kept_date": "2019-07-20",
+          "last_kept_date": "2023-04-06",
+          "stances": {
+            "speech": 7402
+          },
+          "sources": {
+            "hellenic-parliament-plenary": 7402
+          },
+          "passes": true
+        },
+        "gianis_varoufakis_agent": {
+          "agent_id": "gianis_varoufakis_agent",
+          "store": "/home/panos/Desktop/Talos/DH_agentic_workflows/data/temporal_cutoff_20230509/data/users/Panos/agents/gianis_varoufakis_agent/rag/qdrant/collection/persona_memory/storage.sqlite",
+          "total_points": 3401,
+          "kept_points": 3401,
+          "post_cutoff_points": 0,
+          "undated_points": 0,
+          "foreign_agent_points": 0,
+          "first_kept_date": "2015-02-09",
+          "last_kept_date": "2023-04-11",
+          "stances": {
+            "speech": 3401
+          },
+          "sources": {
+            "hellenic-parliament-plenary": 3401
+          },
+          "passes": true
+        }
+      },
+      "passes": true
+    },
+    "totals": {
+      "agents": 6,
+      "total_kept_points": 30213,
+      "post_cutoff_points": 0,
+      "undated_points": 0,
+      "foreign_agent_points": 0,
+      "passes": true
+    }
+  },
+  "validation": {
+    "path": "data/validation",
+    "bytes": 111110556,
+    "split_records": 6544,
+    "split_ratio": 0.2
+  },
+  "live_persona_stores": {
+    "nonempty_stores": 134,
+    "total_points": 255288,
+    "top_10": [
+      {
+        "agent_id": "kyriakos_velopoulos_agent",
+        "points": 13300
+      },
+      {
+        "agent_id": "zoe_konstantopoulou_agent",
+        "points": 12566
+      },
+      {
+        "agent_id": "spyridon_adonis_georgiadis_agent",
+        "points": 11014
+      },
+      {
+        "agent_id": "sokratis_famellos_agent",
+        "points": 9996
+      },
+      {
+        "agent_id": "nikolaos_karathanasopoulos_agent",
+        "points": 9360
+      },
+      {
+        "agent_id": "kyriakos_mitsotakis_agent",
+        "points": 8700
+      },
+      {
+        "agent_id": "vasileios_kengeroglou_agent",
+        "points": 8394
+      },
+      {
+        "agent_id": "baseline_alexis_tsipras_agent",
+        "points": 7855
+      },
+      {
+        "agent_id": "alexis_tsipras_agent",
+        "points": 7855
+      },
+      {
+        "agent_id": "andreas_loverdos_agent",
+        "points": 7573
+      }
+    ]
+  },
+  "eu_pilot": {
+    "androulakis_records": 501,
+    "androulakis_points": 521,
+    "raw_dir": "data/projects/gender_immigration_shared/raw/europarl"
+  }
+}

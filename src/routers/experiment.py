@@ -45,6 +45,7 @@ from ..core.experiment.network_live import (
     memory_ready_agent_ids,
     run_live_network,
 )
+from ..core.experiment.attitude import LikertAxis
 from ..core.experiment.config import ExperimentConfig
 from ..core.experiment.overview import write_overview
 from ..core.experiment.runner import (
@@ -83,7 +84,7 @@ _NO_STORE = {"Cache-Control": "no-store"}
 _REQUEST_FIELDS = frozenset({
     "user_id", "project_id", "scenario", "schema", "max_chars",
     "deep_thought", "reasoning_depth", "thinking_tier",
-    "allow_system1_fatigue"})
+    "allow_system1_fatigue", "measure_attitudes", "attitude_axes"})
 _SCENARIO_FIELDS = frozenset({
     "user_id", "project_id", "topic", "schema", "cast", "max_chars"})
 _BIND_FIELDS = frozenset({"user_id", "project_id", "agent_id", "schema"})
@@ -91,12 +92,14 @@ _NETWORK_FIELDS = frozenset({
     "user_id", "project_id", "topology", "num_agents", "seed", "rounds",
     "send_prob", "spy_degree", "seed_passage", "canary_phrase",
     "experiment_id", "k", "rewire_prob", "m_edges", "num_clusters",
-    "intra_cluster_prob", "inter_cluster_prob",
+    "intra_cluster_prob", "inter_cluster_prob", "antipodal_seeding",
+    "source_seed_ids", "target_seed_ids", "target_seed_passage",
 })
 _NETWORK_LIVE_FIELDS = _NETWORK_FIELDS | {
     "scheme", "max_chars", "max_output_tokens", "apopsis_live",
     "memory_enabled", "temperature", "deep_thought", "reasoning_depth",
-    "thinking_tier", "allow_system1_fatigue",
+    "thinking_tier", "allow_system1_fatigue", "measure_attitudes",
+    "attitude_axes",
 }
 _NETWORK_STREAM_END = object()
 _NETWORK_LIVE_MAX_CHARS = 2000
@@ -180,6 +183,19 @@ def _parse_request(payload: Any) -> Tuple[Dict[str, Any], str]:
     deep_thought = payload.get("deep_thought")
     if deep_thought is not None and not isinstance(deep_thought, bool):
         return {}, "deep_thought must be a boolean"
+    measure_attitudes = payload.get("measure_attitudes", False)
+    if not isinstance(measure_attitudes, bool):
+        return {}, "measure_attitudes must be a boolean"
+    attitude_axes = None
+    raw_axes = payload.get("attitude_axes")
+    if raw_axes is not None:
+        if not isinstance(raw_axes, list):
+            return {}, "attitude_axes must be a list"
+        try:
+            attitude_axes = [LikertAxis.model_validate(item)
+                             for item in raw_axes]
+        except (TypeError, ValueError) as exc:
+            return {}, f"attitude_axes is unusable: {exc}"
     return {
         "user_id": user_id,
         "project_id": project_id,
@@ -193,6 +209,8 @@ def _parse_request(payload: Any) -> Tuple[Dict[str, Any], str]:
             payload.get("thinking_tier") or "").strip() or None,
         "allow_system1_fatigue": bool(
             payload.get("allow_system1_fatigue", False)),
+        "measure_attitudes": measure_attitudes,
+        "attitude_axes": attitude_axes,
     }, ""
 
 
@@ -256,6 +274,21 @@ def _number_field(payload: Dict[str, Any], key: str, default: Any,
         raise NetworkExperimentError(f"{key} must be a number") from exc
 
 
+def _string_list_field(payload: Dict[str, Any], key: str) -> Tuple[str, ...]:
+    raw = payload.get(key)
+    if raw in (None, ""):
+        return ()
+    if isinstance(raw, str):
+        raw = [part.strip() for part in raw.split(",") if part.strip()]
+    if not isinstance(raw, (list, tuple)):
+        raise NetworkExperimentError(f"{key} must be a list of agent ids")
+    values = tuple(str(value).strip() for value in raw
+                   if str(value).strip())
+    if len(set(values)) != len(values):
+        raise NetworkExperimentError(f"{key} must be unique")
+    return values
+
+
 @router.post("/api/discourse/experiments/network")
 async def api_create_network_experiment(request: Request):
     """Build and write one topology run from the setup form.
@@ -310,6 +343,14 @@ async def api_create_network_experiment(request: Request):
         inter_cluster_prob = _number_field(
             payload, "inter_cluster_prob",
             demo_params.get("inter_cluster_prob", 0.05))
+        antipodal_seeding = payload.get("antipodal_seeding", False)
+        if not isinstance(antipodal_seeding, bool):
+            raise NetworkExperimentError(
+                "antipodal_seeding must be a boolean")
+        source_seed_ids = _string_list_field(payload, "source_seed_ids")
+        target_seed_ids = _string_list_field(payload, "target_seed_ids")
+        target_seed_passage = str(
+            payload.get("target_seed_passage") or "").strip()
         seed_passage = str(
             payload.get("seed_passage") or demo["seed_passage"]).strip()
         canary_phrase = str(
@@ -349,6 +390,10 @@ async def api_create_network_experiment(request: Request):
             library_dir=agent_library_dir(user_id),
             project_root=Path(dh_config.project_root),
             eligible_agent_ids=memory_ready_agent_ids(user_id),
+            antipodal_seeding=antipodal_seeding,
+            source_seed_ids=source_seed_ids,
+            target_seed_ids=target_seed_ids,
+            target_seed_passage=target_seed_passage,
         )
     except (NetworkExperimentError, FileExistsError, OSError,
             ValueError) as exc:
@@ -419,6 +464,14 @@ def _live_network_request(
         inter_cluster_prob = _number_field(
             payload, "inter_cluster_prob",
             demo_params.get("inter_cluster_prob", 0.05))
+        antipodal_seeding = payload.get("antipodal_seeding", False)
+        if not isinstance(antipodal_seeding, bool):
+            raise NetworkExperimentError(
+                "antipodal_seeding must be a boolean")
+        source_seed_ids = _string_list_field(payload, "source_seed_ids")
+        target_seed_ids = _string_list_field(payload, "target_seed_ids")
+        target_seed_passage = str(
+            payload.get("target_seed_passage") or "").strip()
         seed_passage = str(
             payload.get("seed_passage") or demo["seed_passage"]).strip()
         canary_phrase = str(
@@ -501,6 +554,22 @@ def _live_network_request(
         if not isinstance(allow_system1_fatigue, bool):
             raise NetworkExperimentError(
                 "allow_system1_fatigue must be a boolean")
+        measure_attitudes = payload.get("measure_attitudes", False)
+        if not isinstance(measure_attitudes, bool):
+            raise NetworkExperimentError(
+                "measure_attitudes must be a boolean")
+        attitude_axes = None
+        raw_axes = payload.get("attitude_axes")
+        if raw_axes is not None:
+            if not isinstance(raw_axes, list):
+                raise NetworkExperimentError(
+                    "attitude_axes must be a list")
+            try:
+                attitude_axes = [LikertAxis.model_validate(item)
+                                 for item in raw_axes]
+            except (TypeError, ValueError) as exc:
+                raise NetworkExperimentError(
+                    f"attitude_axes is unusable: {exc}") from exc
         params = GraphTopologyParams(
             topology=topology,
             seed=seed,
@@ -526,6 +595,10 @@ def _live_network_request(
         "spy_degree": spy_degree,
         "seed_passage": seed_passage,
         "canary_phrase": canary_phrase,
+        "antipodal_seeding": antipodal_seeding,
+        "source_seed_ids": source_seed_ids,
+        "target_seed_ids": target_seed_ids,
+        "target_seed_passage": target_seed_passage,
         "experiment_id": experiment_id,
         "params": params,
         "scheme": scheme,
@@ -539,6 +612,8 @@ def _live_network_request(
             payload.get("reasoning_depth") or "").strip() or None,
         "thinking_tier": thinking_tier,
         "allow_system1_fatigue": allow_system1_fatigue,
+        "measure_attitudes": measure_attitudes,
+        "attitude_axes": attitude_axes,
     }, None
 
 
@@ -580,6 +655,10 @@ async def api_run_live_network(request: Request):
             project_root=Path(dh_config.project_root),
             live_passages=True,
             eligible_agent_ids=memory_ready_agent_ids(fields["user_id"]),
+            antipodal_seeding=fields["antipodal_seeding"],
+            source_seed_ids=fields["source_seed_ids"],
+            target_seed_ids=fields["target_seed_ids"],
+            target_seed_passage=fields["target_seed_passage"],
         )
         scheme, scheme_path = ensure_network_scheme(
             fields["vault"], fields["scheme"])
@@ -615,7 +694,11 @@ async def api_run_live_network(request: Request):
                           reasoning_depth=fields.get("reasoning_depth"),
                           thinking_tier=fields.get("thinking_tier"),
                           allow_system1_fatigue=fields.get(
-                              "allow_system1_fatigue", False)).to_dict()},
+                              "allow_system1_fatigue", False),
+                          measure_attitudes=fields.get(
+                              "measure_attitudes", False),
+                          attitude_axes=fields.get(
+                              "attitude_axes")).to_dict()},
         )
     except Exception:  # noqa: BLE001 — transcript logging is not the run
         conversation = None
@@ -668,7 +751,10 @@ async def api_run_live_network(request: Request):
                     reasoning_depth=fields.get("reasoning_depth"),
                     thinking_tier=fields.get("thinking_tier"),
                     allow_system1_fatigue=fields.get(
-                        "allow_system1_fatigue", False)),
+                        "allow_system1_fatigue", False),
+                    measure_attitudes=fields.get(
+                        "measure_attitudes", False),
+                    attitude_axes=fields.get("attitude_axes")),
             )
         except Exception as exc:  # noqa: BLE001 — always answer the stream
             final = {
@@ -997,7 +1083,9 @@ async def api_run_experiment(request: Request):
         deep_thought=fields.get("deep_thought"),
         reasoning_depth=fields.get("reasoning_depth"),
         thinking_tier=fields.get("thinking_tier"),
-        allow_system1_fatigue=fields.get("allow_system1_fatigue", False))
+        allow_system1_fatigue=fields.get("allow_system1_fatigue", False),
+        measure_attitudes=fields.get("measure_attitudes", False),
+        attitude_axes=fields.get("attitude_axes"))
 
     def generate() -> Iterator[str]:
         try:

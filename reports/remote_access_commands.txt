@@ -1,0 +1,171 @@
+REMOTE ACCESS COMMANDS
+======================
+Host:      panos-OptiPlex-7080
+User:      panos
+Address:   139.91.183.157   (DHCP; re-check with: hostname -I)
+SSH port:  22
+SSH state: active and enabled; listening on 0.0.0.0:22
+Firewall:  no active ufw rules reported
+Keys:      ~/.ssh/authorized_keys exists but is empty (password login is the
+           current path; key login is not set up yet)
+
+The address above is also the public address returned by ifconfig.me, so this
+host is directly reachable if the upstream network allows port 22.
+
+====================================================================
+1. BASIC SSH LOGIN
+====================================================================
+
+Run on the computer you are connecting FROM:
+
+    ssh panos@139.91.183.157
+
+Or explicitly with the port:
+
+    ssh -p 22 panos@139.91.183.157
+
+The first connection asks you to confirm the host fingerprint. Enter the
+normal password for the local Panos account when prompted.
+
+Connection test:
+
+    nc -vz 139.91.183.157 22
+
+Verbose diagnosis:
+
+    ssh -vvv panos@139.91.183.157
+
+====================================================================
+2. RECOMMENDED: SSH KEY LOGIN
+====================================================================
+
+Run these on the computer you are connecting FROM. Use the normal Panos
+password once for ssh-copy-id; after that, no password is needed.
+
+    ssh-keygen -t ed25519 -a 100 -f ~/.ssh/id_ed25519
+    ssh-copy-id -i ~/.ssh/id_ed25519.pub panos@139.91.183.157
+    ssh -i ~/.ssh/id_ed25519 panos@139.91.183.157
+
+If ssh-copy-id is unavailable:
+
+    cat ~/.ssh/id_ed25519.pub | ssh panos@139.91.183.157 \
+      'mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys'
+
+On this machine, check that the key arrived:
+
+    wc -l ~/.ssh/authorized_keys
+    ls -ld ~/.ssh ~/.ssh/authorized_keys
+
+====================================================================
+3. ACCESS THE WEB FRONTEND SECURELY (SSH TUNNEL)
+====================================================================
+
+The frontend is already listening on this host:
+
+    http://127.0.0.1:7860   live Studio (currently Granite)
+    http://127.0.0.1:7861   isolated bge-m3 trial (Pafilis + Kaklamanis)
+
+Recommended: keep the web ports off the public network and forward them
+through SSH. Run this on the computer you are connecting FROM and leave the
+terminal open:
+
+    ssh -N -L 7860:127.0.0.1:7860 panos@139.91.183.157
+
+Then open in the local browser:
+
+    http://127.0.0.1:7860
+
+For the bge-m3 trial frontend, use a separate tunnel:
+
+    ssh -N -L 7861:127.0.0.1:7861 panos@139.91.183.157
+
+Or forward both frontends in one SSH connection:
+
+    ssh -N -L 7860:127.0.0.1:7860 -L 7861:127.0.0.1:7861 panos@139.91.183.157
+
+Then open:
+
+    http://127.0.0.1:7861
+
+Login: Panos with the normal Panos password.
+Trial project: bge_trial
+Trial cards: Athanasios Pafilis and Nikitas Kaklamanis.
+
+Both tunnels can be opened at once; use different local ports if one is busy:
+
+    ssh -N -L 7861:127.0.0.1:7861 panos@139.91.183.157
+    ssh -N -L 7862:127.0.0.1:7860 panos@139.91.183.157
+
+If the host network already permits direct access, the Studio also binds to
+0.0.0.0, so this may work directly:
+
+    http://139.91.183.157:7860
+    http://139.91.183.157:7861
+
+Direct access is not recommended without a firewall. Prefer the SSH tunnel.
+
+====================================================================
+4. COPY FILES
+====================================================================
+
+From the local machine to this host:
+
+    scp ./local-file.txt panos@139.91.183.157:~/
+    scp -r ./local-folder/ panos@139.91.183.157:~/local-folder/
+
+From this host to the local machine:
+
+    scp panos@139.91.183.157:~/remote-file.txt ./
+
+Mirror a directory:
+
+    rsync -av --progress ./local-folder/ \
+      panos@139.91.183.157:~/local-folder/
+
+====================================================================
+5. KEEP SSH AVAILABLE ON THIS HOST
+====================================================================
+
+Run on this machine if SSH ever stops:
+
+    sudo systemctl status ssh
+    sudo systemctl enable --now ssh
+    sudo ss -ltnp | grep ':22'
+
+Check the effective authentication policy:
+
+    sudo sshd -T | grep -E '^(port|passwordauthentication|kbdinteractiveauthentication|pubkeyauthentication|permitrootlogin)'
+
+If a local firewall is enabled, allow SSH:
+
+    sudo ufw status
+    sudo ufw allow 22/tcp
+
+====================================================================
+6. HARDENING (do this only after key login works)
+====================================================================
+
+Test the key login first, then disable password authentication:
+
+    sudo sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication no/' \
+      /etc/ssh/sshd_config
+    sudo systemctl reload ssh
+
+Keep a second root/sudo session open while testing so you cannot lock
+yourself out. Optional brute-force protection:
+
+    sudo apt install fail2ban
+    sudo systemctl enable --now fail2ban
+
+Do not expose ports 7860 or 7861 directly to the public network if you can
+use SSH tunnels.
+
+====================================================================
+7. QUICK CHECKLIST
+====================================================================
+
+1. From the remote computer: nc -vz 139.91.183.157 22
+2. Log in: ssh panos@139.91.183.157
+3. Install your key: ssh-copy-id -i ~/.ssh/id_ed25519.pub panos@139.91.183.157
+4. Tunnel the frontend: ssh -N -L 7861:127.0.0.1:7861 panos@139.91.183.157
+5. Open http://127.0.0.1:7861, log in as Panos, and select project bge_trial.

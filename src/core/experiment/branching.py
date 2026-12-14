@@ -21,7 +21,7 @@ import math
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from ..agent.deepthought import (
     DeepThoughtConfig,
@@ -44,6 +44,7 @@ from ..rag.vector_store import memory_count_for
 from ..vault.agents import resolve_agent_note
 from .config import ExperimentConfig
 from .config import SYSTEM_1, SYSTEM_2
+from .envelope import build_execution_envelope
 from .logbook import _memory_callout
 from .vault import vault_root
 
@@ -104,6 +105,12 @@ class EnvironmentState:
     agent_b_history: List[DialogueTurn] = field(default_factory=list)
     step: int = 0
     event: str = ""
+    #: The exact pre-deliberation attitude state. It is part of the frozen
+    #: snapshot, so both counterfactual branches compare against one baseline.
+    pre_deliberation_survey: Dict[str, Any] = field(default_factory=dict)
+    value_anchors: Dict[str, List[str]] = field(default_factory=dict)
+    initial_reference_points: Dict[str, float] = field(default_factory=dict)
+    attitude_instrument: Dict[str, Any] = field(default_factory=dict)
 
     def history_for(self, agent_id: str) -> List[DialogueTurn]:
         if agent_id == self.agent_a:
@@ -147,6 +154,7 @@ class TurnRecord:
     completion_tokens: Optional[int] = None
     elapsed_ms: int = 0
     deep_thought: Dict[str, Any] = field(default_factory=dict)
+    execution_envelope: Dict[str, Any] = field(default_factory=dict)
 
 
 def freeze_state(state: EnvironmentState) -> EnvironmentState:
@@ -282,6 +290,23 @@ def run_turn(
     mode_used = config.mode_for(requested=requested_mode)
     deep_thought = (deepthought_event(policy, completion.reasoning)
                     if policy.enabled else {})
+    envelope = build_execution_envelope(
+        agent_id=speaker,
+        turn_index=state.step + 1,
+        phase=branch_id,
+        system_prompt=system_prompt,
+        style_vector=getattr(agent, "style_vector", None),
+        persona_anchor=getattr(agent, "persona_anchor", ""),
+        dialogue_scenario=state.topic,
+        retrieved_chunk_ids=[
+            chunk["chunk_id"] for chunk in trace["chunks"]],
+        model_id=str(getattr(agent, "model", "") or ""),
+        temperature=temperature,
+        cognitive_mode=mode_used,
+        cognitive_budget=capital,
+        rag_context_budget=int(trace.get("token_capital") or 0),
+        thinking_budget_cap=int(policy.thinking_budget),
+    )
 
     _persist_branching("token_capital_transition", {
         "branch_id": branch_id,
@@ -311,7 +336,8 @@ def run_turn(
         prompt_tokens=completion.prompt_tokens,
         completion_tokens=completion.completion_tokens,
         elapsed_ms=elapsed_ms,
-        deep_thought=deep_thought)
+        deep_thought=deep_thought,
+        execution_envelope=envelope.to_dict())
     state.append_turn(speaker, text)
     return record
 
@@ -342,6 +368,10 @@ def _state_digest(state: EnvironmentState) -> str:
         "event": state.event,
         "a": [asdict(turn) for turn in state.agent_a_history],
         "b": [asdict(turn) for turn in state.agent_b_history],
+        "pre_survey": state.pre_deliberation_survey,
+        "value_anchors": state.value_anchors,
+        "initial_reference_points": state.initial_reference_points,
+        "attitude_instrument": state.attitude_instrument,
     }
     encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
@@ -419,6 +449,11 @@ def run_experiment(
         max_context_tokens: int = 2048,
         clock: Callable[[], float] = time.monotonic,
         experiment_config: Optional[ExperimentConfig] = None,
+        pre_deliberation_survey: Optional[Mapping[str, Any]] = None,
+        value_anchors: Optional[Mapping[str, List[str]]] = None,
+        initial_reference_points: Optional[Mapping[str, float]] = None,
+        attitude_instrument: Optional[Mapping[str, Any]] = None,
+        questionnaire_result: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Run baseline, freeze, fork, both branches, and assemble the report."""
     if turns_per_agent < 1 or branch_steps < 1:
@@ -440,7 +475,15 @@ def run_experiment(
     })
 
     state = EnvironmentState(
-        topic=topic, agent_a=agent_a.agent_id, agent_b=agent_b.agent_id)
+        topic=topic, agent_a=agent_a.agent_id, agent_b=agent_b.agent_id,
+        pre_deliberation_survey=dict(pre_deliberation_survey or {}),
+        value_anchors={
+            str(key): [str(item) for item in values]
+            for key, values in (value_anchors or {}).items()},
+        initial_reference_points={
+            str(key): float(value)
+            for key, value in (initial_reference_points or {}).items()},
+        attitude_instrument=dict(attitude_instrument or {}))
 
     baseline: List[TurnRecord] = []
     for index in range(turns_per_agent * 2):
@@ -500,6 +543,11 @@ def run_experiment(
                 if turn.kind == "environment"]
     events_b = [turn.text for turn in branch_b_state.agent_a_history
                 if turn.kind == "environment"]
+    pre_survey_isolated = (
+        branch_a_state.pre_deliberation_survey
+        is not branch_b_state.pre_deliberation_survey
+        and branch_a_state.pre_deliberation_survey
+        is not frozen.pre_deliberation_survey)
     isolation = {
         "frozen_unchanged": _state_digest(frozen) == frozen_digest,
         "distinct_histories": (
@@ -508,12 +556,14 @@ def run_experiment(
             and branch_a_state.agent_b_history
             is not branch_b_state.agent_b_history),
         "shared_turn_objects": len(shared_ids),
+        "pre_survey_isolated": pre_survey_isolated,
         "events_scoped": events_a == [event_a] and events_b == [event_b],
     }
     isolation["isolation_verified"] = all([
         isolation["frozen_unchanged"],
         isolation["distinct_histories"],
         isolation["shared_turn_objects"] == 0,
+        isolation["pre_survey_isolated"],
         isolation["events_scoped"],
     ])
 
@@ -538,6 +588,13 @@ def run_experiment(
             "event_b": event_b,
             "rag": asdict(settings),
             "experiment_config": config.to_dict(),
+        },
+        "attitude_audit": {
+            "instrument": state.attitude_instrument,
+            "pre_deliberation_survey": state.pre_deliberation_survey,
+            "value_anchors": state.value_anchors,
+            "initial_reference_points": state.initial_reference_points,
+            "questionnaire_result": dict(questionnaire_result or {}),
         },
         "freeze": {"step": frozen.step,
                    "history_digest": frozen_digest},

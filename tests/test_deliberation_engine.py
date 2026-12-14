@@ -909,6 +909,10 @@ def test_format_retry_time_counts_as_active_ms(tmp_path, monkeypatch):
     assert "not json" in correction
     assert turn["turn"]["reply"] == "Active claim 1."
     assert turn["turn"]["truncated"] is False
+    envelope = turn["turn"]["execution_envelope"]
+    assert envelope["system_prompt"]
+    assert envelope["model_id"]
+    assert envelope["dialogue_scenario"] == "Legitimacy?"
 
 
 # ── failure, retry, stop and context paths (§9.7–§9.8) ──────────────────────

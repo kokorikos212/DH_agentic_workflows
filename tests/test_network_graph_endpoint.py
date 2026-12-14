@@ -151,12 +151,12 @@ def test_topologies_and_options_list_the_demos(project_vault):
     topologies = _get("/api/discourse/experiments/topologies")
     assert topologies["ok"] is True
     assert [row["topology"] for row in topologies["topologies"]] == [
-        "line", "small_world", "scale_free", "modular"]
+        "complete", "line", "small_world", "scale_free", "modular"]
     assert all(row["scenario_path"] for row in topologies["topologies"])
 
     options = _get("/api/discourse/experiments/options")
     assert [row["topology"] for row in options["topologies"]] == [
-        "line", "small_world", "scale_free", "modular"]
+        "complete", "line", "small_world", "scale_free", "modular"]
     scenario_paths = {row["path"] for row in options["scenarios"]}
     assert {row["scenario_path"] for row in options["topologies"]} <= (
         scenario_paths)

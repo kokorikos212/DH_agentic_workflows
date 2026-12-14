@@ -67,6 +67,63 @@ def _write_atomic(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
+def repair_streamed_reasoning(text: str) -> str:
+    """Repair a trace saved by the old streaming collector.
+
+    That collector joined every provider token delta with a newline, so a
+    saved trace read ``The\\n user is\\n asking`` or even ``Kyriak\\n os``.
+    New traces are joined verbatim; this read-time repair keeps old logs and
+    their Markdown exports readable.
+    """
+    normalized = str(text or "").replace("\r\n", "\n").strip()
+    if not normalized:
+        return ""
+    lines = normalized.split("\n")
+    newlines = normalized.count("\n")
+    average_line = len(normalized) / max(1, len(lines))
+    word_splits = 0
+    for index, char in enumerate(normalized):
+        if char != "\n" or index == 0 or index + 1 >= len(normalized):
+            continue
+        if normalized[index - 1] == "\n" or normalized[index + 1] == "\n":
+            continue
+        if normalized[index - 1].isalnum() and normalized[index + 1].isalnum():
+            word_splits += 1
+    looks_token_split = average_line < 16 or (
+        newlines > 0 and word_splits / newlines > 0.2)
+    if newlines < 8 or not looks_token_split:
+        return normalized
+
+    def join_paragraph(paragraph: str) -> str:
+        parts = paragraph.split("\n")
+        out = parts[0] if parts else ""
+        for line in parts[1:]:
+            if not line:
+                continue
+            previous = out[-1:] or ""
+            nxt = line[0]
+            if nxt in "-*" and previous in ".:;!?":
+                # A bullet after a completed clause is a new item, not a
+                # hyphenated word continuation.
+                out += "\n" + line
+            elif nxt.isspace() or nxt in ".,;:!?)]»”’-'’/\\*_":
+                out += line
+            elif (previous.isalnum() or previous in "*_/\\") and nxt.isalnum():
+                out += line
+            else:
+                out += " " + line
+        return re.sub(r"[ \t]{2,}", " ", out).strip()
+
+    paragraphs = [join_paragraph(part)
+                  for part in re.split(r"\n{2,}", normalized)]
+    return "\n\n".join(part for part in paragraphs if part)
+
+
+def _blockquote(text: str) -> List[str]:
+    return [f"> {line}" if line.strip() else ">"
+            for line in text.split("\n")]
+
+
 def _turn_markdown(index: int, turn: Mapping[str, Any]) -> List[str]:
     role = str(turn.get("role") or "agent")
     label = str(turn.get("label") or turn.get("agent_id") or "").strip()
@@ -81,17 +138,25 @@ def _turn_markdown(index: int, turn: Mapping[str, Any]) -> List[str]:
     lines.extend([text or "_(empty turn)_", ""])
 
     deep = turn.get("deep_thought") or {}
-    reasoning = str(deep.get("reasoning_text") or "").strip()
+    reasoning = repair_streamed_reasoning(
+        str(deep.get("reasoning_text") or ""))
     if reasoning:
-        tokens = deep.get("reasoning_tokens")
         summary = "DeepThought Trace"
+        mode = str(deep.get("mode") or "").strip()
+        if mode:
+            summary += f" · {mode}"
+        tokens = deep.get("reasoning_tokens")
         if tokens:
             summary += f" · {tokens} tokens"
+        if deep.get("self_critique_applied"):
+            summary += " · self-critique"
         lines.extend([
             "<details>",
             f"<summary>{summary}</summary>",
             "",
-            reasoning,
+            "> **Private reasoning trace**",
+            ">",
+            *_blockquote(reasoning),
             "",
             "</details>",
             "",
@@ -377,6 +442,7 @@ __all__ = [
     "list_conversations",
     "load_conversation",
     "render_markdown",
+    "repair_streamed_reasoning",
     "resolve_conversation_file",
     "safe_name",
     "save_transcript",

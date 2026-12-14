@@ -12,8 +12,10 @@ run start events, turn metrics and the saved transcript metadata.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
-from typing import Any, Dict, Optional
+from dataclasses import asdict, dataclass, field, fields, is_dataclass
+from typing import Any, Dict, List, Optional
+
+from pydantic import BaseModel
 
 from ..agent.deepthought import (
     DEFAULT_DEPTH,
@@ -22,13 +24,28 @@ from ..agent.deepthought import (
     SYSTEM_2,
     normalize_depth,
 )
+from .attitude import LikertAxis, default_attitude_instrument
+from .prospect import ProspectTheoryConfig
 
 DEFAULT_INITIAL_TOKEN_CAPITAL = 10_000
 
 
+def _jsonable(value: Any) -> Any:
+    """Convert dataclass fields, including Pydantic models, to JSON data."""
+    if isinstance(value, BaseModel):
+        return value.model_dump(mode="json")
+    if is_dataclass(value):
+        return {key: _jsonable(item) for key, item in asdict(value).items()}
+    if isinstance(value, dict):
+        return {key: _jsonable(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(item) for item in value]
+    return value
+
+
 @dataclass(frozen=True)
 class ExperimentConfig:
-    """One run's cognitive policy."""
+    """One run's cognitive policy and optional measurement instrument."""
 
     cognitive_mode: str = SYSTEM_2
     deep_thought: bool = True
@@ -38,6 +55,14 @@ class ExperimentConfig:
     initial_token_capital: int = DEFAULT_INITIAL_TOKEN_CAPITAL
     #: When true, token pressure may never downshift a turn to System 1.
     enforce_slow_system2: bool = True
+    #: Opt-in: administer the pre/post attitude instrument.  False keeps every
+    #: existing run byte-for-byte compatible.
+    measure_attitudes: bool = False
+    #: Four to six Likert axes; empty means the shipped default instrument.
+    attitude_axes: List[LikertAxis] = field(default_factory=list)
+    #: Prospect-theory value function and reference-point decay.
+    prospect_config: ProspectTheoryConfig = field(
+        default_factory=ProspectTheoryConfig)
 
     @classmethod
     def for_run(cls, *, deep_thought: Optional[bool] = None,
@@ -45,6 +70,9 @@ class ExperimentConfig:
                 thinking_tier: Optional[str] = None,
                 allow_system1_fatigue: bool = False,
                 initial_token_capital: int = DEFAULT_INITIAL_TOKEN_CAPITAL,
+                measure_attitudes: bool = False,
+                attitude_axes: Optional[List[LikertAxis]] = None,
+                prospect_config: Optional[ProspectTheoryConfig] = None,
                 ) -> "ExperimentConfig":
         """Resolve the run policy from request/CLI flags.
 
@@ -62,11 +90,22 @@ class ExperimentConfig:
             thinking_tier=chosen_tier,
             initial_token_capital=max(1, int(initial_token_capital)),
             enforce_slow_system2=not bool(allow_system1_fatigue),
+            measure_attitudes=bool(measure_attitudes),
+            attitude_axes=list(attitude_axes or ()),
+            prospect_config=prospect_config or ProspectTheoryConfig(),
         )
 
     def deepthought(self) -> DeepThoughtConfig:
         return DeepThoughtConfig.from_env(
             enabled=self.deep_thought, depth=self.reasoning_depth)
+
+    def attitude_instrument(self):
+        """The configured instrument, or the shipped five-axis default."""
+        from .attitude import AttitudeInstrument
+
+        axes = list(self.attitude_axes) or list(
+            default_attitude_instrument().axes)
+        return AttitudeInstrument(axes=axes)
 
     def budget(self, measured: Optional[int]) -> int:
         """The cognitive budget a turn actually gets.
@@ -87,7 +126,8 @@ class ExperimentConfig:
         return chosen if chosen in (SYSTEM_1, SYSTEM_2) else SYSTEM_2
 
     def to_dict(self) -> Dict[str, Any]:
-        return asdict(self)
+        return {item.name: _jsonable(getattr(self, item.name))
+                for item in fields(self)}
 
 
 __all__ = [

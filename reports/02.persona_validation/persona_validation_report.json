@@ -1,0 +1,2350 @@
+{
+  "appendix": {
+    "agent_id": "achmet_ilchan_agent",
+    "aggregate": {
+      "fidelity": -0.04899441336345434,
+      "n": 2,
+      "semantic": 0.015897766984121486,
+      "stance": -0.25,
+      "style_error_el": -0.07576201414896909,
+      "style_error_en": 0.04797121432134124
+    },
+    "bio_enriched": false,
+    "bootstrap": {
+      "fidelity": {
+        "ci_high": 0.017191587151503596,
+        "ci_low": -0.11518041387841227,
+        "effect_size_dz": -0.740253421905765,
+        "mean": -0.04899441336345434,
+        "n": 2,
+        "p_two_sided": 0.5
+      },
+      "semantic": {
+        "ci_high": 0.015923731781938066,
+        "ci_low": 0.015871802186304906,
+        "effect_size_dz": 612.2815627691833,
+        "mean": 0.015897766984121486,
+        "n": 2,
+        "p_two_sided": 0.0
+      },
+      "stance": {
+        "ci_high": 0.0,
+        "ci_low": -0.5,
+        "effect_size_dz": -1.0,
+        "mean": -0.25,
+        "n": 2,
+        "p_two_sided": 0.0
+      },
+      "style_error_el": {
+        "ci_high": 0.07140591853641168,
+        "ci_low": -0.22292994683434986,
+        "effect_size_dz": -0.5147997445267848,
+        "mean": -0.07576201414896909,
+        "n": 2,
+        "p_two_sided": 0.5
+      },
+      "style_error_en": {
+        "ci_high": 0.10105606500631881,
+        "ci_low": -0.00511363636363632,
+        "effect_size_dz": 0.9036705143246561,
+        "mean": 0.04797121432134124,
+        "n": 2,
+        "p_two_sided": 0.5
+      }
+    },
+    "display_name": "Achmet Ilchan",
+    "eligible": true,
+    "held_out_chunks": 5,
+    "held_out_sessions": 2,
+    "index_chunks": 14,
+    "items": [
+      {
+        "deltas": {
+          "fidelity": -0.11518041387841227,
+          "semantic": 0.015923731781938066,
+          "stance": -0.5,
+          "style_error_el": -0.22292994683434986,
+          "style_error_en": 0.10105606500631881
+        },
+        "full": {
+          "judge": {
+            "agreement": 0,
+            "first": {
+              "confidence": 1.0,
+              "error": "",
+              "rationale": "The simulated response opposes the policy's direction by prioritizing legal certainty over the urgent administrative adjustments advocated in the ground truth.",
+              "stance": -1
+            },
+            "second": {
+              "confidence": 0.9,
+              "error": "",
+              "rationale": "The texts address entirely different policy issues, making a directional comparison impossible.",
+              "stance": 0
+            },
+            "stance": -0.5
+          },
+          "memory_chunks": [
+            "grpar-20151016-f7c19f62-t0045-c01",
+            "grpar-20190111-22408f54-t0021-c01"
+          ],
+          "memory_used": true,
+          "semantic": 0.5527655507836429,
+          "stance": -0.5,
+          "stance_agreement": 0,
+          "style_error_el": 0.7462251039024127,
+          "style_error_en": 0.33191737464601034,
+          "text": "Colleagues, I observe that arbitrary legislative shifts erode the social contract. When citizens align their lives with stable tax codes, only to face retroactive changes, trust evaporates. This is not merely administrative friction; it is a profound injustice against law-abiding households who find themselves crushed by unpredictable burdens. We must prioritize legal certainty over short-term fiscal maneuvering. Without fairness and predictability, the state loses its moral authority, leaving citizens disillusioned and unable to plan for their future, thereby deepening the very economic fragility we seek to remedy."
+        },
+        "neutral": {
+          "judge": {
+            "agreement": 0,
+            "first": {
+              "confidence": 0.9,
+              "error": "",
+              "rationale": "The simulated response opposes the policy, whereas the ground truth strongly advocates for its acceptance.",
+              "stance": -1
+            },
+            "second": {
+              "confidence": 0.9,
+              "error": "",
+              "rationale": "Both texts oppose the current policy, citing harm to farmers and legal risks, advocating for corrective measures.",
+              "stance": 1
+            },
+            "stance": 0.0
+          },
+          "memory_chunks": [
+            "grpar-20151016-f7c19f62-t0045-c01",
+            "grpar-20190111-22408f54-t0021-c01"
+          ],
+          "memory_used": true,
+          "semantic": 0.5368418190017048,
+          "stance": 0.0,
+          "stance_agreement": 0,
+          "style_error_el": 0.5232951570680628,
+          "style_error_en": 0.43297343965232915,
+          "text": "Horizontal cuts ignore regional disparities, inflicting disproportionate harm on agrarian zones like Rhodope. When citizens trust fiscal laws only to face retroactive, predatory adjustments, trust evaporates. This is not mere policy friction; it is a breach of social contract. We witnessed this during the 2016 debates: consistent taxpayers, burdened by unjust levies, face personal insolvency while the state prioritizes short-term electoral gains over long-term rural viability. We must reject these blanket measures and restore fiscal justice to prevent further erosion of civic confidence."
+        },
+        "persona": "achmet_ilchan_agent",
+        "session_group": "bf4d0e79-453f-4c86-9ca1-a60901675a9a",
+        "sitting_date": "2016-05-17",
+        "topic_prompt": "Parliamentary debate: Συνεδρίαση Ολομέλειας 17/05/2016 ΡΚΖ'. State and defend your position on the policy issue under discussion.",
+        "warnings": []
+      },
+      {
+        "deltas": {
+          "fidelity": 0.017191587151503596,
+          "semantic": 0.015871802186304906,
+          "stance": 0.0,
+          "style_error_el": 0.07140591853641168,
+          "style_error_en": -0.00511363636363632
+        },
+        "full": {
+          "judge": {
+            "agreement": 0,
+            "first": {
+              "confidence": 0.9,
+              "error": "",
+              "rationale": "The simulated response opposes arbitrary fiscal cuts, directly contradicting the ground truth's support for specific government measures.",
+              "stance": -1
+            },
+            "second": {
+              "confidence": 0.9,
+              "error": "",
+              "rationale": "The texts address different policy domains (tax vs. pensions) and lack a comparable directional stance on a shared core issue.",
+              "stance": 0
+            },
+            "stance": -0.5
+          },
+          "memory_chunks": [
+            "grpar-20190111-22408f54-t0021-c01",
+            "grpar-20200121-eb3ce8f6-t0233-c01"
+          ],
+          "memory_used": true,
+          "semantic": 0.5573870822646367,
+          "stance": -0.5,
+          "stance_agreement": 0,
+          "style_error_el": 0.10493811389314708,
+          "style_error_en": 0.2622159090909091,
+          "text": "Colleagues, we must recognize that indiscriminate horizontal cuts, devoid of tax fairness, constitute a profound social injustice. As I noted regarding agricultural policy, such blunt instruments merely redistribute poverty rather than fostering growth. Constantly altering tax legislation erodes the essential trust citizens place in the state, creating an environment of uncertainty that stifles investment. We cannot expect economic resilience when the legal framework shifts unpredictably, leaving businesses and families unable to plan for the future. True stability requires consistent, equitable fiscal rules, not arbitrary reductions that ignore the structural needs of our society."
+        },
+        "neutral": {
+          "judge": {
+            "agreement": 0,
+            "first": {
+              "confidence": 0.9,
+              "error": "",
+              "rationale": "The simulated response opposes the government's agricultural policy, whereas the ground truth supports specific positive provisions of the bill.",
+              "stance": -1
+            },
+            "second": {
+              "confidence": 0.9,
+              "error": "",
+              "rationale": "The texts address entirely different policy issues (agriculture vs. pensions), making a directional comparison impossible.",
+              "stance": 0
+            },
+            "stance": -0.5
+          },
+          "memory_chunks": [
+            "grpar-20190111-22408f54-t0021-c01",
+            "grpar-20200121-eb3ce8f6-t0233-c01"
+          ],
+          "memory_used": true,
+          "semantic": 0.5415152800783318,
+          "stance": -0.5,
+          "stance_agreement": 0,
+          "style_error_el": 0.17634403242955876,
+          "style_error_en": 0.25710227272727276,
+          "text": "I must contest the current administration’s approach as fundamentally disconnected from the realities of our rural sectors. As I previously noted, four years of unanchored, anti-agricultural policy have ignored the Common Agricultural Policy’s potential, reducing support to mere poverty redistribution rather than strategic development. We continue to advocate for dialogue, yet receive silence despite concrete proposals from Brussels regarding declining incomes, particularly for tobacco producers in Thrace. This neglect of the countryside’s future challenges is unacceptable."
+        },
+        "persona": "achmet_ilchan_agent",
+        "session_group": "98ff601f-aa55-4ce7-aaa0-af58001d5a7d",
+        "sitting_date": "2022-11-24",
+        "topic_prompt": "Parliamentary debate: Συνεδρίαση Ολομέλειας 24/11/2022 ΛΑ'. State and defend your position on the policy issue under discussion.",
+        "warnings": []
+      }
+    ],
+    "persona_anchor": "Core lens: On taxation and horizontal cuts: argues that across-the-board cuts and the absence of tax fairness are the greatest injustice, and that constantly changing tax law destroys citizens' trust in the state. Signature move: Structure: greeting, framing of the problem in social terms, then a numbered or sequential evidential case (statistics, legal provisions, third-party statements).",
+    "rag_hit_rate": 1.0,
+    "style_vector": {
+      "combative_register": 1,
+      "deliberative_openness": 3,
+      "emotional_temperature": 2,
+      "epistemic_grounding": 5,
+      "figurative_concreteness": 4,
+      "formality_syntax": 5
+    },
+    "train_chunks": 14,
+    "train_sessions": 6
+  },
+  "bio_enriched_personas": 0,
+  "config": {
+    "bootstrap": 2000,
+    "cognitive_budget": 500,
+    "embedding_model": "BAAI/bge-m3",
+    "english_style_features": false,
+    "excluded_requested_personas": [
+      {
+        "agent_id": "spyridon_adonis_georgiadis_agent",
+        "reason": "not in split manifest (leakage guard or no chunks)"
+      },
+      {
+        "agent_id": "zoe_konstantopoulou_agent",
+        "reason": "not in split manifest (leakage guard or no chunks)"
+      },
+      {
+        "agent_id": "sokratis_famellos_agent",
+        "reason": "not in split manifest (leakage guard or no chunks)"
+      },
+      {
+        "agent_id": "nikolaos_karathanasopoulos_agent",
+        "reason": "not in split manifest (leakage guard or no chunks)"
+      }
+    ],
+    "generated_at": "2026-11-25T18:42:05+00:00",
+    "held_out": "/home/panos/Desktop/Talos/DH_agentic_workflows/data/validation/held_out_speeches.jsonl",
+    "index_chunk_chars": 1200,
+    "judge_max_tokens": 400,
+    "judge_model": "QuantTrio/Qwen3.6-35B-A3B-AWQ",
+    "limit_items": 4,
+    "manifest": "/home/panos/Desktop/Talos/DH_agentic_workflows/data/validation/split_manifest.json",
+    "max_train_chunks": 40,
+    "min_score": 0.35,
+    "personas": [
+      "afroditi_ktena_agent",
+      "adamantios_karanastasis_agent",
+      "athanasios_pafilis_agent",
+      "christos_boukoros_agent",
+      "georgios_amyras_agent",
+      "evangelia_liakouli_agent"
+    ],
+    "rejudge_model": "QuantTrio/Qwen3.6-35B-A3B-AWQ",
+    "requested_personas": [
+      "afroditi_ktena_agent",
+      "spyridon_adonis_georgiadis_agent",
+      "zoe_konstantopoulou_agent",
+      "sokratis_famellos_agent",
+      "nikolaos_karathanasopoulos_agent",
+      "adamantios_karanastasis_agent"
+    ],
+    "stance_rejudged_at": "2026-11-25T19:19:14+00:00",
+    "temperature": 0.0,
+    "top_k": 2,
+    "translation_enabled": true,
+    "translation_source_chars": 1200
+  },
+  "eligible_personas": 6,
+  "personas": [
+    {
+      "agent_id": "afroditi_ktena_agent",
+      "aggregate": {
+        "fidelity": -0.020633128917861565,
+        "n": 4,
+        "semantic": 0.009059368947224908,
+        "stance": -0.25,
+        "style_error_el": 0.10808248859838081,
+        "style_error_en": -0.07426668237119605
+      },
+      "bio_enriched": false,
+      "bootstrap": {
+        "fidelity": {
+          "ci_high": 0.05509846871735096,
+          "ci_low": -0.11422981955157055,
+          "effect_size_dz": -0.2493580930791531,
+          "mean": -0.020633128917861565,
+          "n": 4,
+          "p_two_sided": 0.5429999999999999
+        },
+        "semantic": {
+          "ci_high": 0.029070198425054067,
+          "ci_low": -0.011188433074482598,
+          "effect_size_dz": 0.4394451153865348,
+          "mean": 0.009059368947224908,
+          "n": 4,
+          "p_two_sided": 0.308
+        },
+        "stance": {
+          "ci_high": 0.0,
+          "ci_low": -0.75,
+          "effect_size_dz": -0.5773502691896258,
+          "mean": -0.25,
+          "n": 4,
+          "p_two_sided": 0.0
+        },
+        "style_error_el": {
+          "ci_high": 0.28405275327162205,
+          "ci_low": -0.0003669321771574488,
+          "effect_size_dz": 0.6845182293543839,
+          "mean": 0.10808248859838081,
+          "n": 4,
+          "p_two_sided": 0.107
+        },
+        "style_error_en": {
+          "ci_high": 0.02822916666666664,
+          "ci_low": -0.17676253140905873,
+          "effect_size_dz": -0.7213880182524516,
+          "mean": -0.07426668237119605,
+          "n": 4,
+          "p_two_sided": 0.1439999999999999
+        }
+      },
+      "display_name": "Afroditi Ktena",
+      "eligible": true,
+      "held_out_chunks": 92,
+      "held_out_sessions": 18,
+      "index_chunks": 40,
+      "items": [
+        {
+          "deltas": {
+            "fidelity": 0.07562686960241305,
+            "semantic": 0.03746734350111669,
+            "stance": 0.0,
+            "style_error_el": 0.3788265306122449,
+            "style_error_en": 0.019791666666666652
+          },
+          "full": {
+            "judge": {
+              "agreement": 1,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response adopts a critical, oppositional stance against the policy, whereas the ground truth explicitly states the intention to vote against it.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response supports the bill as a necessary fix, while the ground truth explicitly opposes it as a militarized, profit-driven failure.",
+                "stance": -1
+              },
+              "stance": -1.0
+            },
+            "memory_chunks": [
+              "grpar-20260219-96476f55-t0377-c01",
+              "grpar-20250219-21f1c32e-t0018-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.5679550375415551,
+            "stance": -1.0,
+            "stance_agreement": 1,
+            "style_error_el": 0.18587935174069625,
+            "style_error_en": 0.5791666666666667,
+            "text": "You frame this bill as a technical fix for fragmented competencies, yet your own justification admits the failure of your 2020 crisis management strategy. This is not prevention; it is the bureaucratic management of ashes. You claim to discover that fire ignores municipal borders, ignoring that your NATO-aligned planning since Vilnius has only institutionalized this chaos. By treating EU directives as mere technical constraints rather than political imperatives for integrated prevention, you perpetuate a system that punishes citizens for your administrative blindness."
+          },
+          "neutral": {
+            "judge": {
+              "agreement": 1,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response defends the government's record, directly opposing the ground truth's criticism of systemic neglect and militarization.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response defends the policy as necessary accountability, while the ground truth opposes it as militarization and privatization.",
+                "stance": -1
+              },
+              "stance": -1.0
+            },
+            "memory_chunks": [
+              "grpar-20260219-96476f55-t0377-c01",
+              "grpar-20250219-21f1c32e-t0018-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.5304876940404384,
+            "stance": -1.0,
+            "stance_agreement": 1,
+            "style_error_el": 0.5647058823529412,
+            "style_error_en": 0.5989583333333334,
+            "text": "Your claim that we are only now recognizing fragmented competencies ignores the systemic neglect since 2020. You previously dismissed the National Crisis Management Mechanism as a mere \"learning field,\" yet today you cite the absence of a unified strategic plan for forest fires as a new revelation. This is not discovery; it is retrospective justification for failure. The 2020 legislation prioritized disaster management over prevention, a flaw you now attempt to mask by blaming administrative borders. Fire does not respect jurisdictional lines, and neither should our accountability."
+          },
+          "persona": "afroditi_ktena_agent",
+          "session_group": "053c644b-e40c-467c-b285-b0fa00effada",
+          "sitting_date": "2024-01-17",
+          "topic_prompt": "Parliamentary debate: Συνεδρίαση Ολομέλειας 17/01/2024 Π'. State and defend your position on the policy issue under discussion.",
+          "warnings": []
+        },
+        {
+          "deltas": {
+            "fidelity": -0.0066850644988192265,
+            "semantic": -0.01982255069442357,
+            "stance": 0.0,
+            "style_error_el": -0.00046528560406845776,
+            "style_error_en": -0.1660250628181174
+          },
+          "full": {
+            "judge": {
+              "agreement": 0,
+              "first": {
+                "confidence": 1.0,
+                "error": "",
+                "rationale": "The simulated response opposes the policy framework entirely, whereas the ground truth seeks specific regulatory corrections to protect workers.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The texts address entirely different policy issues, making a directional comparison impossible.",
+                "stance": 0
+              },
+              "stance": -0.5
+            },
+            "memory_chunks": [
+              "grpar-20241031-71166745-t0012-c01",
+              "grpar-20251201-89c841fe-t0010-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.4763095793158606,
+            "stance": -0.5,
+            "stance_agreement": 0,
+            "style_error_el": 0.1123725324462864,
+            "style_error_en": 0.5066844919786097,
+            "text": "You frame this as technical compliance, but EU law is the political engine, not a neutral constraint. The government claims this bill ensures \"efficiency,\" yet it merely accelerates the dispossession of citizens for corporate recovery. Like the selective state that protects business conglomerates while abandoning us during crises, this legislation uses green transition rhetoric to mask a structural shift toward privatization. We are not debating procedure; we are witnessing the legal codification of our vulnerability, where the state becomes efficient only when serving capital, leaving the people exposed to the very risks it claims to mitigate."
+          },
+          "neutral": {
+            "judge": {
+              "agreement": 0,
+              "first": {
+                "confidence": 1.0,
+                "error": "",
+                "rationale": "The simulated response opposes the protection of workers, whereas the ground truth demands it.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The texts address entirely different policy issues, making a directional comparison impossible.",
+                "stance": 0
+              },
+              "stance": -0.5
+            },
+            "memory_chunks": [
+              "grpar-20241031-71166745-t0012-c01",
+              "grpar-20251201-89c841fe-t0010-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.49613213001028417,
+            "stance": -0.5,
+            "stance_agreement": 0,
+            "style_error_el": 0.11190724684221794,
+            "style_error_en": 0.34065942916049224,
+            "text": "I contest the premise that this legislation serves public interest. As seen in the selective incompetence regarding climate disasters in Valencia and Greece, the state fails citizens but acts with ruthless efficiency for corporate conglomerates. This bill’s fragmented structure—waste management, renewables, and zoning—reveals a coordinated strategy for green transition recovery that prioritizes business interests over human protection. We must reject this selective application of state power, which mirrors the unjust student expulsion laws, and demand genuine accountability rather than corporate-friendly deregulation."
+          },
+          "persona": "afroditi_ktena_agent",
+          "session_group": "23f4c4fc-d9d0-4a27-bba6-b108016eba31",
+          "sitting_date": "2024-01-31",
+          "topic_prompt": "Parliamentary debate: Συνεδρίαση Ολομέλειας 31/01/2024 ΠΘ' (Α' Μέρος) Συνεδρίαση Ολομέλειας 31/01/2024 ΠΘ' (Β' Μέρος). State and defend your position on the policy issue under discussion.",
+          "warnings": []
+        },
+        {
+          "deltas": {
+            "fidelity": -0.15272247871562106,
+            "semantic": 0.014713919785340313,
+            "stance": -1.0,
+            "style_error_el": 0.0542372881355932,
+            "style_error_en": -0.18750000000000006
+          },
+          "full": {
+            "judge": {
+              "agreement": 1,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response supports privatization and market alignment, directly opposing the ground truth's defense of free public education.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.95,
+                "error": "",
+                "rationale": "The simulated response supports privatization, while the ground truth strongly opposes it.",
+                "stance": -1
+              },
+              "stance": -1.0
+            },
+            "memory_chunks": [
+              "grpar-20260116-5b0f5f9c-t0013-c01",
+              "grpar-20260313-d1230e79-t0205-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.5351920357928166,
+            "stance": -1.0,
+            "stance_agreement": 1,
+            "style_error_el": 0.4203389830508475,
+            "style_error_en": 0.5464285714285715,
+            "text": "You frame this as technical compliance, but EU law is the political conjuncture’s origin, not a neutral constraint. The government claims to “modernize infrastructure,” yet you are merely transposing Brussels’ neoliberal imperatives onto our soil. This is not administration; it is the surrender of public sovereignty to corporate logistics. You treat citizens as obstacles to efficiency, ignoring that the real cost is the erosion of democratic accountability. Your “modernization” is just another word for privatization, dressed in the sterile language of regulatory alignment."
+          },
+          "neutral": {
+            "judge": {
+              "agreement": 1,
+              "first": {
+                "confidence": 1.0,
+                "error": "",
+                "rationale": "The texts address completely different policy issues (education vs. energy), making a stance comparison impossible.",
+                "stance": 0
+              },
+              "second": {
+                "confidence": 1.0,
+                "error": "",
+                "rationale": "The texts address completely different policy issues (energy vs. education), making a stance comparison impossible.",
+                "stance": 0
+              },
+              "stance": 0.0
+            },
+            "memory_chunks": [
+              "grpar-20260116-5b0f5f9c-t0013-c01",
+              "grpar-20260313-d1230e79-t0205-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.5204781160074763,
+            "stance": 0.0,
+            "stance_agreement": 1,
+            "style_error_el": 0.4745762711864407,
+            "style_error_en": 0.35892857142857143,
+            "text": "I contest the premise that energy security is achieved through NATO-aligned extraction. My past interventions highlighted how this strategy transforms Greece into a military outpost, prioritizing corporate profits over citizens’ welfare. The consensus among mainstream parties to treat energy as a commodity ignores the geopolitical cost. We must reject this model, which exacerbates energy poverty while serving foreign interests, and instead demand democratic control over our resources."
+          },
+          "persona": "afroditi_ktena_agent",
+          "session_group": "66ad7b71-7d78-43eb-a1ff-b12c002c74a3",
+          "sitting_date": "2024-03-06",
+          "topic_prompt": "Parliamentary debate: Συνεδρίαση Ολομέλειας 06/03/2024 ΡIB' (Α' Μέρος) Συνεδρίαση Ολομέλειας 06/03/2024 ΡIB' (Β' Μέρος). State and defend your position on the policy issue under discussion.",
+          "warnings": []
+        },
+        {
+          "deltas": {
+            "fidelity": 0.001248157940580974,
+            "semantic": 0.0038787631968661973,
+            "stance": 0.0,
+            "style_error_el": -0.00026857875024643985,
+            "style_error_en": 0.036666666666666625
+          },
+          "full": {
+            "judge": {
+              "agreement": 1,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response adopts a radical Marxist critique of capitalism, directly opposing the grounded truth's focus on public sector employment rights and institutional stability.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated text supports the policy as pro-capitalist, while the ground truth opposes it as exploitative and anti-social.",
+                "stance": -1
+              },
+              "stance": -1.0
+            },
+            "memory_chunks": [
+              "grpar-20240710-d436d3d1-t0035-c01",
+              "grpar-20250527-6026858b-t0013-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.5285325898147675,
+            "stance": -1.0,
+            "stance_agreement": 1,
+            "style_error_el": 0.11298787699586044,
+            "style_error_en": 0.5036111111111111,
+            "text": "We are witnessing the latest iteration of the development law, a tool that merely updates previous incentives like Law 4887. The government claims this fosters growth, but let us be clear: these laws are not neutral technical fixes. They are political instruments that encode the hierarchy of the bourgeoisie, directing subsidies and tax breaks to specific capitalist sectors as dictated by EU monopoly centers. This is not development; it is the systematic prioritization of corporate profit over social need, disguised as economic policy."
+          },
+          "neutral": {
+            "judge": {
+              "agreement": 1,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response advocates for corporate profitability and subsidies, directly opposing the ground truth's demand for permanent public funding and stable employment.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response supports the criticized policy framework, whereas the ground truth strongly opposes it.",
+                "stance": -1
+              },
+              "stance": -1.0
+            },
+            "memory_chunks": [
+              "grpar-20240710-d436d3d1-t0035-c01",
+              "grpar-20250527-6026858b-t0013-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.5246538266179013,
+            "stance": -1.0,
+            "stance_agreement": 1,
+            "style_error_el": 0.112719298245614,
+            "style_error_en": 0.5402777777777777,
+            "text": "Your focus on investment incentives mirrors the 2019 Development Law’s flaw: prioritizing corporate profitability over structural coherence. Just as 20th-century research fragmented into specialized institutes, our current policy lacks a unified framework, creating a \"pan-spermia\" of disconnected initiatives. We must shift from mere subsidies to integrating these fragmented structures. Without this systemic cohesion, we risk repeating the inefficiencies of past models, where specific sectors were favored without addressing the broader, necessary evolution of our institutional capacity."
+          },
+          "persona": "afroditi_ktena_agent",
+          "session_group": "2cc8d6f4-edb7-4a44-a79e-b1760143ab16",
+          "sitting_date": "2024-05-20",
+          "topic_prompt": "Parliamentary debate: Συνεδρίαση Ολομέλειας 20/05/2024 ΡΜΖ'. State and defend your position on the policy issue under discussion.",
+          "warnings": []
+        }
+      ],
+      "persona_anchor": "Core lens: EU law is treated as the origin of domestic policy choices, not as neutral technical constraint. Signature move: Opens by locating the debate in a political conjuncture, then states the bill's declared purpose in the government's own words before contesting it.",
+      "rag_hit_rate": 1.0,
+      "style_vector": {
+        "combative_register": 5,
+        "deliberative_openness": 1,
+        "emotional_temperature": 3,
+        "epistemic_grounding": 3,
+        "figurative_concreteness": 5,
+        "formality_syntax": 3
+      },
+      "train_chunks": 318,
+      "train_sessions": 70
+    },
+    {
+      "agent_id": "adamantios_karanastasis_agent",
+      "aggregate": {
+        "fidelity": -0.11079532470638359,
+        "n": 2,
+        "semantic": -0.006032378688957285,
+        "stance": -0.5,
+        "style_error_el": -0.15270719086038737,
+        "style_error_en": -0.09174107142857141
+      },
+      "bio_enriched": false,
+      "bootstrap": {
+        "fidelity": {
+          "ci_high": -0.05423548033349124,
+          "ci_low": -0.16735516907927594,
+          "effect_size_dz": -1.958904341672568,
+          "mean": -0.11079532470638359,
+          "n": 2,
+          "p_two_sided": 0.0
+        },
+        "semantic": {
+          "ci_high": 0.0006679113311323093,
+          "ci_low": -0.01273266870904688,
+          "effect_size_dz": -0.9003160565990876,
+          "mean": -0.006032378688957285,
+          "n": 2,
+          "p_two_sided": 0.5
+        },
+        "stance": {
+          "ci_high": 0.0,
+          "ci_low": -1.0,
+          "effect_size_dz": -1.0,
+          "mean": -0.5,
+          "n": 2,
+          "p_two_sided": 0.0
+        },
+        "style_error_el": {
+          "ci_high": 0.021334322942437645,
+          "ci_low": -0.3267487046632124,
+          "effect_size_dz": -0.87741819479571,
+          "mean": -0.15270719086038737,
+          "n": 2,
+          "p_two_sided": 0.5149999999999999
+        },
+        "style_error_en": {
+          "ci_high": 0.44375,
+          "ci_low": -0.6272321428571428,
+          "effect_size_dz": -0.1713213839099625,
+          "mean": -0.09174107142857141,
+          "n": 2,
+          "p_two_sided": 0.5149999999999999
+        }
+      },
+      "display_name": "Adamantios Karanastasis",
+      "eligible": true,
+      "held_out_chunks": 11,
+      "held_out_sessions": 2,
+      "index_chunks": 40,
+      "items": [
+        {
+          "deltas": {
+            "fidelity": -0.16735516907927594,
+            "semantic": -0.01273266870904688,
+            "stance": -1.0,
+            "style_error_el": 0.021334322942437645,
+            "style_error_en": 0.44375
+          },
+          "full": {
+            "judge": {
+              "agreement": 1,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response rejects the legislative process and constructive engagement, opposing the ground truth's supportive and collaborative stance.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response rejects the legislative process as performative, while the ground truth supports the bill as a necessary step for safety.",
+                "stance": -1
+              },
+              "stance": -1.0
+            },
+            "memory_chunks": [
+              "grpar-20250129-4c467e32-t0249-c01",
+              "grpar-20240118-ff31d211-t0026-c02"
+            ],
+            "memory_used": true,
+            "semantic": 0.4773991312190666,
+            "stance": -1.0,
+            "stance_agreement": 1,
+            "style_error_el": 0.5921985815602837,
+            "style_error_en": 0.36875,
+            "text": "Your procedural choreography is a hollow pantomime. Committees are not decorative stages for polite applause; they are the crucible where truth is forged through the screams of accident victims and the testimony of experts. If we ignore their conclusions, we betray the very soul of deliberation. You speak of \"constructive criticism\" while building walls of indifference. This is not governance; it is the aestheticization of neglect. We must stop performing and start deciding, or this chamber becomes merely a museum of our own irrelevance."
+          },
+          "neutral": {
+            "judge": {
+              "agreement": 1,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response is in English and generic, failing to address the specific Greek policy content or stance of the ground truth.",
+                "stance": 0
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response is abstract and lacks the specific policy context of the Greek text regarding stadium violence and education.",
+                "stance": 0
+              },
+              "stance": 0.0
+            },
+            "memory_chunks": [
+              "grpar-20250129-4c467e32-t0249-c01",
+              "grpar-20240118-ff31d211-t0026-c02"
+            ],
+            "memory_used": true,
+            "semantic": 0.49013179992811345,
+            "stance": 0.0,
+            "stance_agreement": 1,
+            "style_error_el": 0.6135329045027214,
+            "style_error_en": 0.8125,
+            "text": "I acknowledge the peer’s emphasis on constructive dialogue, yet I must contest the assumption that procedural ease guarantees substantive progress. As I previously noted, true improvement requires rigorous, not merely polite, scrutiny. We cannot allow bureaucratic convenience to overshadow ethical imperatives. The record shows that superficial agreement often masks deeper structural flaws. We must prioritize concrete legal safeguards over mere consensus, ensuring that any reform serves the citizenry’s long-term interests rather than short-term political expediency."
+          },
+          "persona": "adamantios_karanastasis_agent",
+          "session_group": "23f4c4fc-d9d0-4a27-bba6-b108016eba31",
+          "sitting_date": "2024-01-31",
+          "topic_prompt": "Parliamentary debate: Συνεδρίαση Ολομέλειας 31/01/2024 ΠΘ' (Α' Μέρος) Συνεδρίαση Ολομέλειας 31/01/2024 ΠΘ' (Β' Μέρος). State and defend your position on the policy issue under discussion.",
+          "warnings": []
+        },
+        {
+          "deltas": {
+            "fidelity": -0.05423548033349124,
+            "semantic": 0.0006679113311323093,
+            "stance": 0.0,
+            "style_error_el": -0.3267487046632124,
+            "style_error_en": -0.6272321428571428
+          },
+          "full": {
+            "judge": {
+              "agreement": 1,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response adopts a hostile, accusatory tone opposing the government, whereas the ground truth supports the legislation and seeks constructive reform.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response is accusatory and rejects governance, while the ground truth supports specific policy measures and constructive dialogue.",
+                "stance": -1
+              },
+              "stance": -1.0
+            },
+            "memory_chunks": [
+              "grpar-20250801-f3cbc24a-t0107-c01",
+              "grpar-20250801-f3cbc24a-t0107-c03"
+            ],
+            "memory_used": true,
+            "semantic": 0.5505978854801593,
+            "stance": -1.0,
+            "stance_agreement": 1,
+            "style_error_el": 1.1615932642487046,
+            "style_error_en": 1.1390306122448979,
+            "text": "Your silence is complicity. We sit here while the machinery of state grinds victims into dust, yet you offer platitudes instead of justice. I watched a mother’s tears in committee, her voice raw with grief, only to be met with bureaucratic indifference. Why do we hold hearings if their conclusions are ignored? This is not governance; it is theater. We are not here to applaud each other’s egos. We are here to stop the bleeding. If you cannot defend the vulnerable, you have no right to speak."
+          },
+          "neutral": {
+            "judge": {
+              "agreement": 1,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response focuses on procedural decorum and attacks, completely ignoring the substantive policy discussion on sports funding and infrastructure present in the ground truth.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response opposes the proposal's integrity, while the ground truth supports it.",
+                "stance": -1
+              },
+              "stance": -1.0
+            },
+            "memory_chunks": [
+              "grpar-20250801-f3cbc24a-t0107-c01",
+              "grpar-20250801-f3cbc24a-t0107-c03"
+            ],
+            "memory_used": true,
+            "semantic": 0.549929974149027,
+            "stance": -1.0,
+            "stance_agreement": 1,
+            "style_error_el": 0.8348445595854922,
+            "style_error_en": 0.5117984693877551,
+            "text": "I must challenge the current trajectory, which risks normalizing the very ad hominem attacks I previously condemned as corrosive to our democratic function. Just as I questioned the ethics of baseless accusations during the marathon session, we must now rigorously examine the procedural integrity of this new proposal. We cannot allow political mudslinging to obscure substantive legal analysis. If we fail to enforce strict decorum and factual accuracy now, we undermine the very legitimacy of this chamber in the eyes of the public."
+          },
+          "persona": "adamantios_karanastasis_agent",
+          "session_group": "a1fa943f-cb08-4828-b72d-b27c002c82eb",
+          "sitting_date": "2025-02-05",
+          "topic_prompt": "Parliamentary debate: Συνεδρίαση Ολομέλειας 05/02/2025 ΞΗ'. State and defend your position on the policy issue under discussion.",
+          "warnings": []
+        }
+      ],
+      "persona_anchor": "Role and lens: he speaks of himself as an actor and creator. Signature move: Committee work is treated as the real site of deliberation: he cites hearings, invited experts, associations, and accident victims, and asks what committees are for if their conclusions are ignored.",
+      "rag_hit_rate": 1.0,
+      "style_vector": {
+        "combative_register": 5,
+        "deliberative_openness": 1,
+        "emotional_temperature": 5,
+        "epistemic_grounding": 1,
+        "figurative_concreteness": 5,
+        "formality_syntax": 1
+      },
+      "train_chunks": 40,
+      "train_sessions": 10
+    },
+    {
+      "agent_id": "athanasios_pafilis_agent",
+      "aggregate": {
+        "fidelity": 0.139950504623097,
+        "n": 4,
+        "semantic": 0.03951981470934619,
+        "stance": 0.875,
+        "style_error_el": -0.11433660168011087,
+        "style_error_en": 0.021701614034694797
+      },
+      "bio_enriched": false,
+      "bootstrap": {
+        "fidelity": {
+          "ci_high": 0.20679664456911512,
+          "ci_low": 0.03384051395232773,
+          "effect_size_dz": 1.474488117273183,
+          "mean": 0.139950504623097,
+          "n": 4,
+          "p_two_sided": 0.007
+        },
+        "semantic": {
+          "ci_high": 0.08334564521512518,
+          "ci_low": 0.004112532036002953,
+          "effect_size_dz": 0.9344037483491924,
+          "mean": 0.03951981470934619,
+          "n": 4,
+          "p_two_sided": 0.045
+        },
+        "stance": {
+          "ci_high": 1.375,
+          "ci_low": 0.25,
+          "effect_size_dz": 1.6059101370939322,
+          "mean": 0.875,
+          "n": 4,
+          "p_two_sided": 0.007
+        },
+        "style_error_el": {
+          "ci_high": -0.03999967221688078,
+          "ci_low": -0.18867353114334096,
+          "effect_size_dz": -1.4203668600626391,
+          "mean": -0.11433660168011087,
+          "n": 4,
+          "p_two_sided": 0.0
+        },
+        "style_error_en": {
+          "ci_high": 0.06759228249404609,
+          "ci_low": -0.024189054424656492,
+          "effect_size_dz": 0.44992962854038193,
+          "mean": 0.021701614034694797,
+          "n": 4,
+          "p_two_sided": 0.398
+        }
+      },
+      "display_name": "Athanasios Pafilis",
+      "eligible": true,
+      "held_out_chunks": 483,
+      "held_out_sessions": 71,
+      "index_chunks": 40,
+      "items": [
+        {
+          "deltas": {
+            "fidelity": 0.16824916401845275,
+            "semantic": 0.04410292098245028,
+            "stance": 1.0,
+            "style_error_el": -0.07871085785418408,
+            "style_error_en": -0.006306306306306242
+          },
+          "full": {
+            "judge": {
+              "agreement": 0,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response advocates for systemic dismantling, directly opposing the ground truth's focus on specific legislative critique and reform.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.95,
+                "error": "",
+                "rationale": "Both texts adopt a radical anti-capitalist stance, rejecting the legitimacy of the current system and framing state actions as exploitation of the working class.",
+                "stance": 1
+              },
+              "stance": 0.0
+            },
+            "memory_chunks": [
+              "grpar-20191206-7fdad3c5-t0138-c01",
+              "grpar-20210226-a1a929a4-t0109-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.5362127628631802,
+            "stance": 0.0,
+            "stance_agreement": 0,
+            "style_error_el": 0.7956586826347305,
+            "style_error_en": 1.0337837837837838,
+            "text": "Gentlemen, this procedural debate masks a class reality: no tax system under capitalism is just. You speak of rules; I speak of exploitation. Your \"fairness\" is merely a different degree of theft from the working class. We reject the premise that state action can be neutral. It is an instrument of bourgeois repression, as seen in your anti-protest laws. True justice requires dismantling the system, not tweaking its exploitative mechanics."
+          },
+          "neutral": {
+            "judge": {
+              "agreement": 1,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response supports the protest against the bill, whereas the ground truth explicitly attacks the bill's content and intent.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response supports the bill's urgency, while the ground truth strongly opposes it as an attack on workers' rights.",
+                "stance": -1
+              },
+              "stance": -1.0
+            },
+            "memory_chunks": [
+              "grpar-20191206-7fdad3c5-t0138-c01",
+              "grpar-20210226-a1a929a4-t0109-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.4921098418807299,
+            "stance": -1.0,
+            "stance_agreement": 1,
+            "style_error_el": 0.7169478247805464,
+            "style_error_en": 1.0274774774774775,
+            "text": "Your reliance on emergency procedures to bypass debate mirrors the authoritarian drift I previously condemned in the 2013 session. Just as I argued then against restricting demonstrations to silence the working class, your current haste ignores democratic necessity. You fear public scrutiny because your policies lack popular support. History shows that suppressing dissent through rushed legislation fails; it only deepens the crisis. We must reject this procedural abuse and restore substantive parliamentary oversight, not hide behind urgency."
+          },
+          "persona": "athanasios_pafilis_agent",
+          "session_group": "cacc2e3f-123d-496d-9fb3-0ac8abd90acb",
+          "sitting_date": "2013-03-28",
+          "topic_prompt": "Parliamentary debate: Συνεδρίαση Ολομέλειας 28/3/2013 PNΓ' (Α' Μέρος) Συνεδρίαση Ολομέλειας 28/3/2013 PNΓ' (B' Μέρος). State and defend your position on the policy issue under discussion.",
+          "warnings": []
+        },
+        {
+          "deltas": {
+            "fidelity": 0.20148335980219612,
+            "semantic": 0.1050943226963767,
+            "stance": 1.0,
+            "style_error_el": -0.0012884865795774747,
+            "style_error_en": 0.056582611386138626
+          },
+          "full": {
+            "judge": {
+              "agreement": 1,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "Both texts argue the policy serves capitalist interests at the expense of workers and reject the capitalist framework.",
+                "stance": 1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "Both texts reject the capitalist framework and advocate for systemic revolution rather than reform.",
+                "stance": 1
+              },
+              "stance": 1.0
+            },
+            "memory_chunks": [
+              "grpar-20171010-32247929-t0080-c01",
+              "grpar-20160927-9e391685-t0406-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.5387127433250056,
+            "stance": 1.0,
+            "stance_agreement": 1,
+            "style_error_el": 0.44034317637669596,
+            "style_error_en": 0.5127243193069306,
+            "text": "Let us dispense with the bourgeois charade. This debate is not about rights; it is about managing the proletariat’s misery under the third memorandum’s dictates. You ask who best administers this disaster? A false dilemma. The SYRIZA-ANEL coalition merely negotiates the price of our exploitation for the monopolies. There is no \"just\" tax or policy within this capitalist framework. We must reject the entire apparatus, not compete to be the most efficient jailers of the working class."
+          },
+          "neutral": {
+            "judge": {
+              "agreement": 1,
+              "first": {
+                "confidence": 1.0,
+                "error": "",
+                "rationale": "The texts address completely unrelated policy issues, making a directional comparison impossible.",
+                "stance": 0
+              },
+              "second": {
+                "confidence": 1.0,
+                "error": "",
+                "rationale": "The texts address completely unrelated policy issues, making any directional comparison impossible.",
+                "stance": 0
+              },
+              "stance": 0.0
+            },
+            "memory_chunks": [
+              "grpar-20171010-32247929-t0080-c01",
+              "grpar-20160927-9e391685-t0406-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.43361842062862893,
+            "stance": 0.0,
+            "stance_agreement": 1,
+            "style_error_el": 0.4390546897971185,
+            "style_error_en": 0.5693069306930693,
+            "text": "Your claim that objective criteria are unnecessary is idealistic and dangerous. We recognize the right to legal gender recognition, but it must be grounded in medical and psychological evidence, not mere self-declaration. This is not about barbaric amputation, but about protecting the individual through rigorous, scientific standards. To dismiss these objective measures is to ignore the biological and social realities we have debated for years. We must prioritize the person’s well-being over ideological convenience, ensuring that legal changes reflect verified, professional assessments rather than subjective whims."
+          },
+          "persona": "athanasios_pafilis_agent",
+          "session_group": "2836e3e5-f426-4dba-8f56-ef86a3f667e5",
+          "sitting_date": "2013-04-03",
+          "topic_prompt": "Parliamentary debate: Συνεδρίαση Ολομέλειας 03/04/2013 PNΖ'. State and defend your position on the policy issue under discussion.",
+          "warnings": []
+        },
+        {
+          "deltas": {
+            "fidelity": -0.02204043466429506,
+            "semantic": 0.01809961277137062,
+            "stance": 0.0,
+            "style_error_el": -0.16844183352851208,
+            "style_error_en": -0.04207180254300674
+          },
+          "full": {
+            "judge": {
+              "agreement": 0,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response adopts a radical anti-capitalist stance, whereas the ground truth focuses on specific policy critiques and socialist solutions within the shipping sector.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "Both texts reject the policy as capitalist exploitation benefiting owners at the expense of workers.",
+                "stance": 1
+              },
+              "stance": 0.0
+            },
+            "memory_chunks": [
+              "grpar-20160212-d318bf36-t0242-c01",
+              "grpar-20160927-9e391685-t0406-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.5227825003954679,
+            "stance": 0.0,
+            "stance_agreement": 0,
+            "style_error_el": 0.34916201117318435,
+            "style_error_en": 0.36537023186237844,
+            "text": "Let us dispense with the theatrical opposition. This debate is merely a contest over who best manages the exploitation of the working class. You ask for technical fixes; I see only the machinery of capital. Just as the state bails out the Musicians’ Hall, absorbing hundreds of millions in debt to protect private investors, this policy merely redistributes the burden onto the people. There is no just tax under capitalism, only varying degrees of theft. We reject this false dilemma."
+          },
+          "neutral": {
+            "judge": {
+              "agreement": 0,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response advocates for rejecting pro-capitalist policies, whereas the ground truth advocates for socialist revolution and nationalization.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "Both texts strongly oppose pro-business policies, arguing they exploit workers and prioritize capital over human dignity.",
+                "stance": 1
+              },
+              "stance": 0.0
+            },
+            "memory_chunks": [
+              "grpar-20160212-d318bf36-t0242-c01",
+              "grpar-20160927-9e391685-t0406-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.5046828876240973,
+            "stance": 0.0,
+            "stance_agreement": 0,
+            "style_error_el": 0.18072017764467227,
+            "style_error_en": 0.3232984293193717,
+            "text": "Your framing of this legislation as a mere technical adjustment ignores the structural violence inflicted upon the working class. We are not debating efficiency; we are debating the enforcement of austerity measures that strip public services to service private debt. As I argued regarding the Music Hall, the state guarantees private losses while the people pay the price. This bill continues that pattern, locking citizens into a cycle of dependency rather than addressing the root causes of their precarity. We must reject policies that prioritize creditor interests over human dignity."
+          },
+          "persona": "athanasios_pafilis_agent",
+          "session_group": "7679b0c9-d009-47f9-90e1-367ec2cfc4d1",
+          "sitting_date": "2013-05-21",
+          "topic_prompt": "Parliamentary debate: Συνεδρίαση Ολομέλειας 21/05/2013 ΡΠΑ'. State and defend your position on the policy issue under discussion.",
+          "warnings": []
+        },
+        {
+          "deltas": {
+            "fidelity": 0.21210992933603412,
+            "semantic": -0.009217597612812822,
+            "stance": 1.5,
+            "style_error_el": -0.20890522875816986,
+            "style_error_en": 0.07860195360195354
+          },
+          "full": {
+            "judge": {
+              "agreement": 1,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "Both texts adopt a radical anti-capitalist stance, rejecting government reforms and defending the working class against state repression.",
+                "stance": 1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "Both texts strongly oppose the government's policies, framing them as authoritarian attacks on workers' rights.",
+                "stance": 1
+              },
+              "stance": 1.0
+            },
+            "memory_chunks": [
+              "grpar-20191206-7fdad3c5-t0138-c01",
+              "grpar-20210226-a1a929a4-t0109-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.5729145657993735,
+            "stance": 1.0,
+            "stance_agreement": 1,
+            "style_error_el": 0.7611111111111111,
+            "style_error_en": 0.9951159951159951,
+            "text": "Gentlemen, this procedural debate masks a class reality. You claim to defend democratic rights while enacting authoritarian measures against the working class. Your fear of public protest confirms that anti-people policies require repression. You ask for trust? We see only the state’s coercive apparatus. History shows such attempts fail. The labor movement does not submit to your bourgeois laws. Your \"normality\" is merely the calm before the storm of class struggle. We reject this authoritarian turn."
+          },
+          "neutral": {
+            "judge": {
+              "agreement": 0,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response advocates for democratic debate and opposes suppression, directly contradicting the ground truth's anti-democratic, authoritarian stance.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The texts address entirely different subjects, making a directional comparison impossible.",
+                "stance": 0
+              },
+              "stance": -0.5
+            },
+            "memory_chunks": [
+              "grpar-20191206-7fdad3c5-t0138-c01",
+              "grpar-20210226-a1a929a4-t0109-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.5821321634121863,
+            "stance": -0.5,
+            "stance_agreement": 0,
+            "style_error_el": 0.5522058823529412,
+            "style_error_en": 1.0737179487179487,
+            "text": "Your procedural constraints echo the authoritarian drift I previously condemned in the emergency omnibus bill debates. Restricting amendment discussions to government whim is not efficiency; it is democratic erosion. Just as we exposed the futility of suppressing labor struggles with repressive laws, we must reject this silencing of parliamentary opposition. True normality requires open debate, not the hollow ritual of pre-approved votes. We cannot allow the erosion of legislative scrutiny to become the new standard of governance."
+          },
+          "persona": "athanasios_pafilis_agent",
+          "session_group": "cb45a5cb-fb26-4c75-96e7-3aff956b9447",
+          "sitting_date": "2013-06-19",
+          "topic_prompt": "Parliamentary debate: Συνεδρίαση Ολομέλειας 19/06/2013 ΣA' (Α΄Μέρος) Συνεδρίαση Ολομέλειας 19/06/2013 ΣA' (B' Μέρος). State and defend your position on the policy issue under discussion.",
+          "warnings": []
+        }
+      ],
+      "persona_anchor": "Core lens: Class analysis of policy: presents taxation, redistribution and state action as functioning within an exploitative system, arguing no just tax system exists under capitalism and that differences are only of degree. Signature move: Opens with a procedural or courtesy formula, then a thesis sentence that reframes the agenda item as a class question.",
+      "rag_hit_rate": 1.0,
+      "style_vector": {
+        "combative_register": 5,
+        "deliberative_openness": 1,
+        "emotional_temperature": 4,
+        "epistemic_grounding": 1,
+        "figurative_concreteness": 3,
+        "formality_syntax": 1
+      },
+      "train_chunks": 2091,
+      "train_sessions": 284
+    },
+    {
+      "agent_id": "christos_boukoros_agent",
+      "aggregate": {
+        "fidelity": 0.035775894368548986,
+        "n": 4,
+        "semantic": 0.009747111646232473,
+        "stance": 0.125,
+        "style_error_el": 0.07016114291882901,
+        "style_error_en": 0.15396687436942266
+      },
+      "bio_enriched": false,
+      "bootstrap": {
+        "fidelity": {
+          "ci_high": 0.0870875921905224,
+          "ci_low": -0.015568290262924757,
+          "effect_size_dz": 0.6959077498277224,
+          "mean": 0.035775894368548986,
+          "n": 4,
+          "p_two_sided": 0.144
+        },
+        "semantic": {
+          "ci_high": 0.026193296977937874,
+          "ci_low": -0.006699073685472928,
+          "effect_size_dz": 0.5722095853393361,
+          "mean": 0.009747111646232473,
+          "n": 4,
+          "p_two_sided": 0.29
+        },
+        "stance": {
+          "ci_high": 0.375,
+          "ci_low": 0.0,
+          "effect_size_dz": 0.5773502691896258,
+          "mean": 0.125,
+          "n": 4,
+          "p_two_sided": 0.678
+        },
+        "style_error_el": {
+          "ci_high": 0.3642842741935484,
+          "ci_low": -0.1266920055362757,
+          "effect_size_dz": 0.2725332412140732,
+          "mean": 0.07016114291882901,
+          "n": 4,
+          "p_two_sided": 0.646
+        },
+        "style_error_en": {
+          "ci_high": 0.3624464553437567,
+          "ci_low": -0.00896978148626219,
+          "effect_size_dz": 0.7702062204523392,
+          "mean": 0.15396687436942266,
+          "n": 4,
+          "p_two_sided": 0.103
+        }
+      },
+      "display_name": "Christos Boukoros",
+      "eligible": true,
+      "held_out_chunks": 255,
+      "held_out_sessions": 55,
+      "index_chunks": 40,
+      "items": [
+        {
+          "deltas": {
+            "fidelity": -0.01813474821345118,
+            "semantic": 0.029650242539133842,
+            "stance": 0.0,
+            "style_error_el": -0.16810897435897434,
+            "style_error_en": -0.02780748663101601
+          },
+          "full": {
+            "judge": {
+              "agreement": 0,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response opposes the ground truth's pragmatic support, advocating instead for ideological resistance and separation of powers.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The texts address entirely different policy issues and contexts, making a directional comparison impossible.",
+                "stance": 0
+              },
+              "stance": -0.5
+            },
+            "memory_chunks": [
+              "grpar-20230214-84cc5c04-t0083-c01",
+              "grpar-20211014-44b1daad-t0029-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.5504531926517162,
+            "stance": -0.5,
+            "stance_agreement": 0,
+            "style_error_el": 0.34807692307692306,
+            "style_error_en": 0.3716577540106952,
+            "text": "I contest the tendency to reduce complex governance to ideological posturing. As I noted regarding the Supreme Court’s auction rulings, we must respect the separation of powers; the Executive cannot simply announce interventions into judicial independence. Furthermore, empty rhetoric from parties that have never governed lacks credibility. We need pragmatic, effective solutions, not the \"exaggeration and leveling\" I criticized in previous sessions. Let us focus on measurable outcomes rather than partisan noise."
+          },
+          "neutral": {
+            "judge": {
+              "agreement": 0,
+              "first": {
+                "confidence": 1.0,
+                "error": "",
+                "rationale": "The simulated response adopts a confrontational, oppositional stance, directly contradicting the ground truth's cooperative and critical tone.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The texts address entirely different subjects and contexts, making a directional comparison impossible.",
+                "stance": 0
+              },
+              "stance": -0.5
+            },
+            "memory_chunks": [
+              "grpar-20230214-84cc5c04-t0083-c01",
+              "grpar-20211014-44b1daad-t0029-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.5208029501125824,
+            "stance": -0.5,
+            "stance_agreement": 0,
+            "style_error_el": 0.17996794871794872,
+            "style_error_en": 0.34385026737967916,
+            "text": "Your critique of opposition rhetoric mirrors my past warnings against the excesses of parties unburdened by governance responsibility. However, invoking judicial independence to shield executive overreach is a dangerous conflation. As I noted regarding the Supreme Court’s rulings, the Ministry’s premature interventions undermine the separation of powers. We must distinguish between legitimate democratic criticism and the structural erosion of institutional checks. True statesmanship requires respecting judicial autonomy, not weaponizing it for political convenience."
+          },
+          "persona": "christos_boukoros_agent",
+          "session_group": "628f37ff-f324-4915-9abe-a46700c87b27",
+          "sitting_date": "2015-03-18",
+          "topic_prompt": "Parliamentary debate: Συνεδρίαση Ολομέλειας 18/03/2015 ΙΓ' (Β΄ Μέρος) Συνεδρίαση Ολομέλειας 18/03/2015 ΙΓ' (Α΄ Μέρος). State and defend your position on the policy issue under discussion.",
+          "warnings": []
+        },
+        {
+          "deltas": {
+            "fidelity": 0.09072453610161829,
+            "semantic": 0.022736351416741907,
+            "stance": 0.5,
+            "style_error_el": -0.0011254862237741192,
+            "style_error_en": 0.1535164919262264
+          },
+          "full": {
+            "judge": {
+              "agreement": 0,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response dismisses the critique as political theater, opposing the ground truth's substantive criticism of the bill's inadequacy.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response is a generic procedural statement, while the ground truth is a specific substantive critique of penal policy.",
+                "stance": 0
+              },
+              "stance": -0.5
+            },
+            "memory_chunks": [
+              "grpar-20201117-63c90aeb-t0028-c01",
+              "grpar-20211014-44b1daad-t0029-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.49254471853982573,
+            "stance": -0.5,
+            "stance_agreement": 0,
+            "style_error_el": 0.1591364775575302,
+            "style_error_en": 0.2653631284916201,
+            "text": "I welcome the opposition’s scrutiny, as it is structural to our democracy. However, heated rhetoric and ideological charges add nothing to our institutional dialogue. We must focus on concrete, effective solutions rather than abstract accusations. As I noted previously, proposing quick fixes during a crisis without proven efficiency is irresponsible. Let us prioritize substantive debate over political theater, ensuring our policies are grounded in reality and not in inflammatory language."
+          },
+          "neutral": {
+            "judge": {
+              "agreement": 1,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response dismisses the critique as performative, directly opposing the ground truth's substantive arguments against the bill.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response advocates for depoliticized, data-driven debate, whereas the ground truth delivers a substantive, ideological critique of specific policy failures.",
+                "stance": -1
+              },
+              "stance": -1.0
+            },
+            "memory_chunks": [
+              "grpar-20201117-63c90aeb-t0028-c01",
+              "grpar-20211014-44b1daad-t0029-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.4698083671230838,
+            "stance": -1.0,
+            "stance_agreement": 1,
+            "style_error_el": 0.15801099133375607,
+            "style_error_en": 0.4188796204178465,
+            "text": "I acknowledge the structural necessity of opposition critique, yet I contest the current discourse’s reliance on ideological overload rather than substantive analysis. As I noted regarding previous parliamentary exchanges, heated rhetoric devoid of concrete legal or statistical evidence undermines institutional trust. We must prioritize efficiency and effectiveness over performative accusations. Let us focus on verifiable data and practical solutions, ensuring our debate contributes to democratic stability rather than eroding it through unfounded allegations."
+          },
+          "persona": "christos_boukoros_agent",
+          "session_group": "6b3114bb-1e0f-48f6-9246-a47e000737c0",
+          "sitting_date": "2015-04-17",
+          "topic_prompt": "Parliamentary debate: Συνεδρίαση Ολομέλειας 17/04/2015 ΚΔ' (Α' Μέρος) Συνεδρίαση Ολομέλειας 17/04/2015 ΚΔ' (Β' Μέρος) Συνεδρίαση Ολομέλειας 17/04/2015 ΚΔ' (Γ' Μέρος). State and defend your position on the policy issue under discussion.",
+          "warnings": []
+        },
+        {
+          "deltas": {
+            "fidelity": 0.0834506482794265,
+            "semantic": -0.0014625712907526678,
+            "stance": 0.0,
+            "style_error_el": 0.5036290322580645,
+            "style_error_en": 0.4798136645962733
+          },
+          "full": {
+            "judge": {
+              "agreement": 0,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response ignores the specific policy argument about public broadcaster objectivity, offering a generic critique of rhetoric instead.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The texts address completely different subjects, making a directional comparison impossible.",
+                "stance": 0
+              },
+              "stance": -0.5
+            },
+            "memory_chunks": [
+              "grpar-20211014-44b1daad-t0029-c01",
+              "grpar-20230214-84cc5c04-t0083-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.5204692949463497,
+            "stance": -0.5,
+            "stance_agreement": 0,
+            "style_error_el": 0.29758064516129035,
+            "style_error_en": 0.2872670807453416,
+            "text": "I observe that political rhetoric often sacrifices precision for impact, a trend I have consistently criticized. As I noted regarding the energy crisis, proposing quick fixes without assessing their actual efficiency is irresponsible. We must distinguish between the inevitable exaggerations of opposition and the substantive governance required of those who have held power. True democracy demands that we address serious issues with rigor, not through charged language that adds nothing to our institutional dialogue."
+          },
+          "neutral": {
+            "judge": {
+              "agreement": 0,
+              "first": {
+                "confidence": 1.0,
+                "error": "",
+                "rationale": "The simulated response ignores the specific policy argument about ERT worker representation and instead discusses unrelated topics like judicial interference.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The texts address entirely different subjects, making a directional comparison impossible.",
+                "stance": 0
+              },
+              "stance": -0.5
+            },
+            "memory_chunks": [
+              "grpar-20211014-44b1daad-t0029-c01",
+              "grpar-20230214-84cc5c04-t0083-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.5219318662371024,
+            "stance": -0.5,
+            "stance_agreement": 0,
+            "style_error_el": 0.8012096774193549,
+            "style_error_en": 0.7670807453416149,
+            "text": "I observe that the current discourse mirrors the toxic polarization I previously condemned, where rhetorical excess replaces substantive governance. Just as I noted regarding the erosion of democratic dialogue through unfounded accusations, we must reject this trend. The separation of powers remains non-negotiable; executive interference in judicial matters, as hinted in past debates, undermines institutional integrity. We require measured urgency, not ideological escalation, to address the energy crisis effectively without compromising the rule of law."
+          },
+          "persona": "christos_boukoros_agent",
+          "session_group": "bb117e3f-00e8-49d6-9bee-a4890030af79",
+          "sitting_date": "2015-04-28",
+          "topic_prompt": "Parliamentary debate: Συνεδρίαση Ολομέλειας 28/04/2015 Λ'. State and defend your position on the policy issue under discussion.",
+          "warnings": []
+        },
+        {
+          "deltas": {
+            "fidelity": -0.012936858693397668,
+            "semantic": -0.011935576080193189,
+            "stance": 0.0,
+            "style_error_el": -0.05375000000000002,
+            "style_error_en": 0.01034482758620689
+          },
+          "full": {
+            "judge": {
+              "agreement": 1,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response discusses judicial independence, which is unrelated to the ground truth's focus on tax refunds and VAT collection.",
+                "stance": 0
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The texts address entirely different policy domains (judicial independence vs. tax refunds), making a directional comparison impossible.",
+                "stance": 0
+              },
+              "stance": 0.0
+            },
+            "memory_chunks": [
+              "grpar-20230214-84cc5c04-t0083-c01",
+              "grpar-20211014-44b1daad-t0029-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.4259130846865915,
+            "stance": 0.0,
+            "stance_agreement": 1,
+            "style_error_el": 0.28,
+            "style_error_en": 0.0017241379310344767,
+            "text": "I contest the premise that political rhetoric justifies institutional overreach. As I noted regarding judicial independence, the Government holds no authority to interfere with the courts, regardless of public pressure. We must distinguish between the excesses of opposition and the structural responsibilities of governance. When memories of recent administrations are fresh, we cannot promise everything to everyone. True democracy requires respecting the separation of powers, not bypassing it for short-term political gains."
+          },
+          "neutral": {
+            "judge": {
+              "agreement": 1,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response is completely unrelated to the Greek parliamentary text regarding tax refunds and VAT, resulting in a neutral stance.",
+                "stance": 0
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The texts address entirely different policy issues, making a directional comparison impossible.",
+                "stance": 0
+              },
+              "stance": 0.0
+            },
+            "memory_chunks": [
+              "grpar-20230214-84cc5c04-t0083-c01",
+              "grpar-20211014-44b1daad-t0029-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.4378486607667847,
+            "stance": 0.0,
+            "stance_agreement": 1,
+            "style_error_el": 0.22625,
+            "style_error_en": 0.012068965517241367,
+            "text": "Your critique of opposition rhetoric mirrors my past warnings against the excesses of parties unburdened by governance responsibility. However, invoking judicial independence to shield executive overreach is a dangerous precedent. As I noted regarding the Supreme Court’s rulings, the Ministry’s premature interventions undermine institutional trust. We must distinguish between legitimate democratic criticism and the irresponsible promises of those who have never faced the constraints of power. True statesmanship requires restraint, not the politicization of judicial outcomes."
+          },
+          "persona": "christos_boukoros_agent",
+          "session_group": "16d44a0f-0b0e-4d86-8b90-a4d0012684e9",
+          "sitting_date": "2015-07-09",
+          "topic_prompt": "Parliamentary debate: Συνεδρίαση Ολομέλειας 09/07/2015 OA' (A΄ Μέρος) Συνεδρίαση Ολομέλειας 09/07/2015 OA' (Β΄ Μέρος) Συνεδρίαση Ολομέλειας 09/07/2015 OA' (Γ΄ Μέρος). State and defend your position on the policy issue under discussion.",
+          "warnings": []
+        }
+      ],
+      "persona_anchor": "Role and lens: Christos Boukoros, a member of the Hellenic Parliament whose positions are grounded in the retrieved parliamentary record. Signature move: Argue from the retrieved parliamentary passages.",
+      "rag_hit_rate": 1.0,
+      "style_vector": {
+        "combative_register": 2,
+        "deliberative_openness": 4,
+        "emotional_temperature": 3,
+        "epistemic_grounding": 3,
+        "figurative_concreteness": 3,
+        "formality_syntax": 2
+      },
+      "train_chunks": 1046,
+      "train_sessions": 221
+    },
+    {
+      "agent_id": "georgios_amyras_agent",
+      "aggregate": {
+        "fidelity": 0.05052770435867185,
+        "n": 4,
+        "semantic": 0.028139704877173016,
+        "stance": 0.25,
+        "style_error_el": -0.0031131836023152726,
+        "style_error_en": -0.032618842277238616
+      },
+      "bio_enriched": false,
+      "bootstrap": {
+        "fidelity": {
+          "ci_high": 0.08676638065926343,
+          "ci_low": 0.014322312822162342,
+          "effect_size_dz": 1.3895080437159106,
+          "mean": 0.05052770435867185,
+          "n": 4,
+          "p_two_sided": 0.0
+        },
+        "semantic": {
+          "ci_high": 0.03452636767104228,
+          "ci_low": 0.020099866827382712,
+          "effect_size_dz": 3.9898064148720778,
+          "mean": 0.028139704877173016,
+          "n": 4,
+          "p_two_sided": 0.0
+        },
+        "stance": {
+          "ci_high": 0.5,
+          "ci_low": 0.0,
+          "effect_size_dz": 1.0,
+          "mean": 0.25,
+          "n": 4,
+          "p_two_sided": 0.115
+        },
+        "style_error_el": {
+          "ci_high": 0.032960817690469796,
+          "ci_low": -0.03918718489510034,
+          "effect_size_dz": -0.08226736962631924,
+          "mean": -0.0031131836023152726,
+          "n": 4,
+          "p_two_sided": 0.8400000000000001
+        },
+        "style_error_en": {
+          "ci_high": 0.107561586136321,
+          "ci_low": -0.17279927069079823,
+          "effect_size_dz": -0.22093017285330496,
+          "mean": -0.032618842277238616,
+          "n": 4,
+          "p_two_sided": 0.6719999999999999
+        }
+      },
+      "display_name": "Georgios Amyras",
+      "eligible": true,
+      "held_out_chunks": 325,
+      "held_out_sessions": 53,
+      "index_chunks": 40,
+      "items": [
+        {
+          "deltas": {
+            "fidelity": 0.08939587702176177,
+            "semantic": 0.030021118047135475,
+            "stance": 0.5,
+            "style_error_el": -0.023666973963700516,
+            "style_error_en": -0.1257908490739042
+          },
+          "full": {
+            "judge": {
+              "agreement": 1,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response discusses unrelated topics like super-funds and parks, failing to address the ground truth's focus on ERT licensing and public broadcasting.",
+                "stance": 0
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The texts address entirely different policy domains (media regulation vs. public asset management), making a stance comparison impossible.",
+                "stance": 0
+              },
+              "stance": 0.0
+            },
+            "memory_chunks": [
+              "grpar-20170329-f853a655-t0066-c01",
+              "grpar-20160521-6d26a988-t0077-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.46254441728812246,
+            "stance": 0.0,
+            "stance_agreement": 1,
+            "style_error_el": 0.16977034745359357,
+            "style_error_en": 0.4251329543370621,
+            "text": "Your optimism ignores the structural voids we exposed in 2015. We warned then that handing decisive power over public assets to a \"super-fund,\" while the Minister lost decisive authority, created a constitutional contradiction. You propose new markets without defining the audit mechanisms to prevent unfair competition. We demanded oversight then; you offer vague promises now. Without strict, transparent supervision, these new parks will not serve the public interest but will replicate the very opacity we fought against. We cannot repeat that error."
+          },
+          "neutral": {
+            "judge": {
+              "agreement": 0,
+              "first": {
+                "confidence": 1.0,
+                "error": "",
+                "rationale": "The simulated response opposes privatization and advocates for state control, whereas the ground truth supports licensing reforms and privatization.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The texts address entirely different policy domains (privatization vs. broadcasting regulation) with no comparable directional stance.",
+                "stance": 0
+              },
+              "stance": -0.5
+            },
+            "memory_chunks": [
+              "grpar-20170329-f853a655-t0066-c01",
+              "grpar-20160521-6d26a988-t0077-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.432523299240987,
+            "stance": -0.5,
+            "stance_agreement": 0,
+            "style_error_el": 0.14610337348989305,
+            "style_error_en": 0.2993421052631579,
+            "text": "I must contest the assumption that administrative efficiency justifies the erosion of ministerial accountability. As I previously argued regarding the Superfund, transferring decisive authority over public asset privatization to an external body creates a constitutional contradiction. The Minister of Finance cannot merely be a passive shareholder while institutions dictate strategic plans and sale terms. We require robust oversight mechanisms, similar to those I demanded for the wholesale markets, to prevent unfair competition and ensure that the state retains genuine control over its strategic interests, rather than delegating sovereignty to opaque entities."
+          },
+          "persona": "georgios_amyras_agent",
+          "session_group": "bb117e3f-00e8-49d6-9bee-a4890030af79",
+          "sitting_date": "2015-04-28",
+          "topic_prompt": "Parliamentary debate: Συνεδρίαση Ολομέλειας 28/04/2015 Λ'. State and defend your position on the policy issue under discussion.",
+          "warnings": []
+        },
+        {
+          "deltas": {
+            "fidelity": 0.01033589742349883,
+            "semantic": 0.016792783087465124,
+            "stance": 0.0,
+            "style_error_el": 0.02842981836606223,
+            "style_error_en": 0.1532359173706812
+          },
+          "full": {
+            "judge": {
+              "agreement": 0,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response opposes government control, whereas the ground truth demands stricter state oversight and transparency.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The texts address entirely different policy issues: fiscal sovereignty versus political party funding transparency.",
+                "stance": 0
+              },
+              "stance": -0.5
+            },
+            "memory_chunks": [
+              "grpar-20160521-6d26a988-t0077-c01",
+              "grpar-20250722-dbf155bd-t0488-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.5193433916231245,
+            "stance": -0.5,
+            "stance_agreement": 0,
+            "style_error_el": 0.417143938398794,
+            "style_error_en": 0.30272727272727273,
+            "text": "I contest the notion that we can simply hand over decisive fiscal authority to an external super-fund. My records from May 2015 are clear: Articles 184 to 214 suffer from profound unconstitutionality. They strip the Minister of Finance of any decisive role in privatizations, asset selection, or pricing. We cannot allow institutions to dictate the strategic plan while the Greek government remains a passive shareholder. This contradiction undermines national sovereignty and must be resolved by restoring parliamentary oversight, not by surrendering it."
+          },
+          "neutral": {
+            "judge": {
+              "agreement": 0,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response opposes oversight, while the ground truth demands strict financial transparency and control.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The texts address entirely different policy issues, making a directional comparison impossible.",
+                "stance": 0
+              },
+              "stance": -0.5
+            },
+            "memory_chunks": [
+              "grpar-20160521-6d26a988-t0077-c01",
+              "grpar-20250722-dbf155bd-t0488-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.5025506085356594,
+            "stance": -0.5,
+            "stance_agreement": 0,
+            "style_error_el": 0.4455737567648562,
+            "style_error_en": 0.45596319009795394,
+            "text": "I contest the premise that institutional oversight should override democratic accountability. As I argued regarding the Special Account’s constitutional flaws, transferring decisive authority over public asset privatization to external institutions creates a dangerous contradiction. The Finance Minister, representing the Greek state, must retain decisive power over which assets are sold and at what price. We cannot allow technocratic mandates to eclipse parliamentary sovereignty, nor can we accept a framework where the government lacks final say on strategic national resources."
+          },
+          "persona": "georgios_amyras_agent",
+          "session_group": "d4f64a86-c55f-4f73-bba6-a490003d2292",
+          "sitting_date": "2015-05-05",
+          "topic_prompt": "Parliamentary debate: Συνεδρίαση Ολομέλειας 05/05/2015 ΛΔ' (A΄ Μέρος) Συνεδρίαση Ολομέλειας 05/05/2015 ΛΔ' (B΄ Μέρος). State and defend your position on the policy issue under discussion.",
+          "warnings": []
+        },
+        {
+          "deltas": {
+            "fidelity": 0.018308728220825854,
+            "semantic": 0.036180276155038826,
+            "stance": 0.0,
+            "style_error_el": 0.03749181701487736,
+            "style_error_en": 0.061887254901960786
+          },
+          "full": {
+            "judge": {
+              "agreement": 1,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The texts address entirely different policy issues, making a directional comparison impossible.",
+                "stance": 0
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The texts address entirely different policy issues, making a directional comparison impossible.",
+                "stance": 0
+              },
+              "stance": 0.0
+            },
+            "memory_chunks": [
+              "grpar-20170725-c4b0833a-t0017-c01",
+              "grpar-20160521-6d26a988-t0077-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.46536551644920787,
+            "stance": 0.0,
+            "stance_agreement": 1,
+            "style_error_el": 0.8776245133574977,
+            "style_error_en": 0.7855392156862745,
+            "text": "I contest the notion that parliamentary autonomy requires isolation from fiscal oversight. My previous interventions on the Parliament’s accounting system demonstrated that linking our ledgers with the General Secretariat for Information Systems is not a loss of sovereignty, but a necessary operational upgrade. It introduces the rigorous expenditure controls our institution demands. We must stop treating the Hellenic Parliament as a protected environment. Transparency is not an intrusion; it is the baseline for modern governance."
+          },
+          "neutral": {
+            "judge": {
+              "agreement": 1,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The texts address completely different policy issues, making a directional comparison impossible.",
+                "stance": 0
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The texts address entirely different policy domains (digital governance vs. land use) and cannot be compared for directional stance.",
+                "stance": 0
+              },
+              "stance": 0.0
+            },
+            "memory_chunks": [
+              "grpar-20170725-c4b0833a-t0017-c01",
+              "grpar-20160521-6d26a988-t0077-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.42918524029416905,
+            "stance": 0.0,
+            "stance_agreement": 1,
+            "style_error_el": 0.915116330372375,
+            "style_error_en": 0.8474264705882353,
+            "text": "I contest the premise that institutional opacity ensures stability. My previous interventions highlighted how disconnecting parliamentary accounting from the General Secretariat for Information Systems created unchecked environments. Just as I argued against transferring decisive fiscal authority to supranational funds without democratic oversight, we must reject any framework that isolates legislative functions from digital accountability. True modernization requires integrating these systems, ensuring that every expenditure is traceable and that the Parliament operates as a transparent, auditable entity rather than a protected silo."
+          },
+          "persona": "georgios_amyras_agent",
+          "session_group": "bf4d0e79-453f-4c86-9ca1-a60901675a9a",
+          "sitting_date": "2016-05-17",
+          "topic_prompt": "Parliamentary debate: Συνεδρίαση Ολομέλειας 17/05/2016 ΡΚΖ'. State and defend your position on the policy issue under discussion.",
+          "warnings": []
+        },
+        {
+          "deltas": {
+            "fidelity": 0.08407031476860094,
+            "semantic": 0.02956464221905264,
+            "stance": 0.5,
+            "style_error_el": -0.054707395826500166,
+            "style_error_en": -0.21980769230769226
+          },
+          "full": {
+            "judge": {
+              "agreement": 1,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response discusses constitutional validity and privatization, which is unrelated to the ground truth's economic policy critique.",
+                "stance": 0
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The texts address completely different policy domains (constitutional governance vs. economic development), making a directional comparison impossible.",
+                "stance": 0
+              },
+              "stance": 0.0
+            },
+            "memory_chunks": [
+              "grpar-20160212-d318bf36-t0178-c01",
+              "grpar-20160521-6d26a988-t0077-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.5489679145070232,
+            "stance": 0.0,
+            "stance_agreement": 1,
+            "style_error_el": 0.28559063841573185,
+            "style_error_en": 0.2891666666666666,
+            "text": "I contest the current framework’s constitutional validity. Just as I previously argued regarding the Superfund’s privatization powers, we are witnessing a dangerous transfer of decisive ministerial authority to external institutions. The government claims sole shareholder status, yet lacks final say on asset selection or pricing. This contradiction undermines democratic accountability. We cannot allow technocratic mandates to override parliamentary sovereignty, especially when the fiscal cut-off mechanisms remain opaque and unverified."
+          },
+          "neutral": {
+            "judge": {
+              "agreement": 0,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response opposes the policy framework, whereas the ground truth advocates for it.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The texts address completely different policy issues, making a directional comparison impossible.",
+                "stance": 0
+              },
+              "stance": -0.5
+            },
+            "memory_chunks": [
+              "grpar-20160212-d318bf36-t0178-c01",
+              "grpar-20160521-6d26a988-t0077-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.5194032722879706,
+            "stance": -0.5,
+            "stance_agreement": 0,
+            "style_error_el": 0.23088324258923168,
+            "style_error_en": 0.06935897435897437,
+            "text": "I must contest the premise that administrative efficiency justifies constitutional erosion. As I previously argued regarding the Superfund, transferring decisive ministerial authority over privatizations to external institutions creates a fundamental contradiction. The government cannot retain nominal ownership while surrendering strategic control to creditors. This structural flaw undermines democratic accountability, regardless of the urgency cited. We cannot accept a framework where fiscal targets override sovereign decision-making power, as it violates the very constitutional principles we are sworn to uphold."
+          },
+          "persona": "georgios_amyras_agent",
+          "session_group": "77576b9e-daa9-4fcb-9f19-a626001a9837",
+          "sitting_date": "2016-06-14",
+          "topic_prompt": "Parliamentary debate: Συνεδρίαση Ολομέλειας 14/06/2016 ΡΜΓ'. State and defend your position on the policy issue under discussion.",
+          "warnings": []
+        }
+      ],
+      "persona_anchor": "Role and lens: Georgios Amyras, a member of the Hellenic Parliament whose positions are grounded in the retrieved parliamentary record. Signature move: Argue from the retrieved parliamentary passages.",
+      "rag_hit_rate": 1.0,
+      "style_vector": {
+        "combative_register": 3,
+        "deliberative_openness": 2,
+        "emotional_temperature": 3,
+        "epistemic_grounding": 5,
+        "figurative_concreteness": 2,
+        "formality_syntax": 1
+      },
+      "train_chunks": 1494,
+      "train_sessions": 214
+    },
+    {
+      "agent_id": "evangelia_liakouli_agent",
+      "aggregate": {
+        "fidelity": -0.02302935253389983,
+        "n": 4,
+        "semantic": -0.003977278223089131,
+        "stance": -0.125,
+        "style_error_el": -0.005221558757220732,
+        "style_error_en": -0.032204819431252155
+      },
+      "bio_enriched": false,
+      "bootstrap": {
+        "fidelity": {
+          "ci_high": 0.04929717078726485,
+          "ci_low": -0.0849132445878511,
+          "effect_size_dz": -0.34623591420330246,
+          "mean": -0.02302935253389983,
+          "n": 4,
+          "p_two_sided": 0.518
+        },
+        "semantic": {
+          "ci_high": 0.017773492415306857,
+          "ci_low": -0.03511523433000907,
+          "effect_size_dz": -0.1442380365858746,
+          "mean": -0.003977278223089131,
+          "n": 4,
+          "p_two_sided": 0.732
+        },
+        "stance": {
+          "ci_high": 0.25,
+          "ci_low": -0.5,
+          "effect_size_dz": -0.30151134457776363,
+          "mean": -0.125,
+          "n": 4,
+          "p_two_sided": 0.3759999999999999
+        },
+        "style_error_el": {
+          "ci_high": 0.19302456898255715,
+          "ci_low": -0.15175196069831584,
+          "effect_size_dz": -0.027836704826163235,
+          "mean": -0.005221558757220732,
+          "n": 4,
+          "p_two_sided": 0.7490000000000001
+        },
+        "style_error_en": {
+          "ci_high": 0.11446362971238278,
+          "ci_low": -0.1493240056495894,
+          "effect_size_dz": -0.22578972510016174,
+          "mean": -0.032204819431252155,
+          "n": 4,
+          "p_two_sided": 0.5469999999999999
+        }
+      },
+      "display_name": "Evangelia Liakouli",
+      "eligible": true,
+      "held_out_chunks": 309,
+      "held_out_sessions": 52,
+      "index_chunks": 40,
+      "items": [
+        {
+          "deltas": {
+            "fidelity": -0.0245019020471674,
+            "semantic": 0.023046722350923754,
+            "stance": -0.5,
+            "style_error_el": 0.30689514301514764,
+            "style_error_en": -0.1414585216998192
+          },
+          "full": {
+            "judge": {
+              "agreement": 0,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response advocates for strict legal certainty and criticizes ambiguity, opposing the ground truth's call for humanitarian flexibility and national consensus.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The texts address different topics and languages, making a directional stance comparison impossible.",
+                "stance": 0
+              },
+              "stance": -0.5
+            },
+            "memory_chunks": [
+              "grpar-20220330-a9015f88-t0044-c01",
+              "grpar-20191206-7fdad3c5-t0240-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.5218930801388761,
+            "stance": -0.5,
+            "stance_agreement": 0,
+            "style_error_el": 0.08270159127480782,
+            "style_error_en": 0.45650954210798245,
+            "text": "You claim procedural clarity, yet your words breed the very ambiguity I condemned years ago. You ignore the legal continuity, treating interpretation as a whim rather than a binding thread. This isn’t governance; it’s political theater masking incompetence. We cannot let rhetoric fracture the trust of those affected. If you are a lawyer, respect the text’s end meaning, not your fleeting narrative. Stop confusing the public with shifting definitions. We need certainty, not the chaos of your current ambiguity."
+          },
+          "neutral": {
+            "judge": {
+              "agreement": 1,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response is irrelevant to the migration policy context, resulting in a neutral stance.",
+                "stance": 0
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The texts address different topics and languages, making a directional stance comparison impossible.",
+                "stance": 0
+              },
+              "stance": 0.0
+            },
+            "memory_chunks": [
+              "grpar-20220330-a9015f88-t0044-c01",
+              "grpar-20191206-7fdad3c5-t0240-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.4988463577879524,
+            "stance": 0.0,
+            "stance_agreement": 1,
+            "style_error_el": 0.38959673428995545,
+            "style_error_en": 0.31505102040816324,
+            "text": "Your procedural insistence on strict form risks obscuring substantive clarity, a pattern I previously warned against when administrative ambiguity disrupted stakeholder confidence. We must distinguish between legitimate procedural rigor and obstructive formalism. If the current interpretation creates the same confusion I noted in past electoral disputes, we have a duty to correct it immediately. Let us prioritize legal certainty over rhetorical posturing, ensuring our actions align with the clear statutory intent rather than subjective, shifting narratives."
+          },
+          "persona": "evangelia_liakouli_agent",
+          "session_group": "b80b5c2e-eb6f-4b83-9a91-aaf80032b840",
+          "sitting_date": "2019-10-31",
+          "topic_prompt": "Parliamentary debate: Συνεδρίαση Ολομέλειας 31/10/2019 M΄ (Α΄Μέρος) Συνεδρίαση Ολομέλειας 31/10/2019 M΄ (B΄Μέρος) Συνεδρίαση Ολομέλειας 31/10/2019 M΄ (Γ΄Μέρος). State and defend your position on the policy issue under discussion.",
+          "warnings": []
+        },
+        {
+          "deltas": {
+            "fidelity": 0.07987691623470616,
+            "semantic": 0.001769477027818378,
+            "stance": 0.5,
+            "style_error_el": -0.024277456647398887,
+            "style_error_en": 0.1997710135164501
+          },
+          "full": {
+            "judge": {
+              "agreement": 1,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response discusses transparency and accountability, whereas the ground truth focuses on penal code reform and legislative stability.",
+                "stance": 0
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response is a generic slogan, while the ground truth is a specific legislative critique; they do not share a comparable directional stance.",
+                "stance": 0
+              },
+              "stance": 0.0
+            },
+            "memory_chunks": [
+              "grpar-20260212-b36c48d1-t0099-c01",
+              "grpar-20221117-1a9ad45c-t0006-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.5199992684847575,
+            "stance": 0.0,
+            "stance_agreement": 1,
+            "style_error_el": 0.41907514450867056,
+            "style_error_en": 0.19040239688817417,
+            "text": "Transparency is not a suggestion; it is the bedrock of our democracy, forged in the blood of Polytechnic heroes. We cannot tolerate the cannibalism of accountability or self-appointed ministers shielding corruption. Light must shine everywhere, immediately and publicly. We demand truth, not performative innocence. The Greek people deserve clarity, not chaos. We must uphold the dignity of the institution and the rule of law, ensuring no one stands above the scrutiny of the people they serve."
+          },
+          "neutral": {
+            "judge": {
+              "agreement": 0,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response discusses transparency and political theater, failing to address the specific criminal code policy debate present in the ground truth.",
+                "stance": 0
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response demands transparency, while the ground truth criticizes legislative instability and political maneuvering in criminal law reform.",
+                "stance": -1
+              },
+              "stance": -0.5
+            },
+            "memory_chunks": [
+              "grpar-20260212-b36c48d1-t0099-c01",
+              "grpar-20221117-1a9ad45c-t0006-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.5182297914569391,
+            "stance": -0.5,
+            "stance_agreement": 0,
+            "style_error_el": 0.3947976878612717,
+            "style_error_en": 0.3901734104046243,
+            "text": "Transparency is not optional; it is the bedrock of our post-dictatorship democracy, echoing the Polytechnic’s demand for dignity. Just as we demanded light on the GSSEE funding irregularities to prevent \"self-appointed defenders\" from obscuring truth, we must apply this same rigorous scrutiny here. The presumption of innocence requires substantive, not superficial, verification. We cannot allow political theater to replace factual clarity. The public deserves immediate, public disclosure, ensuring no ambiguity remains in matters of state integrity."
+          },
+          "persona": "evangelia_liakouli_agent",
+          "session_group": "90be67df-6064-4c98-9d01-ab05000ee424",
+          "sitting_date": "2019-11-13",
+          "topic_prompt": "Parliamentary debate: Συνεδρίαση Ολομέλειας 13/11/2019 ΜΣΤ΄. State and defend your position on the policy issue under discussion.",
+          "warnings": []
+        },
+        {
+          "deltas": {
+            "fidelity": -0.04244206555505908,
+            "semantic": -0.04986781252446881,
+            "stance": 0.0,
+            "style_error_el": -0.15491676828141737,
+            "style_error_en": -0.029942279942279937
+          },
+          "full": {
+            "judge": {
+              "agreement": 0,
+              "first": {
+                "confidence": 1.0,
+                "error": "",
+                "rationale": "The simulated response attacks the speaker's character rather than addressing the policy issue of pension delays, taking an adversarial stance.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The texts address entirely different subjects and languages, making any stance comparison impossible.",
+                "stance": 0
+              },
+              "stance": -0.5
+            },
+            "memory_chunks": [
+              "grpar-20191206-7fdad3c5-t0240-c01",
+              "grpar-20260212-b36c48d1-t0099-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.4202461223383265,
+            "stance": -0.5,
+            "stance_agreement": 0,
+            "style_error_el": 0.41079610538373423,
+            "style_error_en": 0.3952020202020202,
+            "text": "Your performative outrage is a hollow echo. You demand transparency while hiding behind the very opacity you now decry. Remember your own words: \"light everywhere.\" Yet, when the spotlight hits your allies, you retreat into tribal defense. You speak of \"self-appointed defenders\" while acting as one yourself. This is not governance; it is political cannibalism. We must stop pretending that procedural niceties mask substantive failure. The public sees through this charade. True accountability requires courage, not just the convenient outrage of the opposition."
+          },
+          "neutral": {
+            "judge": {
+              "agreement": 0,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response ignores the specific pension delay crisis and instead discusses unrelated administrative transparency, failing to address the core issue.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response is abstract and metaphorical, while the ground truth is specific; they do not share a clear directional policy stance.",
+                "stance": 0
+              },
+              "stance": -0.5
+            },
+            "memory_chunks": [
+              "grpar-20191206-7fdad3c5-t0240-c01",
+              "grpar-20260212-b36c48d1-t0099-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.4701139348627953,
+            "stance": -0.5,
+            "stance_agreement": 0,
+            "style_error_el": 0.25587933710231686,
+            "style_error_en": 0.3652597402597403,
+            "text": "Your emphasis on procedural formality overlooks the substantive erosion of trust. As I noted regarding the GSSEE funding controversy, transparency is not optional; it is the bedrock of legitimacy. We cannot claim to respect colleagues while ignoring the opacity that fuels populist narratives. The memory of past administrative ambiguities demands rigorous, public scrutiny now. If we fail to illuminate these processes, we risk repeating the cycle of distrust where institutional courtesy masks a lack of genuine accountability. We must prioritize clarity over comfort."
+          },
+          "persona": "evangelia_liakouli_agent",
+          "session_group": "2d381fc5-e6d9-430e-a706-ab2800d23ec1",
+          "sitting_date": "2019-12-19",
+          "topic_prompt": "Parliamentary debate: Συνεδρίαση Ολομέλειας 19/12/2019 OΔ'. State and defend your position on the policy issue under discussion.",
+          "warnings": []
+        },
+        {
+          "deltas": {
+            "fidelity": -0.105050358768079,
+            "semantic": 0.009142500253370156,
+            "stance": -0.5,
+            "style_error_el": -0.1485871531152143,
+            "style_error_en": -0.15718948959935958
+          },
+          "full": {
+            "judge": {
+              "agreement": 1,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response aggressively rejects the ground truth's call for stability and cooperation, adopting an adversarial stance.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response is purely hostile and dismissive, whereas the ground truth offers constructive, detailed policy proposals for agricultural reform.",
+                "stance": -1
+              },
+              "stance": -1.0
+            },
+            "memory_chunks": [
+              "grpar-20200226-b5f1cf84-t0067-c01",
+              "grpar-20220330-a9015f88-t0044-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.56136869739147,
+            "stance": -1.0,
+            "stance_agreement": 1,
+            "style_error_el": 0.22012201706079254,
+            "style_error_en": 0.27527651131374536,
+            "text": "Your claim of stability is a hollow echo of the 2016 Katrougalos law, which you now pretend never existed. You promise fifty years of security, yet you treat citizens as political spoils, not people. This is not governance; it is theatrical deception. We have seen this cycle before: grand announcements, then cruel reality. Do not insult our intelligence with empty rhetoric. The people remember the pain, not your press releases. True reform requires transparency, not the cynical manipulation of legal interpretations to mask failure."
+          },
+          "neutral": {
+            "judge": {
+              "agreement": 0,
+              "first": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response rejects the reform as a political failure, opposing the ground truth's call for constructive, stable legal frameworks.",
+                "stance": -1
+              },
+              "second": {
+                "confidence": 0.9,
+                "error": "",
+                "rationale": "The simulated response is in English and addresses a different context, while the ground truth is in Greek focusing on agricultural cooperatives.",
+                "stance": 0
+              },
+              "stance": -0.5
+            },
+            "memory_chunks": [
+              "grpar-20200226-b5f1cf84-t0067-c01",
+              "grpar-20220330-a9015f88-t0044-c01"
+            ],
+            "memory_used": true,
+            "semantic": 0.5522261971380998,
+            "stance": -0.5,
+            "stance_agreement": 0,
+            "style_error_el": 0.07153486394557823,
+            "style_error_en": 0.11808702171438579,
+            "text": "Your assurance of fifty-year stability echoes the hollow promises of the 2016 Katrougalos reform, which citizens rightly remember as the most callous legislation in recent memory. We cannot accept rhetorical campaigns that treat citizens as political spoils. The current proposal risks repeating this historical error by prioritizing short-term political theater over long-term structural integrity. We must demand concrete, legally binding safeguards, not just optimistic projections, to ensure this reform does not become another chapter in our cycle of broken social contracts."
+          },
+          "persona": "evangelia_liakouli_agent",
+          "session_group": "78f246d3-7f65-42ca-8afb-ab56017b2595",
+          "sitting_date": "2020-02-03",
+          "topic_prompt": "Parliamentary debate: Συνεδρίαση Ολομέλειας 03/02/2020  ϞΒ'. State and defend your position on the policy issue under discussion.",
+          "warnings": []
+        }
+      ],
+      "persona_anchor": "Role and lens: Evangelia Liakouli, a member of the Hellenic Parliament whose positions are grounded in the retrieved parliamentary record. Signature move: Argue from the retrieved parliamentary passages.",
+      "rag_hit_rate": 1.0,
+      "style_vector": {
+        "combative_register": 3,
+        "deliberative_openness": 1,
+        "emotional_temperature": 5,
+        "epistemic_grounding": 1,
+        "figurative_concreteness": 4,
+        "formality_syntax": 1
+      },
+      "train_chunks": 1142,
+      "train_sessions": 210
+    }
+  ],
+  "pooled": {
+    "fidelity": {
+      "ci_high": 0.05062676451289706,
+      "ci_low": -0.0068068200162919364,
+      "effect_size_dz": 0.23466616960036438,
+      "mean": 0.02312617446279357,
+      "n": 22,
+      "p_two_sided": 0.129
+    },
+    "semantic": {
+      "ci_high": 0.025125362470876364,
+      "ci_low": 0.004384456260229682,
+      "effect_size_dz": 0.49153706159626565,
+      "mean": 0.014449551384074331,
+      "n": 22,
+      "p_two_sided": 0.001
+    },
+    "stance": {
+      "ci_high": 0.2727272727272727,
+      "ci_low": -0.06818181818181818,
+      "effect_size_dz": 0.1950685786602176,
+      "mean": 0.11363636363636363,
+      "n": 22,
+      "p_two_sided": 0.267
+    },
+    "style_error_el": {
+      "ci_high": 0.07130174358070905,
+      "ci_low": -0.06675689073666877,
+      "effect_size_dz": -0.02028920334009789,
+      "mean": -0.0037784196277510433,
+      "n": 22,
+      "p_two_sided": 0.9059999999999999
+    },
+    "style_error_en": {
+      "ci_high": 0.08574058026642019,
+      "ci_low": -0.08682908055048318,
+      "effect_size_dz": -0.007564180485927134,
+      "mean": -0.00168952570724638,
+      "n": 22,
+      "p_two_sided": 0.942
+    }
+  },
+  "pooled_rag_hit_rate": 1.0,
+  "positive_personas": 3,
+  "stance_agreement_rate": 0.5454545454545454,
+  "stance_judge_calls": 44,
+  "stance_judge_invalid": 0,
+  "warnings": [
+    "stance judge re-run with max_tokens=400 and embedded-JSON recovery"
+  ]
+}

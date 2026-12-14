@@ -10,6 +10,7 @@ private opinion, and the previous statement.
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
 import time
@@ -44,7 +45,18 @@ from ..agent.persona_prompt_compiler import (
     compile_or_legacy_prompt,
 )
 from ..vault.canvas_parser import CanvasParseError
+from .attitude import (
+    AttitudeError,
+    AttitudeInstrument,
+    AttitudeVector,
+    build_attitude_prompt,
+    build_value_anchor_query,
+    compute_questionnaire_result,
+    extract_value_anchors,
+    parse_attitude_response,
+)
 from .config import ExperimentConfig
+from .envelope import ExecutionEnvelope, build_execution_envelope
 from .logbook import CallMetrics, Logbook, log_path
 from .overview import write_overview
 from .prompts import (
@@ -52,6 +64,7 @@ from .prompts import (
     build_shorten_prompt,
     build_statement_prompt,
 )
+from .prospect import prospect_diagnostics
 from .types import (
     STATUS_CANCELLED,
     STATUS_COMPLETE,
@@ -475,6 +488,153 @@ def _memory_for_turn(*, user_id: str, agent: SchemaAgent, query: str,
         )
 
 
+def _chunk_ids_from_trace(trace: Optional[Dict[str, Any]]) -> List[str]:
+    if not isinstance(trace, dict):
+        return []
+    return [str(chunk.get("chunk_id") or "")
+            for chunk in (trace.get("chunks") or [])
+            if isinstance(chunk, dict)
+            and str(chunk.get("chunk_id") or "").strip()]
+
+
+def _mean_position(vector: AttitudeVector) -> float:
+    return sum(vector.scores.values()) / len(vector.scores)
+
+
+def _collect_attitude_vector(
+    *,
+    user_id: str,
+    agent: SchemaAgent,
+    instrument: AttitudeInstrument,
+    stage: str,
+    topic: str,
+    language: str,
+    config: ExperimentConfig,
+    client: Any,
+    model: str,
+    clock,
+    value_anchors: Sequence[str] = (),
+) -> tuple[AttitudeVector, List[str], Any]:
+    """Retrieve value anchors, ask the questionnaire, repair once."""
+    activation_prompt = (
+        "Activate the persona's two or three core political values for the "
+        "experiment topic. This is an internal value-activation step.")
+    memory_turn = _memory_for_turn(
+        user_id=user_id, agent=agent,
+        query=build_value_anchor_query(topic), prompt=activation_prompt,
+        experiment_config=config,
+        policy=DeepThoughtConfig(enabled=False))
+    anchors = list(value_anchors) or extract_value_anchors(memory_turn.trace)
+    prompt = build_attitude_prompt(
+        instrument=instrument, stage=stage, agent_label=agent.label,
+        topic=topic, language=language, value_anchors=anchors)
+    first = _complete(
+        client, model, memory_turn.prompt, prompt, 0.0, clock,
+        language=language, deepthought=None)
+    if not first.ok or not first.text:
+        raise AttitudeError(
+            f"{stage}-survey call for {agent.label} failed: "
+            f"{first.error or 'empty reply'}")
+    try:
+        vector = parse_attitude_response(
+            first.text, instrument=instrument, stage=stage)
+    except AttitudeError as first_error:
+        repair_prompt = (
+            f"{prompt}\n\nYour previous reply was not a valid instrument "
+            f"JSON object: {first_error}. Return exactly one JSON object "
+            "with scores and rationales for every axis.")
+        second = _complete(
+            client, model, memory_turn.prompt, repair_prompt, 0.0, clock,
+            language=language, deepthought=None)
+        if not second.ok or not second.text:
+            raise AttitudeError(
+                f"{stage}-survey repair for {agent.label} failed: "
+                f"{second.error or 'empty reply'}") from first_error
+        try:
+            vector = parse_attitude_response(
+                second.text, instrument=instrument, stage=stage)
+        except AttitudeError as second_error:
+            raise AttitudeError(
+                f"{stage}-survey for {agent.label} remained unusable after "
+                f"one repair: {second_error}") from first_error
+    return vector, anchors, memory_turn
+
+
+def _execution_envelope(
+    *,
+    agent: SchemaAgent,
+    memory_turn: Any,
+    model: str,
+    phase: str,
+    turn_index: Optional[int],
+    config: ExperimentConfig,
+    turn_policy: DeepThoughtConfig,
+    language: str,
+    scenario: str,
+) -> ExecutionEnvelope:
+    trace = getattr(memory_turn, "trace", {}) or {}
+    chunk_ids = _chunk_ids_from_trace(trace)
+    penalty = (GREEK_REPETITION_PENALTY
+               if language == "el" and "qwen3.6" in str(model).casefold()
+               else None)
+    capital = int(trace.get("token_capital") or 0)
+    return build_execution_envelope(
+        agent_id=agent.agent_id,
+        turn_index=turn_index,
+        phase=phase,
+        system_prompt=getattr(memory_turn, "prompt", "") or "",
+        style_vector=agent.style_vector,
+        persona_anchor=agent.persona_anchor,
+        dialogue_scenario=scenario,
+        retrieved_chunk_ids=chunk_ids,
+        model_id=model,
+        temperature=agent.temperature,
+        repetition_penalty=penalty,
+        cognitive_mode=config.mode_for(),
+        cognitive_budget=config.budget(capital) if capital else
+        config.initial_token_capital,
+        rag_context_budget=capital,
+        thinking_budget_cap=int(getattr(turn_policy, "thinking_budget", 0)),
+    )
+
+
+def _append_envelope(path: Path, envelope: ExecutionEnvelope) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(
+            envelope.to_dict(), ensure_ascii=False,
+            separators=(",", ":")) + "\n")
+
+
+def _write_attitude_artifacts(
+    log_file: Path,
+    *,
+    run_id: str,
+    audit: Dict[str, Any],
+    metrics: Dict[str, Any],
+    envelopes_path: Optional[Path] = None,
+) -> Dict[str, str]:
+    """Write the audit/report sidecars beside the Markdown log."""
+    audit_path = log_file.with_suffix(".attitude.json")
+    report_path = log_file.with_suffix(".report.json")
+    audit_path.write_text(json.dumps(
+        audit, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    report_path.write_text(json.dumps({
+        "schema": "talos-experiment-report/v1",
+        "run_id": run_id,
+        "attitude_audit": audit,
+        "metrics": metrics,
+        "execution_envelopes": (
+            str(envelopes_path) if envelopes_path is not None else ""),
+    }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return {
+        "attitude_audit": audit_path.name,
+        "report": report_path.name,
+        **({"execution_envelopes": envelopes_path.name}
+           if envelopes_path is not None else {}),
+    }
+
+
 def run_experiment(*, user_id: str, project_id: str, scenario: str,
                    schema: str = "", max_chars: Optional[int] = None,
                    run_id: str, control: ExperimentControl,
@@ -530,6 +690,15 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
     rows: List[CallMetrics] = []
     turns_completed = 0
     private_views: Dict[str, str] = {}
+    instrument = config.attitude_instrument() if config.measure_attitudes else None
+    pre_surveys: Dict[str, AttitudeVector] = {}
+    pre_anchors: Dict[str, List[str]] = {}
+    attitude_audit: Optional[Dict[str, Any]] = None
+    attitude_artifacts: Dict[str, str] = {}
+    envelopes_path = log_file.with_suffix(".envelopes.jsonl")
+    # A new run owns a fresh sidecar; a resumed run appends to its own.
+    if envelopes_path.exists():
+        envelopes_path.unlink()
     started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     provider_meta = _provider_metadata(user_id)
 
@@ -594,9 +763,37 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
             "provider": provider_meta,
             "started_at": started_at,
             "experiment_config": config.to_dict(),
+            "attitude_measurement": bool(config.measure_attitudes),
         }
         yield {"type": "append", "run_id": run_id,
                "markdown": begin_chunk, "offset": book.start_offset}
+
+        if config.measure_attitudes and instrument is not None:
+            yield {"type": "phase", "phase": "attitude_pre", "index": 0,
+                   "total": len(plan.cast)}
+            for index, agent in enumerate(plan.cast, start=1):
+                _raise_if_cancelled(control)
+                client, model = clients[agent.model]
+                vector, anchors, _memory = _collect_attitude_vector(
+                    user_id=user_id, agent=agent, instrument=instrument,
+                    stage="pre", topic=plan.scenario.topic,
+                    language=language, config=config, client=client,
+                    model=model, clock=clock)
+                pre_surveys[agent.agent_id] = vector
+                pre_anchors[agent.agent_id] = anchors
+                payload = {
+                    "run_id": run_id, "user_id": user_id,
+                    "project_id": project_id, "stage": "pre",
+                    "agent_id": agent.agent_id,
+                    "pre_deliberation_survey": vector.to_dict(),
+                    "value_anchors": anchors,
+                }
+                _persist_experiment("experiment_attitude_pre", payload)
+                yield {"type": "attitude", "run_id": run_id,
+                       "stage": "pre", "agent_id": agent.agent_id,
+                       "label": agent.label,
+                       "vector": vector.to_dict(),
+                       "value_anchors": anchors}
 
         total_cast = len(plan.cast)
         for index, agent in enumerate(plan.cast, start=1):
@@ -644,6 +841,18 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
             memory_row = dict(memory_turn.trace)
             if deep_thought:
                 memory_row["deep_thought"] = deep_thought
+            envelope = _execution_envelope(
+                agent=agent, memory_turn=memory_turn, model=model,
+                phase="consideration", turn_index=index, config=config,
+                turn_policy=turn_policy, language=language,
+                scenario=plan.scenario.title)
+            _append_envelope(envelopes_path, envelope)
+            _persist_experiment("experiment_turn", {
+                "run_id": run_id, "user_id": user_id,
+                "project_id": project_id, "phase": "consideration",
+                "index": index, "agent_id": agent.agent_id,
+                "execution_envelope": envelope.to_dict(),
+            })
             if conversation is not None:
                 try:
                     conversation.add_turn(
@@ -673,6 +882,7 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
                    "rag": memory_turn.trace,
                    "memory": [memory_turn.trace],
                    "experiment_config": config.to_dict(),
+                   "execution_envelope": envelope.to_dict(),
                    **({"deep_thought": deep_thought}
                       if deep_thought else {})}
 
@@ -751,6 +961,18 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
             memory_row = dict(memory_turn.trace)
             if deep_thought:
                 memory_row["deep_thought"] = deep_thought
+            envelope = _execution_envelope(
+                agent=speaker, memory_turn=memory_turn, model=model,
+                phase="statement", turn_index=turn.index, config=config,
+                turn_policy=turn_policy, language=language,
+                scenario=plan.scenario.title)
+            _append_envelope(envelopes_path, envelope)
+            _persist_experiment("experiment_turn", {
+                "run_id": run_id, "user_id": user_id,
+                "project_id": project_id, "phase": "statement",
+                "index": turn.index, "agent_id": speaker.agent_id,
+                "execution_envelope": envelope.to_dict(),
+            })
             if conversation is not None:
                 try:
                     conversation.add_turn(
@@ -782,10 +1004,67 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
                    "rag": memory_turn.trace,
                    "memory": [memory_turn.trace],
                    "experiment_config": config.to_dict(),
+                   "execution_envelope": envelope.to_dict(),
                    **({"deep_thought": deep_thought}
                       if deep_thought else {})}
             incoming = text
             turns_completed += 1
+
+        if (config.measure_attitudes and instrument is not None
+                and pre_surveys):
+            post_surveys: Dict[str, AttitudeVector] = {}
+            yield {"type": "phase", "phase": "attitude_post", "index": 0,
+                   "total": len(plan.cast)}
+            for index, agent in enumerate(plan.cast, start=1):
+                _raise_if_cancelled(control)
+                client, model = clients[agent.model]
+                vector, _anchors, _memory = _collect_attitude_vector(
+                    user_id=user_id, agent=agent, instrument=instrument,
+                    stage="post", topic=plan.scenario.topic,
+                    language=language, config=config, client=client,
+                    model=model, clock=clock,
+                    value_anchors=pre_anchors.get(agent.agent_id, ()))
+                post_surveys[agent.agent_id] = vector
+                payload = {
+                    "run_id": run_id, "user_id": user_id,
+                    "project_id": project_id, "stage": "post",
+                    "agent_id": agent.agent_id,
+                    "post_deliberation_survey": vector.to_dict(),
+                }
+                _persist_experiment("experiment_attitude_post", payload)
+                yield {"type": "attitude", "run_id": run_id,
+                       "stage": "post", "agent_id": agent.agent_id,
+                       "label": agent.label,
+                       "vector": vector.to_dict(),
+                       "value_anchors": []}
+            questionnaire = compute_questionnaire_result(
+                instrument=instrument,
+                pre_deliberation_survey=pre_surveys,
+                post_deliberation_survey=post_surveys,
+                group_of={agent.agent_id: "all" for agent in plan.cast})
+            post_positions = {
+                agent_id: _mean_position(vector)
+                for agent_id, vector in post_surveys.items()}
+            prospect = prospect_diagnostics(
+                initial_reference_points=questionnaire.initial_reference_points,
+                post_positions=post_positions,
+                config=config.prospect_config)
+            attitude_audit = {
+                "enabled": True,
+                "instrument": instrument.model_dump(mode="json"),
+                "value_anchors": pre_anchors,
+                "initial_reference_points":
+                    questionnaire.initial_reference_points,
+                "questionnaire": questionnaire.to_dict(),
+                "prospect": prospect,
+            }
+            attitude_artifacts = _write_attitude_artifacts(
+                log_file, run_id=run_id, audit=attitude_audit,
+                metrics=_aggregate(rows), envelopes_path=envelopes_path)
+            _persist_experiment("experiment_attitude_audit", {
+                "run_id": run_id, "user_id": user_id,
+                "project_id": project_id, "attitude_audit": attitude_audit,
+            })
 
         offset = book.offset
         chunk = book.end(STATUS_COMPLETE, rows=rows)
@@ -812,6 +1091,8 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
             "provider": provider_meta,
             "warnings": list(plan.warnings),
             "experiment_config": config.to_dict(),
+            **({"attitude_audit": attitude_audit}
+               if attitude_audit else {}),
         })
         yield {"type": "final", "ok": True, "status": STATUS_COMPLETE,
                "run_id": run_id, "log_path": book.relative_path,
@@ -820,6 +1101,10 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
                "provider": provider_meta,
                "warnings": list(plan.warnings),
                "experiment_config": config.to_dict(),
+               **({"attitude_audit": attitude_audit}
+                  if attitude_audit else {}),
+               **({"artifacts": attitude_artifacts}
+                  if attitude_artifacts else {}),
                **({"conversation": conversation_files}
                   if conversation_files else {})}
 

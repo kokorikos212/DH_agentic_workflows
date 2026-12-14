@@ -1,0 +1,111 @@
+{
+  "generated_at": "2026-12-13T14:30:05.745095+00:00",
+  "host": {
+    "hostname": "panos-OptiPlex-7080",
+    "user": "panos",
+    "ips": [
+      "139.91.183.157"
+    ],
+    "ssh_port": 22
+  },
+  "repository": {
+    "root": "/home/panos/Desktop/Talos/DH_agentic_workflows",
+    "branch": "feat/experiment-workflow-and-studio-updates",
+    "head": "de6841dd9c030dc159243a2fde28579f048059bc",
+    "head_committed_at": "2026-12-13T15:46:37+02:00",
+    "status": [
+      "?? artifacts/",
+      "?? reports/",
+      "?? runs/"
+    ]
+  },
+  "studios": {
+    "7860": {
+      "pid": 380195,
+      "cmdline": "venv/bin/python app.py",
+      "started": "Κυρ Δεκ 13 15:27:05 2026",
+      "talos_project_root": null,
+      "health": {
+        "ok": true,
+        "backends": [
+          "digital-humanities",
+          "yt-media-pipeline"
+        ],
+        "time": 1797172205.766571
+      }
+    },
+    "7862": {
+      "pid": 37161,
+      "cmdline": "./venv/bin/python -c import app, uvicorn; uvicorn.run(app.app, host=\"0.0.0.0\", port=7862)",
+      "started": "Πεμ Δεκ 10 13:44:10 2026",
+      "talos_project_root": "/home/panos/Desktop/Talos/DH_agentic_workflows/data/temporal_cutoff_20230509",
+      "health": {
+        "ok": true,
+        "backends": [
+          "digital-humanities",
+          "yt-media-pipeline"
+        ],
+        "time": 1797172205.776591
+      }
+    }
+  },
+  "vllm": {
+    "139.91.183.23:1234": {
+      "probe": "http://139.91.183.23:1234/v1/models",
+      "result": "reachable; 401 Unauthorized without credentials"
+    },
+    "139.91.183.23:12345": {
+      "probe": "http://139.91.183.23:12345/v1/models",
+      "result": "reachable; 401 Unauthorized without credentials"
+    }
+  },
+  "qdrant_locks": {
+    "live_library": {
+      "lock_files": 263,
+      "locked": [
+        "baseline_gianis_varoufakis_agent",
+        "baseline_kyriakos_mitsotakis_agent"
+      ]
+    },
+    "cutoff_root": {
+      "lock_files": 6,
+      "locked": [
+        "alexis_tsipras_agent",
+        "dimitrios_koutsoumpas_agent",
+        "gianis_varoufakis_agent",
+        "kyriakos_mitsotakis_agent",
+        "kyriakos_velopoulos_agent",
+        "nikos_androulakis_agent"
+      ]
+    }
+  },
+  "tests": {
+    "summary": "2530 passed, 13 skipped, 9 warnings in 359.24s (0:05:59)",
+    "exit_code": 0,
+    "full_log": "pytest_full.log"
+  },
+  "telemetry_latest_run": {
+    "schema_version": 1,
+    "run_id": "run_20261213_132707_380195",
+    "pid": 380195,
+    "started_at_iso": "2026-12-13T13:27:07Z",
+    "started_at_epoch": 1797168427.706961,
+    "active_model": "",
+    "vllm_endpoints": [],
+    "event_counts": {
+      "pipeline": 5,
+      "agent_turns": 10,
+      "rag_nlp": 10,
+      "experiments": 19,
+      "research_notes": 0
+    },
+    "byte_size": 35675,
+    "closed_at_iso": null,
+    "compressed_streams": [],
+    "_path": "logs/run_20261213_132707_380195"
+  },
+  "data_inventory": "data_inventory.json",
+  "readiness_matrix": "READINESS_MATRIX.md",
+  "evidence_index": "EVIDENCE_INDEX.md",
+  "no_source_files_modified": true
+}

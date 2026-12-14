@@ -369,10 +369,11 @@ def select_agents(agents: Sequence[AgentRef], limit: Optional[int],
 
 
 #: Topologies the builder can generate.
-TOPOLOGIES = ("line", "small_world", "scale_free", "modular")
+TOPOLOGIES = ("complete", "line", "small_world", "scale_free", "modular")
 
 #: Human labels used by the notes, the setup table and the RDF header.
 TOPO_LABELS = {
+    "complete": "Complete graph (K_N)",
     "line": "Line / chain",
     "small_world": "Small world",
     "scale_free": "Scale-free",
@@ -383,6 +384,39 @@ TOPO_LABELS = {
 SCENARIO_DIR = "EXPERIMENTS/Senarios"
 
 TOPOLOGY_DEMOS: Dict[str, Dict[str, Any]] = {
+    "complete": {
+        "topology": "complete",
+        "label": "Complete graph (K_N)",
+        "title": "The Assembly Floor (K_N)",
+        "analog": "Lafont's participatory baseline: everyone hears everyone",
+        "description": (
+            "Every agent is adjacent to every other agent. There are no "
+            "structural bottlenecks to blame: any change in coverage or "
+            "argument quality is attributable to the personas, the seed and "
+            "the deliberative process itself. Use this as the participatory "
+            "baseline against the constrained topologies."),
+        "num_agents": 12,
+        "rounds": 3,
+        "send_prob": 0.5,
+        "spy_degree": 3,
+        "seed": 42,
+        "seed_passage": (
+            "A cross-party budget amendment restores municipal clinic "
+            "funding, but only if every parliamentary group accepts the same "
+            "audit mechanism."),
+        "canary_phrase": "universal audit clause",
+        "scenario_slug": "complete-assembly-floor",
+        "scenario_title": "The Assembly Floor (K_N)",
+        "scenario_topic": (
+            "Every member can address every other member directly. The seed "
+            "is: \"A cross-party budget amendment restores municipal clinic "
+            "funding, but only if every parliamentary group accepts the same "
+            "audit mechanism.\" The run is the participatory baseline: "
+            "measure whether universal reach changes the argument, the "
+            "canary's survival, or the post-deliberation attitude "
+            "distribution."),
+        "params": {"topology": "complete"},
+    },
     "line": {
         "topology": "line",
         "label": "Line / Chain",
@@ -572,14 +606,29 @@ class GraphTopologyParams:
 SmallWorldParams = GraphTopologyParams
 
 
+#: Topic-agnostic fallback when an antipodal run does not supply its own
+#: opposing passage. A run should normally pass a topic-specific target.
+DEFAULT_ANTIPODAL_TARGET_PASSAGE = (
+    "An opposing bloc rejects the seed proposal: its costs are understated, "
+    "its remedy is illegitimate, and the evidence does not support it.")
+
+
 @dataclass(frozen=True)
 class DiffusionParams:
-    """Round count and the per-agent send decision."""
+    """Round count, send policy and optional antipodal seeding."""
 
     rounds: int = 3
     send_prob: float = 0.5
     spy_degree: int = DEFAULT_SPY_DEGREE
     seed: int = 42
+    #: Place a second exogenous source at maximum eccentricity (or at the
+    #: explicit ``target_seed_ids``) with an opposing passage.
+    antipodal_seeding: bool = False
+    #: Additional subject sources that broadcast the main seed in round 0.
+    source_seed_ids: Tuple[str, ...] = ()
+    #: Subject receivers seeded with the opposing passage in round 0.
+    target_seed_ids: Tuple[str, ...] = ()
+    target_seed_passage: str = ""
 
     def __post_init__(self) -> None:
         if self.rounds < 1:
@@ -588,6 +637,22 @@ class DiffusionParams:
             raise NetworkExperimentError("send_prob must be in [0, 1]")
         if self.spy_degree < 1:
             raise NetworkExperimentError("spy_degree must be at least 1")
+        for name in ("source_seed_ids", "target_seed_ids"):
+            values = getattr(self, name)
+            if not isinstance(values, tuple) or not all(
+                    isinstance(value, str) and value.strip()
+                    for value in values):
+                raise NetworkExperimentError(
+                    f"{name} must be a tuple of non-empty agent ids")
+        if len(set(self.target_seed_ids)) != len(self.target_seed_ids):
+            raise NetworkExperimentError("target_seed_ids must be unique")
+        if len(set(self.source_seed_ids)) != len(self.source_seed_ids):
+            raise NetworkExperimentError("source_seed_ids must be unique")
+        overlap = set(self.source_seed_ids) & set(self.target_seed_ids)
+        if overlap:
+            raise NetworkExperimentError(
+                "a seed cannot be both source and target: "
+                + ", ".join(sorted(overlap)))
 
 
 @dataclass(frozen=True)
@@ -651,6 +716,28 @@ def _weighted_pick(rng: random.Random, candidates: List[str],
         if target <= running:
             return candidate
     return candidates[-1]
+
+
+def _build_complete(picker: RandomAgentPicker, n: int) -> BuildResult:
+    """Lafont's participatory baseline: every agent adjacent to every other."""
+    picker.reset()
+    attachment = [picker.pick().agent_id for _ in range(n)]
+    graph = nx.Graph()
+    graph.add_nodes_from(attachment)
+    for left in range(n):
+        for right in range(left + 1, n):
+            graph.add_edge(attachment[left], attachment[right])
+    edges = tuple(sorted((min(u, v), max(u, v))
+                         for u, v in graph.edges()))
+    return BuildResult(
+        graph=graph,
+        attachment_order=tuple(attachment),
+        shortcut_edges=(),
+        lattice_edges=edges,
+        effective_k=n - 1,
+        attempts=1,
+        topology="complete",
+    )
 
 
 def _build_line(picker: RandomAgentPicker, n: int) -> BuildResult:
@@ -880,6 +967,8 @@ def build_graph(agents: Sequence[AgentRef],
         raise NetworkExperimentError(
             "the supplied picker does not cover exactly the agent roster")
 
+    if params.topology == "complete":
+        return _build_complete(picker, n)
     if params.topology == "line":
         return _build_line(picker, n)
     if params.topology == "scale_free":
@@ -1058,6 +1147,10 @@ class DiffusionResult:
     subject_total: int
     informed_total: int
     cluster_coverage: Dict[str, Dict[str, Any]]
+    source_seed_ids: Tuple[str, ...] = ()
+    target_seed_ids: Tuple[str, ...] = ()
+    antipodal_target_id: Optional[str] = None
+    antipodal_target_passage: str = ""
 
 
 def run_diffusion(
@@ -1071,6 +1164,7 @@ def run_diffusion(
     labels: Dict[str, str],
     text_factory: Optional[Callable[..., str]] = None,
     edge_turn: Optional[Callable[..., Mapping[str, Any]]] = None,
+    extra_sources: Sequence[Tuple[str, str, str]] = (),
     on_sender: Optional[Callable[..., None]] = None,
     on_edge: Optional[Callable[..., None]] = None,
     on_message: Optional[Callable[..., None]] = None,
@@ -1232,6 +1326,8 @@ def run_diffusion(
             "max_tokens": reaction.get("max_tokens"),
             "output_contract_sha256": str(
                 reaction.get("output_contract_sha256") or ""),
+            "execution_envelope": dict(
+                reaction.get("execution_envelope") or {}),
             "usage": dict(reaction.get("usage") or {}),
             # The receiver's argumentation assertion. The payload builder
             # reads these keys; an older graph-preview message has none.
@@ -1285,6 +1381,61 @@ def run_diffusion(
         transmissions.append((spy_id, recipient))
         emit(spy_id, recipient, 0, was_new, seed_texts[recipient])
     sent_rounds.setdefault(spy_id, []).append(0)
+    # Antipodal / additional exogenous sources broadcast after the spy. They
+    # are subjects from this point onward, so their later rounds follow the
+    # normal send/no-send rule; only round 0 is unconditional.
+    source_ids: List[str] = []
+    target_ids: List[str] = []
+    target_passage = ""
+    for source_id, source_passage, source_kind in extra_sources:
+        source_id = str(source_id)
+        source_passage = str(source_passage or "").strip()
+        if source_id == spy_id:
+            raise NetworkExperimentError(
+                "an extra source cannot be the spy")
+        if source_id not in graph:
+            raise NetworkExperimentError(
+                f"extra source {source_id!r} is not in the graph")
+        if not source_passage:
+            raise NetworkExperimentError(
+                f"extra source {source_id!r} has an empty passage")
+        utterances[source_id] = source_passage
+        informed.setdefault(source_id, 0)
+        sent_rounds.setdefault(source_id, []).append(0)
+        if source_kind == "target":
+            target_ids.append(source_id)
+            target_passage = source_passage
+        else:
+            source_ids.append(source_id)
+        source_neighbours = tuple(
+            node for node in sorted(graph.neighbors(source_id))
+            if node != spy_id)
+        if edge_turn is None and on_sender is not None:
+            on_sender(
+                round_number=0, sender=source_id,
+                recipients=source_neighbours, received=(),
+                messages=tuple(messages))
+        for recipient in source_neighbours:
+            if edge_turn is not None:
+                reaction = edge_reaction(
+                    source_id, recipient, 0, source_passage)
+                utterances[recipient] = reaction["text"]
+                was_new = recipient not in informed
+                if was_new:
+                    informed[recipient] = 0
+                    newly.append(recipient)
+                transmissions.append((source_id, recipient))
+                emit_edge(source_id, recipient, 0, was_new,
+                          reaction, source_passage)
+                continue
+            text = passage(source_id, recipient, 0, ())
+            was_new = recipient not in informed
+            if was_new:
+                informed[recipient] = 0
+                newly.append(recipient)
+            transmissions.append((source_id, recipient))
+            emit(source_id, recipient, 0, was_new, text)
+
     cross = sum(
         1 for sender, recipient in transmissions
         if cluster_of.get(sender) != cluster_of.get(recipient))
@@ -1295,7 +1446,7 @@ def run_diffusion(
         informed_after=len([node for node in informed if node != spy_id]),
         subject_total=len(subjects),
         coverage=round(len(newly) / len(subjects), 4),
-        senders=(spy_id,),
+        senders=tuple([spy_id, *source_ids, *target_ids]),
         silent=(),
         newly_informed=tuple(sorted(newly)),
         transmissions=tuple(sorted(transmissions)),
@@ -1425,6 +1576,10 @@ def run_diffusion(
         subject_total=len(subjects),
         informed_total=len(informed_subjects),
         cluster_coverage=cluster_coverage,
+        source_seed_ids=tuple(source_ids),
+        target_seed_ids=tuple(target_ids),
+        antipodal_target_id=(target_ids[0] if target_ids else None),
+        antipodal_target_passage=target_passage,
     )
 
 
@@ -1460,6 +1615,10 @@ class NetworkExperiment:
     #: True when the messages are receiver deliberative reactions rather than
     #: a graph preview. It also selects the log/assumption wording.
     live_passages: bool = False
+    #: Pre/post questionnaire, value anchors and prospect diagnostics.
+    attitude_audit: Optional[Dict[str, Any]] = None
+    #: DQI-4, canary survival and Q(M) for this run.
+    outcome_metrics: Optional[Dict[str, Any]] = None
 
 
 def _utc_now() -> str:
@@ -1602,7 +1761,9 @@ def build_canvas(experiment: NetworkExperiment) -> Dict[str, Any]:
 
     metrics = experiment.metrics
     bridge_label = "shortcut" if topology == "small_world" else "bridge"
-    if topology == "small_world":
+    if topology == "complete":
+        expression = "K_N — every agent adjacent to every other"
+    elif topology == "small_world":
         expression = (f"k = {metrics['effective_k']} · rewire = "
                       f"{experiment.params.get('rewire_prob')}")
     elif topology == "scale_free":
@@ -1691,6 +1852,10 @@ def experiment_manifest(experiment: NetworkExperiment) -> Dict[str, Any]:
         "seed_passage": experiment.seed_passage,
         "canary_phrase": experiment.canary_phrase,
         "metrics": experiment.metrics,
+        **({"attitude_audit": experiment.attitude_audit}
+           if experiment.attitude_audit else {}),
+        **({"outcome_metrics": experiment.outcome_metrics}
+           if experiment.outcome_metrics else {}),
         "spy": {
             "agent_id": spy_id,
             "label": experiment.spy.label,
@@ -1703,6 +1868,11 @@ def experiment_manifest(experiment: NetworkExperiment) -> Dict[str, Any]:
                 spy_id, ())),
         },
         "source_agent_id": spy_id,
+        "source_seed_ids": list(experiment.diffusion.source_seed_ids),
+        "target_seed_ids": list(experiment.diffusion.target_seed_ids),
+        "antipodal_target_id": experiment.diffusion.antipodal_target_id,
+        "antipodal_target_passage":
+            experiment.diffusion.antipodal_target_passage,
         "target_agent_id": experiment.diffusion.target_id,
         "shortest_path_length": experiment.diffusion.target_distance,
         "nodes": [
@@ -1786,6 +1956,7 @@ def experiment_manifest(experiment: NetworkExperiment) -> Dict[str, Any]:
             "canvas": "Network.canvas",
             "agents": "Agents.md",
             "manifest": "manifest.json",
+            "report": "report.json",
             "log": network_log_relative_path(experiment),
             "apopsis_payload": "apopsis_payload.json",
             "apopsis_scores": "scores.json",
@@ -2155,7 +2326,7 @@ def ensure_demo_scenario(vault: Path, name: str) -> str:
 
 
 def list_topology_demos(vault: Path) -> List[Dict[str, Any]]:
-    """The four demo specs, with their default scenario notes ensured."""
+    """The built-in demo specs, with their default scenario notes ensured."""
     rows = []
     for name in TOPOLOGIES:
         demo = TOPOLOGY_DEMOS[name]
@@ -2335,6 +2506,10 @@ def prepare_topology_experiment(
     project_root: Optional[Path] = None,
     live_passages: bool = False,
     eligible_agent_ids: Optional[Sequence[str]] = None,
+    antipodal_seeding: bool = False,
+    source_seed_ids: Sequence[str] = (),
+    target_seed_ids: Sequence[str] = (),
+    target_seed_passage: str = "",
 ) -> PreparedNetworkExperiment:
     """Select the demo's agents and build its graph, without writing a run.
 
@@ -2371,7 +2546,10 @@ def prepare_topology_experiment(
         params=params,
         diffusion_params=DiffusionParams(
             rounds=rounds, send_prob=send_prob, spy_degree=spy_degree,
-            seed=seed),
+            seed=seed, antipodal_seeding=antipodal_seeding,
+            source_seed_ids=tuple(source_seed_ids),
+            target_seed_ids=tuple(target_seed_ids),
+            target_seed_passage=target_seed_passage),
         seed_passage=seed_passage,
         canary_phrase=canary_phrase,
         project_root=project_root,
@@ -2401,6 +2579,10 @@ def create_topology_experiment(
     library_dir: Optional[Path] = None,
     project_root: Optional[Path] = None,
     eligible_agent_ids: Optional[Sequence[str]] = None,
+    antipodal_seeding: bool = False,
+    source_seed_ids: Sequence[str] = (),
+    target_seed_ids: Sequence[str] = (),
+    target_seed_passage: str = "",
 ) -> NetworkExperiment:
     """Select the demo's agents and write one topology run."""
     prepared = prepare_topology_experiment(
@@ -2418,6 +2600,10 @@ def create_topology_experiment(
         library_dir=library_dir,
         project_root=project_root,
         eligible_agent_ids=eligible_agent_ids,
+        antipodal_seeding=antipodal_seeding,
+        source_seed_ids=source_seed_ids,
+        target_seed_ids=target_seed_ids,
+        target_seed_passage=target_seed_passage,
     )
     diffusion = run_diffusion(
         prepared.build.graph,
@@ -2425,6 +2611,7 @@ def create_topology_experiment(
         seed_passage=prepared.seed_passage,
         canary_phrase=prepared.canary_phrase,
         params=prepared.diffusion_params,
+        extra_sources=diffusion_extra_sources(prepared),
         cluster_of=prepared.clusters,
         labels=prepared.labels,
     )
@@ -2900,9 +3087,18 @@ def write_experiment_vault(experiment: NetworkExperiment, *,
         json.dumps(build_canvas(experiment), ensure_ascii=False, indent=2),
         encoding="utf-8")
 
+    manifest = experiment_manifest(experiment)
     (output / "manifest.json").write_text(
-        json.dumps(experiment_manifest(experiment), ensure_ascii=False,
-                   indent=2),
+        json.dumps(manifest, ensure_ascii=False, indent=2),
+        encoding="utf-8")
+    (output / "report.json").write_text(
+        json.dumps({
+            "schema": "talos-network-report/v1",
+            "experiment_id": experiment.experiment_id,
+            "attitude_audit": experiment.attitude_audit,
+            "outcome_metrics": experiment.outcome_metrics,
+            "manifest": manifest,
+        }, ensure_ascii=False, indent=2),
         encoding="utf-8")
 
     if write_messages and experiment.diffusion.messages:
@@ -3956,6 +4152,10 @@ class PreparedNetworkExperiment:
     spy_neighbors: Tuple[str, ...]
     labels: Dict[str, str]
     live_passages: bool = False
+    antipodal_seeding: bool = False
+    source_seed_ids: Tuple[str, ...] = ()
+    target_seed_ids: Tuple[str, ...] = ()
+    target_seed_passage: str = ""
 
 
 def prepare_network_experiment(
@@ -4005,6 +4205,32 @@ def prepare_network_experiment(
         seed=params.seed + 1)
     clusters[spy.agent_id] = "control"
 
+    source_seed_ids = tuple(diffusion_params.source_seed_ids)
+    target_seed_ids = tuple(diffusion_params.target_seed_ids)
+    if diffusion_params.antipodal_seeding and not target_seed_ids:
+        distances = nx.single_source_shortest_path_length(
+            build.graph, spy.agent_id)
+        subject_distances = {
+            node: distance for node, distance in distances.items()
+            if node != spy.agent_id}
+        if not subject_distances:
+            raise NetworkExperimentError(
+                "antipodal seeding needs at least one subject agent")
+        target_seed_ids = (max(
+            subject_distances.items(),
+            key=lambda item: (item[1], item[0]))[0],)
+    for seed_id in (*source_seed_ids, *target_seed_ids):
+        if seed_id == spy.agent_id:
+            raise NetworkExperimentError(
+                "the control spy cannot be an extra seed")
+        if seed_id not in build.graph:
+            raise NetworkExperimentError(
+                f"seed {seed_id!r} is not in the subject graph")
+    target_seed_passage = diffusion_params.target_seed_passage.strip()
+    if not target_seed_passage and (
+            diffusion_params.antipodal_seeding or target_seed_ids):
+        target_seed_passage = DEFAULT_ANTIPODAL_TARGET_PASSAGE
+
     labels = {agent.agent_id: agent.label for agent in agents}
     labels[spy.agent_id] = spy.label
     return PreparedNetworkExperiment(
@@ -4029,7 +4255,22 @@ def prepare_network_experiment(
         spy_neighbors=spy_neighbors,
         labels=labels,
         live_passages=live_passages,
+        antipodal_seeding=bool(diffusion_params.antipodal_seeding),
+        source_seed_ids=source_seed_ids,
+        target_seed_ids=target_seed_ids,
+        target_seed_passage=target_seed_passage,
     )
+
+
+def diffusion_extra_sources(
+    prepared: PreparedNetworkExperiment,
+) -> Tuple[Tuple[str, str, str], ...]:
+    """The round-0 extra sources implied by the prepared antipodal config."""
+    return tuple(
+        [(seed_id, prepared.seed_passage, "source")
+         for seed_id in prepared.source_seed_ids]
+        + [(seed_id, prepared.target_seed_passage, "target")
+           for seed_id in prepared.target_seed_ids])
 
 
 def build_network_experiment(
@@ -4066,6 +4307,10 @@ def build_network_experiment(
             "send_prob": prepared.diffusion_params.send_prob,
             "spy_degree": prepared.diffusion_params.spy_degree,
             "diffusion_seed": prepared.diffusion_params.seed,
+            "antipodal_seeding": prepared.antipodal_seeding,
+            "source_seed_ids": list(prepared.source_seed_ids),
+            "target_seed_ids": list(prepared.target_seed_ids),
+            "target_seed_passage": prepared.target_seed_passage,
         },
         seed_passage=prepared.seed_passage,
         canary_phrase=prepared.canary_phrase,
@@ -4138,6 +4383,7 @@ def create_experiment(
         seed_passage=prepared.seed_passage,
         canary_phrase=prepared.canary_phrase,
         params=prepared.diffusion_params,
+        extra_sources=diffusion_extra_sources(prepared),
         cluster_of=prepared.clusters,
         labels=prepared.labels,
     )

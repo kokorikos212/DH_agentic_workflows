@@ -4,6 +4,8 @@ import { api } from '../api';
 import type {
   CreateNetworkExperimentRequest,
   ExperimentAgentSummary,
+  ExperimentAttitudeAudit,
+  ExperimentAttitudeEvent,
   ExperimentFinal,
   ExperimentNetworkSummary,
   ExperimentOptionsResponse,
@@ -22,6 +24,7 @@ import type {
   CreateScenarioRequest,
   ScenarioResult,
 } from './ExperimentLauncher';
+import AttitudeAuditPanel from './AttitudeAuditPanel';
 import DeliberationMonitor, {
   type DiffusionLaunch,
 } from './DeliberationMonitor';
@@ -122,6 +125,11 @@ export default function ExperimentConsole({
   const [thinkingTier, setThinkingTier] =
     useState<'auto' | 'standard' | 'deliberative'>('auto');
   const [allowSystem1Fatigue, setAllowSystem1Fatigue] = useState(false);
+  const [measureAttitudes, setMeasureAttitudes] = useState(false);
+  const [attitudeAudit, setAttitudeAudit] =
+    useState<ExperimentAttitudeAudit | null>(null);
+  const [attitudeEvents, setAttitudeEvents] =
+    useState<ExperimentAttitudeEvent[]>([]);
   const [preview, setPreview] = useState<ExperimentPreview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
@@ -512,6 +520,8 @@ export default function ExperimentConsole({
     setTurns([]);
     setFinal(null);
     setLogPath('');
+    setAttitudeAudit(null);
+    setAttitudeEvents([]);
     setProgress('Starting…');
     setTab('telemetry');
 
@@ -526,6 +536,7 @@ export default function ExperimentConsole({
           deep_thought: deepThought,
           thinking_tier: thinkingTier,
           allow_system1_fatigue: allowSystem1Fatigue,
+          measure_attitudes: measureAttitudes,
         },
         {
           onStart: event => {
@@ -540,11 +551,17 @@ export default function ExperimentConsole({
             setTerminalText(previous => previous + event.markdown);
           },
           onPhase: event => {
-            setProgress(
-              event.phase === 'consideration'
-                ? `Phase A · ${event.index}/${event.total}`
-                : `Phase B · 0/${event.total}`
-            );
+            if (event.phase === 'attitude_pre') {
+              setProgress(`Pre-deliberation survey · 0/${event.total}`);
+            } else if (event.phase === 'attitude_post') {
+              setProgress(`Post-deliberation survey · 0/${event.total}`);
+            } else {
+              setProgress(
+                event.phase === 'consideration'
+                  ? `Phase A · ${event.index}/${event.total}`
+                  : `Phase B · 0/${event.total}`
+              );
+            }
           },
           onTurn: event => {
             setTurns(previous => [...previous, event]);
@@ -554,9 +571,18 @@ export default function ExperimentConsole({
                 : `Phase B · ${event.index}`
             );
           },
+          onAttitude: event => {
+            setAttitudeEvents(previous => [...previous, event]);
+            setProgress(
+              event.stage === 'pre'
+                ? `Pre-survey · ${event.label}`
+                : `Post-survey · ${event.label}`
+            );
+          },
           onFinal: event => {
             setPhase(event.status);
             setFinal(event);
+            setAttitudeAudit(event.attitude_audit ?? null);
             setLogsRefreshSeq(seq => seq + 1);
             if (event.ok) {
               onLog?.(`Experiment complete: ${event.log_path ?? ''}`);
@@ -741,6 +767,7 @@ export default function ExperimentConsole({
                 deepThought={deepThought}
                 thinkingTier={thinkingTier}
                 allowSystem1Fatigue={allowSystem1Fatigue}
+                measureAttitudes={measureAttitudes}
                 preview={preview}
                 isPreviewing={isPreviewing}
                 error={previewError}
@@ -765,6 +792,9 @@ export default function ExperimentConsole({
                   }
                   if (next.allowSystem1Fatigue !== undefined) {
                     setAllowSystem1Fatigue(next.allowSystem1Fatigue);
+                  }
+                  if (next.measureAttitudes !== undefined) {
+                    setMeasureAttitudes(next.measureAttitudes);
                   }
                 }}
                 onInitiate={initiate}
@@ -832,6 +862,7 @@ export default function ExperimentConsole({
               aria-labelledby="experiment-tab-turns"
               className="flex h-full min-h-0 flex-col"
             >
+              <AttitudeAuditPanel audit={attitudeAudit} events={attitudeEvents} />
               {turns.length === 0 ? (
                 <p className="px-3 py-6 text-center text-xs text-slate-500">
                   No turns yet — start a run from the Setup tab.

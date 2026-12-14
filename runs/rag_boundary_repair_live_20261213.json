@@ -1,0 +1,82 @@
+{
+  "ok": true,
+  "generated_at": "2026-12-13T16:09:27Z",
+  "user": "Panos",
+  "dry_run": false,
+  "changed_only": true,
+  "settings": {
+    "chunk_target_words": 160,
+    "chunk_overlap_words": 30,
+    "chunk_min_words": 35,
+    "chunk_max_words": 200
+  },
+  "totals": {
+    "agents": 2,
+    "ok": 2,
+    "locked": 0,
+    "chunks_before": 14582,
+    "chunks_after": 0,
+    "repaired_chunks": 0,
+    "known_fragments_before": 0,
+    "known_fragments_after": 0,
+    "persisted_known_fragments": 0
+  },
+  "agents": [
+    {
+      "agent_id": "baseline_kyriakos_mitsotakis_agent",
+      "store": "/home/panos/Desktop/Talos/DH_agentic_workflows/data/users/Panos/agents/baseline_kyriakos_mitsotakis_agent/rag/qdrant",
+      "ok": true,
+      "dry_run": false,
+      "stats": {
+        "chunks_before": 6727,
+        "chunks_after": 0,
+        "chunks_skipped_unchanged": 6727,
+        "repaired_chunks": 0,
+        "dropped_partial_tokens": 0,
+        "dropped_partial_sentences": 0,
+        "known_fragments_before": 0,
+        "known_fragments_after": 0,
+        "before_samples": [],
+        "after_samples": [],
+        "persisted_known_fragments": 0
+      },
+      "backup": "/home/panos/Desktop/Talos/DH_agentic_workflows/data/users/Panos/agents/baseline_kyriakos_mitsotakis_agent/rag/qdrant.bak_20261213_160918",
+      "written": 0,
+      "mode": "merge",
+      "changed_only": true,
+      "stale_points_deleted": 0,
+      "persisted": {
+        "chunks": 6727,
+        "known_fragments": 0
+      }
+    },
+    {
+      "agent_id": "baseline_alexis_tsipras_agent",
+      "store": "/home/panos/Desktop/Talos/DH_agentic_workflows/data/users/Panos/agents/baseline_alexis_tsipras_agent/rag/qdrant",
+      "ok": true,
+      "dry_run": false,
+      "stats": {
+        "chunks_before": 7855,
+        "chunks_after": 0,
+        "chunks_skipped_unchanged": 7855,
+        "repaired_chunks": 0,
+        "dropped_partial_tokens": 0,
+        "dropped_partial_sentences": 0,
+        "known_fragments_before": 0,
+        "known_fragments_after": 0,
+        "before_samples": [],
+        "after_samples": [],
+        "persisted_known_fragments": 0
+      },
+      "backup": "/home/panos/Desktop/Talos/DH_agentic_workflows/data/users/Panos/agents/baseline_alexis_tsipras_agent/rag/qdrant.bak_20261213_160924",
+      "written": 0,
+      "mode": "merge",
+      "changed_only": true,
+      "stale_points_deleted": 0,
+      "persisted": {
+        "chunks": 7855,
+        "known_fragments": 0
+      }
+    }
+  ]
+}

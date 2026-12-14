@@ -63,6 +63,7 @@ from ..agent.persona_chat import (
     resolve_chat_model,
 )
 from ..agent.turn_builder import AgentTurnBuilder
+from ..experiment.envelope import build_execution_envelope
 from ..vault.agents import VaultAgent, load_agent, resolve_agent_note
 from ..vault.prompt_writer import AgentPromptError
 from .artifacts import ArtifactStore, create_run_directory
@@ -777,6 +778,24 @@ def run_deliberation(
                 return
 
             # ── commit the public turn ──────────────────────────────────────
+            envelope = build_execution_envelope(
+                agent_id=profile.agent_id,
+                turn_index=scheme_turn.index,
+                phase="deliberation",
+                system_prompt=session.system_prompt,
+                style_vector=profile.style_vector,
+                persona_anchor=profile.persona_anchor,
+                dialogue_scenario=topic_text,
+                retrieved_chunk_ids=list(allowed_evidence_ids),
+                model_id=session.model,
+                temperature=profile.temperature,
+                cognitive_mode="SYSTEM_2",
+                cognitive_budget=int(
+                    agent_turn.trace.get("token_capital") or 0),
+                rag_context_budget=int(
+                    agent_turn.trace.get("token_capital") or 0),
+                thinking_budget_cap=0,
+            )
             record = TurnRecord(
                 index=scheme_turn.index,
                 id=_turn_id(scheme_turn.index),
@@ -795,6 +814,7 @@ def run_deliberation(
                 evidence_ids=parsed.evidence_ids,
                 rejected_evidence_ids=parsed.rejected_evidence_ids,
                 aspect=parsed.aspect,
+                execution_envelope=envelope.to_dict(),
             )
             with timing.phase("commit"):
                 records.append(record)
@@ -891,6 +911,7 @@ def run_deliberation(
                     "evidence_ids": list(record.evidence_ids),
                     "rejected_evidence_ids": list(
                         record.rejected_evidence_ids),
+                    "execution_envelope": dict(record.execution_envelope),
                 },
                 "timing": {
                     "active_ms": round(turn_timing.active_ms, 1),
@@ -1851,6 +1872,8 @@ def _build_participant(
         seed=agent.seed,
         top_p=agent.top_p,
         max_tokens=agent.max_tokens,
+        persona_anchor=agent.persona_anchor,
+        style_vector=agent.style_vector,
     )
     return profile, note.model
 
@@ -1886,4 +1909,6 @@ def _build_observer_profile(
         seed=agent.seed,
         top_p=agent.top_p,
         max_tokens=agent.max_tokens,
+        persona_anchor=agent.persona_anchor,
+        style_vector=agent.style_vector,
     ), ""

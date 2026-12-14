@@ -9,7 +9,7 @@ from __future__ import annotations
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, Literal, Optional
+from typing import Any, Dict, Literal, Optional
 
 DEFAULT_SCHEME_PATH = "04_Workflows/parliamentary_deliberation/deliberation_scheme1.md"
 DEFAULT_MAX_CHARS = 100
@@ -87,6 +87,9 @@ class AgentProfile:
     seed: Optional[int] = None
     top_p: Optional[float] = None
     max_tokens: Optional[int] = None
+    #: Mined parametric metadata, when the persona note carries it.
+    persona_anchor: str = ""
+    style_vector: Optional[Any] = None
 
 
 @dataclass(frozen=True)
@@ -110,6 +113,8 @@ class TurnRecord:
     #: The aspect of an attack (``incorrect``/``irrelevant``/``insufficient``);
     #: None for every other relation and for an older log that lacks one.
     aspect: Optional[str] = None
+    #: Replayable prompt/style/decoding provenance for this turn.
+    execution_envelope: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

@@ -63,6 +63,8 @@ interface Props {
   thinkingTier: 'auto' | 'standard' | 'deliberative';
   /** The explicit fatigue ablation; off means System 2 is enforced. */
   allowSystem1Fatigue: boolean;
+  /** Administer the pre/post attitude instrument around the run. */
+  measureAttitudes: boolean;
   preview: ExperimentPreview | null;
   isPreviewing: boolean;
   error: string | null;
@@ -76,6 +78,7 @@ interface Props {
     deepThought?: boolean;
     thinkingTier?: 'auto' | 'standard' | 'deliberative';
     allowSystem1Fatigue?: boolean;
+    measureAttitudes?: boolean;
   }) => void;
   onInitiate: () => void;
   onCreateOverview: () => void;
@@ -138,6 +141,7 @@ export default function ExperimentLauncher({
   deepThought,
   thinkingTier,
   allowSystem1Fatigue,
+  measureAttitudes,
   preview,
   isPreviewing,
   error,
@@ -829,6 +833,21 @@ export default function ExperimentLauncher({
             className="h-3 w-3 accent-amber-500"
           />
           Allow System-1 fatigue (ablation)
+        </label>
+        <label
+          className="flex cursor-pointer items-center gap-1.5 text-[10px] text-cyan-200/80"
+          title="Administer the same 5-axis Likert instrument before and after deliberation."
+        >
+          <input
+            type="checkbox"
+            checked={measureAttitudes}
+            onChange={event => onChange({
+              measureAttitudes: event.target.checked,
+            })}
+            disabled={disabled}
+            className="h-3 w-3 accent-cyan-500"
+          />
+          Measure attitudes (pre/post survey)
         </label>
       </div>
 

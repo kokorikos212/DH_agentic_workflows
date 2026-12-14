@@ -1585,6 +1585,7 @@ export interface NetworkDiffusionStart extends DeliberationStart {
   spy_degree?: number;
   seed_passage?: string;
   canary_phrase?: string;
+  attitude_measurement?: boolean;
 }
 
 /** Terminal envelope: the deliberation final plus the created run's paths. */
@@ -1616,6 +1617,8 @@ export interface NetworkDiffusionFinal extends DeliberationFinal {
     /** Reactions that answered with prose and defaulted to a neutral relation. */
     assertion_fallbacks?: number;
   };
+  attitude_audit?: ExperimentAttitudeAudit;
+  outcome_metrics?: ExperimentOutcomeMetrics;
 }
 
 /** Callbacks for the live diffusion stream; event shapes are the panel's. */
@@ -1624,6 +1627,12 @@ export interface NetworkDiffusionHandlers {
   onTurnStart?: (event: DeliberationTurnStart) => void;
   onTurn?: (record: DeliberationTurnRecord) => void;
   onApopsis?: (event: ApopsisLiveEvent) => void;
+  onAttitude?: (event: ExperimentAttitudeEvent) => void;
+  onAttitudeAudit?: (event: {
+    type: 'attitude_audit';
+    attitude_audit: ExperimentAttitudeAudit;
+    outcome_metrics: ExperimentOutcomeMetrics;
+  }) => void;
   onFinal?: (final: NetworkDiffusionFinal) => void;
 }
 
@@ -2435,6 +2444,10 @@ export interface CreateNetworkExperimentRequest {
   num_clusters?: number;
   intra_cluster_prob?: number;
   inter_cluster_prob?: number;
+  antipodal_seeding?: boolean;
+  source_seed_ids?: string[];
+  target_seed_ids?: string[];
+  target_seed_passage?: string;
 }
 
 export interface CreateNetworkExperimentResponse {
@@ -2525,6 +2538,73 @@ export interface ExperimentCallMetrics {
   truncated: boolean;
 }
 
+/** One turn's replayable execution envelope. */
+export interface ExperimentExecutionEnvelope {
+  agent_id: string;
+  turn_index: number | null;
+  phase: string;
+  system_prompt: string;
+  style_vector: Record<string, number> | null;
+  persona_anchor: string;
+  dialogue_scenario: string;
+  rag_interpretation_method: string;
+  retrieved_chunk_ids: string[];
+  model_id: string;
+  temperature: number | null;
+  repetition_penalty: number | null;
+  cognitive_mode: 'SYSTEM_1' | 'SYSTEM_2';
+  cognitive_budget: number;
+  rag_context_budget: number;
+  thinking_budget_cap: number;
+}
+
+export interface ExperimentLikertAxis {
+  axis_id: string;
+  label_en: string;
+  label_el: string;
+  scale_min: number;
+  scale_max: number;
+  rationale: string;
+}
+
+export interface ExperimentAttitudeVector {
+  scores: Record<string, number>;
+  rationales: Record<string, string>;
+  stage: 'pre' | 'post';
+}
+
+export interface ExperimentQuestionnaireResult {
+  instrument_id: string;
+  pre_deliberation_survey: Record<string, ExperimentAttitudeVector>;
+  post_deliberation_survey: Record<string, ExperimentAttitudeVector>;
+  stance_shift_vector: Record<string, Record<string, number>>;
+  mean_abs_stance_shift: number;
+  pre_variance: number;
+  post_variance: number;
+  polarization_variance_delta: number;
+  group_breakdowns: Record<string, Record<string, unknown>>;
+  per_agent_mean_abs_shift?: Record<string, number>;
+  initial_reference_points?: Record<string, number>;
+  warnings?: string[];
+}
+
+export interface ExperimentAttitudeAudit {
+  enabled: boolean;
+  instrument: { instrument_id: string; axes: ExperimentLikertAxis[] };
+  value_anchors: Record<string, string[]>;
+  initial_reference_points: Record<string, number>;
+  questionnaire: ExperimentQuestionnaireResult;
+  prospect?: Record<string, unknown>;
+}
+
+export interface ExperimentOutcomeMetrics {
+  dqi_components?: Record<string, number | Record<string, unknown>>;
+  canary_survival_rate?: number | null;
+  style_diversity?: number;
+  cognitive_budget_mean?: number;
+  deliberative_quality_score?: Record<string, number | Record<string, unknown>>;
+}
+
 export interface ExperimentStart {
   type: 'start';
   run_id: string;
@@ -2543,6 +2623,7 @@ export interface ExperimentStart {
   closed_loop: boolean;
   started_at: string;
   experiment_config?: ExperimentCognitiveConfig;
+  attitude_measurement?: boolean;
 }
 
 /** One experiment run's slow-System-2 policy, echoed in start and turns. */
@@ -2580,6 +2661,19 @@ export interface ExperimentTurnEvent {
   /** The private System-2 reasoning trace, rendered in the turn inspector. */
   deep_thought?: DeepThoughtTrace;
   experiment_config?: ExperimentCognitiveConfig;
+  /** Replayable prompt/style/decoding provenance for this turn. */
+  execution_envelope?: ExperimentExecutionEnvelope;
+}
+
+/** One pre/post questionnaire answer streamed before the audit is complete. */
+export interface ExperimentAttitudeEvent {
+  type: 'attitude';
+  run_id: string;
+  stage: 'pre' | 'post';
+  agent_id: string;
+  label: string;
+  vector: ExperimentAttitudeVector;
+  value_anchors: string[];
 }
 
 export interface ExperimentFinal {
@@ -2601,16 +2695,27 @@ export interface ExperimentFinal {
   experiment_config?: ExperimentCognitiveConfig;
   /** Where the run's transcript was saved under Verse/conversations_log. */
   conversation?: { json: string; markdown: string };
+  /** Pre/post attitude measurement, when the run opted in. */
+  attitude_audit?: ExperimentAttitudeAudit;
+  /** DQI-4, canary survival and Q(M), when the run produced them. */
+  outcome_metrics?: ExperimentOutcomeMetrics;
+  /** Extra sidecars written beside the log. */
+  artifacts?: Record<string, string>;
 }
 
 export type ExperimentEvent =
   | ExperimentStart
   | ExperimentAppend
   | ExperimentTurnEvent
+  | ExperimentAttitudeEvent
   | ExperimentFinal
   | {
       type: 'phase';
-      phase: 'consideration' | 'statements';
+      phase:
+        | 'consideration'
+        | 'statements'
+        | 'attitude_pre'
+        | 'attitude_post';
       index: number;
       total: number;
     };
@@ -2621,6 +2726,7 @@ export interface ExperimentHandlers {
   onAppend?: (event: ExperimentAppend) => void;
   onPhase?: (event: { phase: string; index: number; total: number }) => void;
   onTurn?: (event: ExperimentTurnEvent) => void;
+  onAttitude?: (event: ExperimentAttitudeEvent) => void;
   onFinal?: (event: ExperimentFinal) => void;
 }
 
@@ -2901,6 +3007,12 @@ async function streamNetworkDiffusion(
       | DeliberationTurnStart
       | (DeliberationTurnRecord & { type: 'turn'; run_id: string })
       | ApopsisLiveEvent
+      | ExperimentAttitudeEvent
+      | {
+          type: 'attitude_audit';
+          attitude_audit: ExperimentAttitudeAudit;
+          outcome_metrics: ExperimentOutcomeMetrics;
+        }
       | NetworkDiffusionFinal;
     if (envelope.type === 'start') {
       handlers.onStart?.(envelope);
@@ -2910,6 +3022,10 @@ async function streamNetworkDiffusion(
       handlers.onTurn?.(envelope);
     } else if (envelope.type === 'apopsis') {
       handlers.onApopsis?.(envelope);
+    } else if (envelope.type === 'attitude') {
+      handlers.onAttitude?.(envelope);
+    } else if (envelope.type === 'attitude_audit') {
+      handlers.onAttitudeAudit?.(envelope);
     } else if (envelope.type === 'final') {
       final = envelope;
       handlers.onFinal?.(envelope);
@@ -2979,6 +3095,8 @@ async function streamExperiment(
       handlers.onPhase?.(envelope);
     } else if (envelope.type === 'turn') {
       handlers.onTurn?.(envelope);
+    } else if (envelope.type === 'attitude') {
+      handlers.onAttitude?.(envelope);
     } else if (envelope.type === 'final') {
       final = envelope;
       handlers.onFinal?.(envelope);
@@ -4182,6 +4300,8 @@ export const api = {
       reasoning_depth?: 'standard' | 'deep' | 'exhaustive';
       thinking_tier?: 'auto' | 'trivial' | 'standard' | 'deliberative';
       allow_system1_fatigue?: boolean;
+      measure_attitudes?: boolean;
+      attitude_axes?: ExperimentLikertAxis[];
     },
     handlers: ExperimentHandlers = {},
     signal?: AbortSignal

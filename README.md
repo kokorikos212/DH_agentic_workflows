@@ -72,7 +72,8 @@ factual memory.
 NeurIPS Greek Parliament Dataset (1989–2020), European Parliament plenary
 records, official e-Gov APIs ([hellenicparliament.gr](https://www.hellenicparliament.gr),
 [opengov.gr](https://www.opengov.gr)) and cached biographical metadata
-(Wikipedia / Wikidata).
+(Wikipedia / Wikidata). The Cyprus/VouliWatch source is
+**[ROADMAP]** — it is not part of the current checkout.
 
 **Six-axis style vector** ($\mathbf{v}_i \in \{1..5\}^6$). Deterministically
 calibrated across speakers via cross-speaker stylometric quintiles:
@@ -102,14 +103,23 @@ alongside live cognitive budgets.
   parliamentary positions as analogical evidence without leaking raw database
   IDs.
 
-### C. Four-stage experimental pipeline and counterfactual branching
+### C. Four-stage experimental pipeline, attitude measurement and counterfactual branching
+
+The measurement spine is **opt-in**: set `measure_attitudes=True` on the
+experiment request. With the flag off, every existing run path is unchanged.
 
 | Stage | Time | Operation |
 |---|---|---|
-| 1. Network setup | $t_{-2}$ | Instantiates controlled graphs (`complete`, `line`, `small_world`, `scale_free`, `modular`) with fixed node count $N$, controlled degree distributions, and antipodal source/target seeding. |
-| 2. Pre-deliberation value activation | $t_{-1}$ | Agents query their corpus/anchor to activate 2–3 core values, establish a prospect-theory reference point ($r_0$), and complete a structured pre-questionnaire ($Q_{\text{pre}}$) across 4–6 Likert policy/trust axes. |
-| 3. Multi-turn deliberation and state forking | $t_0 \dots t_T$ | Executes asynchronous pairwise or broadcast turns under budget caps. At $t_{\text{freeze}}$, the runner captures an isolated deep-copy state snapshot ($S_{\text{freeze}}$, `shared_turn_objects = 0`) to fork parallel counterfactual branches (for example, a −15% budget cut vs a +€50M grant under identical initial histories). |
-| 4. Post-audit and discourse scoring | $t_{T+1}$ | Re-administers $Q_{\text{post}}$ to measure exact attitude shift ($\Delta \mathbf{s}_i = \mathbf{s}_i(t_T) - \mathbf{s}_i(t_{-1})$), alongside Discourse Quality Index (DQI) metrics (Inclusivity, Justification, Respect, Constructive Politics), polarization variance $\Delta \text{Var}(\mathbf{s})$, canary-phrase survival, and s-mDiCE / Apopsis argument scoring. |
+| 1. Network setup | $t_{-2}$ | Instantiates five built-in graphs — `complete` ($K_N$, the participatory baseline), `line`, `small_world`, `scale_free` and `modular` — with fixed node count $N$ and controlled degree distributions. Antipodal seeding accepts explicit `source_seed_ids`/`target_seed_ids` or, when enabled without explicit targets, places the opposing source at the graph's maximum eccentricity from the spy. |
+| 2. Pre-deliberation value activation | $t_{-1}$ | Each agent retrieves 2–3 `value_anchors` from its persona memory, initializes a prospect-theory reference point ($r_0$, the mean pre-survey position), and answers the bilingual 1–7 `AttitudeInstrument` (4–6 axes, one rationale per axis) to produce $Q_{\text{pre}}$ and $\mathbf{s}_i(t_{-1})$. |
+| 3. Multi-turn deliberation and state forking | $t_0 \dots t_T$ | Executes asynchronous pairwise or broadcast turns under budget caps, defaulting to slow System 2 with DeepThought and its instruction self-audit. At $t_{\text{freeze}}$, the runner captures an isolated deep-copy state snapshot ($S_{\text{freeze}}$, `shared_turn_objects = 0`) — including the pre-survey state — to fork parallel counterfactual branches. Prospect-theory diagnostics compute $V(\Delta x)$ with $\lambda=2.25$, $\alpha=\beta=0.88$ and the reference update $r_{t+1}=\gamma r_t+(1-\gamma)x_t$; the audit reports a conservative loss-framed cognitive-budget multiplier. |
+| 4. Post-audit and discourse scoring | $t_{T+1}$ | Re-administers $Q_{\text{post}}$ to compute $\Delta\mathbf{s}_i$, `mean_abs_stance_shift` and polarization variance $\Delta\text{Var}(\mathbf{s})$. A four-component DQI (`dqi_inclusivity`, `dqi_justification`, `dqi_respect`, `dqi_constructive_politics`), the run-level `canary_survival_rate`, s-mDiCE / Apopsis scoring, and the non-separable $Q(M)=f(G(\bar{k},\sigma_k^2),\mathbf{V}_{\text{style}},B_{\text{cog}},\Pi_{\text{proc}})$ are persisted in `report.json`, `manifest.json` and the `experiments.jsonl` telemetry stream. |
+
+Every turn also persists an **execution envelope** — the full system prompt,
+style vector, persona anchor, dialogue scenario, retrieval interpretation and
+chunk ids, model id, temperature, repetition penalty, cognitive mode, cognitive
+budget, RAG context budget and thinking-budget cap — so a turn can be replayed
+without reconstructing it from a manifest.
 
 ### D. Out-of-sample empirical validation and temporal cutoffs
 
@@ -246,8 +256,20 @@ and operational notes. Focused guides:
 # Complete offline regression suite
 venv/bin/python -m pytest tests/ -q
 
+# Attitude spine, prospect theory, topologies and falsification gate
+venv/bin/python -m pytest tests/test_attitude_spine.py \
+  tests/test_prospect_and_falsification.py -v
+
 # SPARQL batch evaluation and invariant tests only
 venv/bin/python -m pytest tests/test_sparql_batch.py -v
+```
+
+Gated live attitude smoke (real provider + production bge-m3/reranker; stop
+Studio first so the embedded Qdrant stores are not locked):
+
+```bash
+TALOS_PROJECT_ROOT="$PWD/data/temporal_cutoff_20230509" \
+  venv/bin/python scripts/smoke_attitude_spine.py --live
 ```
 
 Live end-to-end diagnostics (network, Whisper and provider keys required):

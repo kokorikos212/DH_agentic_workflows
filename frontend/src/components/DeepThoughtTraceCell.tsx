@@ -12,6 +12,66 @@ function tokensLabel(tokens: number | undefined): string {
   return tokens === 1 ? '1 token' : `${tokens} tokens`;
 }
 
+/** Repair traces saved by the old streaming collector.
+ *
+ * That collector joined every token delta with a newline, so a saved trace
+ * reads "The\n user is\n asking" or even "Kyriak\nos".  The backend now
+ * joins deltas verbatim; this display-side repair keeps old conversation
+ * logs readable.  Genuine paragraph breaks are preserved, and the heuristic
+ * only fires for the pathological short-line pattern.
+ */
+function joinBrokenLines(paragraph: string): string {
+  const lines = paragraph.split('\n');
+  let text = lines[0] ?? '';
+  for (const line of lines.slice(1)) {
+    if (!line) continue;
+    const previous = text.slice(-1);
+    const next = line.charAt(0);
+    // A delta that starts with a space already carries its separator; two
+    // alphanumeric neighbours are a word split ("Kyriak" + "os").
+    if (/[-*]/.test(next) && /[.:;!?]/.test(previous)) {
+      text += `\n${line}`;
+    } else if (/\s/.test(next) || /[.,;:!?)\]»”’\-'’/\\*_]/.test(next)) {
+      text += line;
+    } else if (/[\p{L}\p{N}*_/\\]/u.test(previous) &&
+               /[\p{L}\p{N}]/u.test(next)) {
+      text += line;
+    } else {
+      text += ` ${line}`;
+    }
+  }
+  return text.replace(/[ \t]{2,}/g, ' ').trim();
+}
+
+export function readableReasoning(text: string): string {
+  const normalized = text.replace(/\r\n/g, '\n').trim();
+  if (!normalized) return '';
+  const lines = normalized.split('\n');
+  const newlines = (normalized.match(/\n/g) ?? []).length;
+  const averageLine = normalized.length / Math.max(1, lines.length);
+  let wordSplits = 0;
+  for (let index = 0; index < normalized.length; index += 1) {
+    if (normalized[index] !== '\n') continue;
+    if (normalized[index - 1] === '\n' || normalized[index + 1] === '\n') {
+      continue;
+    }
+    const previous = normalized[index - 1] ?? '';
+    const next = normalized[index + 1] ?? '';
+    if (/[\p{L}\p{N}]/u.test(previous) &&
+        /[\p{L}\p{N}]/u.test(next)) {
+      wordSplits += 1;
+    }
+  }
+  const looksTokenSplit = averageLine < 16 ||
+    (newlines > 0 && wordSplits / newlines > 0.2);
+  if (newlines < 8 || !looksTokenSplit) return normalized;
+  return normalized
+    .split(/\n{2,}/)
+    .map(joinBrokenLines)
+    .filter(Boolean)
+    .join('\n\n');
+}
+
 export default function DeepThoughtTraceCell({
   trace,
   compact = false,
@@ -19,7 +79,7 @@ export default function DeepThoughtTraceCell({
   trace?: Partial<DeepThoughtTrace> | null;
   compact?: boolean;
 }) {
-  const reasoning = (trace?.reasoning_text ?? '').trim();
+  const reasoning = readableReasoning(trace?.reasoning_text ?? '');
   if (!reasoning) return null;
   const mode = trace?.mode || 'SYSTEM_2';
   return (

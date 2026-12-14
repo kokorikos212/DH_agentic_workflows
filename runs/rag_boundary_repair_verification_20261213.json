@@ -1,0 +1,88 @@
+{
+  "ok": true,
+  "generated_at": "2026-12-13T15:36:40Z",
+  "user": "Panos",
+  "dry_run": true,
+  "changed_only": false,
+  "settings": {
+    "chunk_target_words": 160,
+    "chunk_overlap_words": 30,
+    "chunk_min_words": 35,
+    "chunk_max_words": 200
+  },
+  "totals": {
+    "agents": 2,
+    "ok": 2,
+    "locked": 0,
+    "chunks_before": 14582,
+    "chunks_after": 14582,
+    "repaired_chunks": 0,
+    "known_fragments_before": 0,
+    "known_fragments_after": 0,
+    "persisted_known_fragments": 0
+  },
+  "agents": [
+    {
+      "agent_id": "baseline_kyriakos_mitsotakis_agent",
+      "store": "/home/panos/Desktop/Talos/DH_agentic_workflows/data/users/Panos/agents/baseline_kyriakos_mitsotakis_agent/rag/qdrant",
+      "ok": true,
+      "dry_run": true,
+      "stats": {
+        "chunks_before": 6727,
+        "chunks_after": 6727,
+        "chunks_skipped_unchanged": 0,
+        "repaired_chunks": 0,
+        "dropped_partial_tokens": 0,
+        "dropped_partial_sentences": 0,
+        "known_fragments_before": 0,
+        "known_fragments_after": 0,
+        "before_samples": [],
+        "after_samples": [
+          "grpar-20130110-49f9e659-t0094-c01-s01: 'Κυρία Πρόεδρε, κυρίες και κύριοι συνάδελφοι, κατ’ αρχάς επιτ'",
+          "grpar-20130110-49f9e659-t0094-c01-s02: 'Δεν είναι μια τολμηρή φορολογική μεταρρύθμιση. Αυτή τη μεταρ'",
+          "grpar-20130110-49f9e659-t0094-c01-s03: 'Και εκθέσεις του Διεθνούς Νομισματικού Ταμείου, αλλά και έγκ'",
+          "grpar-20130110-49f9e659-t0094-c02-s01: 'Μιας και έγινε και η συζήτηση πριν με αφορμή την τοποθέτηση '",
+          "grpar-20130110-49f9e659-t0094-c02-s02: 'Υψηλοί φορολογικοί συντελεστές δεν οδηγούν νομοτελειακά σε α'",
+          "grpar-20130110-49f9e659-t0094-c02-s03: 'Κύριε Υπουργέ -το έχω πει επανειλημμένως, το επαναλαμβάνω κα'",
+          "grpar-20130110-49f9e659-t0094-c03-s01: 'Δεν επιδέχεται αυτή η νομοθεσία περαιτέρω μερεμέτια και περα'",
+          "grpar-20130110-49f9e659-t0094-c03-s02: 'Αυτή η αρχή θα πρέπει να προβεί σε μια αυστηρότατη αξιολόγησ'",
+          "grpar-20130110-49f9e659-t0094-c03-s03: '(Στο σημείο αυτό κτυπάει το κουδούνι λήξεως του χρόνου ομιλί'",
+          "grpar-20130110-49f9e659-t0094-c04-s01: 'Πιστεύω ότι είναι ένας άνθρωπος ο οποίος πληροί τις βασικές '",
+          "grpar-20130131-0d9a3ba2-t0189-c01-s01: 'Ευχαριστώ πολύ, κύριε Πρόεδρε. Επιτρέψτε μου να ξεκινήσω κάν'",
+          "grpar-20130131-0d9a3ba2-t0191-c01-s01: 'Θα πρέπει να αντιληφθείτε κάποια στιγμή ότι η ιστορική σας ι'"
+        ]
+      }
+    },
+    {
+      "agent_id": "baseline_alexis_tsipras_agent",
+      "store": "/home/panos/Desktop/Talos/DH_agentic_workflows/data/users/Panos/agents/baseline_alexis_tsipras_agent/rag/qdrant",
+      "ok": true,
+      "dry_run": true,
+      "stats": {
+        "chunks_before": 7855,
+        "chunks_after": 7855,
+        "chunks_skipped_unchanged": 0,
+        "repaired_chunks": 0,
+        "dropped_partial_tokens": 0,
+        "dropped_partial_sentences": 0,
+        "known_fragments_before": 0,
+        "known_fragments_after": 0,
+        "before_samples": [],
+        "after_samples": [
+          "grpar-20150210-9a217625-t0350-c01-s01: 'Κυρίες και κύριοι Βουλευτές, για πρώτη φορά στην ιστορία της'",
+          "grpar-20150210-9a217625-t0350-c01-s02: 'Και ξέρετε, αυτήν την εμπιστοσύνη έχουμε ευθύνη να τη διευρύ'",
+          "grpar-20150210-9a217625-t0350-c01-s03: 'Γιατί αύριο στο Eurogroup δεν θα βρίσκεται ο Γιάνης ο Βαρουφ'",
+          "grpar-20150210-9a217625-t0350-c02-s01: 'Αλλά και μαζί θα είναι το ενάμισι εκατομμύριο των πολιτών πο'",
+          "grpar-20150210-9a217625-t0350-c02-s02: 'Γιατί εάν υπήρχε, αυτό θα σήμαινε ότι θα αποδεχόμασταν ότι σ'",
+          "grpar-20150210-9a217625-t0350-c02-s03: 'Και αλήθεια, ποιον θα βοηθούσε μια τέτοια εξέλιξη στην Ευρώπ'",
+          "grpar-20150210-9a217625-t0350-c03-s01: 'Όποιοι, λοιπόν, αυταπατώνται και επενδύουν σε μια πιθανή απο'",
+          "grpar-20150210-9a217625-t0350-c03-s02: 'Κυρίες και κύριοι Βουλευτές, βρισκόμαστε σε ένα σημείο ιστορ'",
+          "grpar-20150210-9a217625-t0350-c03-s03: 'Η μικρή Ελλάδα είναι αυτή που σήμερα υπερασπίζεται την Ενωμέ'",
+          "grpar-20150210-9a217625-t0350-c04-s01: 'Είμαστε όλοι συγκάτοικοι και συνιδιοκτήτες στο κοινό μας σπί'",
+          "grpar-20150210-9a217625-t0350-c04-s02: 'Μέσα σε λίγες μόνο μέρες καταφέραμε να μετατρέψουμε το ζήτημ'",
+          "grpar-20150210-9a217625-t0350-c04-s03: 'Είναι οι εφαρμοστικοί νόμοι –πάνω από τετρακόσιοι πενήντα- μ'"
+        ]
+      }
+    }
+  ]
+}

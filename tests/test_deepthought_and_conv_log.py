@@ -336,6 +336,51 @@ def test_manual_transcript_save_creates_both_files(project_root):
     assert Path(result["markdown"]).is_file()
 
 
+def test_markdown_repairs_legacy_token_split_reasoning(project_root):
+    result = save_transcript(
+        user_id="alice", project_id="thesis", conversation_id="legacy-md",
+        title="Legacy trace",
+        turns=[{"role": "assistant", "text": "Answer.",
+                "deep_thought": {
+                    "mode": "SYSTEM_2",
+                    "reasoning_tokens": 12,
+                    "reasoning_text": (
+                        "The\n user is\n asking about\n Kyriak\nos and\n "
+                        "sarcast\nic style.\nI\n need to\n answer.")}}])
+
+    markdown = Path(result["markdown"]).read_text(encoding="utf-8")
+    assert "<details>" in markdown
+    assert ("<summary>DeepThought Trace · SYSTEM_2 · 12 tokens</summary>"
+            in markdown)
+    assert ("> The user is asking about Kyriakos and sarcastic style. "
+            "I need to answer." in markdown)
+    assert "Kyriak\nos" not in markdown
+
+
+def test_downloaded_markdown_is_rendered_from_the_json_source(project_root):
+    result = save_transcript(
+        user_id="alice", project_id="thesis", conversation_id="download-md",
+        title="Download trace",
+        turns=[{"role": "assistant", "text": "Answer.",
+                "deep_thought": {
+                    "reasoning_text": "The\n user is\n asking about\n "
+                                      "Kyriak\nos and\n sarcast\nic style.\nI\n need to\n answer."}}])
+    markdown_path = Path(result["markdown"])
+    # Simulate a file written by the pre-fix exporter.
+    markdown_path.write_text("STALE RAW TRACE", encoding="utf-8")
+
+    downloaded = CLIENT.get(
+        "/api/discourse/conversations/file",
+        params={"user_id": "alice", "project_id": "thesis",
+                "name": markdown_path.name})
+
+    assert downloaded.status_code == 200
+    assert "STALE RAW TRACE" not in downloaded.text
+    assert ("> The user is asking about Kyriakos and sarcastic style. "
+            "I need to answer." in downloaded.text)
+    assert "<details>" in downloaded.text
+
+
 # ── persona chat end to end ──────────────────────────────────────────────
 
 

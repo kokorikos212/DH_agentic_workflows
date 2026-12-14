@@ -1,0 +1,89 @@
+metric,label,speaker_id,display_name,value,baseline,delta,baseline_scope,engine
+mean_sentence_words,Mean sentence length,nikolaos_stavrogiannis_agent,Νικολαος Σταυρογιαννης,22.6122,24.8039,-2.1916,persona,deterministic
+mean_sentence_words,Mean sentence length,iordanis_tzamtzis_agent,Ιορδανης Τζαμτζης,19.7292,15.115,4.6142,persona,deterministic
+mean_sentence_words,Mean sentence length,aikaterini_papakosta_sidiropoulou_agent,Αικατερινη Παπακωστα-Σιδηροπουλου,25.875,22.3069,3.5681,persona,deterministic
+mean_sentence_words,Mean sentence length,grpar-b71eb4ed6d,Προεδρευουσα,13.561,,,none,deterministic
+mean_sentence_words,Mean sentence length,georgios_mavraganis_agent,Γεωργιος Μαυραγανης,23.0909,,,none,deterministic
+mean_sentence_words,Mean sentence length,spyridon_chalvatzis_agent,Σπυριδων Χαλβατζης,12.8462,16.8582,-4.0121,persona,deterministic
+mean_sentence_words,Mean sentence length,nikolaos_karathanasopoulos_agent,Νικολαος Καραθανασοπουλος,18.1705,,,none,deterministic
+mean_sentence_words,Mean sentence length,dimitrios_stratoulis_agent,Δημητριος Στρατουλης,26.4627,,,none,deterministic
+question_rate,Question rate,nikolaos_stavrogiannis_agent,Νικολαος Σταυρογιαννης,0.0612,0.0816,-0.0204,persona,deterministic
+question_rate,Question rate,iordanis_tzamtzis_agent,Ιορδανης Τζαμτζης,0.0625,0.0677,-0.0052,persona,deterministic
+question_rate,Question rate,aikaterini_papakosta_sidiropoulou_agent,Αικατερινη Παπακωστα-Σιδηροπουλου,0.125,0.0931,0.0319,persona,deterministic
+question_rate,Question rate,grpar-b71eb4ed6d,Προεδρευουσα,0.0,,,none,deterministic
+question_rate,Question rate,georgios_mavraganis_agent,Γεωργιος Μαυραγανης,0.0,,,none,deterministic
+question_rate,Question rate,spyridon_chalvatzis_agent,Σπυριδων Χαλβατζης,0.0,0.0814,-0.0814,persona,deterministic
+question_rate,Question rate,nikolaos_karathanasopoulos_agent,Νικολαος Καραθανασοπουλος,0.125,,,none,deterministic
+question_rate,Question rate,dimitrios_stratoulis_agent,Δημητριος Στρατουλης,0.1194,,,none,deterministic
+exclamation_rate,Exclamation rate,nikolaos_stavrogiannis_agent,Νικολαος Σταυρογιαννης,0.0204,0.0023,0.0181,persona,deterministic
+exclamation_rate,Exclamation rate,iordanis_tzamtzis_agent,Ιορδανης Τζαμτζης,0.0,0.0186,-0.0186,persona,deterministic
+exclamation_rate,Exclamation rate,aikaterini_papakosta_sidiropoulou_agent,Αικατερινη Παπακωστα-Σιδηροπουλου,0.0,0.0099,-0.0099,persona,deterministic
+exclamation_rate,Exclamation rate,grpar-b71eb4ed6d,Προεδρευουσα,0.0,,,none,deterministic
+exclamation_rate,Exclamation rate,georgios_mavraganis_agent,Γεωργιος Μαυραγανης,0.0,,,none,deterministic
+exclamation_rate,Exclamation rate,spyridon_chalvatzis_agent,Σπυριδων Χαλβατζης,0.0192,0.0067,0.0125,persona,deterministic
+exclamation_rate,Exclamation rate,nikolaos_karathanasopoulos_agent,Νικολαος Καραθανασοπουλος,0.0,,,none,deterministic
+exclamation_rate,Exclamation rate,dimitrios_stratoulis_agent,Δημητριος Στρατουλης,0.0,,,none,deterministic
+citation_density,Citation density,nikolaos_stavrogiannis_agent,Νικολαος Σταυρογιαννης,18.0505,16.9584,1.0921,persona,deterministic
+citation_density,Citation density,iordanis_tzamtzis_agent,Ιορδανης Τζαμτζης,32.735,23.5824,9.1526,persona,deterministic
+citation_density,Citation density,aikaterini_papakosta_sidiropoulou_agent,Αικατερινη Παπακωστα-Σιδηροπουλου,38.6473,24.4128,14.2346,persona,deterministic
+citation_density,Citation density,grpar-b71eb4ed6d,Προεδρευουσα,136.6906,,,none,deterministic
+citation_density,Citation density,georgios_mavraganis_agent,Γεωργιος Μαυραγανης,7.874,,,none,deterministic
+citation_density,Citation density,spyridon_chalvatzis_agent,Σπυριδων Χαλβατζης,8.982,20.2147,-11.2326,persona,deterministic
+citation_density,Citation density,nikolaos_karathanasopoulos_agent,Νικολαος Καραθανασοπουλος,26.8918,,,none,deterministic
+citation_density,Citation density,dimitrios_stratoulis_agent,Δημητριος Στρατουλης,27.6368,,,none,deterministic
+axiom_density,Axiom density,nikolaos_stavrogiannis_agent,Νικολαος Σταυρογιαννης,9.0253,12.0218,-2.9965,persona,deterministic
+axiom_density,Axiom density,iordanis_tzamtzis_agent,Ιορδανης Τζαμτζης,5.2798,8.1685,-2.8887,persona,deterministic
+axiom_density,Axiom density,aikaterini_papakosta_sidiropoulou_agent,Αικατερινη Παπακωστα-Σιδηροπουλου,3.2206,17.9227,-14.7021,persona,deterministic
+axiom_density,Axiom density,grpar-b71eb4ed6d,Προεδρευουσα,18.8849,,,none,deterministic
+axiom_density,Axiom density,georgios_mavraganis_agent,Γεωργιος Μαυραγανης,7.874,,,none,deterministic
+axiom_density,Axiom density,spyridon_chalvatzis_agent,Σπυριδων Χαλβατζης,19.4611,14.0032,5.4579,persona,deterministic
+axiom_density,Axiom density,nikolaos_karathanasopoulos_agent,Νικολαος Καραθανασοπουλος,19.3871,,,none,deterministic
+axiom_density,Axiom density,dimitrios_stratoulis_agent,Δημητριος Στρατουλης,20.3046,,,none,deterministic
+anecdote_density,Anecdote density,nikolaos_stavrogiannis_agent,Νικολαος Σταυρογιαννης,6.3177,5.3938,0.9239,persona,deterministic
+anecdote_density,Anecdote density,iordanis_tzamtzis_agent,Ιορδανης Τζαμτζης,6.3358,5.1473,1.1885,persona,deterministic
+anecdote_density,Anecdote density,aikaterini_papakosta_sidiropoulou_agent,Αικατερινη Παπακωστα-Σιδηροπουλου,3.2206,6.1783,-2.9577,persona,deterministic
+anecdote_density,Anecdote density,grpar-b71eb4ed6d,Προεδρευουσα,4.4964,,,none,deterministic
+anecdote_density,Anecdote density,georgios_mavraganis_agent,Γεωργιος Μαυραγανης,0.0,,,none,deterministic
+anecdote_density,Anecdote density,spyridon_chalvatzis_agent,Σπυριδων Χαλβατζης,2.994,5.703,-2.709,persona,deterministic
+anecdote_density,Anecdote density,nikolaos_karathanasopoulos_agent,Νικολαος Καραθανασοπουλος,4.3777,,,none,deterministic
+anecdote_density,Anecdote density,dimitrios_stratoulis_agent,Δημητριος Στρατουλης,3.9481,,,none,deterministic
+subordination_density,Subordination density,nikolaos_stavrogiannis_agent,Νικολαος Σταυρογιαννης,1.3673,1.3209,0.0465,persona,deterministic
+subordination_density,Subordination density,iordanis_tzamtzis_agent,Ιορδανης Τζαμτζης,0.8958,0.6347,0.2612,persona,deterministic
+subordination_density,Subordination density,aikaterini_papakosta_sidiropoulou_agent,Αικατερινη Παπακωστα-Σιδηροπουλου,1.5833,1.114,0.4694,persona,deterministic
+subordination_density,Subordination density,grpar-b71eb4ed6d,Προεδρευουσα,0.3902,,,none,deterministic
+subordination_density,Subordination density,georgios_mavraganis_agent,Γεωργιος Μαυραγανης,0.9091,,,none,deterministic
+subordination_density,Subordination density,spyridon_chalvatzis_agent,Σπυριδων Χαλβατζης,0.5192,0.8622,-0.343,persona,deterministic
+subordination_density,Subordination density,nikolaos_karathanasopoulos_agent,Νικολαος Καραθανασοπουλος,1.0114,,,none,deterministic
+subordination_density,Subordination density,dimitrios_stratoulis_agent,Δημητριος Στρατουλης,1.806,,,none,deterministic
+emotional_density,Emotional density,nikolaos_stavrogiannis_agent,Νικολαος Σταυρογιαννης,0.9025,0.7314,0.1712,persona,deterministic
+emotional_density,Emotional density,iordanis_tzamtzis_agent,Ιορδανης Τζαμτζης,0.0,0.5315,-0.5315,persona,deterministic
+emotional_density,Emotional density,aikaterini_papakosta_sidiropoulou_agent,Αικατερινη Παπακωστα-Σιδηροπουλου,0.0,1.0019,-1.0019,persona,deterministic
+emotional_density,Emotional density,grpar-b71eb4ed6d,Προεδρευουσα,0.0,,,none,deterministic
+emotional_density,Emotional density,georgios_mavraganis_agent,Γεωργιος Μαυραγανης,0.0,,,none,deterministic
+emotional_density,Emotional density,spyridon_chalvatzis_agent,Σπυριδων Χαλβατζης,0.0,0.8355,-0.8355,persona,deterministic
+emotional_density,Emotional density,nikolaos_karathanasopoulos_agent,Νικολαος Καραθανασοπουλος,0.0,,,none,deterministic
+emotional_density,Emotional density,dimitrios_stratoulis_agent,Δημητριος Στρατουλης,1.128,,,none,deterministic
+concession_density,Concession density,nikolaos_stavrogiannis_agent,Νικολαος Σταυρογιαννης,3.6101,3.474,0.1361,persona,deterministic
+concession_density,Concession density,iordanis_tzamtzis_agent,Ιορδανης Τζαμτζης,3.1679,3.3849,-0.217,persona,deterministic
+concession_density,Concession density,aikaterini_papakosta_sidiropoulou_agent,Αικατερινη Παπακωστα-Σιδηροπουλου,9.6618,3.8295,5.8324,persona,deterministic
+concession_density,Concession density,grpar-b71eb4ed6d,Προεδρευουσα,0.0,,,none,deterministic
+concession_density,Concession density,georgios_mavraganis_agent,Γεωργιος Μαυραγανης,0.0,,,none,deterministic
+concession_density,Concession density,spyridon_chalvatzis_agent,Σπυριδων Χαλβατζης,2.994,3.5961,-0.6021,persona,deterministic
+concession_density,Concession density,nikolaos_karathanasopoulos_agent,Νικολαος Καραθανασοπουλος,0.0,,,none,deterministic
+concession_density,Concession density,dimitrios_stratoulis_agent,Δημητριος Στρατουλης,2.2561,,,none,deterministic
+confrontation_density,Confrontation density,nikolaos_stavrogiannis_agent,Νικολαος Σταυρογιαννης,0.9025,0.6857,0.2169,persona,deterministic
+confrontation_density,Confrontation density,iordanis_tzamtzis_agent,Ιορδανης Τζαμτζης,0.0,1.0351,-1.0351,persona,deterministic
+confrontation_density,Confrontation density,aikaterini_papakosta_sidiropoulou_agent,Αικατερινη Παπακωστα-Σιδηροπουλου,1.6103,1.0353,0.575,persona,deterministic
+confrontation_density,Confrontation density,grpar-b71eb4ed6d,Προεδρευουσα,0.0,,,none,deterministic
+confrontation_density,Confrontation density,georgios_mavraganis_agent,Γεωργιος Μαυραγανης,0.0,,,none,deterministic
+confrontation_density,Confrontation density,spyridon_chalvatzis_agent,Σπυριδων Χαλβατζης,4.491,1.6709,2.8201,persona,deterministic
+confrontation_density,Confrontation density,nikolaos_karathanasopoulos_agent,Νικολαος Καραθανασοπουλος,0.6254,,,none,deterministic
+confrontation_density,Confrontation density,dimitrios_stratoulis_agent,Δημητριος Στρατουλης,0.0,,,none,deterministic
+conditional_density,Conditional density,nikolaos_stavrogiannis_agent,Νικολαος Σταυρογιαννης,34.296,24.6377,9.6583,persona,deterministic
+conditional_density,Conditional density,iordanis_tzamtzis_agent,Ιορδανης Τζαμτζης,9.5037,15.9174,-6.4137,persona,deterministic
+conditional_density,Conditional density,aikaterini_papakosta_sidiropoulou_agent,Αικατερινη Παπακωστα-Σιδηροπουλου,28.9855,21.6075,7.378,persona,deterministic
+conditional_density,Conditional density,grpar-b71eb4ed6d,Προεδρευουσα,24.2806,,,none,deterministic
+conditional_density,Conditional density,georgios_mavraganis_agent,Γεωργιος Μαυραγανης,15.748,,,none,deterministic
+conditional_density,Conditional density,spyridon_chalvatzis_agent,Σπυριδων Χαλβατζης,16.4671,22.9935,-6.5265,persona,deterministic
+conditional_density,Conditional density,nikolaos_karathanasopoulos_agent,Νικολαος Καραθανασοπουλος,28.768,,,none,deterministic
+conditional_density,Conditional density,dimitrios_stratoulis_agent,Δημητριος Στρατουλης,43.4292,,,none,deterministic

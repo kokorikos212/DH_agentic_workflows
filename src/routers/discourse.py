@@ -1246,6 +1246,8 @@ def api_conversation_file(user_id: str = "", project_id: str = "",
     """Download one saved ``.json`` or ``.md`` transcript."""
     from ..core.telemetry.conversation_store import (
         ConversationLogError,
+        load_conversation,
+        render_markdown,
         resolve_conversation_file,
     )
 
@@ -1254,9 +1256,23 @@ def api_conversation_file(user_id: str = "", project_id: str = "",
     except (ConversationLogError, OSError, ValueError) as exc:
         return JSONResponse({"ok": False, "error": str(exc)},
                             headers=_NO_STORE)
-    media = ("application/json" if path.suffix == ".json"
-             else "text/markdown")
-    return FileResponse(path, media_type=media, filename=path.name)
+    if path.suffix == ".md":
+        # Render from the JSON source so a download of an older record gets
+        # today's Markdown formatter and the repaired DeepThought trace,
+        # not the raw file written by the old exporter.
+        try:
+            record = load_conversation(user_id, project_id, path.name)
+        except (ConversationLogError, OSError, ValueError) as exc:
+            return JSONResponse({"ok": False, "error": str(exc)},
+                                headers=_NO_STORE)
+        return Response(
+            content=render_markdown(record),
+            media_type="text/markdown",
+            headers={"Content-Disposition":
+                     f'attachment; filename="{path.name}"'},
+        )
+    return FileResponse(path, media_type="application/json",
+                        filename=path.name)
 
 
 @router.post("/api/discourse/conversations/save")

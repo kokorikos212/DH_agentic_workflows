@@ -40,6 +40,7 @@ from talos_src.core.experiment.logbook import (  # noqa: E402
     list_logs,
     parse_log,
 )
+from talos_src.core.experiment.config import ExperimentConfig  # noqa: E402
 from talos_src.core.experiment.network_live import (  # noqa: E402
     DEFAULT_NETWORK_SCHEME_NOTE,
     ensure_network_scheme,
@@ -616,7 +617,7 @@ def test_topology_demos_ensure_scenarios_and_preview_payloads(tmp_path):
     demos = list_topology_demos(vault)
 
     assert [demo["topology"] for demo in demos] == [
-        "line", "small_world", "scale_free", "modular"]
+        "complete", "line", "small_world", "scale_free", "modular"]
     for demo in demos:
         assert (vault / demo["scenario_path"]).is_file()
         payload = demo_graph_payload(
@@ -1459,3 +1460,97 @@ def test_library_archive_never_reaches_the_network_prompt(tmp_path):
 
     assert len(agents) == 1
     assert agents[0].system_prompt == "Lean Greek prompt."
+
+
+def test_live_network_attitude_survey_writes_audit_and_envelopes(
+        tmp_path, monkeypatch):
+    """The live network asks Q_pre/Q_post and persists the audit."""
+    import json as _json
+
+    from talos_src.core.experiment.attitude import (
+        default_attitude_instrument,
+    )
+
+    instrument = default_attitude_instrument()
+    axis_ids = [axis.axis_id for axis in instrument.axes]
+
+    def reply(prompt: str, n: int) -> str:
+        if '"scores"' in prompt and '"rationales"' in prompt:
+            score = 4.0 if "t-1" in prompt else 4.5
+            return _json.dumps({
+                "scores": {axis: score for axis in axis_ids},
+                "rationales": {axis: "archive-grounded rationale"
+                               for axis in axis_ids},
+            })
+        return _json.dumps({
+            "claim": f"Live passage {n}: the proposal matters. CANARY.",
+            "relation": "aif:supports",
+            "evidence_ids": [],
+        })
+
+    vault = _vault(tmp_path, count=6)
+    _scheme_note(vault)
+    with LoopbackServer() as stub:
+        _loopback_env(monkeypatch, tmp_path, stub)
+        stub.state.active_reply = reply
+        prepared = prepare_topology_experiment(
+            vault=vault,
+            topology="line",
+            num_agents=6,
+            seed=42,
+            rounds=1,
+            send_prob=1.0,
+            spy_degree=1,
+            seed_passage="We must fund the retrofits.",
+            canary_phrase="CANARY",
+            experiment_id="attitude-live",
+            params=GraphTopologyParams(topology="line", seed=42),
+            project_root=PROJECT_ROOT,
+        )
+        scheme, scheme_path = load_network_scheme(
+            vault, "EXPERIMENTS/Schemas/duet_scheme.md")
+        events: list[dict] = []
+        final = run_live_network(
+            prepared=prepared,
+            user_id="alice",
+            scheme=scheme,
+            scheme_path=scheme_path,
+            max_chars=400,
+            live_apopsis=False,
+            push=events.append,
+            experiment_config=ExperimentConfig(measure_attitudes=True),
+        )
+
+    assert final["ok"] is True, final
+    audit = final["attitude_audit"]
+    assert set(audit["questionnaire"]["pre_deliberation_survey"]) == {
+        f"agent_{index:02d}" for index in range(6)}
+    assert audit["questionnaire"]["mean_abs_stance_shift"] == 0.5
+    assert audit["questionnaire"]["polarization_variance_delta"] == 0.0
+    assert "outcome_metrics" in final
+    assert final["outcome_metrics"]["dqi_components"]["inclusivity"] > 0
+    assert final["outcome_metrics"]["canary_survival_rate"] == 1.0
+
+    attitude_events = [event for event in events
+                       if event["type"] == "attitude"]
+    assert len(attitude_events) == 12
+    assert {event["stage"] for event in attitude_events} == {"pre", "post"}
+    audit_events = [event for event in events
+                    if event["type"] == "attitude_audit"]
+    assert audit_events and audit_events[-1]["outcome_metrics"]
+
+    output = vault / "EXPERIMENTS" / "Networks" / "attitude-live"
+    manifest = _json.loads((output / "manifest.json").read_text())
+    report = _json.loads((output / "report.json").read_text())
+    assert manifest["attitude_audit"]["enabled"] is True
+    assert manifest["outcome_metrics"]["dqi_components"]
+    assert report["attitude_audit"]["enabled"] is True
+    messages = [
+        _json.loads(line)
+        for line in (output / "messages.jsonl").read_text().splitlines()
+        if line
+    ]
+    assert messages
+    assert all(message.get("execution_envelope") for message in messages)
+    assert all(message["execution_envelope"]["model_id"]
+               for message in messages)

@@ -223,11 +223,14 @@ def test_the_report_carries_the_required_turn_fields():
     required = {"branch_id", "mode_used", "rag_chunks_retrieved",
                 "token_capital_remaining", "utterance_text",
                 "memory", "rag_query", "rag_used", "memory_count",
-                "rag_chunks"}
+                "rag_chunks", "execution_envelope"}
     for section in [report["baseline"]["turns"]] + [
             branch["turns"] for branch in report["branches"].values()]:
         for turn in section:
             assert required.issubset(turn)
+            assert turn["execution_envelope"]["system_prompt"]
+            assert turn["execution_envelope"]["model_id"] == "test-model"
+            assert turn["execution_envelope"]["cognitive_mode"] == SYSTEM_2
     assert report["divergence"]["steps"]
     assert report["config"]["temperature"] == 0.0
 
@@ -290,3 +293,21 @@ def test_the_renderer_writes_sections_agents_and_the_isolation_proof():
     assert "- Frozen state unchanged: yes" in markdown
     assert "- Isolation verified: yes" in markdown
     assert markdown.count("### Turn ") == 8
+
+
+def test_pre_deliberation_survey_is_part_of_the_frozen_snapshot():
+    provider = FakeProvider()
+    consult = _consult({})
+    survey = {"alpha": {"scores": {"economic_redistribution": 3.0},
+                        "rationales": {"economic_redistribution": "why"},
+                        "stage": "pre"}}
+    report = _run(
+        provider, consult,
+        pre_deliberation_survey=survey,
+        value_anchors={"alpha": ["housing is a right"]},
+        initial_reference_points={"alpha": 3.0},
+        attitude_instrument={"instrument_id": "test", "axes": []})
+    assert report["isolation"]["pre_survey_isolated"] is True
+    assert report["attitude_audit"]["pre_deliberation_survey"] == survey
+    assert report["attitude_audit"]["initial_reference_points"] == {
+        "alpha": 3.0}

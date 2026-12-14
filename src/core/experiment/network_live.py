@@ -78,8 +78,27 @@ from .assertion import (
     parse_reaction_assertion,
     plain_text_assertion,
 )
+from .attitude import (
+    AttitudeError,
+    AttitudeInstrument,
+    AttitudeVector,
+    build_attitude_prompt,
+    build_value_anchor_query,
+    compute_questionnaire_result,
+    default_attitude_instrument,
+    extract_value_anchors,
+    parse_attitude_response,
+)
 from .branching import SYSTEM_1, SYSTEM_2
 from .config import ExperimentConfig
+from .envelope import build_execution_envelope
+from .prospect import prospect_diagnostics
+from .quality import (
+    canary_survival_rate,
+    compute_dqi_components,
+    deliberative_quality_score,
+    style_diversity_from_vectors,
+)
 from .network import (
     DEFAULT_LIVE_SCHEME,
     NETWORKS_DIR,
@@ -88,6 +107,7 @@ from .network import (
     NetworkExperimentError,
     PreparedNetworkExperiment,
     build_network_experiment,
+    diffusion_extra_sources,
     finalize_network_experiment,
     network_apopsis_snapshot,
     network_apopsis_summary,
@@ -279,6 +299,65 @@ class LivePassageFactory:
             budget = TurnBudget.for_chars(self.max_chars, max_tokens=tokens)
             self._budgets[tokens] = budget
         return budget
+
+    def survey(
+        self,
+        *,
+        agent: AgentRef,
+        stage: str,
+        instrument: AttitudeInstrument,
+        topic: str,
+        language: str,
+        value_anchors: Sequence[str] = (),
+    ) -> Tuple[AttitudeVector, List[str], Any]:
+        """One pre/post attitude questionnaire for *agent*."""
+        activation = (
+            "Activate the persona's two or three core political values for "
+            "the experiment topic. This is an internal value-activation step.")
+        memory_turn = prepare_turn(
+            user_id=self.user_id,
+            agent_id=agent.agent_id,
+            system_prompt=agent.system_prompt,
+            query=build_value_anchor_query(topic),
+            message=activation,
+            history=(),
+            allow_tool=False,
+            settings=self.settings,
+            consult_fn=self._consult_fn,
+            citation_guidance=False,
+        )
+        anchors = list(value_anchors) or extract_value_anchors(
+            memory_turn.trace)
+        prompt = build_attitude_prompt(
+            instrument=instrument, stage=stage, agent_label=agent.label,
+            topic=topic, language=language, value_anchors=anchors)
+
+        def call(text: str) -> str:
+            completion = self._complete(
+                agent, system_prompt=memory_turn.prompt, prompt=text,
+                history=(), max_tokens=900, json_mode=True,
+                deepthought=None)
+            self.provider_calls += 1
+            return completion.text
+
+        first = call(prompt)
+        try:
+            vector = parse_attitude_response(
+                first, instrument=instrument, stage=stage)
+        except AttitudeError as first_error:
+            repair = (
+                f"{prompt}\n\nYour previous reply was not a valid instrument "
+                f"JSON object: {first_error}. Return exactly one JSON object "
+                "with scores and rationales for every axis.")
+            second = call(repair)
+            try:
+                vector = parse_attitude_response(
+                    second, instrument=instrument, stage=stage)
+            except AttitudeError as second_error:
+                raise AttitudeError(
+                    f"{stage}-survey for {agent.agent_id} remained unusable "
+                    f"after one repair: {second_error}") from first_error
+        return vector, anchors, memory_turn
 
     def react(
         self,
@@ -521,8 +600,36 @@ class LivePassageFactory:
             reasoning_tokens=sum(item.reasoning_tokens
                                  for item in completions))
             if turn_policy.enabled else None)
+        _client, model_id = self._client_for(receiver)
+        language = resolve_prompt_language(receiver.system_prompt)
+        repetition = None
+        if "qwen3.6" in str(model_id).casefold():
+            repetition = (NETWORK_REPETITION_PENALTY if language == "el"
+                          else NETWORK_REPETITION_PENALTY_EN)
+        capital = int(trace.get("token_capital") or 0)
+        envelope = build_execution_envelope(
+            agent_id=recipient,
+            phase=("seed_reaction" if round_number == 0 else "reaction"),
+            system_prompt=system_prompt,
+            style_vector=receiver.style_vector,
+            persona_anchor=receiver.persona_anchor,
+            dialogue_scenario=self.seed_passage,
+            retrieved_chunk_ids=chunk_ids,
+            model_id=model_id,
+            temperature=(self.temperature
+                         if self.temperature is not None
+                         else receiver.temperature),
+            repetition_penalty=repetition,
+            cognitive_mode=self.experiment_config.mode_for(),
+            cognitive_budget=(self.experiment_config.budget(capital)
+                              if capital else
+                              self.experiment_config.initial_token_capital),
+            rag_context_budget=capital,
+            thinking_budget_cap=int(turn_policy.thinking_budget),
+        )
         return {
             "text": claim,
+            "execution_envelope": envelope.to_dict(),
             "relation": assertion.relation,
             "aspect": assertion.aspect,
             "stance": assertion.stance,
@@ -938,6 +1045,8 @@ def _turn_record(
         "attempts": int(message.get("attempts") or 1),
         "output_contract_sha256": str(
             message.get("output_contract_sha256") or ""),
+        "execution_envelope": dict(
+            message.get("execution_envelope") or {}),
         # Only ids the receiver was actually shown survive parsing; retrieved
         # chunks remain telemetry, not verified citations.
         "evidence_ids": list(message.get("evidence_ids") or []),
@@ -1022,6 +1131,55 @@ def _apopsis_event(
             "snapshot": snapshot,
             "warnings": [f"Apopsis live view failed: {exc}"],
         }
+
+
+def _persist_network(event: str, data: Dict[str, Any]) -> None:
+    """Write one experiment telemetry event; never fail the run."""
+    try:
+        from ..telemetry import log_experiment
+
+        log_experiment(event, data)
+    except Exception:  # noqa: BLE001 — telemetry must not stop a diffusion
+        logger.debug("could not persist network telemetry", exc_info=True)
+
+
+def _network_outcome_metrics(
+    prepared: PreparedNetworkExperiment,
+    diffusion: Any,
+    config: ExperimentConfig,
+) -> Dict[str, Any]:
+    """DQI-4, canary survival, style diversity and Q(M) for one run."""
+    turns = [dict(message) for message in diffusion.messages
+             if str(message.get("text") or "").strip()]
+    participants = [agent.agent_id for agent in prepared.agents]
+    dqi = compute_dqi_components(
+        turns=turns, participants=participants)
+    style_vectors = {
+        agent.agent_id: agent.style_vector.model_dump()
+        for agent in prepared.agents
+        if agent.style_vector is not None
+    }
+    style = style_diversity_from_vectors(style_vectors)
+    capitals = [
+        int((message.get("trace") or {}).get("token_capital") or 0)
+        for message in turns
+    ]
+    cognitive_mean = (
+        sum(capitals) / len(capitals) if capitals
+        else float(config.initial_token_capital))
+    quality = deliberative_quality_score(
+        graph_metrics=prepared.metrics,
+        style_diversity=style,
+        cognitive_budget_mean=cognitive_mean,
+        procedural_metrics=dqi.to_dict())
+    return {
+        "dqi_components": dqi.to_dict(),
+        "canary_survival_rate": canary_survival_rate(
+            turns, prepared.canary_phrase),
+        "style_diversity": style,
+        "cognitive_budget_mean": round(cognitive_mean, 3),
+        "deliberative_quality_score": quality.to_dict(),
+    }
 
 
 def run_live_network(
@@ -1120,7 +1278,66 @@ def run_live_network(
         "spy_degree": prepared.diffusion_params.spy_degree,
         "seed_passage": prepared.seed_passage,
         "canary_phrase": prepared.canary_phrase,
+        "attitude_measurement": bool(
+            factory.experiment_config.measure_attitudes),
     })
+    _persist_network("network_start", {
+        "run_id": run_id,
+        "user_id": user_id,
+        "experiment_id": run_id,
+        "topology": prepared.params.topology,
+        "nodes": prepared.metrics.get("num_nodes"),
+        "edges": prepared.metrics.get("num_edges"),
+        "rounds": prepared.diffusion_params.rounds,
+        "attitude_measurement": bool(
+            factory.experiment_config.measure_attitudes),
+    })
+
+    instrument = (
+        factory.experiment_config.attitude_instrument()
+        if factory.experiment_config.measure_attitudes else None)
+    pre_surveys: Dict[str, AttitudeVector] = {}
+    pre_anchors: Dict[str, List[str]] = {}
+    attitude_audit: Optional[Dict[str, Any]] = None
+    outcome_metrics: Optional[Dict[str, Any]] = None
+    survey_topic = prepared.scenario_title or prepared.seed_passage
+    if instrument is not None:
+        try:
+            push({"type": "phase", "phase": "attitude_pre", "index": 0,
+                  "total": len(prepared.agents)})
+            for index, agent in enumerate(prepared.agents, start=1):
+                if cancel_event is not None and cancel_event.is_set():
+                    return {
+                        "type": "final", "ok": True, "status": "stopped",
+                        "run_id": run_id, "turns_completed": turn_count,
+                        "warnings": ["stopped before the pre-survey"],
+                        "duration_ms": round(
+                            (time.monotonic() - started) * 1000.0, 1),
+                    }
+                vector, anchors, _memory = factory.survey(
+                    agent=agent, stage="pre", instrument=instrument,
+                    topic=survey_topic,
+                    language=resolve_prompt_language(agent.system_prompt))
+                pre_surveys[agent.agent_id] = vector
+                pre_anchors[agent.agent_id] = anchors
+                push({"type": "attitude", "run_id": run_id, "stage": "pre",
+                      "agent_id": agent.agent_id, "label": agent.label,
+                      "vector": vector.to_dict(),
+                      "value_anchors": anchors})
+                _persist_network("network_attitude_pre", {
+                    "run_id": run_id, "user_id": user_id,
+                    "agent_id": agent.agent_id, "stage": "pre",
+                    "pre_deliberation_survey": vector.to_dict(),
+                    "value_anchors": anchors})
+        except Exception as exc:  # noqa: BLE001 — report on the stream
+            return {
+                "type": "final", "ok": False, "status": "failed",
+                "run_id": run_id, "turns_completed": turn_count,
+                "error": f"pre-deliberation survey failed: {exc}",
+                "warnings": [],
+                "duration_ms": round(
+                    (time.monotonic() - started) * 1000.0, 1),
+            }
 
     def on_edge(
         *,
@@ -1205,6 +1422,7 @@ def run_live_network(
             seed_passage=prepared.seed_passage,
             canary_phrase=prepared.canary_phrase,
             params=prepared.diffusion_params,
+            extra_sources=diffusion_extra_sources(prepared),
             cluster_of=prepared.clusters,
             labels=prepared.labels,
             edge_turn=factory.react,
@@ -1253,7 +1471,81 @@ def run_live_network(
             "token_capital": int(rag.get("token_capital") or 0),
         }
 
+    if instrument is not None and pre_surveys:
+        try:
+            push({"type": "phase", "phase": "attitude_post", "index": 0,
+                  "total": len(prepared.agents)})
+            post_surveys: Dict[str, AttitudeVector] = {}
+            for index, agent in enumerate(prepared.agents, start=1):
+                if cancel_event is not None and cancel_event.is_set():
+                    return {
+                        "type": "final", "ok": True, "status": "stopped",
+                        "run_id": run_id, "turns_completed": turn_count,
+                        "warnings": ["stopped before the post-survey"],
+                        "duration_ms": round(
+                            (time.monotonic() - started) * 1000.0, 1),
+                    }
+                vector, _anchors, _memory = factory.survey(
+                    agent=agent, stage="post", instrument=instrument,
+                    topic=survey_topic,
+                    language=resolve_prompt_language(agent.system_prompt),
+                    value_anchors=pre_anchors.get(agent.agent_id, ()))
+                post_surveys[agent.agent_id] = vector
+                push({"type": "attitude", "run_id": run_id, "stage": "post",
+                      "agent_id": agent.agent_id, "label": agent.label,
+                      "vector": vector.to_dict(), "value_anchors": []})
+                _persist_network("network_attitude_post", {
+                    "run_id": run_id, "user_id": user_id,
+                    "agent_id": agent.agent_id, "stage": "post",
+                    "post_deliberation_survey": vector.to_dict()})
+            questionnaire = compute_questionnaire_result(
+                instrument=instrument,
+                pre_deliberation_survey=pre_surveys,
+                post_deliberation_survey=post_surveys,
+                group_of={
+                    agent.agent_id: str(
+                        prepared.clusters.get(agent.agent_id, "all"))
+                    for agent in prepared.agents})
+            post_positions = {
+                agent_id: sum(vector.scores.values()) / len(vector.scores)
+                for agent_id, vector in post_surveys.items()}
+            prospect = prospect_diagnostics(
+                initial_reference_points=
+                    questionnaire.initial_reference_points,
+                post_positions=post_positions,
+                config=factory.experiment_config.prospect_config)
+            attitude_audit = {
+                "enabled": True,
+                "instrument": instrument.model_dump(mode="json"),
+                "value_anchors": pre_anchors,
+                "initial_reference_points":
+                    questionnaire.initial_reference_points,
+                "questionnaire": questionnaire.to_dict(),
+                "prospect": prospect,
+            }
+            outcome_metrics = _network_outcome_metrics(
+                prepared, diffusion, factory.experiment_config)
+            push({"type": "attitude_audit", "run_id": run_id,
+                  "attitude_audit": attitude_audit,
+                  "outcome_metrics": outcome_metrics})
+            _persist_network("network_attitude_audit", {
+                "run_id": run_id, "user_id": user_id,
+                "attitude_audit": attitude_audit,
+                "outcome_metrics": outcome_metrics})
+        except Exception as exc:  # noqa: BLE001 — report on the stream
+            return {
+                "type": "final", "ok": False, "status": "failed",
+                "run_id": run_id, "turns_completed": turn_count,
+                "error": f"post-deliberation survey failed: {exc}",
+                "warnings": [],
+                "duration_ms": round(
+                    (time.monotonic() - started) * 1000.0, 1),
+            }
+
     experiment = build_network_experiment(prepared, diffusion)
+    experiment = replace(
+        experiment, attitude_audit=attitude_audit,
+        outcome_metrics=outcome_metrics)
     log_path = network_log_relative_path(experiment)
     try:
         finalize_network_experiment(experiment)
@@ -1271,6 +1563,18 @@ def run_live_network(
         }
 
     snapshot_path = f"{NETWORKS_DIR}/{run_id}/apopsis_snapshot.json"
+    _persist_network("network_complete", {
+        "run_id": run_id,
+        "user_id": user_id,
+        "experiment_id": run_id,
+        "topology": prepared.params.topology,
+        "turns_completed": turn_count,
+        "final_coverage": experiment.diffusion.final_coverage,
+        "informed": experiment.diffusion.informed_total,
+        "subject_total": experiment.diffusion.subject_total,
+        "attitude_audit": attitude_audit,
+        "outcome_metrics": outcome_metrics,
+    })
     return {
         "type": "final",
         "ok": True,
@@ -1285,7 +1589,12 @@ def run_live_network(
             "messages": f"{NETWORKS_DIR}/{run_id}/messages.jsonl",
             "log": log_path,
             "apopsis_snapshot": snapshot_path,
+            "report": f"{NETWORKS_DIR}/{run_id}/report.json",
         },
+        **({"attitude_audit": attitude_audit}
+           if attitude_audit else {}),
+        **({"outcome_metrics": outcome_metrics}
+           if outcome_metrics else {}),
         "summary": {
             "nodes": experiment.metrics["num_nodes"],
             "edges": experiment.metrics["num_edges"],

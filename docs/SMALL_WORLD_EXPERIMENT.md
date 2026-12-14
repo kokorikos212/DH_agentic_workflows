@@ -2,8 +2,9 @@
 
 Iterative network diffusion experiments over the agents visible from a
 research vault. Unlike the canvas-driven runner in `src/core/experiment/`,
-which executes one pass chain, this experiment builds a line, small-world,
-scale-free or modular graph, seeds it from a control persona ("the Spy"), runs
+which executes one pass chain, this experiment builds a complete, line,
+small-world, scale-free or modular graph, seeds it from a control persona
+("the Spy"), runs
 a short send/no-send diffusion over the graph, scores the delivered passages
 with the local Apopsis engine, and writes the round log into the experiment
 logbook.
@@ -21,12 +22,17 @@ entry point is `scripts/small_world_experiment.py`; the tests are
   `talos_src.core.vault.agents.load_agents`. On the demo project this is 866
   agents; the 26 vault storage notes are thin stubs that the library records
   override.
-- **Topologies:** `line` attaches each picked agent to the previous one;
-  `small_world` builds a ring and rewires a fraction of edges to shortcuts;
-  `scale_free` attaches each new agent to existing agents by degree;
-  `modular` assigns agents to balanced blocks and samples dense intra-block
-  and sparse inter-block edges. Every builder calls
+- **Topologies:** `complete` makes \(K_N\), the participatory baseline where
+  every agent is adjacent to every other; `line` attaches each picked agent to
+  the previous one; `small_world` builds a ring and rewires a fraction of
+  edges to shortcuts; `scale_free` attaches each new agent to existing agents
+  by degree; `modular` assigns agents to balanced blocks and samples dense
+  intra-block and sparse inter-block edges. Every builder calls
   `RandomAgentPicker.pick()` once per agent.
+- **Antipodal seeding:** set `antipodal_seeding=True` with an optional
+  `target_seed_passage`; the target is placed at the graph's maximum
+  eccentricity from the Spy (or named explicitly with `target_seed_ids`) and
+  broadcasts the opposing passage in round 0.
 - **Control:** `EXPERIMENTS/Personas/the_spy.md` is a reusable
   `agent-workflow-node` persona. The builder attaches it to a seeded random
   sample of agents (default 4) after the graph is complete.
@@ -50,13 +56,15 @@ and canary phrase. The setup table's **Topologies** mode and the RDF
 
 | Topology | Demo | Agents | Default scenario |
 | --- | --- | ---: | --- |
+| `complete` | The Assembly Floor (K_N) | 12 | `complete-assembly-floor` |
 | `line` | Bureaucratic & Legislative Briefing Chain | 10 | `bureaucratic-briefing-chain` |
 | `small_world` | Cross-Party Committee Leak | 16 | `cross-party-committee-leak` |
 | `scale_free` | Hub-Gated Tax Exemption | 16 | `hub-gated-tax-exemption` |
 | `modular` | Two-Bloc Hospital Grant | 16 | `two-bloc-hospital-grant` |
 
-The line demo uses the rural-university-lab seed and the
-`ring-fenced intergenerational equity` canary; the small-world demo uses the
+The complete-graph demo uses the cross-party clinic-amendment seed and the
+`universal audit clause` canary; the line demo uses the rural-university-lab
+seed and the `ring-fenced intergenerational equity` canary; the small-world demo uses the
 school-retrofit €42M seed and `compound fiscal inertia`; the scale-free demo
 uses the logistics-tax seed and `procedural impunity`; the modular demo uses
 the hospital block-grant seed and `meritocratic solvency`. The full default
@@ -364,7 +372,7 @@ bridge count and final coverage; each row has two actions:
 - **Canvas** opens the run's authored `Network.canvas` in the studio's
   Obsidian Canvas view.
 
-The RDF view's **Graph** selector lists `Vault workflow`, the four topology
+The RDF view's **Graph** selector lists `Vault workflow`, the five topology
 demos and the saved runs. Choosing a demo loads a read-only preview and
 prefills the setup table, including the relevant scenario; choosing a saved
 run loads its full graph.

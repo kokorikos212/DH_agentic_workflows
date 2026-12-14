@@ -1,0 +1,16 @@
+Talos reconnaissance bundle — download
+
+From your local machine, in the directory where you want the zip to land
+(the trailing "." means "current directory"):
+
+    scp -P 22 panos@139.91.183.157:/home/panos/Desktop/Talos/DH_agentic_workflows/reports/recon_results_20261213.zip .
+
+If you normally reach this workstation through a jump host or a different
+SSH alias, substitute that host/alias and keep the remote path unchanged.
+
+Verify after download (optional):
+
+    sha256sum recon_results_20261213.zip
+    unzip -l recon_results_20261213.zip
+
+The zip's top-level folder is `recon_20261213/`.

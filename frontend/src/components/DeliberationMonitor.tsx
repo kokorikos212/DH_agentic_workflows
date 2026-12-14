@@ -24,6 +24,7 @@ import {
   type DeliberationRequest,
   type DeliberationStart,
   type DeliberationTurnRecord,
+  type ExperimentAttitudeAudit,
   type NetworkDiffusionFinal,
   type NetworkDiffusionRequest,
   type NetworkDiffusionStart,
@@ -35,6 +36,7 @@ import {
 import ApopsisLiveView, {
   type ApopsisLiveViewStatus,
 } from './ApopsisLiveView';
+import AttitudeAuditPanel from './AttitudeAuditPanel';
 import DeliberationApopsisPanel from './DeliberationApopsisPanel';
 import DeliberationTurnCard from './DeliberationTurnCard';
 import { domSafe } from './domSafe';
@@ -120,6 +122,8 @@ export default function DeliberationMonitor({
   const [start, setStart] = useState<DeliberationStart | null>(null);
   const [turns, setTurns] = useState<DeliberationTurnRecord[]>([]);
   const [final, setFinal] = useState<DeliberationFinal | null>(null);
+  const [diffusionAttitudeAudit, setDiffusionAttitudeAudit] =
+    useState<ExperimentAttitudeAudit | null>(null);
   const [status, setStatus] = useState<Status>('idle');
   const [runError, setRunError] = useState<string | null>(null);
   const startRef = useRef<DeliberationStart | null>(null);
@@ -293,6 +297,7 @@ export default function DeliberationMonitor({
     startRef.current = null;
     setTurns([]);
     setFinal(null);
+    setDiffusionAttitudeAudit(null);
     setRunError(null);
     setManifest(null);
     setManifestError(null);
@@ -436,6 +441,7 @@ export default function DeliberationMonitor({
     startRef.current = null;
     setTurns([]);
     setFinal(null);
+    setDiffusionAttitudeAudit(null);
     setRunError(null);
     setManifest(null);
     setManifestError(null);
@@ -482,6 +488,7 @@ export default function DeliberationMonitor({
         },
         onFinal: event => {
           setFinal(event);
+          setDiffusionAttitudeAudit(event.attitude_audit ?? null);
           setDiffusionSummary(event.summary ?? null);
           setStatus(
             !event.ok && !startRef.current ? 'rejected' : event.status);
@@ -1272,6 +1279,11 @@ export default function DeliberationMonitor({
                     {key}: {path}
                   </span>
                 ))}
+              </div>
+            )}
+            {diffusionAttitudeAudit && (
+              <div className="mt-2">
+                <AttitudeAuditPanel audit={diffusionAttitudeAudit} />
               </div>
             )}
           </div>

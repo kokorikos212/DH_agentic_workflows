@@ -177,6 +177,32 @@ def _telemetry_endpoints() -> list[str]:
     return [part.strip() for part in raw.split(",") if part.strip()]
 
 
+def _telemetry_provider() -> tuple[str, list[str]]:
+    """Resolve the model and endpoint the engine actually uses.
+
+    ``.env`` is parsed by the vendored engine, not exported into this
+    process.  Reading only ``os.environ`` therefore produced an empty
+    ``active_model``/``vllm_endpoints`` in the boot manifest even when the
+    engine had a fully configured profile.  Resolve through ``src.llm`` as a
+    fallback, while keeping an explicit shell value authoritative.
+    """
+    model = (os.environ.get("TALOS_LLM_MODEL")
+             or os.environ.get("LLM_MODEL") or "")
+    endpoints = _telemetry_endpoints()
+    if model and endpoints:
+        return model, endpoints
+    try:
+        from src.llm import resolve_llm_target
+
+        target = resolve_llm_target("")
+        model = model or str(target.model or "")
+        if target.base_url and target.base_url not in endpoints:
+            endpoints.append(str(target.base_url))
+    except Exception as exc:  # noqa: BLE001 — telemetry must not stop boot
+        logger.debug("could not resolve telemetry provider: %s", exc)
+    return model, endpoints
+
+
 def _telemetry_startup() -> None:
     """Create this boot's log run and run the retention guard.
 
@@ -191,16 +217,15 @@ def _telemetry_startup() -> None:
         log_pipeline,
     )
 
-    model = (os.environ.get("TALOS_LLM_MODEL")
-             or os.environ.get("LLM_MODEL") or "")
+    model, endpoints = _telemetry_provider()
     manager = init_run_telemetry(
-        active_model=model, vllm_endpoints=_telemetry_endpoints(),
+        active_model=model, vllm_endpoints=endpoints,
         force=True)
     log_pipeline("server_boot", {
         "pid": manager.manifest.pid,
         "project_root": str(PROJECT_ROOT),
         "active_model": model,
-        "vllm_endpoints": _telemetry_endpoints(),
+        "vllm_endpoints": endpoints,
         "python": sys.version.split()[0],
     })
     log_pipeline("visjs_initialized", {

@@ -26,6 +26,7 @@ import {
   type MemoryChunkView,
   type MemorySearchTrace,
 } from '../api';
+import { SESSION_ENDED_EVENT, hasActiveSession } from '../apiConfig';
 import { sourcesFromTraces } from '../citations';
 import CitedChatBubble from './CitedChatBubble';
 import CitedText from './CitedText';
@@ -308,26 +309,36 @@ export default function CanvasAgentChatOverlay({
 
   useEffect(() => {
     mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      // Cancel first: a generator held at a pause checkpoint is blocked in
-      // the server and would not notice the socket closing on its own.
-      const runId = runIdRef.current;
-      if (runId) {
-        void api.cancelCanvasChat(runId).catch(() => undefined);
-      }
-      // A node switch unmounts the cell; stop spending tokens on a reply
-      // nobody is looking at. The partial turn stays in that agent's list.
-      abortRef.current?.abort();
-      // Dictation dies with the cell too: abandon any upload still on the
-      // wire, discard the recorder's pending tail and release the device.
+    const stopSessionWork = () => {
+      // Dictation and streaming die with the session: abandon any upload on
+      // the wire, stop the recorder and release the microphone.
       voiceAbortRef.current?.abort();
       const recorder = recorderRef.current;
       if (recorder && recorder.state !== 'inactive') {
         recorder.onstop = null;
         recorder.stop();
       }
+      recorderRef.current = null;
       micStreamRef.current?.getTracks().forEach(track => track.stop());
+      micStreamRef.current = null;
+      abortRef.current?.abort();
+      runIdRef.current = null;
+      if (mountedRef.current) setVoiceState('idle');
+    };
+    window.addEventListener(SESSION_ENDED_EVENT, stopSessionWork);
+    return () => {
+      window.removeEventListener(SESSION_ENDED_EVENT, stopSessionWork);
+      mountedRef.current = false;
+      // Cancel first: a generator held at a pause checkpoint is blocked in
+      // the server and would not notice the socket closing on its own.
+      const runId = runIdRef.current;
+      if (runId && hasActiveSession()) {
+        void api.cancelCanvasChat(runId).catch(() => undefined);
+      }
+      // A node switch unmounts the cell; stop spending tokens on a reply
+      // nobody is looking at. The partial turn stays in that agent's list.
+      abortRef.current?.abort();
+      stopSessionWork();
     };
   }, []);
 

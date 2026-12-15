@@ -9,8 +9,10 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
-from fastapi import APIRouter, Body, Query
+from fastapi import APIRouter, Body, Depends, Query
 from fastapi.responses import JSONResponse, Response
+
+from ..core.access import current_user
 
 from ..core.parliament.nlp_analyzer import (
     analyze_query_slice_nlp,
@@ -31,11 +33,13 @@ from ..core.search.service import (
     speech_detail,
 )
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(current_user)])
 
 
 @router.post("/api/search/speeches")
-def api_search_speeches(payload: Dict[str, Any] = Body(...)):
+def api_search_speeches(payload: Dict[str, Any] = Body(...),
+                           session_user: str = Depends(current_user)):
+    payload = {**payload, "user_id": session_user}
     return search_speeches(payload)
 
 
@@ -47,7 +51,9 @@ def api_speech_detail(speech_id: str, user_id: str = Query(""),
 
 
 @router.post("/api/search/similar")
-def api_similar_speeches(payload: Dict[str, Any] = Body(...)):
+def api_similar_speeches(payload: Dict[str, Any] = Body(...),
+                            session_user: str = Depends(current_user)):
+    payload = {**payload, "user_id": session_user}
     return similar_speeches(payload)
 
 
@@ -76,7 +82,8 @@ def _bundle_response(bundle: Any, payload: Dict[str, Any]):
 
 
 @router.post("/api/nlp/query-and-analyze")
-def api_query_and_analyze(payload: Dict[str, Any] = Body(...)):
+def api_query_and_analyze(payload: Dict[str, Any] = Body(...),
+                             session_user: str = Depends(current_user)):
     """Unified Screen-2 retrieval + NLP analysis in one round trip.
 
     ``scope`` is ``hybrid`` (default), ``slice``, ``speech`` or ``agent``.
@@ -84,18 +91,23 @@ def api_query_and_analyze(payload: Dict[str, Any] = Body(...)):
     annotated transcript is returned only for ``active_speech_id``.  Use
     ``/api/nlp/hydrate`` when the researcher switches speeches.
     """
+    payload = {**payload, "user_id": session_user}
     return run_query_and_analyze(payload)
 
 
 @router.post("/api/nlp/hydrate")
-def api_hydrate_speech(payload: Dict[str, Any] = Body(...)):
+def api_hydrate_speech(payload: Dict[str, Any] = Body(...),
+                          session_user: str = Depends(current_user)):
     """Hydrate one speech summary into its full annotated transcript."""
+    payload = {**payload, "user_id": session_user}
     return hydrate_speech(payload)
 
 
 @router.post("/api/nlp/export/odt")
-def api_export_speech_odt(payload: Dict[str, Any] = Body(...)):
+def api_export_speech_odt(payload: Dict[str, Any] = Body(...),
+                             session_user: str = Depends(current_user)):
     """Download the complete parliamentary record for one speech as ODT."""
+    payload = {**payload, "user_id": session_user}
     result = export_speech_odt(payload)
     if not result.get("ok"):
         return JSONResponse(
@@ -113,12 +125,13 @@ def api_export_speech_odt(payload: Dict[str, Any] = Body(...)):
 
 
 @router.post("/api/search/nlp/inspect")
-def api_inspect_speech_nlp(payload: Dict[str, Any] = Body(...)):
+def api_inspect_speech_nlp(payload: Dict[str, Any] = Body(...),
+                              session_user: str = Depends(current_user)):
     """NER and stylometry for explicit Screen-2 speech ids."""
     bundle = inspect_speech_nlp(
         _string_list(
             payload.get("speech_ids") or payload.get("chunk_ids")),
-        user_id=str(payload.get("user_id") or ""),
+        user_id=session_user,
         project_id=str(payload.get("project_id") or ""),
         agent_id=str(payload.get("agent_id") or ""),
     )
@@ -126,12 +139,13 @@ def api_inspect_speech_nlp(payload: Dict[str, Any] = Body(...)):
 
 
 @router.post("/api/search/nlp/slice")
-def api_analyze_query_slice_nlp(payload: Dict[str, Any] = Body(...)):
+def api_analyze_query_slice_nlp(payload: Dict[str, Any] = Body(...),
+                                   session_user: str = Depends(current_user)):
     """Analyse one persona's retrieved topic slice."""
     bundle = analyze_query_slice_nlp(
         str(payload.get("agent_id") or ""),
         str(payload.get("query") or ""),
-        user_id=str(payload.get("user_id") or ""),
+        user_id=session_user,
         project_id=str(payload.get("project_id") or ""),
         top_k=_bounded_int(payload.get("top_k"), 8, 1, 10),
     )
@@ -139,12 +153,13 @@ def api_analyze_query_slice_nlp(payload: Dict[str, Any] = Body(...)):
 
 
 @router.post("/api/search/nlp/compare")
-def api_compare_speakers_nlp(payload: Dict[str, Any] = Body(...)):
+def api_compare_speakers_nlp(payload: Dict[str, Any] = Body(...),
+                                session_user: str = Depends(current_user)):
     """Compare the same retrieved topic slice across speakers."""
     bundle = compare_speakers_nlp(
         _string_list(payload.get("agent_ids")),
         str(payload.get("topic_query") or payload.get("query") or ""),
-        user_id=str(payload.get("user_id") or ""),
+        user_id=session_user,
         project_id=str(payload.get("project_id") or ""),
         top_k=_bounded_int(payload.get("top_k"), 6, 1, 10),
     )

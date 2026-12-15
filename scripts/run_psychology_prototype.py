@@ -204,12 +204,22 @@ def _probe_payload(*, user: str, project: str, agent: str, question: str,
     }
 
 
+def _auth_headers(user: str) -> Dict[str, str]:
+    """Bearer header for the Studio's signed session tokens."""
+    try:
+        from src.auth_keys import create_session_token
+        return {"Authorization": f"Bearer {create_session_token(user)}"}
+    except Exception:  # noqa: BLE001 — older server without auth still works
+        return {}
+
+
 def _post_probe(base_url: str, payload: Mapping[str, Any],
                 timeout: float = 300.0) -> tuple[Dict[str, Any], float]:
     started = time.monotonic()
     response = requests.post(
         f"{base_url.rstrip('/')}/api/discourse/canvas-agent-chat",
-        json=dict(payload), stream=True, timeout=timeout)
+        json=dict(payload), headers=_auth_headers(str(payload.get("user_id") or "")),
+        stream=True, timeout=timeout)
     response.raise_for_status()
     final: Optional[Dict[str, Any]] = None
     for line in response.iter_lines(decode_unicode=True):

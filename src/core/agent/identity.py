@@ -49,6 +49,15 @@ def validate_user_id(user_id: str) -> str:
     return _validate(user_id, "user_id")
 
 
+def validate_project_id(project_id: str) -> str:
+    """Return ``project_id`` stripped, or raise ``AgentIdError``.
+
+    Project ids name a directory under ``data/users/<user>/projects/``; the
+    same path-component rules as user and agent ids apply.
+    """
+    return _validate(project_id, "project_id")
+
+
 def agent_library_dir(user_id: str) -> Path:
     """``<project_root>/data/users/<user_id>/agents`` — never created here."""
     from src.config import config  # Digital_Humanities

@@ -104,7 +104,8 @@ def run_pipeline(
         LLMConfigurationError, build_chat_client, resolve_llm_target,
     )
 
-    target = resolve_llm_target(user_id, model or "")
+    target = resolve_llm_target(
+        user_id, model or "", require_tools=True)
     provider = target.provider
     model = target.model
     try:

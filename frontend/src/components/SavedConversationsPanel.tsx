@@ -13,6 +13,7 @@ import type {
   SavedConversationSummary,
 } from '../api';
 import { api } from '../api';
+import { downloadWithAuth, hasActiveSession } from '../apiConfig';
 
 export default function SavedConversationsPanel({
   user,
@@ -39,6 +40,12 @@ export default function SavedConversationsPanel({
   const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(async () => {
+    if (!hasActiveSession()) {
+      setRows([]);
+      setDirectory('');
+      setBusy(false);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -202,21 +209,33 @@ export default function SavedConversationsPanel({
                     >
                       Open
                     </button>
-                    <a
-                      href={api.conversationFileUrl(user, project, row.name)}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void downloadWithAuth(
+                          api.conversationFileUrl(user, project, row.name),
+                          row.name,
+                        );
+                      }}
                       className="rounded border border-slate-700 px-1.5 py-1 text-slate-400 hover:text-slate-200"
                       title="Download JSON"
                     >
                       <Download size={10} />
-                    </a>
-                    <a
-                      href={api.conversationFileUrl(
-                        user, project, row.markdown_name)}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void downloadWithAuth(
+                          api.conversationFileUrl(
+                            user, project, row.markdown_name),
+                          row.markdown_name,
+                        );
+                      }}
                       className="rounded border border-slate-700 px-1.5 py-1 text-slate-400 hover:text-slate-200"
                       title="Download Markdown"
                     >
                       <span className="font-mono text-[8px]">MD</span>
-                    </a>
+                    </button>
                   </div>
                 </li>
               ))}

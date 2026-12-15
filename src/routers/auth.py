@@ -13,11 +13,18 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Body, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
+from fastapi.responses import FileResponse, JSONResponse
 from starlette.background import BackgroundTask
 
 from ..paths import PROJECT_ROOT
+from ..core.access import (
+    allow_registration,
+    current_user,
+    host_only_user,
+    login_throttle_remaining,
+    record_login_attempt,
+)
 from ..core.ingestion.service import (
     SandboxPathError,
     read_sandbox_file,
@@ -30,10 +37,14 @@ logger = logging.getLogger("talos.routers.auth")
 
 router = APIRouter()
 
-# The pipeline/agent resolve "DEEPSEEK_KEY" / "HF_TOKEN" / "BRAVE_API_KEY";
-# the UI vault uses friendly names, so map them before persisting.
+# The pipeline/agent resolve "LLM_API_KEY" for the pangaia/lab profiles,
+# "DEEPSEEK_KEY" for the public DeepSeek API, plus "HF_TOKEN" and
+# "BRAVE_API_KEY"; the UI vault uses friendly names, so map them before
+# persisting. "llm"/"pangaia" keep the active lab key out of DEEPSEEK_KEY.
 _KEY_NAME_MAP = {
     "deepseek": "DEEPSEEK_KEY",
+    "llm": "LLM_API_KEY",
+    "pangaia": "LLM_API_KEY",
     "hf": "HF_TOKEN",
     "brave": "BRAVE_API_KEY",
 }
@@ -60,8 +71,10 @@ def _validate_key(value: str) -> Optional[str]:
 
 
 @router.post("/api/auth")
-def api_auth(payload: Dict[str, Any] = Body(...)):
-    from src.auth import authenticate_user, list_user_projects, register_user
+def api_auth(request: Request, payload: Dict[str, Any] = Body(...)):
+    from src.auth import INVALID_CREDENTIALS, authenticate_user
+    from src.auth import list_user_projects, register_user
+    from src.auth_keys import issue_session_token
 
     from ..core.telemetry import log_pipeline
 
@@ -69,37 +82,84 @@ def api_auth(payload: Dict[str, Any] = Body(...)):
     username = payload.get("username", "")
     password = payload.get("password", "")
     if action == "register":
+        if not allow_registration():
+            return JSONResponse(status_code=403, content={
+                "ok": False,
+                "message": "Registration is disabled on this server.",
+            })
         ok, msg = register_user(username, password)
         log_pipeline(
             "session_registered" if ok else "session_registration_failed",
             {"user": username, "action": action,
              "reason": "" if ok else msg},
             level="info" if ok else "warn")
-        return {"ok": ok, "message": msg}
+        if not ok:
+            return {"ok": False, "message": msg}
+        issued = issue_session_token(str(username).strip())
+        return {
+            "ok": True,
+            "message": msg,
+            "username": issued["username"],
+            "projects": [],
+            "token": issued["token"],
+            "expires_at": issued["expires_at"],
+            "expires_in": issued["expires_in"],
+        }
+
+    client_ip = (request.client.host if request.client else "unknown") or "unknown"
+    wait = login_throttle_remaining(client_ip, str(username or ""))
+    if wait:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many failed login attempts. Try again later.",
+            headers={"Retry-After": str(wait)})
     ok, msg = authenticate_user(username, password)
+    record_login_attempt(client_ip, str(username or ""), ok=ok)
     if ok:
         projects = list_user_projects(username)
+        issued = issue_session_token(username)
         log_pipeline("session_authenticated", {
             "user": username,
             "action": action,
             "projects": len(projects),
         })
-        return {"ok": True, "message": msg, "projects": projects}
+        return {
+            "ok": True,
+            "message": msg,
+            "username": issued["username"],
+            "projects": projects,
+            "token": issued["token"],
+            "expires_at": issued["expires_at"],
+            "expires_in": issued["expires_in"],
+        }
     log_pipeline("session_authentication_failed", {
         "user": username,
         "action": action,
-        "reason": msg,
+        "reason": "invalid credentials",
     }, level="warn")
-    return {"ok": False, "message": msg}
+    return {"ok": False, "message": INVALID_CREDENTIALS}
+
+
+@router.get("/api/auth/me")
+def api_auth_me(session_user: str = Depends(current_user)):
+    """Return the verified session identity and its projects."""
+    from src.auth import list_user_projects
+
+    return {
+        "ok": True,
+        "username": session_user,
+        "projects": list_user_projects(session_user),
+    }
 
 
 @router.post("/api/projects")
-def api_projects(payload: Dict[str, Any] = Body(...)):
+def api_projects(payload: Dict[str, Any] = Body(...),
+                 session_user: str = Depends(current_user)):
     from src.auth import create_project, list_user_projects
 
     from ..core.telemetry import log_pipeline
 
-    user_id = payload.get("user_id", "")
+    user_id = session_user
     action = payload.get("action", "list")
     if action == "create":
         project_name = payload.get("project_name", "")
@@ -121,26 +181,28 @@ def api_projects(payload: Dict[str, Any] = Body(...)):
 
 @router.get("/api/files")
 def api_files(user_id: str = Query(""), project_id: str = Query(""),
-              rel_path: str = Query("")):
+              rel_path: str = Query(""),
+              session_user: str = Depends(current_user)):
     """List the project sandbox (root by default, or a subdirectory).
 
     Non-recursive. A project starts empty: nothing is scaffolded, and the
     caller creates the files/folders it needs via ``/api/files/write``,
     ``/api/files/mkdir`` and ``/api/files/delete``.
     """
-    df = safe_list_dir(user_id, project_id, rel_path)
+    df = safe_list_dir(session_user, project_id, rel_path)
     return {"ok": True, "columns": list(df.columns), "rows": df.fillna("").values.tolist()}
 
 
 @router.post("/api/files/write")
-def api_write_sandbox_file(payload: Dict[str, Any] = Body(...)):
+def api_write_sandbox_file(payload: Dict[str, Any] = Body(...),
+                 session_user: str = Depends(current_user)):
     """Create (or overwrite, with ``overwrite: true``) a UTF-8 text file.
 
     ``rel_path`` is project-relative and confined by the same sandbox guard
     as every read/download endpoint; missing parent directories are created
     on demand so a new folder is not a prerequisite for creating a file.
     """
-    user_id = str(payload.get("user_id", "")).strip()
+    user_id = session_user
     project_id = str(payload.get("project_id", "")).strip()
     rel_path = str(payload.get("rel_path", "")).strip()
     content = payload.get("content", "")
@@ -168,9 +230,10 @@ def api_write_sandbox_file(payload: Dict[str, Any] = Body(...)):
 
 
 @router.post("/api/files/mkdir")
-def api_mkdir_sandbox(payload: Dict[str, Any] = Body(...)):
+def api_mkdir_sandbox(payload: Dict[str, Any] = Body(...),
+                 session_user: str = Depends(current_user)):
     """Create a directory inside the project sandbox (parents included)."""
-    user_id = str(payload.get("user_id", "")).strip()
+    user_id = session_user
     project_id = str(payload.get("project_id", "")).strip()
     rel_path = str(payload.get("rel_path", "")).strip()
     try:
@@ -187,13 +250,14 @@ def api_mkdir_sandbox(payload: Dict[str, Any] = Body(...)):
 
 
 @router.post("/api/files/delete")
-def api_delete_sandbox_entry(payload: Dict[str, Any] = Body(...)):
+def api_delete_sandbox_entry(payload: Dict[str, Any] = Body(...),
+                 session_user: str = Depends(current_user)):
     """Delete one file or directory (recursively) inside the project sandbox.
 
     The project root itself is protected; everything the user created inside
     it is fair game, matching the create/write endpoints.
     """
-    user_id = str(payload.get("user_id", "")).strip()
+    user_id = session_user
     project_id = str(payload.get("project_id", "")).strip()
     rel_path = str(payload.get("rel_path", "")).strip()
     try:
@@ -218,7 +282,8 @@ def api_delete_sandbox_entry(payload: Dict[str, Any] = Body(...)):
 
 
 @router.post("/api/files/reveal")
-def api_reveal_file(payload: Dict[str, Any] = Body(...)):
+def api_reveal_file(payload: Dict[str, Any] = Body(...),
+                    session_user: str = Depends(host_only_user)):
     """Show a sandbox file's folder in the host's file manager.
 
     The agent writes artifacts server-side, so the reply can only *name* the
@@ -228,7 +293,7 @@ def api_reveal_file(payload: Dict[str, Any] = Body(...)):
     the containing folder. Opening a folder is not executing the file: the
     target is required to exist and stays inside the caller's sandbox.
     """
-    user_id = str(payload.get("user_id", "")).strip()
+    user_id = session_user
     project_id = str(payload.get("project_id", "")).strip()
     rel_path = str(payload.get("rel_path", "")).strip()
     try:
@@ -250,7 +315,8 @@ def api_reveal_file(payload: Dict[str, Any] = Body(...)):
 
 @router.get("/api/files/read")
 def api_read_file(user_id: str = Query(""), project_id: str = Query(""),
-                  rel_path: str = Query("")):
+                  rel_path: str = Query(""),
+                  session_user: str = Depends(current_user)):
     """Serve a text file from inside the project sandbox.
 
     The read is confined to the caller's project root — ``..`` segments,
@@ -259,12 +325,14 @@ def api_read_file(user_id: str = Query(""), project_id: str = Query(""),
     Studio load a freshly transcribed document into the corpus buffer
     without a manual copy-paste.
     """
-    return read_sandbox_file(user_id, project_id, rel_path)
+    return read_sandbox_file(session_user, project_id, rel_path)
 
 
 @router.get("/api/files/download")
 def api_download_file(user_id: str = Query(""), project_id: str = Query(""),
-                      rel_path: str = Query("")):
+                      rel_path: str = Query(""),
+                      session_user: str = Depends(current_user)):
+    user_id = session_user
     """Serve one sandbox file as an attachment.
 
     Same traversal guard as ``/api/files/read`` (``..``, absolute paths and
@@ -307,7 +375,9 @@ def _archivable_entries(folder: Path) -> list[Path]:
 
 @router.get("/api/files/download_zip")
 def api_download_zip(user_id: str = Query(""), project_id: str = Query(""),
-                     rel_path: str = Query("")):
+                     rel_path: str = Query(""),
+                     session_user: str = Depends(current_user)):
+    user_id = session_user
     """Pack a sandbox folder — a harvested playlist — into one ZIP download.
 
     Entries are added in name order, so the ``01.`` numbering the playlist
@@ -457,7 +527,9 @@ def _user_file_entry(entry: Path, root: Path) -> Optional[Dict[str, Any]]:
 
 
 @router.get("/api/user/files")
-def api_user_files(user_id: str = Query(""), rel_path: str = Query("")):
+def api_user_files(user_id: str = Query(""), rel_path: str = Query(""),
+                   session_user: str = Depends(current_user)):
+    user_id = session_user
     """List one directory of the signed-in user's database folder.
 
     The explorer is read-only and confined to ``data/users/<user_id>``.
@@ -493,7 +565,9 @@ def api_user_files(user_id: str = Query(""), rel_path: str = Query("")):
 
 
 @router.get("/api/user/files/read")
-def api_read_user_file(user_id: str = Query(""), rel_path: str = Query("")):
+def api_read_user_file(user_id: str = Query(""), rel_path: str = Query(""),
+                       session_user: str = Depends(current_user)):
+    user_id = session_user
     """Preview a text file inside the user's database folder (read-only)."""
     try:
         _root, target, relative, _clean = _resolve_user_database_path(
@@ -541,7 +615,9 @@ def api_read_user_file(user_id: str = Query(""), rel_path: str = Query("")):
 
 @router.get("/api/user/files/download")
 def api_download_user_file(user_id: str = Query(""),
-                           rel_path: str = Query("")):
+                           rel_path: str = Query(""),
+                           session_user: str = Depends(current_user)):
+    user_id = session_user
     """Download one file from the user's database folder.
 
     The same containment and private-name guards as the list/preview
@@ -560,10 +636,11 @@ def api_download_user_file(user_id: str = Query(""),
 
 
 @router.post("/api/keys")
-def api_save_keys(payload: Dict[str, Any] = Body(...)):
+def api_save_keys(payload: Dict[str, Any] = Body(...),
+                  session_user: str = Depends(current_user)):
     from src.auth_keys import save_llm_provider, save_user_keys
 
-    user_id = payload.get("user_id", "")
+    user_id = session_user
     clean: Dict[str, str] = {}
     rejected: List[str] = []
     for friendly, value in (payload.get("keys") or {}).items():
@@ -591,8 +668,11 @@ def api_save_keys(payload: Dict[str, Any] = Body(...)):
 
 
 @router.get("/api/keys")
-def api_get_keys(user_id: str = Query("")):
+def api_get_keys(user_id: str = Query(""),
+                 session_user: str = Depends(current_user)):
     from src.auth_keys import load_user_keys, mask_key, resolve_llm_provider
+
+    user_id = session_user
 
     return {"ok": True,
             "keys": {k: mask_key(v) for k, v in load_user_keys(user_id).items()},

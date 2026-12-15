@@ -33,6 +33,7 @@ import {
   type TokenAccounting,
   type TopologyDefaults,
 } from '../api';
+import { SESSION_ENDED_EVENT, hasActiveSession } from '../apiConfig';
 import ApopsisLiveView, {
   type ApopsisLiveViewStatus,
 } from './ApopsisLiveView';
@@ -164,16 +165,24 @@ export default function DeliberationMonitor({
     diffusionModeRef.current = diffusionMode;
   }, [diffusionMode]);
 
-  useEffect(() => () => {
-    const runId = startRef.current?.run_id;
-    if (runId) {
-      if (diffusionModeRef.current) {
-        void api.cancelExperiment(runId).catch(() => undefined);
-      } else {
-        void api.cancelDeliberation(runId).catch(() => undefined);
+  useEffect(() => {
+    const abortRun = () => abortRef.current?.abort();
+    window.addEventListener(SESSION_ENDED_EVENT, abortRun);
+    return () => {
+      window.removeEventListener(SESSION_ENDED_EVENT, abortRun);
+      const runId = startRef.current?.run_id;
+      // After logout/expiry the token is gone; do not fire a cancel request
+      // that can only 401. A normal unmount (screen/project switch) still
+      // cancels the server-side run.
+      if (runId && hasActiveSession()) {
+        if (diffusionModeRef.current) {
+          void api.cancelExperiment(runId).catch(() => undefined);
+        } else {
+          void api.cancelDeliberation(runId).catch(() => undefined);
+        }
       }
-    }
-    abortRef.current?.abort();
+      abortRef.current?.abort();
+    };
   }, []);
 
   const request = (): DeliberationRequest => ({
@@ -197,7 +206,15 @@ export default function DeliberationMonitor({
       setPreviewError('Choose a user and project before previewing a run.');
       return;
     }
+    if (!hasActiveSession()) {
+      setPreview(null);
+      setIsPreviewing(false);
+      return;
+    }
     let cancelled = false;
+    const controller = new AbortController();
+    const stop = () => controller.abort();
+    window.addEventListener(SESSION_ENDED_EVENT, stop);
     const timer = window.setTimeout(() => {
       setIsPreviewing(true);
       api.previewDeliberation(user, project, {
@@ -209,8 +226,8 @@ export default function DeliberationMonitor({
         token_accounting: tokenAccounting,
         memory_enabled: memoryEnabled,
         apopsis_live: liveEnabled,
-      }).then(result => {
-        if (cancelled) return;
+      }, controller.signal).then(result => {
+        if (cancelled || controller.signal.aborted) return;
         if (result.ok) {
           setPreview(result);
           setPreviewError(null);
@@ -219,17 +236,19 @@ export default function DeliberationMonitor({
           setPreviewError(result.error || 'The server refused the preview.');
         }
       }).catch(error => {
-        if (cancelled) return;
+        if (cancelled || controller.signal.aborted) return;
         setPreview(null);
         setPreviewError(
           error instanceof Error ? error.message : String(error));
       }).finally(() => {
-        if (!cancelled) setIsPreviewing(false);
+        if (!cancelled && !controller.signal.aborted) setIsPreviewing(false);
       });
     }, 400);
     return () => {
       cancelled = true;
+      window.removeEventListener(SESSION_ENDED_EVENT, stop);
       window.clearTimeout(timer);
+      controller.abort();
     };
   }, [user, project, topic, scheme, maxChars, observerRoster, onDisconnect,
       tokenAccounting, memoryEnabled, liveEnabled, diffusion]);

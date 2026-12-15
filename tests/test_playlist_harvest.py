@@ -467,7 +467,7 @@ class TestTerminalPlaylistJob:
                                              "playlist_title": PLAYLIST_TITLE})
         res = terminal_router.api_terminal({
             "command": f"ingest {PLAYLIST_URL}", "user_id": USER_ID,
-            "project_id": PROJECT_ID})
+            "project_id": PROJECT_ID}, session_user=USER_ID)
         assert res["ok"] is True
 
         deadline = time.time() + 5

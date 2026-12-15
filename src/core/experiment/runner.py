@@ -120,22 +120,31 @@ class ActiveExperiments:
     def __init__(self, limit: int = 8) -> None:
         self.limit = limit
         self._controls: Dict[str, ExperimentControl] = {}
+        self._owners: Dict[str, str] = {}
         self._logs: Dict[str, str] = {}
         self._lock = threading.Lock()
 
     def __len__(self) -> int:
         return len(self._controls)
 
-    def register(self, run_id: str, control: ExperimentControl) -> bool:
+    def register(self, run_id: str, control: ExperimentControl,
+                 owner: str = "") -> bool:
         with self._lock:
             if run_id in self._controls or len(self._controls) >= self.limit:
                 return False
             self._controls[run_id] = control
+            if owner:
+                self._owners[run_id] = str(owner)
             return True
+
+    def owner_of(self, run_id: str) -> str:
+        with self._lock:
+            return self._owners.get(run_id, "")
 
     def release(self, run_id: str) -> None:
         with self._lock:
             self._controls.pop(run_id, None)
+            self._owners.pop(run_id, None)
 
     def cancel(self, run_id: str) -> bool:
         with self._lock:

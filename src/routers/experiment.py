@@ -18,9 +18,12 @@ from pathlib import Path
 from typing import Any, AsyncIterator, Dict, Iterator, Optional, Tuple
 
 import frontmatter
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from ..core.access import authorize_owner, current_user
+
+from ..core.streaming import ndjson_rejection, ndjson_response
 from ..core.experiment.logbook import (
     list_logs,
     parse_log,
@@ -147,12 +150,7 @@ def _rejection(error: str) -> StreamingResponse:
         "turns_completed": 0,
     }
 
-    def _one_line() -> Iterator[str]:
-        yield json.dumps(event, ensure_ascii=False) + "\n"
-
-    return StreamingResponse(
-        _one_line(), media_type="application/x-ndjson",
-        headers=dict(_NDJSON_HEADERS))
+    return ndjson_rejection(event)
 
 
 def _parse_request(payload: Any) -> Tuple[Dict[str, Any], str]:
@@ -290,7 +288,9 @@ def _string_list_field(payload: Dict[str, Any], key: str) -> Tuple[str, ...]:
 
 
 @router.post("/api/discourse/experiments/network")
-async def api_create_network_experiment(request: Request):
+async def api_create_network_experiment(
+        request: Request,
+        session_user: str = Depends(current_user)):
     """Build and write one topology run from the setup form.
 
     The default parameters come from the demo specification; a field in the
@@ -304,6 +304,7 @@ async def api_create_network_experiment(request: Request):
         return _error_response("request body must be valid JSON")
     if not isinstance(payload, dict):
         return _error_response("request body must be a JSON object")
+    payload = {**payload, "user_id": session_user}
     unknown = sorted(set(payload) - _NETWORK_FIELDS)
     if unknown:
         return _error_response("unknown field(s): " + ", ".join(unknown))
@@ -372,29 +373,34 @@ async def api_create_network_experiment(request: Request):
             intra_cluster_prob=intra_cluster_prob,
             inter_cluster_prob=inter_cluster_prob,
         )
-        from src.config import config as dh_config
-        from ..core.agent.identity import agent_library_dir
+        def _build() -> Any:
+            from src.config import config as dh_config
+            from ..core.agent.identity import agent_library_dir
 
-        experiment = create_topology_experiment(
-            vault=vault,
-            topology=topology,
-            num_agents=num_agents,
-            seed=seed,
-            rounds=rounds,
-            send_prob=send_prob,
-            spy_degree=spy_degree,
-            seed_passage=seed_passage,
-            canary_phrase=canary_phrase,
-            experiment_id=experiment_id,
-            params=params,
-            library_dir=agent_library_dir(user_id),
-            project_root=Path(dh_config.project_root),
-            eligible_agent_ids=memory_ready_agent_ids(user_id),
-            antipodal_seeding=antipodal_seeding,
-            source_seed_ids=source_seed_ids,
-            target_seed_ids=target_seed_ids,
-            target_seed_passage=target_seed_passage,
-        )
+            return create_topology_experiment(
+                vault=vault,
+                topology=topology,
+                num_agents=num_agents,
+                seed=seed,
+                rounds=rounds,
+                send_prob=send_prob,
+                spy_degree=spy_degree,
+                seed_passage=seed_passage,
+                canary_phrase=canary_phrase,
+                experiment_id=experiment_id,
+                params=params,
+                library_dir=agent_library_dir(user_id),
+                project_root=Path(dh_config.project_root),
+                eligible_agent_ids=memory_ready_agent_ids(user_id),
+                antipodal_seeding=antipodal_seeding,
+                source_seed_ids=source_seed_ids,
+                target_seed_ids=target_seed_ids,
+                target_seed_passage=target_seed_passage,
+            )
+
+        # ``memory_ready_agent_ids`` scans the library and may open embedded
+        # Qdrant stores; keep that filesystem/database work off the event loop.
+        experiment = await asyncio.to_thread(_build)
     except (NetworkExperimentError, FileExistsError, OSError,
             ValueError) as exc:
         return _error_response(str(exc))
@@ -618,7 +624,9 @@ def _live_network_request(
 
 
 @router.post("/api/discourse/experiments/network/run")
-async def api_run_live_network(request: Request):
+async def api_run_live_network(
+        request: Request,
+        session_user: str = Depends(current_user)):
     """Run one live diffusion and stream passages plus Apopsis snapshots.
 
     Unlike the synchronous ``/network`` builder, every sending agent makes a
@@ -630,12 +638,14 @@ async def api_run_live_network(request: Request):
         payload = await request.json()
     except ValueError:
         return _rejection("request body must be valid JSON")
+    if isinstance(payload, dict):
+        payload = {**payload, "user_id": session_user}
 
     fields, error = _live_network_request(payload)
     if fields is None:
         return _rejection(error or "invalid request")
 
-    try:
+    def _prepare_live() -> Tuple[Any, Any, str]:
         from src.config import config as dh_config
         from ..core.agent.identity import agent_library_dir
 
@@ -660,15 +670,24 @@ async def api_run_live_network(request: Request):
             target_seed_ids=fields["target_seed_ids"],
             target_seed_passage=fields["target_seed_passage"],
         )
-        scheme, scheme_path = ensure_network_scheme(
+        resolved_scheme, resolved_path = ensure_network_scheme(
             fields["vault"], fields["scheme"])
+        return prepared, resolved_scheme, resolved_path
+
+    try:
+        # Topology prep scans the library and may open embedded Qdrant stores
+        # (memory_ready_agent_ids). Run it in the threadpool so the event loop
+        # keeps serving heartbeats and other HTTP requests. The heavy load of
+        # bge-m3 and the store queries happen in the dedicated network worker
+        # thread started below, never on the event loop.
+        prepared, scheme, scheme_path = await asyncio.to_thread(_prepare_live)
     except (NetworkExperimentError, FileExistsError, OSError,
             ValueError) as exc:
         return _rejection(str(exc))
 
     run_id = prepared.experiment_id
     control = ExperimentControl()
-    if not ACTIVE.register(run_id, control):
+    if not ACTIVE.register(run_id, control, owner=session_user):
         return _rejection("too many live experiments")
 
     events: "queue.Queue[Any]" = queue.Queue()
@@ -809,9 +828,7 @@ async def api_run_live_network(request: Request):
             control.cancel()
             raise
 
-    return StreamingResponse(
-        stream(), media_type="application/x-ndjson",
-        headers=dict(_NDJSON_HEADERS))
+    return ndjson_response(stream())
 
 
 def _parse_scenario_request(payload: Any) -> Tuple[Dict[str, Any], str]:
@@ -866,8 +883,10 @@ def _parse_scenario_request(payload: Any) -> Tuple[Dict[str, Any], str]:
 
 
 @router.get("/api/discourse/experiments/options")
-def api_experiment_options(user_id: str = "", project_id: str = ""):
+def api_experiment_options(user_id: str = "", project_id: str = "",
+                           session_user: str = Depends(current_user)):
     """Scenarios, schema canvases, small-world runs and castable agents."""
+    user_id = session_user
     vault, error = _vault(user_id, project_id)
     if vault is None:
         return _error_response(error)
@@ -888,13 +907,15 @@ def api_experiment_options(user_id: str = "", project_id: str = ""):
 
 @router.get("/api/discourse/experiments/schema")
 def api_experiment_schema(user_id: str = "", project_id: str = "",
-                          schema: str = ""):
+                          schema: str = "",
+                          session_user: str = Depends(current_user)):
     """The cast and pass chain of one schema canvas, without a scenario.
 
     The console uses this to show the exact cast a drawn schema implies and
     to prefill the "New experiment" form.  It is a read-only counterpart to
     preview: it never needs a topic note and never calls a model.
     """
+    user_id = session_user
     vault, error = _vault(user_id, project_id)
     if vault is None:
         return _error_response(error)
@@ -930,8 +951,10 @@ def api_experiment_schema(user_id: str = "", project_id: str = "",
 
 
 @router.get("/api/discourse/experiments/topologies")
-def api_topology_demos(user_id: str = "", project_id: str = ""):
+def api_topology_demos(user_id: str = "", project_id: str = "",
+                       session_user: str = Depends(current_user)):
     """The four demonstration topologies and their default scenarios."""
+    user_id = session_user
     vault, error = _vault(user_id, project_id)
     if vault is None:
         return _error_response(error)
@@ -941,8 +964,10 @@ def api_topology_demos(user_id: str = "", project_id: str = ""):
 
 
 @router.get("/api/discourse/experiments/networks")
-def api_network_experiments(user_id: str = "", project_id: str = ""):
+def api_network_experiments(user_id: str = "", project_id: str = "",
+                            session_user: str = Depends(current_user)):
     """The vault's small-world runs, newest first, for the setup table."""
+    user_id = session_user
     vault, error = _vault(user_id, project_id)
     if vault is None:
         return _error_response(error)
@@ -952,7 +977,9 @@ def api_network_experiments(user_id: str = "", project_id: str = ""):
 
 
 @router.post("/api/discourse/experiments/scenario")
-async def api_create_experiment_scenario(request: Request):
+async def api_create_experiment_scenario(
+        request: Request,
+        session_user: str = Depends(current_user)):
     """Write the ad-hoc topic note for the form's three inputs.
 
     Binding notes for library-only agents are written before validation, at
@@ -963,6 +990,8 @@ async def api_create_experiment_scenario(request: Request):
         payload = await request.json()
     except ValueError:
         return _error_response("request body must be valid JSON")
+    if isinstance(payload, dict):
+        payload = {**payload, "user_id": session_user}
 
     fields, error = _parse_scenario_request(payload)
     if error:
@@ -989,7 +1018,9 @@ async def api_create_experiment_scenario(request: Request):
 
 
 @router.post("/api/discourse/experiments/agents/bind")
-async def api_bind_experiment_agent(request: Request):
+async def api_bind_experiment_agent(
+        request: Request,
+        session_user: str = Depends(current_user)):
     """Write the vault binding note for one library-only agent."""
     try:
         payload = await request.json()
@@ -997,6 +1028,7 @@ async def api_bind_experiment_agent(request: Request):
         return _error_response("request body must be valid JSON")
     if not isinstance(payload, dict):
         return _error_response("request body must be a JSON object")
+    payload = {**payload, "user_id": session_user}
     unknown = sorted(set(payload) - _BIND_FIELDS)
     if unknown:
         return _error_response("unknown field(s): " + ", ".join(unknown))
@@ -1026,8 +1058,10 @@ async def api_bind_experiment_agent(request: Request):
 @router.get("/api/discourse/experiments/preview")
 def api_experiment_preview(user_id: str = "", project_id: str = "",
                            scenario: str = "", schema: str = "",
-                           max_chars: int = 0):
+                           max_chars: int = 0,
+                           session_user: str = Depends(current_user)):
     """Validate the pair and describe the chain without calling a model."""
+    user_id = session_user
     result = preview_experiment(
         user_id=user_id, project_id=project_id, scenario=scenario,
         schema=schema, max_chars=None if max_chars <= 0 else max_chars)
@@ -1035,12 +1069,16 @@ def api_experiment_preview(user_id: str = "", project_id: str = "",
 
 
 @router.post("/api/discourse/experiments/overview")
-async def api_experiment_overview(request: Request):
+async def api_experiment_overview(
+        request: Request,
+        session_user: str = Depends(current_user)):
     """Write the derived overview canvas for the selected scenario/schema."""
     try:
         payload = await request.json()
     except ValueError:
         return _error_response("request body must be valid JSON")
+    if isinstance(payload, dict):
+        payload = {**payload, "user_id": session_user}
 
     fields, error = _parse_request(payload)
     if error:
@@ -1063,12 +1101,16 @@ async def api_experiment_overview(request: Request):
 
 
 @router.post("/api/discourse/experiments/run")
-async def api_run_experiment(request: Request):
+async def api_run_experiment(
+        request: Request,
+        session_user: str = Depends(current_user)):
     """Start one lap and stream start/phase/append/turn/final envelopes."""
     try:
         payload = await request.json()
     except ValueError:
         return _rejection("request body must be valid JSON")
+    if isinstance(payload, dict):
+        payload = {**payload, "user_id": session_user}
 
     fields, error = _parse_request(payload)
     if error:
@@ -1076,7 +1118,7 @@ async def api_run_experiment(request: Request):
 
     run_id = uuid.uuid4().hex[:12]
     control = ExperimentControl()
-    if not ACTIVE.register(run_id, control):
+    if not ACTIVE.register(run_id, control, owner=session_user):
         return _rejection("too many live experiments")
 
     config = ExperimentConfig.for_run(
@@ -1103,22 +1145,27 @@ async def api_run_experiment(request: Request):
         finally:
             ACTIVE.release(run_id)
 
-    return StreamingResponse(
-        generate(), media_type="application/x-ndjson",
-        headers=dict(_NDJSON_HEADERS))
+    return ndjson_response(generate())
 
 
 @router.post("/api/discourse/experiments/{run_id}/cancel")
-def api_cancel_experiment(run_id: str) -> Dict[str, Any]:
+def api_cancel_experiment(run_id: str, request: Request,
+                          session_user: str = Depends(current_user)
+                          ) -> Dict[str, Any]:
     """Set one live run's cancel event; a finished run is not running."""
+    owner = ACTIVE.owner_of(run_id)
+    if owner:
+        authorize_owner(request, owner, session_user)
     if ACTIVE.cancel(run_id):
         return {"ok": True, "run_id": run_id, "status": "stopping"}
     return {"ok": False, "run_id": run_id, "status": "not-running"}
 
 
 @router.get("/api/discourse/experiments/logs")
-def api_experiment_logs(user_id: str = "", project_id: str = ""):
+def api_experiment_logs(user_id: str = "", project_id: str = "",
+                        session_user: str = Depends(current_user)):
     """Every experiment log, newest run first."""
+    user_id = session_user
     vault, error = _vault(user_id, project_id)
     if vault is None:
         return _error_response(error)
@@ -1129,8 +1176,10 @@ def api_experiment_logs(user_id: str = "", project_id: str = ""):
 
 @router.get("/api/discourse/experiments/log")
 def api_experiment_log(user_id: str = "", project_id: str = "",
-                       path: str = ""):
+                       path: str = "",
+                       session_user: str = Depends(current_user)):
     """One log's raw Markdown plus its parsed runs."""
+    user_id = session_user
     vault, error = _vault(user_id, project_id)
     if vault is None:
         return _error_response(error)
@@ -1238,8 +1287,10 @@ def _report_row(path: Path, project: Path) -> Dict[str, Any]:
 
 
 @router.get("/api/discourse/experiments/reports")
-def api_experiment_reports(user_id: str = "", project_id: str = ""):
+def api_experiment_reports(user_id: str = "", project_id: str = "",
+                           session_user: str = Depends(current_user)):
     """Every branching report under this project, newest first."""
+    user_id = session_user
     if not str(user_id).strip() or not str(project_id).strip():
         return _error_response("user_id and project_id are required")
     try:
@@ -1267,8 +1318,10 @@ def api_experiment_reports(user_id: str = "", project_id: str = ""):
 
 @router.get("/api/discourse/experiments/report")
 def api_experiment_report(user_id: str = "", project_id: str = "",
-                          path: str = ""):
+                          path: str = "",
+                          session_user: str = Depends(current_user)):
     """One branching report's parsed JSON."""
+    user_id = session_user
     if not str(user_id).strip() or not str(project_id).strip():
         return _error_response("user_id and project_id are required")
     try:

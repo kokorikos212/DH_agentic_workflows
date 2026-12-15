@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp,
   ChevronRight,
@@ -23,6 +23,11 @@ import {
   type UserFileListResponse,
   type UserFileReadResponse,
 } from '../api';
+import {
+  SESSION_ENDED_EVENT,
+  downloadWithAuth,
+  hasActiveSession,
+} from '../apiConfig';
 
 interface UserDatabaseBrowserProps {
   userId: string;
@@ -80,20 +85,25 @@ export default function UserDatabaseBrowser({
   const [previewLoading, setPreviewLoading] = useState(false);
   const [error, setError] = useState('');
   const [reloadTick, setReloadTick] = useState(0);
+  const previewAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    if (!userId) {
+    if (!userId || !hasActiveSession()) {
       setListing(null);
       setSelected(null);
       setPreview(null);
+      setLoading(false);
       return;
     }
     setLoading(true);
     setError('');
-    api.userFiles(userId, path)
+    const controller = new AbortController();
+    const stop = () => controller.abort();
+    window.addEventListener(SESSION_ENDED_EVENT, stop);
+    api.userFiles(userId, path, controller.signal)
       .then(response => {
-        if (cancelled) return;
+        if (cancelled || controller.signal.aborted) return;
         if (!response.ok) {
           throw new Error(response.error || 'Could not list the user database.');
         }
@@ -102,15 +112,18 @@ export default function UserDatabaseBrowser({
         setPreview(null);
       })
       .catch((reason: unknown) => {
-        if (cancelled) return;
+        if (cancelled || controller.signal.aborted) return;
         setListing(null);
         setError(reason instanceof Error ? reason.message : String(reason));
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled && !controller.signal.aborted) setLoading(false);
       });
     return () => {
       cancelled = true;
+      window.removeEventListener(SESSION_ENDED_EVENT, stop);
+      controller.abort();
+      previewAbortRef.current?.abort();
     };
   }, [userId, path, reloadTick]);
 
@@ -138,17 +151,27 @@ export default function UserDatabaseBrowser({
       setPath(entry.rel_path);
       return;
     }
+    if (!hasActiveSession()) return;
     setSelected(entry);
     setPreview(null);
     setPreviewLoading(true);
+    previewAbortRef.current?.abort();
+    const controller = new AbortController();
+    previewAbortRef.current = controller;
     try {
-      const response = await api.readUserFile(userId, entry.rel_path);
+      const response = await api.readUserFile(
+        userId, entry.rel_path, controller.signal);
+      if (controller.signal.aborted) return;
       setPreview(response);
     } catch (reason) {
+      if (controller.signal.aborted) return;
       setPreview(null);
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
-      setPreviewLoading(false);
+      if (previewAbortRef.current === controller) {
+        previewAbortRef.current = null;
+      }
+      if (!controller.signal.aborted) setPreviewLoading(false);
     }
   }
 
@@ -356,14 +379,19 @@ export default function UserDatabaseBrowser({
                       <span className="rounded border border-slate-700 px-1.5 py-0.5 font-mono text-[9px] text-slate-400">
                         {formatBytes(selected.size)}
                       </span>
-                      <a
-                        href={api.userFileDownloadUrl(userId, selected.rel_path)}
-                        download
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void downloadWithAuth(
+                            api.userFileDownloadUrl(userId, selected.rel_path),
+                            selected.name,
+                          );
+                        }}
                         className="rounded border border-slate-700 bg-slate-900 p-1 text-slate-400 hover:text-white"
                         title="Download this file"
                       >
                         <Download className="h-3 w-3" />
-                      </a>
+                      </button>
                     </div>
                   </div>
                   <div className="mt-1 text-[10px] text-slate-500">
@@ -381,14 +409,19 @@ export default function UserDatabaseBrowser({
                   {!previewLoading && preview && !preview.ok && (
                     <div className="space-y-2 text-[11px] text-amber-200">
                       <p>{preview.error}</p>
-                      <a
-                        href={api.userFileDownloadUrl(userId, selected.rel_path)}
-                        download
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void downloadWithAuth(
+                            api.userFileDownloadUrl(userId, selected.rel_path),
+                            selected.name,
+                          );
+                        }}
                         className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 font-medium text-amber-100"
                       >
                         <Download className="h-3 w-3" />
                         Download instead
-                      </a>
+                      </button>
                     </div>
                   )}
                   {!previewLoading && preview?.ok && preview.binary && (

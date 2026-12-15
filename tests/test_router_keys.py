@@ -1,8 +1,9 @@
 """The key-vault endpoint maps the UI's friendly key names to vault names.
 
-``POST /api/keys`` receives ``deepseek`` / ``hf`` / ``brave`` from the Client
-Key Enclave; every pipeline lookup uses the resolved names instead. Brave is
-the newest entry and the one the agent's web_search tool resolves.
+``POST /api/keys`` receives friendly names (``llm`` / ``deepseek`` / ``hf`` /
+``brave``) from the Client Key Enclave; every pipeline lookup uses the
+resolved vault names instead. Brave is the newest entry and the one the
+agent's web_search tool resolves.
 """
 
 import sys
@@ -39,6 +40,26 @@ def test_friendly_key_names_are_stored_under_vault_names():
         assert stored["BRAVE_API_KEY"] == "BSA-test-key-1234567890"
     finally:
         dh_keys.get_user_settings_path(user).unlink(missing_ok=True)
+
+
+def test_pangaia_key_is_saved_under_generic_llm_api_key():
+    """The UI's Pangaia field must not silently land in DEEPSEEK_KEY."""
+    for friendly in ("llm", "pangaia"):
+        user = f"pangaia_key_test_{friendly}"
+        try:
+            body = CLIENT.post("/api/keys", json={
+                "user_id": user,
+                "keys": {friendly: "pg-test-key-1234567890"},
+                "provider": "deepseek",
+            }).json()
+            assert body["ok"] is True
+            assert body["rejected"] == []
+
+            stored = dh_keys.load_user_keys(user)
+            assert stored["LLM_API_KEY"] == "pg-test-key-1234567890"
+            assert "DEEPSEEK_KEY" not in stored
+        finally:
+            dh_keys.get_user_settings_path(user).unlink(missing_ok=True)
 
 
 def test_get_keys_returns_masks_never_plaintext():

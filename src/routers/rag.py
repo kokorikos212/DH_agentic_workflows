@@ -12,7 +12,9 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from fastapi import APIRouter, Body, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException
+
+from ..core.access import current_user
 
 router = APIRouter()
 
@@ -41,7 +43,8 @@ def _bounded_int(payload: Dict[str, Any], key: str, default: int,
 
 
 @router.post("/api/rag/search")
-def api_rag_search(payload: Dict[str, Any] = Body(...)):
+def api_rag_search(payload: Dict[str, Any] = Body(...),
+                   session_user: str = Depends(current_user)):
     """Search one persona's stored positions, never crossing ``agent_id``.
 
     Body: ``user_id``, ``agent_id``, ``query``, optional ``top_k`` (1-10),
@@ -57,7 +60,7 @@ def api_rag_search(payload: Dict[str, Any] = Body(...)):
     from ..core.rag.service import search_memory
     from ..core.rag.vector_store import StoreLockedError
 
-    user_id = _required_text(payload, "user_id")
+    user_id = session_user
     agent_id = _required_text(payload, "agent_id")
     query = _required_text(payload, "query")
     top_k = _bounded_int(payload, "top_k", 4, 1, 10)

@@ -249,7 +249,7 @@ def test_lists_every_run_newest_first(tmp_path):
     assert stored["scored_positions"] == 1
 
 
-@pytest.mark.parametrize("field", ["user_id", "project_id"])
+@pytest.mark.parametrize("field", ["project_id"])
 def test_list_requires_identity(field, tmp_path):
     _write_run(_vault(tmp_path), "20261127-100000-aaaaaa")
     response = _get_list(**{field: ""})
@@ -353,7 +353,7 @@ def test_detail_refuses_a_symlinked_run_folder(tmp_path):
     assert "error" in payload
 
 
-@pytest.mark.parametrize("field", ["user_id", "project_id", "run_dir"])
+@pytest.mark.parametrize("field", ["project_id", "run_dir"])
 def test_detail_requires_identity(field, tmp_path):
     folder = _write_run(_vault(tmp_path), "20261127-100000-aaaaaa")
     params = {

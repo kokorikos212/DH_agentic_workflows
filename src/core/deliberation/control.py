@@ -25,6 +25,7 @@ class RunReservation:
     control: RunControl
     run_id: Optional[str] = None
     worker: Optional[threading.Thread] = None
+    owner: str = ""
 
 
 class RunRegistry:
@@ -43,7 +44,8 @@ class RunRegistry:
         self._reservations: Dict[str, RunReservation] = {}
         self._run_ids: Dict[str, RunReservation] = {}
 
-    def reserve(self, control: Optional[RunControl] = None) -> RunReservation:
+    def reserve(self, control: Optional[RunControl] = None, *,
+                owner: str = "") -> RunReservation:
         """Admit a run, or raise :class:`RegistryFull` without mutating state."""
         with self._lock:
             if len(self._reservations) >= self._limit:
@@ -51,6 +53,7 @@ class RunRegistry:
             reservation = RunReservation(
                 token=uuid.uuid4().hex,
                 control=control if control is not None else RunControl(),
+                owner=str(owner or ""),
             )
             self._reservations[reservation.token] = reservation
             return reservation
@@ -96,6 +99,12 @@ class RunRegistry:
         with self._lock:
             stored = self._live(reservation)
             stored.worker = worker
+
+    def owner_of(self, run_id: str) -> str:
+        """The verified user that admitted the live run, or ``""``."""
+        with self._lock:
+            reservation = self._run_ids.get(run_id)
+            return reservation.owner if reservation is not None else ""
 
     def cancel(self, run_id: str) -> bool:
         """Set the named run's cancel event; False when no live run owns it."""

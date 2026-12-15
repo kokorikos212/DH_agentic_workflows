@@ -10,7 +10,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Body, File, Form, Response, UploadFile
+from fastapi import APIRouter, Body, Depends, File, Form, Request, Response
+from fastapi import UploadFile
 from fastapi.responses import (
     FileResponse,
     JSONResponse,
@@ -29,6 +30,12 @@ from ..core.discourse_graph import (
     reveal_user_graph,
     save_user_graph,
     ttl_to_graph_json,
+)
+from ..core.streaming import ndjson_response
+from ..core.access import (
+    authorize_owner,
+    current_user,
+    host_only_user,
 )
 from ..core.agent.sparql_assistant import (
     SPARQL_TOOLBASE,
@@ -97,7 +104,8 @@ def _overlay_canonical_prompts(vault_path: Path, user_id: str,
 
 
 @router.post("/api/triage")
-def api_triage(payload: Dict[str, Any] = Body(...)):
+def api_triage(payload: Dict[str, Any] = Body(...),
+               session_user: str = Depends(current_user)):
     """Classify a corpus before synthesis. Deterministic; no model call."""
     text = payload.get("text", "")
     if not isinstance(text, str) or not text.strip():
@@ -106,7 +114,8 @@ def api_triage(payload: Dict[str, Any] = Body(...)):
 
 
 @router.post("/api/synthesize_graph")
-def api_synthesize(payload: Dict[str, Any] = Body(...)):
+def api_synthesize(payload: Dict[str, Any] = Body(...),
+                   session_user: str = Depends(current_user)):
     raw_genre = payload.get("genre")
     genre = coerce_genre(raw_genre)
     if raw_genre is not None and genre is None:
@@ -118,7 +127,7 @@ def api_synthesize(payload: Dict[str, Any] = Body(...)):
         genre = detect_discourse_genre(text)
     ttl, html_doc, note = build_discourse_graph(
         text,
-        payload.get("user_id", "researcher_alpha"),
+        session_user,
         payload.get("project_id", "assembly_deliberation"),
         genre=genre,
     )
@@ -133,7 +142,8 @@ def api_synthesize(payload: Dict[str, Any] = Body(...)):
 
 
 @router.post("/api/graphs/save")
-def api_save_graph(payload: Dict[str, Any] = Body(...)):
+def api_save_graph(payload: Dict[str, Any] = Body(...),
+                   session_user: str = Depends(current_user)):
     """Persist the canvas's Turtle document into the user's ``graphs/`` folder.
 
     The Studio's export button downloads a copy; this one keeps the reviewed
@@ -142,14 +152,15 @@ def api_save_graph(payload: Dict[str, Any] = Body(...)):
     another.
     """
     return save_user_graph(
-        payload.get("user_id", ""),
+        session_user,
         payload.get("project_id", ""),
         payload.get("ttl", ""),
     )
 
 
 @router.post("/api/graphs/reveal")
-def api_reveal_graph(payload: Dict[str, Any] = Body(...)):
+def api_reveal_graph(payload: Dict[str, Any] = Body(...),
+                     session_user: str = Depends(host_only_user)):
     """Show the folder that holds a just-saved Turtle graph.
 
     A browser cannot navigate an ``http`` page to ``file://``, so the Studio
@@ -159,13 +170,14 @@ def api_reveal_graph(payload: Dict[str, Any] = Body(...)):
     containment-checked before the opener is spawned.
     """
     return reveal_user_graph(
-        payload.get("user_id", ""),
+        session_user,
         payload.get("rel_path", ""),
     )
 
 
 @router.post("/api/sparql")
-def api_sparql(payload: Dict[str, Any] = Body(...)):
+def api_sparql(payload: Dict[str, Any] = Body(...),
+               session_user: str = Depends(current_user)):
     ttl = payload.get("ttl", "")
     query = payload.get("query", "")
     try:
@@ -177,7 +189,8 @@ def api_sparql(payload: Dict[str, Any] = Body(...)):
 
 
 @router.post("/api/sparql/batch")
-def api_sparql_batch(payload: Dict[str, Any] = Body(...)):
+def api_sparql_batch(payload: Dict[str, Any] = Body(...),
+                     session_user: str = Depends(current_user)):
     """Every preset, plus the health panel, in one round trip.
 
     The caller gets one response instead of six, which is what lets the UI
@@ -192,12 +205,12 @@ def api_sparql_batch(payload: Dict[str, Any] = Body(...)):
     if not isinstance(ttl, str) or not ttl.strip():
         return {"ok": False, "error": "A non-empty 'ttl' string is required."}
     logger.info("[batch] preset evaluation for user=%s project=%s",
-                payload.get("user_id"), payload.get("project_id"))
+                session_user, payload.get("project_id"))
     return evaluate_presets(ttl, genre=payload.get("genre"))
 
 
 @router.get("/api/presets")
-def api_presets():
+def api_presets(session_user: str = Depends(current_user)):
     """The deliberative-quality metrics this deployment defines.
 
     Served from this repository's own registry rather than the engine's: the
@@ -209,7 +222,8 @@ def api_presets():
 
 
 @router.get("/api/sparql/assistant/examples")
-def api_sparql_assistant_examples():
+def api_sparql_assistant_examples(
+        session_user: str = Depends(current_user)):
     """The sub-agent's public toolbase, as chips for the chat panel.
 
     Six of the entries are the canonical deliberative-quality metrics; the
@@ -221,7 +235,8 @@ def api_sparql_assistant_examples():
 
 
 @router.post("/api/sparql/assistant")
-def api_sparql_assistant(payload: Dict[str, Any] = Body(...)):
+def api_sparql_assistant(payload: Dict[str, Any] = Body(...),
+                         session_user: str = Depends(current_user)):
     """Turn a natural-language question into a query for the editor.
 
     The response always carries ``ok`` and ``query``; on success the Studio
@@ -240,11 +255,11 @@ def api_sparql_assistant(payload: Dict[str, Any] = Body(...)):
     if not isinstance(history, list):
         history = []
     logger.info("[sparql-assistant] question=%r user=%s project=%s graph=%d chars",
-                message[:160], payload.get("user_id"),
+                message[:160], session_user,
                 payload.get("project_id"), len(ttl))
     return ask_sparql_assistant(
         message,
-        user_id=str(payload.get("user_id") or ""),
+        user_id=session_user,
         project_id=str(payload.get("project_id") or ""),
         ttl=ttl[:2_000_000],
         history=history,
@@ -255,7 +270,8 @@ def api_sparql_assistant(payload: Dict[str, Any] = Body(...)):
 def api_workflow_graph(user_id: str = "researcher_alpha",
                        project_id: str = "assembly_deliberation",
                        experiment: str = "",
-                       topology: str = ""):
+                       topology: str = "",
+                       session_user: str = Depends(current_user)):
     """Vis.js payload for the workflow vault, a network run or a demo graph.
 
     Notes under ``<project>/Verse/02.research_vault`` typed
@@ -272,6 +288,7 @@ def api_workflow_graph(user_id: str = "researcher_alpha",
     """
     from src.config import resolve_project_dir  # Digital_Humanities
 
+    user_id = session_user
     vault_path = (resolve_project_dir(user_id, project_id)
                   / "Verse" / "02.research_vault")
     if not vault_path.is_dir():
@@ -337,7 +354,8 @@ def api_workflow_graph(user_id: str = "researcher_alpha",
 def api_obsidian_canvas(response: Response,
                         user_id: str = "researcher_alpha",
                         project_id: str = "assembly_deliberation",
-                        canvas: str = ""):
+                        canvas: str = "",
+                        session_user: str = Depends(current_user)):
     """List the vault's ``.canvas`` layouts, or serve one spatial payload.
 
     Without ``canvas`` the response is a picker: name, vault-relative path
@@ -356,6 +374,7 @@ def api_obsidian_canvas(response: Response,
     """
     from src.config import resolve_project_dir  # Digital_Humanities
 
+    user_id = session_user
     response.headers["Cache-Control"] = "no-store"
     vault_path = (resolve_project_dir(user_id, project_id)
                   / "Verse" / "02.research_vault")
@@ -821,7 +840,8 @@ def _promote_draft(vault_path: Path, draft_path: Path,
 
 @router.post("/api/discourse/canvas-schema")
 def api_save_canvas_schema(response: Response,
-                           payload: Dict[str, Any] = Body(...)):
+                           payload: Dict[str, Any] = Body(...),
+                           session_user: str = Depends(current_user)):
     """Materialize drawn agent connections as a temporary schema canvas.
 
     The browser owns the interaction (drag from a card side to another agent);
@@ -833,7 +853,7 @@ def api_save_canvas_schema(response: Response,
     from src.config import resolve_project_dir  # Digital_Humanities
 
     response.headers["Cache-Control"] = "no-store"
-    user_id = str(payload.get("user_id") or "").strip()
+    user_id = session_user
     project_id = str(payload.get("project_id") or "").strip()
     canvas = str(payload.get("canvas") or "").strip()
     raw_edges = payload.get("edges") or []
@@ -866,7 +886,8 @@ def api_save_canvas_schema(response: Response,
 
 @router.post("/api/discourse/canvas-schema/save")
 def api_save_experiment_schema(response: Response,
-                               payload: Dict[str, Any] = Body(...)):
+                               payload: Dict[str, Any] = Body(...),
+                               session_user: str = Depends(current_user)):
     """Promote a temporary draft into a durable experiment schema.
 
     The saved canvas keeps exactly the canvas's agent set: every agent card
@@ -879,7 +900,7 @@ def api_save_experiment_schema(response: Response,
     from src.config import resolve_project_dir  # Digital_Humanities
 
     response.headers["Cache-Control"] = "no-store"
-    user_id = str(payload.get("user_id") or "").strip()
+    user_id = session_user
     project_id = str(payload.get("project_id") or "").strip()
     draft_ref = str(payload.get("draft") or "").strip()
     name = str(payload.get("name") or "").strip()
@@ -904,7 +925,8 @@ def api_save_experiment_schema(response: Response,
 
 @router.post("/api/discourse/canvas-schema/auto")
 def api_auto_save_experiment_schema(response: Response,
-                                    payload: Dict[str, Any] = Body(...)):
+                                    payload: Dict[str, Any] = Body(...),
+                                    session_user: str = Depends(current_user)):
     """Save the drawn topology as an experiment schema in one request.
 
     The Studio calls this after every connection change, so creating a
@@ -917,7 +939,7 @@ def api_auto_save_experiment_schema(response: Response,
     from src.config import resolve_project_dir  # Digital_Humanities
 
     response.headers["Cache-Control"] = "no-store"
-    user_id = str(payload.get("user_id") or "").strip()
+    user_id = session_user
     project_id = str(payload.get("project_id") or "").strip()
     canvas = str(payload.get("canvas") or "").strip()
     raw_edges = payload.get("edges") or []
@@ -977,7 +999,8 @@ def _prompt_target(vault_path: Path, user_id: str, agent_id: str) -> Path:
 
 
 @router.post("/api/discourse/agent-prompt")
-def api_agent_prompt(payload: Dict[str, Any] = Body(...)):
+def api_agent_prompt(payload: Dict[str, Any] = Body(...),
+                     session_user: str = Depends(current_user)):
     """Replace one vault agent's prompt body without touching its metadata.
 
     The chat lets the user edit the persona they are talking to. The note is
@@ -993,7 +1016,7 @@ def api_agent_prompt(payload: Dict[str, Any] = Body(...)):
         save_agent_prompt,
     )
 
-    user_id = str(payload.get("user_id", "")).strip()
+    user_id = session_user
     project_id = str(payload.get("project_id", "")).strip()
     if not user_id or not project_id:
         return {"ok": False, "error": "user_id and project_id are required."}
@@ -1036,7 +1059,8 @@ _AGENT_NOTE_FIELDS = frozenset({
 
 @router.get("/api/discourse/agent-note")
 def api_get_agent_note(user_id: str = "", project_id: str = "",
-                       agent_id: str = ""):
+                       agent_id: str = "",
+                       session_user: str = Depends(current_user)):
     """Read one persona note: metadata plus the editable prompt body.
 
     The note inspector shows the same fields a run will use. The lookup is
@@ -1049,7 +1073,7 @@ def api_get_agent_note(user_id: str = "", project_id: str = "",
 
     from ..core.vault.prompt_writer import AgentPromptError, load_agent_note
 
-    user_id = str(user_id).strip()
+    user_id = session_user
     project_id = str(project_id).strip()
     agent_id = str(agent_id).strip()
     if not user_id or not project_id or not agent_id:
@@ -1076,7 +1100,8 @@ def api_get_agent_note(user_id: str = "", project_id: str = "",
 
 
 @router.post("/api/discourse/agent-note")
-def api_save_agent_note(payload: Dict[str, Any] = Body(...)):
+def api_save_agent_note(payload: Dict[str, Any] = Body(...),
+                        session_user: str = Depends(current_user)):
     """Edit a persona note's body and the three metadata keys the inspector owns.
 
     ``system_prompt`` is required. ``model``, ``temperature`` and ``stage``
@@ -1101,7 +1126,7 @@ def api_save_agent_note(payload: Dict[str, Any] = Body(...)):
                     "error": f"'{field}' may not be null; omit it to leave "
                              "the current value unchanged."}
 
-    user_id = str(payload.get("user_id") or "").strip()
+    user_id = session_user
     project_id = str(payload.get("project_id") or "").strip()
     agent_id = str(payload.get("agent_id") or "").strip()
     if not user_id or not project_id or not agent_id:
@@ -1154,7 +1179,8 @@ def api_save_agent_note(payload: Dict[str, Any] = Body(...)):
 
 
 @router.post("/api/discourse/canvas-agent-chat")
-def api_canvas_agent_chat(payload: Dict[str, Any] = Body(...)):
+def api_canvas_agent_chat(payload: Dict[str, Any] = Body(...),
+                          session_user: str = Depends(current_user)):
     """Hold a conversation with one agent from the project's workflow vault.
 
     The agent's persona is its note body, re-read from
@@ -1191,10 +1217,10 @@ def api_canvas_agent_chat(payload: Dict[str, Any] = Body(...)):
         repetition_penalty = None
     system_prompt_override = str(
         payload.get("system_prompt_override") or "").strip()[:200_000]
-    return StreamingResponse(
+    return ndjson_response(
         stream_canvas_agent_response(
-            user_id=str(payload.get("user_id", "")).strip(),
-            project_id=str(payload.get("project_id", "")).strip(),
+            user_id=session_user,
+            project_id=str(payload.get("project_id") or "").strip(),
             agent_id=str(payload.get("agent_id", "")),
             user_message=str(payload.get("user_message", "")),
             history=history if isinstance(history, list) else [],
@@ -1211,20 +1237,20 @@ def api_canvas_agent_chat(payload: Dict[str, Any] = Body(...)):
             rag_query=str(payload.get("rag_query") or "").strip(),
             session_id=str(payload.get("session_id") or "").strip(),
             title=str(payload.get("title") or "").strip(),
-        ),
-        media_type="application/x-ndjson",
-        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
     )
 
 
 @router.get("/api/discourse/conversations")
-def api_list_conversations(user_id: str = "", project_id: str = ""):
+def api_list_conversations(user_id: str = "", project_id: str = "",
+                           session_user: str = Depends(current_user)):
     """Saved chat/deliberation transcripts under ``Verse/conversations_log``."""
     from ..core.telemetry.conversation_store import (
         conversations_dir,
         list_conversations,
     )
 
+    user_id = session_user
     if not user_id.strip() or not project_id.strip():
         return JSONResponse({"ok": False, "error": (
             "user_id and project_id are required")}, headers=_NO_STORE)
@@ -1242,7 +1268,8 @@ def api_list_conversations(user_id: str = "", project_id: str = ""):
 
 @router.get("/api/discourse/conversations/file")
 def api_conversation_file(user_id: str = "", project_id: str = "",
-                          name: str = ""):
+                          name: str = "",
+                          session_user: str = Depends(current_user)):
     """Download one saved ``.json`` or ``.md`` transcript."""
     from ..core.telemetry.conversation_store import (
         ConversationLogError,
@@ -1251,6 +1278,7 @@ def api_conversation_file(user_id: str = "", project_id: str = "",
         resolve_conversation_file,
     )
 
+    user_id = session_user
     try:
         path = resolve_conversation_file(user_id, project_id, name)
     except (ConversationLogError, OSError, ValueError) as exc:
@@ -1276,14 +1304,15 @@ def api_conversation_file(user_id: str = "", project_id: str = "",
 
 
 @router.post("/api/discourse/conversations/save")
-def api_save_conversation(payload: Dict[str, Any] = Body(...)):
+def api_save_conversation(payload: Dict[str, Any] = Body(...),
+                          session_user: str = Depends(current_user)):
     """Manual snapshot of the browser's transcript for one chat session."""
     from ..core.telemetry.conversation_store import (
         ConversationLogError,
         save_transcript,
     )
 
-    user_id = str(payload.get("user_id") or "").strip()
+    user_id = session_user
     project_id = str(payload.get("project_id") or "").strip()
     conversation_id = str(payload.get("session_id")
                           or payload.get("conversation_id") or "").strip()
@@ -1314,7 +1343,8 @@ def api_save_conversation(payload: Dict[str, Any] = Body(...)):
 
 
 @router.post("/api/discourse/canvas-agent-chat/{run_id}/pause")
-def api_canvas_agent_chat_pause(run_id: str):
+def api_canvas_agent_chat_pause(run_id: str, request: Request,
+                                session_user: str = Depends(current_user)):
     """Hold one persona stream at its next provider chunk.
 
     The browser names the run by the ``run_id`` from the stream's ``start``
@@ -1323,8 +1353,11 @@ def api_canvas_agent_chat_pause(run_id: str):
     "paused". An unknown id — the reply finished before the click — is
     reported, not raised, so the chat cell can settle on its final envelope.
     """
-    from ..core.agent.persona_chat import pause_run
+    from ..core.agent.persona_chat import pause_run, run_owner
 
+    owner = run_owner(run_id.strip())
+    if owner:
+        authorize_owner(request, owner, session_user)
     accepted = pause_run(run_id.strip())
     return {
         "ok": accepted,
@@ -1334,15 +1367,19 @@ def api_canvas_agent_chat_pause(run_id: str):
 
 
 @router.post("/api/discourse/canvas-agent-chat/{run_id}/continue")
-def api_canvas_agent_chat_continue(run_id: str):
+def api_canvas_agent_chat_continue(run_id: str, request: Request,
+                                   session_user: str = Depends(current_user)):
     """Release a paused persona stream from where it stopped.
 
     Continue resumes the same provider stream, not a new turn: the reply is
     the one already in progress. The ``resumed`` envelope confirms the
     release, mirroring the pause acknowledgement.
     """
-    from ..core.agent.persona_chat import continue_run
+    from ..core.agent.persona_chat import continue_run, run_owner
 
+    owner = run_owner(run_id.strip())
+    if owner:
+        authorize_owner(request, owner, session_user)
     accepted = continue_run(run_id.strip())
     return {
         "ok": accepted,
@@ -1352,7 +1389,8 @@ def api_canvas_agent_chat_continue(run_id: str):
 
 
 @router.post("/api/discourse/canvas-agent-chat/{run_id}/cancel")
-def api_canvas_agent_chat_cancel(run_id: str):
+def api_canvas_agent_chat_cancel(run_id: str, request: Request,
+                                 session_user: str = Depends(current_user)):
     """End a persona stream the browser is abandoning.
 
     Aborting the fetch closes a streaming generator only once it next
@@ -1360,8 +1398,11 @@ def api_canvas_agent_chat_cancel(run_id: str):
     and cannot notice. Cancel wakes it so the worker and the provider stream
     are released at once.
     """
-    from ..core.agent.persona_chat import cancel_run
+    from ..core.agent.persona_chat import cancel_run, run_owner
 
+    owner = run_owner(run_id.strip())
+    if owner:
+        authorize_owner(request, owner, session_user)
     accepted = cancel_run(run_id.strip())
     return {
         "ok": accepted,
@@ -1374,6 +1415,7 @@ def api_canvas_agent_chat_cancel(run_id: str):
 def api_canvas_agent_chat_transcribe(
     audio: UploadFile = File(...),
     language: Optional[str] = Form(None),
+    session_user: str = Depends(current_user),
 ):
     """Transcribe one microphone recording for the agent-chat composer.
 
@@ -1458,7 +1500,8 @@ def api_canvas_agent_chat_transcribe(
 
 
 @router.post("/api/divergence")
-def api_divergence(payload: Dict[str, Any] = Body(...)):
+def api_divergence(payload: Dict[str, Any] = Body(...),
+                   session_user: str = Depends(current_user)):
     from src.tools.statistics import (  # Digital_Humanities
         compute_corpus_divergence,
         compute_log_odds_ratio,
@@ -1481,7 +1524,8 @@ def api_divergence(payload: Dict[str, Any] = Body(...)):
 
 
 @router.post("/api/health_report")
-def api_health_report(payload: Dict[str, Any] = Body(...)):
+def api_health_report(payload: Dict[str, Any] = Body(...),
+                      session_user: str = Depends(current_user)):
     """Ontology invariant verification (I–V) against a TTL graph."""
     ttl = payload.get("ttl", "")
     if not ttl.strip():

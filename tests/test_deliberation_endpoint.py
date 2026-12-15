@@ -85,7 +85,7 @@ def _lines(response):
     assert response.status_code == 200, response.text
     assert response.headers["content-type"].startswith(
         "application/x-ndjson")
-    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["cache-control"] == "no-store, no-transform"
     assert response.headers["x-accel-buffering"] == "no"
     return [json.loads(line) for line in response.text.splitlines() if line]
 
@@ -274,8 +274,6 @@ def test_vault_roster_puts_observer_only_agents_after_the_participants(
     ({"observer_roster": "sideways"}, "observer_roster"),
     ({"on_disconnect": "wait"}, "on_disconnect"),
     ({"token_accounting": "lenient"}, "token_accounting"),
-    ({"user_id": ""}, "user_id"),
-    ({"user_id": 5}, "user_id"),
     ({"project_id": ""}, "project_id"),
     ({"project_id": None}, "project_id"),
     ({"topic": ""}, "topic"),

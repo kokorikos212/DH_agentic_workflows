@@ -31,6 +31,9 @@ Design rules:
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
+import hmac
 import importlib.util
 import json
 import os
@@ -49,6 +52,8 @@ from typing import Any, Dict, Iterator, List, Literal, Optional, Sequence, Tuple
 
 import yaml
 from mcp.server.fastmcp import FastMCP
+
+from mcp_operator.sandbox import SandboxJail, is_forbidden_name
 
 SERVER_NAME = "talos-operator"
 DEFAULT_HTTP_PORT = 8765
@@ -139,9 +144,54 @@ if _LOG_LEVEL not in _LOG_LEVELS:
     _LOG_LEVEL = "INFO"
 
 
+def _public_mode() -> bool:
+    raw = os.environ.get("TALOS_PUBLIC_MODE", "")
+    return str(raw).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _sandbox_root() -> Optional[Path]:
+    """The per-user project jail root when the public split is active."""
+    raw = os.environ.get("TALOS_OPERATOR_SANDBOX_ROOT", "").strip()
+    if not raw:
+        return None
+    return Path(raw).expanduser().resolve(strict=False)
+
+
+def _jailed() -> bool:
+    return _public_mode() or _sandbox_root() is not None
+
+
+def _require_admin(tool_name: str) -> None:
+    if _jailed():
+        raise PermissionError(
+            f"permission denied: tool '{tool_name}' is disabled in public "
+            "sandbox mode")
+
+
 def _root() -> Path:
-    """Read the module-level root so tests can monkeypatch it."""
+    """The active filesystem root: sandbox jail in public mode, else repo."""
+    sandbox = _sandbox_root()
+    if sandbox is not None:
+        return sandbox
     return Path(PROJECT_ROOT)
+
+
+#: Tools that stay available inside the public SandboxJail.
+SANDBOX_ALLOWED_TOOLS = frozenset({
+    "read_project_file", "edit_project_file", "search_workspace",
+})
+
+#: Sensitive basenames never exposed inside the sandbox jail.
+_SANDBOX_FORBIDDEN_NAMES = frozenset({
+    ".credentials.json", "credentials.json", "settings.json",
+    ".settings.json", ".env", "keys.json", "auth.json", "secrets.json",
+})
+
+#: Repository-root directories that are never addressable inside the jail.
+_SANDBOX_FORBIDDEN_TOP_LEVEL = frozenset({
+    "src", "engines", "docs", "scripts", "tests", "frontend", ".git",
+    "venv", ".venv", "node_modules", "logs",
+})
 
 
 def _export_rag_env(env_file: Path) -> None:
@@ -189,8 +239,24 @@ def _clip(value: Any, limit: int) -> str:
     return text if len(text) <= limit else text[:limit - 1] + "…"
 
 
+def _is_forbidden_name(name: str) -> bool:
+    return is_forbidden_name(name)
+
+
 def _resolve_inside_root(path: str) -> Path:
-    """Resolve *path* against the root and reject anything that escapes it."""
+    """Resolve *path* against the active root and reject escapes.
+
+    In the public SandboxJail every requested path must be relative, must not
+    name a credential file, and must resolve (following symlinks) inside the
+    user's project sandbox root.
+    """
+    sandbox = _sandbox_root()
+    if _public_mode() and sandbox is None:
+        raise PermissionError(
+            "permission denied: no sandbox root is configured")
+    if sandbox is not None:
+        return SandboxJail(sandbox).resolve(str(path or "."))
+
     raw = Path(str(path or ".")).expanduser()
     candidate = raw if raw.is_absolute() else _root() / raw
     resolved = candidate.resolve(strict=False)
@@ -202,6 +268,8 @@ def _resolve_inside_root(path: str) -> Path:
 
 
 def _is_skipped(path: Path) -> bool:
+    if _jailed() and _is_forbidden_name(path.name):
+        return True
     try:
         parts = path.resolve(strict=False).relative_to(
             _root().resolve()).parts
@@ -243,21 +311,76 @@ def _studio_available(timeout: float = 0.25) -> bool:
                 ["reachable"])
 
 
+def _studio_signing_secret() -> str:
+    """Resolve the session signing secret shared with the Studio process."""
+    env = os.environ.get("TALOS_SESSION_SECRET", "").strip()
+    if env:
+        return env
+    try:
+        env_file = _root() / ".env"
+        if env_file.is_file():
+            for line in env_file.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if line.startswith("TALOS_SESSION_SECRET="):
+                    value = line.split("=", 1)[1].strip().strip("'\"")
+                    if value:
+                        return value
+    except OSError:
+        pass
+    logs_dir = os.environ.get("TALOS_LOGS_DIR", "").strip()
+    base = Path(logs_dir) if logs_dir else (_root() / "logs")
+    try:
+        secret_file = base / ".session_secret"
+        if secret_file.is_file():
+            value = secret_file.read_text(encoding="utf-8").strip()
+            if len(value.encode("utf-8")) >= 32:
+                return value
+    except OSError:
+        pass
+    return ""
+
+
+def _studio_session_token(user_id: str) -> str:
+    """Mint a short-lived bearer token for the loopback Studio call."""
+    secret = _studio_signing_secret()
+    user = str(user_id or "").strip()
+    if not secret or not user:
+        return ""
+    now = int(time.time())
+    payload = {"sub": user, "iat": now, "exp": now + 3600}
+    body = json.dumps(payload, separators=(",", ":"), sort_keys=True,
+                      ensure_ascii=False).encode("utf-8")
+    body_b64 = base64.urlsafe_b64encode(body).rstrip(b"=").decode("ascii")
+    sig = hmac.new(secret.encode("utf-8"), body_b64.encode("ascii"),
+                   hashlib.sha256).digest()
+    sig_b64 = base64.urlsafe_b64encode(sig).rstrip(b"=").decode("ascii")
+    return f"{body_b64}.{sig_b64}"
+
+
 def _studio_post(path: str, payload: Dict[str, Any], *,
                  timeout: float = 180.0) -> Dict[str, Any]:
     """POST one JSON body to the Studio's loopback API.
 
     Used for work that must run where the embedded Qdrant clients and the
     loaded models already live: the MCP process must not open a second
-    writer.  Only loopback is ever contacted.
+    writer.  Only loopback is ever contacted. The call authenticates with a
+    short-lived session token for the payload's owner when a signing secret
+    is available.
     """
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+    owner = str(payload.get("user_id") or "").strip()
+    if not owner:
+        owner = _user_from_project(str(payload.get("project_dir") or ""))
+    token = _studio_session_token(owner)
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(
         f"{STUDIO_BASE_URL}{path}",
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers={
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-        },
+        headers=headers,
         method="POST",
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
@@ -364,6 +487,7 @@ def inspect_telemetry_logs(
     ``research_notes``. ``query`` filters across the serialized event.
     Reads both plain and ``.jsonl.gz`` streams transparently.
     """
+    _require_admin("inspect_telemetry_logs")
     try:
         telemetry = _telemetry_module()
         resolved = (telemetry.resolve_active_run()
@@ -388,6 +512,7 @@ def write_telemetry_note(note: str,
     Writes into ``research_notes.jsonl`` for the live run; when no run is
     open, a new run directory is created so the note is never lost.
     """
+    _require_admin("write_telemetry_note")
     try:
         telemetry = _telemetry_module()
         record = telemetry.write_user_note(note, tags or [],
@@ -406,6 +531,7 @@ def check_log_retention_status() -> str:
     when total historical size is at least 50 MB *and* at least one run is
     older than 20 days.
     """
+    _require_admin("check_log_retention_status")
     try:
         telemetry = _telemetry_module()
         status = telemetry.compute_retention_status()
@@ -425,6 +551,7 @@ def delete_telemetry_runs(run_ids: List[str],
     20 days. The active boot run is always refused. This is destructive; call
     it only when the operator asked.
     """
+    _require_admin("delete_telemetry_runs")
     try:
         telemetry = _telemetry_module()
         ids = [str(item) for item in (run_ids or [])]
@@ -455,6 +582,7 @@ def compress_old_telemetry_runs(min_age_days: int = 7,
     compressed. The active run is never touched; inspection reads gzip
     transparently.
     """
+    _require_admin("compress_old_telemetry_runs")
     try:
         telemetry = _telemetry_module()
         result = telemetry.compress_runs(
@@ -646,10 +774,24 @@ def search_workspace(directory: str = ".", glob_pattern: str = "*",
     if not base.is_dir():
         raise ValueError(f"not a directory: {directory}")
     pattern = (glob_pattern or "*").strip() or "*"
+    sandbox = _sandbox_root()
+    sandbox_root = sandbox.resolve() if sandbox is not None else None
+
+    def _candidate_allowed(path: Path) -> bool:
+        if not path.is_file() or _is_skipped(path):
+            return False
+        if sandbox_root is not None:
+            try:
+                resolved = path.resolve(strict=False)
+            except OSError:
+                return False
+            if resolved != sandbox_root and sandbox_root not in resolved.parents:
+                return False
+        return True
+
     try:
         candidates = sorted(
-            (p for p in base.rglob(pattern)
-             if p.is_file() and not _is_skipped(p)),
+            (p for p in base.rglob(pattern) if _candidate_allowed(p)),
             key=lambda p: str(p),
         )
     except (OSError, ValueError, NotImplementedError) as exc:
@@ -745,6 +887,7 @@ def run_workspace_command(command: str, timeout_sec: int = 60) -> str:
         ``duration_ms``, ``timed_out``, and ``warning``. Output is truncated
         to 20000 characters per stream.
     """
+    _require_admin("run_workspace_command")
     if not command or not command.strip():
         raise ValueError("command must not be empty")
     timeout = max(1, min(int(timeout_sec), 600))
@@ -829,6 +972,7 @@ def inspect_experiment_reports(limit: int = 5) -> str:
         JSON with ``reports`` (newest first), ``total_found``, and the
         ``searched`` roots. Missing reports are normal — the list is empty.
     """
+    _require_admin("inspect_experiment_reports")
     limit = max(1, min(int(limit), MAX_REPORT_LIMIT))
     found: List[Tuple[float, Dict[str, Any]]] = []
 
@@ -1072,6 +1216,7 @@ def search_europarl_meps(name_query: str, limit: int = 10,
         JSON with ``ok``, ``query``, ``count``, ``candidates`` (person id,
         label, names, EP source URL), and the cache path.
     """
+    _require_admin("search_europarl_meps")
     try:
         query = str(name_query or "").strip()
         if not query:
@@ -1176,6 +1321,7 @@ def ingest_europarl_speaker(
         ``searchable``.  A locked per-agent store returns ``staged`` and an
         exact ``next_command``.
     """
+    _require_admin("ingest_europarl_speaker")
     try:
         raw_agent_id = str(agent_id or "").strip()
         if not raw_agent_id:
@@ -1293,6 +1439,7 @@ def inspect_speech_nlp(
     Returns:
         JSON with ``ok``, speech count/ids, entity rows and stylometry rows.
     """
+    _require_admin("inspect_speech_nlp")
     try:
         requested_ids = chunk_ids if chunk_ids is not None else speech_ids
         ids = [str(item).strip() for item in (requested_ids or [])
@@ -1354,6 +1501,7 @@ def analyze_query_slice_nlp(
     Returns:
         JSON with entity rows, stylometry values and their mined baselines.
     """
+    _require_admin("analyze_query_slice_nlp")
     try:
         agent = str(agent_id or "").strip()
         topic = str(query or "").strip()
@@ -1418,6 +1566,7 @@ def compare_speakers_nlp(
     Returns:
         JSON with per-speaker entity/stylometry rows and baseline deltas.
     """
+    _require_admin("compare_speakers_nlp")
     try:
         agents = [str(item).strip() for item in agent_ids
                   if str(item).strip()]
@@ -1587,6 +1736,7 @@ def search_persona_memory(
         JSON with ``ok``, chunk ids/scores/previews, ``used``, ``reason``,
         ``memory_count`` and ``source`` (``studio`` or ``local``).
     """
+    _require_admin("search_persona_memory")
     payload: Dict[str, Any] = {}
     try:
         agent = str(agent_id or "").strip()
@@ -1674,6 +1824,7 @@ def create_or_select_researcher_workspace(
         JSON manifest with ``project_dir``, ``user_id``, ``shared_baseline``,
         ``baseline_read_only`` and ``created``.
     """
+    _require_admin("create_or_select_researcher_workspace")
     try:
         owner = str(user_id or "").strip() or _user_from_project(project_dir)
         _talos_src()
@@ -2027,6 +2178,24 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     mcp.settings.host = args.host
     mcp.settings.port = args.port
     mcp.run(transport=args.transport)
+
+
+def _apply_sandbox_tool_filter() -> None:
+    """Unregister non-sandbox tools when the server starts in public mode."""
+    if not _jailed():
+        return
+    try:
+        existing = {tool.name for tool in mcp._tool_manager._tools.values()}
+    except Exception:  # noqa: BLE001 — best effort; guards still enforce
+        existing = set()
+    for name in sorted(existing - SANDBOX_ALLOWED_TOOLS):
+        try:
+            mcp.remove_tool(name)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+_apply_sandbox_tool_filter()
 
 
 if __name__ == "__main__":

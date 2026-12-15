@@ -58,6 +58,7 @@ import {
   type NlpEntityLabel,
   type NlpEntitySpan,
 } from '../api';
+import { SESSION_ENDED_EVENT } from '../apiConfig';
 import AnnotatedTranscript, { type EntityFilter } from './AnnotatedTranscript';
 import {
   MISSING_BASELINE_TOOLTIP,
@@ -401,6 +402,15 @@ export default function AnalystWorkbench({
   const abortRef = useRef<AbortController | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const targetNonce = target?.nonce ?? 0;
+
+  useEffect(() => {
+    const stop = () => abortRef.current?.abort();
+    window.addEventListener(SESSION_ENDED_EVENT, stop);
+    return () => {
+      window.removeEventListener(SESSION_ENDED_EVENT, stop);
+      stop();
+    };
+  }, []);
 
   const agentIds = useMemo(() => parseAgentIds(agentIdsInput), [agentIdsInput]);
   const entities = bundle?.entities ?? [];

@@ -92,7 +92,8 @@ class StreamGate:
     tokens, so the reply is exactly the one the model was already writing.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, owner: str = "") -> None:
+        self.owner = str(owner or "")
         self._resume = threading.Event()
         self._resume.set()
         self._paused = threading.Event()
@@ -135,15 +136,22 @@ class StreamGate:
         return "cancelled" if self._cancelled.is_set() else "resumed"
 
 
-def register_run(run_id: str) -> StreamGate:
+def register_run(run_id: str, owner: str = "") -> StreamGate:
     """Create the pause handle for one turn and publish it under *run_id*."""
-    gate = StreamGate()
+    gate = StreamGate(owner=owner)
     with _runs_lock:
         _runs[run_id] = gate
         while len(_runs) > _MAX_LIVE_RUNS:
             oldest = next(iter(_runs))
             _runs.pop(oldest).resume()
     return gate
+
+
+def run_owner(run_id: str) -> str:
+    """The verified user that started *run_id*, or ``""`` when unknown."""
+    with _runs_lock:
+        gate = _runs.get(run_id)
+    return gate.owner if gate is not None else ""
 
 
 def release_run(run_id: str) -> None:
@@ -608,8 +616,9 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
         tool_schemas.append(build_bound_memory_tool())
 
     run_id = uuid.uuid4().hex
-    gate = register_run(run_id)
+    gate = register_run(run_id, owner=user_id)
     operator_bridge: Optional[Any] = None
+    operator_public = False
 
     # The transcript is opened before the provider call and flushed after
     # the answer, so a failed or interrupted turn still leaves the user's
@@ -651,10 +660,27 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
             # Open the bridge only after the caller is known to be an
             # operator. A parliamentary persona never reaches this branch,
             # so its tool list and model requests stay exactly as before.
+            # In public mode the bridge is jailed to this user's active
+            # project sandbox and host command execution is disabled.
             try:
                 from .mcp_bridge import SyncMcpOperatorBridge
+                from ..access import is_public_mode
 
-                bridge = SyncMcpOperatorBridge()
+                operator_public = is_public_mode()
+                if operator_public:
+                    from .identity import (
+                        validate_project_id,
+                        validate_user_id,
+                    )
+
+                    clean_user = validate_user_id(user_id)
+                    clean_project = validate_project_id(project_id)
+                    sandbox_root = resolve_project_dir(
+                        clean_user, clean_project).resolve()
+                    bridge = SyncMcpOperatorBridge(
+                        sandbox_root=sandbox_root, public_mode=True)
+                else:
+                    bridge = SyncMcpOperatorBridge()
                 bridge.open()
             except Exception as exc:  # noqa: BLE001 — report, do not crash
                 logger.warning("[operator] bridge unavailable for %s: %s",
@@ -664,7 +690,16 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
                     f"Operator tool bridge failed to start: {exc}")
                 return
             operator_bridge = bridge
-            tool_schemas.extend(bridge.tools)
+            if operator_public:
+                from .mcp_bridge import PUBLIC_OPERATOR_TOOLS
+                bridge_tools = [
+                    tool for tool in bridge.tools
+                    if str((tool.get("function") or {}).get("name") or "")
+                    in PUBLIC_OPERATOR_TOOLS
+                ]
+            else:
+                bridge_tools = list(bridge.tools)
+            tool_schemas.extend(bridge_tools)
             health = (bridge.health_text or "").strip()
             if health:
                 system_prompt = (
@@ -945,6 +980,16 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
 
                 if operator_bridge is not None and operator_bridge.handles(
                         name):
+                    if operator_public:
+                        from .mcp_bridge import PUBLIC_OPERATOR_TOOLS
+                        if name not in PUBLIC_OPERATOR_TOOLS:
+                            messages.append(_tool_result(call_id, {
+                                "ok": False,
+                                "tool": name,
+                                "error": ("permission denied: tool is "
+                                          "disabled in public mode"),
+                            }))
+                            continue
                     try:
                         output = operator_bridge.call_tool(
                             name, entry["function"]["arguments"])

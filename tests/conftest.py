@@ -34,6 +34,10 @@ os.environ["TALOS_RAG_MIN_SCORE"] = "0.30"
 # The network-diffusion tuning sets TALOS_RAG_TOP_K=2 in a developer .env;
 # pin the shipped default here too, so RagSettings tests see code defaults.
 os.environ["TALOS_RAG_TOP_K"] = "4"
+# Pin the shipped cross-encoder ceiling too: a developer .env may tune it
+# for CPU latency (e.g. 96); the default-settings test expects the code
+# default of 128 before the .env is exported by app.py.
+os.environ.setdefault("TALOS_RAG_RERANK_MAX_LENGTH", "128")
 # Prompt/display language is auto by default.  Pin it so a developer .env
 # that selects el for a cutoff root cannot flip every English fixture; the
 # Greek-specific tests set it explicitly.
@@ -42,6 +46,9 @@ os.environ["TALOS_PROMPT_LANGUAGE"] = "auto"
 # stanza tests inject a fake pipeline explicitly; everything else uses the
 # zero-dependency fallback rather than downloading/loading an English model.
 os.environ["TALOS_STANZA_ENABLED"] = "0"
+# Background embedding prewarm is on by default in production; keep the
+# offline suite from starting a model load when a test enters app startup.
+os.environ.setdefault("TALOS_PREWARM_EMBEDDINGS", "0")
 for _p in (_DH_SRC, _YT_SRC):
     _s = str(_p)
     if _s not in sys.path:
@@ -191,3 +198,87 @@ def fake_ytdl(monkeypatch):
     # Keep persistence tests decoupled from mutagen ID3 behaviour.
     monkeypatch.setattr(AudioDownloader, "tag_metadata",
                         staticmethod(lambda *args, **kwargs: None))
+
+
+# ── Legacy HTTP auth compatibility for pre-token fixtures ───────────────────
+# Tests written before the public-split session tokens call the FastAPI routes
+# with the historical ``user_id`` payload/query field instead of a Bearer
+# header. Only those existing test modules get the legacy dependency
+# override; new security tests (and any module not listed here) exercise the
+# real ``current_user`` dependency.
+
+_LEGACY_HTTP_TEST_FILES = frozenset({
+    "test_adaptive_thinking_budget.py", "test_agent_artifacts.py",
+    "test_agent_endpoint.py", "test_agent_memory_integration.py",
+    "test_agent_note_api.py", "test_agent_pause.py",
+    "test_agent_prompt_save.py", "test_agent_telemetry.py",
+    "test_audio_download.py", "test_canvas_agent_chat.py",
+    "test_canvas_schema_endpoint.py", "test_chat_transcription.py",
+    "test_corpus_search.py", "test_deepthought_and_conv_log.py",
+    "test_deliberation_debate_runs.py", "test_deliberation_endpoint.py",
+    "test_deliberation_live_http.py", "test_deliberation_workspace_api.py",
+    "test_dialogue_experiment.py", "test_document_staging.py",
+    "test_download_telemetry.py", "test_europarl_client.py",
+    "test_experiment_creation_api.py", "test_experiment_endpoint.py",
+    "test_experiment_reports_api.py", "test_genre_synthesis.py",
+    "test_graph_persistence.py", "test_ingestion_asr.py", "test_jobs.py",
+    "test_network_graph_endpoint.py", "test_nlp_analyzer.py",
+    "test_obsidian_canvas_endpoint.py", "test_ocr_contract.py",
+    "test_peer_memory.py", "test_persona_chat_memory.py",
+    "test_persona_chat_rag.py", "test_persona_operator_mode.py",
+    "test_rag_end_to_end.py", "test_router_keys.py",
+    "test_sandbox_file_management.py", "test_sparql_assistant.py",
+    "test_sparql_batch.py", "test_telemetry_logging.py",
+    "test_terminal_ops.py", "test_user_files.py",
+    "test_workflow_graph_endpoint.py",
+})
+
+
+@pytest.fixture(autouse=True)
+def legacy_http_auth_override(request):
+    """Resolve pre-token test requests from their legacy user_id field."""
+    name = Path(str(request.fspath)).name
+    if name not in _LEGACY_HTTP_TEST_FILES:
+        yield
+        return
+    app_module = sys.modules.get("app")
+    if app_module is None:
+        yield
+        return
+    try:
+        from fastapi import Request
+        from talos_src.core import access
+        from talos_src.core.agent.identity import AgentIdError
+    except Exception:
+        yield
+        return
+
+    async def _legacy_user(req: Request):
+        if access.is_public_mode() or req.headers.get("authorization"):
+            return await access.current_user(req)
+        user = req.query_params.get("user_id", "")
+        if not user:
+            ctype = req.headers.get("content-type", "").lower()
+            if "application/json" in ctype:
+                try:
+                    data = await req.json()
+                except Exception:
+                    data = None
+                if isinstance(data, dict):
+                    user = str(data.get("user_id") or "")
+            elif "form-data" in ctype or "x-www-form-urlencoded" in ctype:
+                try:
+                    form = await req.form()
+                    user = str(form.get("user_id") or "")
+                except Exception:
+                    pass
+        req.state.legacy_auth = True
+        if user:
+            return user
+        return "test_user"
+
+    app_module.app.dependency_overrides[access.current_user] = _legacy_user
+    try:
+        yield
+    finally:
+        app_module.app.dependency_overrides.pop(access.current_user, None)

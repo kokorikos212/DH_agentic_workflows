@@ -13,6 +13,7 @@ import {
   type DeliberationApopsisRead,
   type DeliberationTurnRecord,
 } from '../api';
+import { downloadWithAuth } from '../apiConfig';
 import ApopsisScoreChart, {
   type ApopsisChartRow,
 } from './ApopsisScoreChart';
@@ -154,10 +155,14 @@ function ArtifactLinks({
             key={entry.key}
             data-apopsis-artifact={entry.key}
             data-exists="true"
-            href={api.downloadUrl(
-              user, project, `${base}/${entry.file}`)}
-            target="_blank"
-            rel="noreferrer"
+            href="#"
+            onClick={(event) => {
+              event.preventDefault();
+              void downloadWithAuth(
+                api.downloadUrl(user, project, `${base}/${entry.file}`),
+                entry.file,
+              );
+            }}
             className="rounded-full border px-2 py-0.5 underline decoration-dotted underline-offset-2"
             style={{
               borderColor: 'var(--ap-info-border)',

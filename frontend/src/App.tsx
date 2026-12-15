@@ -86,7 +86,14 @@ import {
   StudioHandoff,
   WorkbenchScope,
 } from './api';
-import { STATIC_DEMO } from './apiConfig';
+import {
+  SESSION_ENDED_EVENT,
+  STATIC_DEMO,
+  apiFetch,
+  clearSessionToken,
+  downloadWithAuth,
+  hasActiveSession,
+} from './apiConfig';
 import LoggingPage from './components/LoggingPage';
 import IngestionSearchTabs from './components/IngestionSearchTabs';
 import TelemetryWorkbench from './components/TelemetryWorkbench';
@@ -959,6 +966,10 @@ export default function App() {
   // should not probe an account's sandbox before there is an account. The
   // login card supplies the demo profile itself; Quick Demo uses it.
   const [currentUser, setCurrentUser] = useState<string>('');
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  // Protected workspace effects wait until a real session exists; static
+  // previews answer from fixtures without a backend token.
+  const canLoadWorkspace = isAuthenticated && hasActiveSession();
   const [activeProject, setActiveProject] = useState<string>('assembly_deliberation');
   const [projectsList, setProjectsList] = useState<string[]>([
     'assembly_deliberation',
@@ -971,11 +982,11 @@ export default function App() {
   // secret back to the browser, so there is nothing to prefill. Saving only
   // sends fields the operator actually typed; an empty field leaves the
   // stored key untouched instead of popping it.
-  const [deepseekKey, setDeepseekKey] = useState<string>('');
+  const [llmApiKey, setLlmApiKey] = useState<string>('');
   const [hfToken, setHfToken] = useState<string>('');
   const [braveKey, setBraveKey] = useState<string>('');
-  const [maskedKeys, setMaskedKeys] = useState<{ [k: string]: boolean }>({ ds: true, hf: true, brave: true });
-  const [llmProvider, setLlmProvider] = useState<string>('DeepSeek Chat (V3)');
+  const [maskedKeys, setMaskedKeys] = useState<{ [k: string]: boolean }>({ llm: true, hf: true, brave: true });
+  const [llmProvider, setLlmProvider] = useState<string>('Pangaia / Lab LLM');
   const [vaultSavedNotice, setVaultSavedNotice] = useState<string>('');
   // Which vault names are present (values are masks, used only for the badge).
   const [storedKeys, setStoredKeys] = useState<{ [name: string]: string }>({});
@@ -983,15 +994,25 @@ export default function App() {
   // Refresh the "stored" badges when the active user changes.
   useEffect(() => {
     let cancelled = false;
-    if (!currentUser) {
+    if (!currentUser || !canLoadWorkspace) {
       setStoredKeys({});
       return;
     }
-    api.getKeys(currentUser)
-      .then((r) => { if (!cancelled) setStoredKeys(r.keys || {}); })
-      .catch(() => { if (!cancelled) setStoredKeys({}); });
-    return () => { cancelled = true; };
-  }, [currentUser]);
+    const controller = new AbortController();
+    api.getKeys(currentUser, controller.signal)
+      .then((r) => {
+        if (!cancelled && !controller.signal.aborted) {
+          setStoredKeys(r.keys || {});
+        }
+      })
+      .catch(() => {
+        if (!cancelled && !controller.signal.aborted) setStoredKeys({});
+      });
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [currentUser, canLoadWorkspace]);
 
   // Files in Sandbox. A project starts empty: there is no pre-built folder
   // skeleton, so the explorer below is where the user creates what they need.
@@ -1522,9 +1543,9 @@ export default function App() {
 
     // The vault only returns a mask; identify the stored key by that mask
     // rather than by a plaintext value the browser should never hold.
-    const activeKeyFormatted = (llmProvider.startsWith('DeepSeek')
-      ? storedKeys.DEEPSEEK_KEY
-      : storedKeys.HF_TOKEN) || 'server key';
+    const activeKeyFormatted = (llmProvider.startsWith('Hugging Face')
+      ? storedKeys.HF_TOKEN
+      : storedKeys.LLM_API_KEY) || 'server key';
 
     // The cell appears immediately, running, and fills in while the model and
     // its tools work; the final reply replaces the placeholder's empty body.
@@ -1538,7 +1559,7 @@ export default function App() {
       cellStatus: 'running',
       taskDescription: trimmed,
       apiKeyUsed: activeKeyFormatted,
-      providerUsed: 'DeepSeek Chat'
+      providerUsed: llmProvider
     };
 
     setAgentMessages(prev => [...prev, userMsg, runningMsg]);
@@ -1560,7 +1581,7 @@ export default function App() {
     };
 
     try {
-      // Real DeepSeek agent with the Digital_Humanities pipeline tool map
+      // Real LLM agent with the Digital_Humanities pipeline tool map
       // (tagging, triples, conversation analysis, writer, graphs, Obsidian)
       // Keep the model's context deliberately small: the current message
       // plus the two immediately previous messages. Durable project state
@@ -2226,23 +2247,31 @@ export default function App() {
   // be a request; advisory only, so a failure leaves the label blank rather
   // than blocking synthesis.
   useEffect(() => {
-    if (!corpusBuffer.trim()) {
+    if (!canLoadWorkspace || !corpusBuffer.trim()) {
       setDetectedGenre(null);
       return;
     }
+    let controller: AbortController | null = null;
     const timer = window.setTimeout(async () => {
+      controller = new AbortController();
       setIsTriaging(true);
       try {
-        const result = await api.triage(corpusBuffer);
-        if (result.ok) setDetectedGenre(result.genre);
+        const result = await api.triage(corpusBuffer, controller.signal);
+        if (!controller.signal.aborted && result.ok) {
+          setDetectedGenre(result.genre);
+        }
       } catch {
         // Detection is advisory; a failed pre-flight must not block synthesis.
       } finally {
-        setIsTriaging(false);
+        if (!controller.signal.aborted) setIsTriaging(false);
       }
     }, 600);
-    return () => window.clearTimeout(timer);
-  }, [corpusBuffer]);
+    return () => {
+      window.clearTimeout(timer);
+      controller?.abort();
+      setIsTriaging(false);
+    };
+  }, [corpusBuffer, canLoadWorkspace]);
 
   const [selectedNode, setSelectedNode] = useState<GraphNodeData | null>(currentCase.nodes[1]);
   // Live graph state — populated by the backend pipeline (/api/synthesize_graph).
@@ -2268,10 +2297,13 @@ export default function App() {
   // Read the sandbox root listing plus the documents/ dir (the listing is not
   // recursive, so transcripts need their own query). Shared by the
   // user/project effect and the post-ingest refresh.
-  const fetchSandbox = async () => {
+  const fetchSandbox = async (signal?: AbortSignal) => {
+    if (!currentUser || !canLoadWorkspace) {
+      return { files: [], docs: [] };
+    }
     const [root, docs] = await Promise.all([
-      api.files(currentUser, activeProject),
-      api.files(currentUser, activeProject, 'documents'),
+      api.files(currentUser, activeProject, '', signal),
+      api.files(currentUser, activeProject, 'documents', signal),
     ]);
     return {
       files: rowsToSandboxFiles(root.rows),
@@ -2283,21 +2315,25 @@ export default function App() {
 
   // Load the directory the GUI explorer is currently showing. A missing
   // folder lists as empty (the backend never creates scaffolding).
-  const loadFileBrowser = async (relPath: string) => {
-    if (!currentUser) {
+  const loadFileBrowser = async (relPath: string, signal?: AbortSignal) => {
+    if (!currentUser || !canLoadWorkspace) {
       setFileBrowserRows([]);
+      setFileBrowserLoading(false);
       return;
     }
     setFileBrowserLoading(true);
     setFileBrowserError('');
     try {
-      const listing = await api.files(currentUser, activeProject, relPath);
+      const listing = await api.files(
+        currentUser, activeProject, relPath, signal);
+      if (signal?.aborted) return;
       setFileBrowserRows(rowsToSandboxFiles(listing.rows));
     } catch (err) {
+      if (signal?.aborted) return;
       setFileBrowserRows([]);
       setFileBrowserError(err instanceof Error ? err.message : String(err));
     } finally {
-      setFileBrowserLoading(false);
+      if (!signal?.aborted) setFileBrowserLoading(false);
     }
   };
 
@@ -2325,8 +2361,15 @@ export default function App() {
   }, [currentUser, activeProject]);
 
   useEffect(() => {
-    void loadFileBrowser(fileBrowserPath);
-  }, [currentUser, activeProject, fileBrowserPath]);
+    if (!currentUser || !canLoadWorkspace) {
+      setFileBrowserRows([]);
+      setFileBrowserLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    void loadFileBrowser(fileBrowserPath, controller.signal);
+    return () => controller.abort();
+  }, [currentUser, activeProject, fileBrowserPath, canLoadWorkspace]);
 
   // The document handles a channel run produced, for the completion card.
   const docsFromProcessed = (processed?: ProcessedVideo[]) =>
@@ -2337,19 +2380,26 @@ export default function App() {
   // Sync the sandbox file table with the backend whenever user/project changes
   useEffect(() => {
     let cancelled = false;
-    if (!currentUser) {
-      // Pre-login: a blank user must not reach the sandbox API.
+    if (!currentUser || !canLoadWorkspace) {
+      // Pre-login/logout: a blank or unverified session must not reach the
+      // sandbox API.
+      setProjectFiles([]);
+      setSandboxDocs([]);
       return;
     }
-    fetchSandbox()
+    const controller = new AbortController();
+    fetchSandbox(controller.signal)
       .then(({ files, docs }) => {
         if (cancelled) return;
         setProjectFiles(files);
         setSandboxDocs(docs);
       })
       .catch(() => { /* sandbox may not exist yet — keep current listing */ });
-    return () => { cancelled = true; };
-  }, [currentUser, activeProject]);
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [currentUser, activeProject, canLoadWorkspace]);
 
   // Live vocabulary divergence (backend: src/tools/statistics.py)
   const [vocabCorpusB, setVocabCorpusB] = useState<string>(BENCHMARK_CASES[1]?.corpusText ?? '');
@@ -2465,13 +2515,21 @@ export default function App() {
   // the panel fully usable through the text field.
   useEffect(() => {
     let cancelled = false;
-    api.sparqlAssistantExamples()
+    if (!canLoadWorkspace) {
+      setSparqlChatExamples([]);
+      return;
+    }
+    const controller = new AbortController();
+    api.sparqlAssistantExamples(controller.signal)
       .then(res => {
         if (!cancelled && res.ok) setSparqlChatExamples(res.examples || []);
       })
       .catch(() => undefined);
-    return () => { cancelled = true; };
-  }, []);
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [canLoadWorkspace]);
 
   // One entry point for both the button and Escape, so the pane heights are
   // restored on every exit path rather than only the one that clicked out.
@@ -2829,7 +2887,7 @@ export default function App() {
   // Nothing is transcribed here — the user starts that when they choose to.
   const stageHarvestedAudio = async (relPath: string) => {
     const name = relPath.split('/').pop() || 'harvested.mp3';
-    const res = await fetch(api.downloadUrl(currentUser, activeProject, relPath));
+    const res = await apiFetch(api.downloadUrl(currentUser, activeProject, relPath));
     if (!res.ok) {
       throw new Error(`Could not retrieve harvested audio (${res.status})`);
     }
@@ -3007,6 +3065,10 @@ export default function App() {
     let unreachable = 0;
     for (;;) {
       await new Promise(r => setTimeout(r, 1500));
+      if (!hasActiveSession()) {
+        setIsHarvesting(false);
+        return;
+      }
       try {
         const jr = await api.jobStatus<ChannelJobResult>(jobId);
         unreachable = 0;
@@ -3080,6 +3142,10 @@ export default function App() {
     let unreachable = 0;
     for (;;) {
       await new Promise(r => setTimeout(r, 1500));
+      if (!hasActiveSession()) {
+        setIsHarvesting(false);
+        return null;
+      }
       try {
         const jr = await api.jobStatus<IngestResponse>(jobId);
         unreachable = 0;
@@ -3143,6 +3209,10 @@ export default function App() {
     for (;;) {
       await new Promise(r => setTimeout(r, 1500));
       if (collectionPollToken.current !== token) return;
+      if (!hasActiveSession()) {
+        setCollectionJob(null);
+        return;
+      }
       try {
         const jr = await api.jobStatus(jobId);
         if (collectionPollToken.current !== token) return;
@@ -3523,7 +3593,26 @@ export default function App() {
 
   // ── Authentication gate: the studio renders only after a successful
   //    login/registration against the Digital_Humanities user enclave ──
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  useEffect(() => {
+    const onUnauthorized = () => {
+      clearSessionToken();
+      setIsAuthenticated(false);
+      setCurrentUser('');
+      // Stop App-owned background work: an active agent stream, job polling
+      // loops and harvest UI must not keep running after the session ends.
+      collectionPollToken.current += 1;
+      activeAgentRunRef.current?.controller.abort();
+      activeAgentRunRef.current = null;
+      setIsAgentThinking(false);
+      setIsAgentPausePending(false);
+      setPausedAgentRun(null);
+      setIsHarvesting(false);
+      setHarvestProgress(0);
+      setCollectionJob(null);
+    };
+    window.addEventListener(SESSION_ENDED_EVENT, onUnauthorized);
+    return () => window.removeEventListener(SESSION_ENDED_EVENT, onUnauthorized);
+  }, []);
   const handleLoginSuccess = async (username: string) => {
     setCurrentUser(username);
     setIsAuthenticated(true);
@@ -4034,15 +4123,15 @@ export default function App() {
                     <span>Harvested audio — save a copy to this device:</span>
                   </div>
                   {harvestDownloads.map(d => (
-                    <a
+                    <button
+                      type="button"
                       key={d.href}
-                      href={d.href}
-                      download
+                      onClick={() => { void downloadWithAuth(d.href, 'harvest'); }}
                       className={`w-full ${GREEN_ACTION} text-xs font-semibold px-3 py-2 rounded-lg flex items-center justify-between gap-2`}
                     >
                       <span className="truncate">{d.label}</span>
                       <Download className="w-3.5 h-3.5 shrink-0" />
-                    </a>
+                    </button>
                   ))}
                 </div>
               )}
@@ -4938,15 +5027,19 @@ export default function App() {
                                     <td className="p-2 text-slate-400">{file.size}</td>
                                     <td className="p-2 text-right">
                                       <div className="inline-flex items-center gap-1.5">
-                                        <a
-                                          href={isFolder
-                                            ? api.downloadZipUrl(currentUser, activeProject, file.relPath)
-                                            : api.downloadUrl(currentUser, activeProject, file.relPath)}
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            const url = isFolder
+                                              ? api.downloadZipUrl(currentUser, activeProject, file.relPath)
+                                              : api.downloadUrl(currentUser, activeProject, file.relPath);
+                                            void downloadWithAuth(url, file.name || 'download');
+                                          }}
                                           className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-indigo-300"
                                           title={isFolder ? 'Download folder as ZIP' : 'Download file'}
                                         >
                                           <Download className="w-3.5 h-3.5" />
-                                        </a>
+                                        </button>
                                         <button
                                           type="button"
                                           onClick={() => void handleDeleteSandboxEntry(file)}
@@ -5149,25 +5242,28 @@ export default function App() {
                     <div>
                       <div className="flex justify-between items-center mb-1">
                         <label className="text-xs text-slate-400">
-                          DeepSeek Reasoning API Key
-                          {storedKeys.DEEPSEEK_KEY && (
+                          Pangaia / Lab LLM API Key
+                          {storedKeys.LLM_API_KEY && (
                             <span className="ml-2 text-[10px] font-mono text-emerald-400">stored</span>
                           )}
                         </label>
                         <button
-                          onClick={() => setMaskedKeys({ ...maskedKeys, ds: !maskedKeys.ds })}
+                          onClick={() => setMaskedKeys({ ...maskedKeys, llm: !maskedKeys.llm })}
                           className="text-[11px] text-blue-400 hover:underline"
                         >
-                          {maskedKeys.ds ? 'Reveal' : 'Mask'}
+                          {maskedKeys.llm ? 'Reveal' : 'Mask'}
                         </button>
                       </div>
                       <input
-                        type={maskedKeys.ds ? 'password' : 'text'}
-                        value={deepseekKey}
-                        onChange={e => setDeepseekKey(e.target.value)}
-                        placeholder="sk-… — stored server-side, never sent to the model"
+                        type={maskedKeys.llm ? 'password' : 'text'}
+                        value={llmApiKey}
+                        onChange={e => setLlmApiKey(e.target.value)}
+                        placeholder="LLM API key — stored server-side, never sent to the model"
                         className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-white placeholder-slate-600"
                       />
+                      <p className="mt-1 text-[10px] text-slate-500">
+                        Saved as LLM_API_KEY; when no personal key is stored, the server .env LLM_API_KEY is used.
+                      </p>
                     </div>
 
                     <div>
@@ -5228,7 +5324,7 @@ export default function App() {
                         }}
                         className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white"
                       >
-                        <option value="DeepSeek Chat (V3)">DeepSeek Chat (V3) - Default Production</option>
+                        <option value="Pangaia / Lab LLM">Pangaia / Lab LLM - Default (active LLM_PROFILE)</option>
                         <option value="Hugging Face Serverless (Qwen 72B)">Hugging Face Serverless (Qwen 2.5-72B-Instruct)</option>
                       </select>
                     </div>
@@ -5239,15 +5335,18 @@ export default function App() {
                           try {
                             // Empty fields are omitted, not sent: the vault
                             // treats "" as a removal, and an operator saving
-                            // only a new Brave key must not wipe DeepSeek/HF.
-                            const draft: { deepseek?: string; hf?: string; brave?: string } = {};
-                            if (deepseekKey.trim()) draft.deepseek = deepseekKey.trim();
+                            // only a new Brave key must not wipe LLM/HF.
+                            const draft: { llm?: string; hf?: string; brave?: string } = {};
+                            if (llmApiKey.trim()) draft.llm = llmApiKey.trim();
                             if (hfToken.trim()) draft.hf = hfToken.trim();
                             if (braveKey.trim()) draft.brave = braveKey.trim();
                             const r = await api.saveKeys(
                               currentUser,
                               draft,
-                              llmProvider === 'DeepSeek Chat (V3)' ? 'deepseek' : 'hf'
+                              // The non-HF provider token selects the active
+                              // pangaia/lab profile (qwen/gemma) while the key
+                              // itself persists as LLM_API_KEY.
+                              llmProvider.startsWith('Hugging Face') ? 'hf' : 'deepseek'
                             );
                             const rejected = r.rejected || [];
                             if (rejected.length) {
@@ -5258,7 +5357,7 @@ export default function App() {
                               addLog(`Key validation: ${rejected.join('; ')}`);
                             } else {
                               // Drop the plaintext from component state once stored.
-                              setDeepseekKey('');
+                              setLlmApiKey('');
                               setHfToken('');
                               setBraveKey('');
                               setVaultSavedNotice(
@@ -6924,7 +7023,7 @@ export default function App() {
               <Key className="w-3 h-3 text-blue-400" />
               <span>Enclave: <strong className="text-slate-200">{llmProvider}</strong></span>
               <span className="text-slate-600">|</span>
-              <span className="text-slate-400">Key: <span className="text-emerald-400">{(llmProvider.startsWith('DeepSeek') ? storedKeys.DEEPSEEK_KEY : storedKeys.HF_TOKEN) || 'server key'}</span></span>
+              <span className="text-slate-400">Key: <span className="text-emerald-400">{(llmProvider.startsWith('Hugging Face') ? storedKeys.HF_TOKEN : storedKeys.LLM_API_KEY) || 'server key'}</span></span>
               <span className="text-slate-600">|</span>
               <span className="text-slate-400">Brave: <span className="text-emerald-400">{storedKeys.BRAVE_API_KEY ? 'stored' : 'not set'}</span></span>
             </div>

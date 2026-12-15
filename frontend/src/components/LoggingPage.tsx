@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Eye,
@@ -12,7 +12,7 @@ import {
   Vote,
 } from 'lucide-react';
 import { api } from '../api';
-import { STATIC_DEMO } from '../apiConfig';
+import { STATIC_DEMO, apiFetch, setSessionToken } from '../apiConfig';
 
 export interface LoggingPageProps {
   onLoginSuccess: (username: string) => void;
@@ -64,6 +64,23 @@ export default function LoggingPage({ onLoginSuccess, defaultUsername = DEFAULT_
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [registrationAllowed, setRegistrationAllowed] = useState<boolean>(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (STATIC_DEMO) return;
+    apiFetch('/api/health')
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (cancelled || !data) return;
+        if (typeof data.registration_allowed === 'boolean') {
+          setRegistrationAllowed(data.registration_allowed);
+          if (!data.registration_allowed) setMode('login');
+        }
+      })
+      .catch(() => { /* keep local default; login still surfaces errors */ });
+    return () => { cancelled = true; };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -97,7 +114,8 @@ export default function LoggingPage({ onLoginSuccess, defaultUsername = DEFAULT_
         setErrorMsg(res.message || 'Authentication failed.');
         return;
       }
-      onLoginSuccess(username.trim());
+      if (res.token) setSessionToken(res.token);
+      onLoginSuccess(res.username || username.trim());
     } catch (err) {
       setIsLoading(false);
       setErrorMsg(`Backend unavailable: ${err instanceof Error ? err.message : String(err)}`);
@@ -113,16 +131,21 @@ export default function LoggingPage({ onLoginSuccess, defaultUsername = DEFAULT_
       // use, so the shortcut never touches the owner's own Panos account or
       // depends on that account's private password.
       let res = await api.login(DEMO_USERNAME, DEMO_PASSWORD);
-      if (!res.ok) {
-        await api.register(DEMO_USERNAME, DEMO_PASSWORD);
-        res = await api.login(DEMO_USERNAME, DEMO_PASSWORD);
+      if (!res.ok && registrationAllowed) {
+        const created = await api.register(DEMO_USERNAME, DEMO_PASSWORD);
+        if (created.ok) {
+          res = created;
+        } else {
+          res = await api.login(DEMO_USERNAME, DEMO_PASSWORD);
+        }
       }
       setIsLoading(false);
       if (!res.ok) {
         setErrorMsg(res.message || 'Demo access failed.');
         return;
       }
-      onLoginSuccess(DEMO_USERNAME);
+      if (res.token) setSessionToken(res.token);
+      onLoginSuccess(res.username || DEMO_USERNAME);
     } catch (err) {
       setIsLoading(false);
       setErrorMsg(`Backend unavailable: ${err instanceof Error ? err.message : String(err)}`);
@@ -191,7 +214,7 @@ export default function LoggingPage({ onLoginSuccess, defaultUsername = DEFAULT_
                   </span>
                   <span className="text-[9px] font-mono text-slate-600">Select one</span>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className={`grid gap-2 ${registrationAllowed ? 'grid-cols-2' : 'grid-cols-1'}`}>
                   <button
                     type="button"
                     id="tab-login"
@@ -215,29 +238,31 @@ export default function LoggingPage({ onLoginSuccess, defaultUsername = DEFAULT_
                     />
                     <span>Log In</span>
                   </button>
-                  <button
-                    type="button"
-                    id="tab-register"
-                    aria-pressed={mode === 'register'}
-                    onClick={() => {
-                      setMode('register');
-                      setErrorMsg('');
-                    }}
-                    className={`flex items-center justify-center gap-2 rounded-lg border px-2.5 py-2 text-[11px] font-semibold transition-all duration-300 cursor-pointer ${
-                      mode === 'register'
-                        ? 'border-sky-400/60 bg-sky-500/10 text-sky-100 shadow-[0_0_18px_rgba(56,189,248,0.16)]'
-                        : 'border-slate-700/70 bg-slate-950/40 text-slate-400 hover:border-slate-500/80 hover:text-slate-200'
-                    }`}
-                  >
-                    <span
-                      className={`h-2.5 w-2.5 rounded-full border transition-colors duration-300 ${
+                  {registrationAllowed && (
+                    <button
+                      type="button"
+                      id="tab-register"
+                      aria-pressed={mode === 'register'}
+                      onClick={() => {
+                        setMode('register');
+                        setErrorMsg('');
+                      }}
+                      className={`flex items-center justify-center gap-2 rounded-lg border px-2.5 py-2 text-[11px] font-semibold transition-all duration-300 cursor-pointer ${
                         mode === 'register'
-                          ? 'border-sky-200 bg-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.8)]'
-                          : 'border-slate-600'
+                          ? 'border-sky-400/60 bg-sky-500/10 text-sky-100 shadow-[0_0_18px_rgba(56,189,248,0.16)]'
+                          : 'border-slate-700/70 bg-slate-950/40 text-slate-400 hover:border-slate-500/80 hover:text-slate-200'
                       }`}
-                    />
-                    <span>Register</span>
-                  </button>
+                    >
+                      <span
+                        className={`h-2.5 w-2.5 rounded-full border transition-colors duration-300 ${
+                          mode === 'register'
+                            ? 'border-sky-200 bg-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.8)]'
+                            : 'border-slate-600'
+                        }`}
+                      />
+                      <span>Register</span>
+                    </button>
+                  )}
                 </div>
               </div>
 

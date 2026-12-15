@@ -1173,6 +1173,63 @@ class TestSynthesizeEndpointGenre:
         assert body["genre"] == "deliberation"
         assert any(edge["type"] == "ibis:rebuts" for edge in body["edges"])
 
+    def test_pipeline_resolves_a_tool_capable_target(self, monkeypatch):
+        """Synthesis sends tools, so _extract_ttl must request tool support."""
+        from types import SimpleNamespace
+
+        from fastapi.testclient import TestClient
+
+        import app as studio
+        import src.llm as src_llm
+
+        resolved = []
+
+        def fake_resolve(user_id="", requested_model="", provider="",
+                         require_tools=False):
+            resolved.append({
+                "user_id": user_id,
+                "requested_model": requested_model,
+                "require_tools": require_tools,
+            })
+            return SimpleNamespace(
+                profile="gemma",
+                provider="deepseek",
+                base_url="https://pangaia.ics.forth.gr/llm/gemma/v1",
+                model="RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+                api_key="test-key",
+                configured=True,
+                key_label="LLM API key",
+            )
+
+        class FakeCompletions:
+            def create(self, **kwargs):
+                message = SimpleNamespace(content=RESOLUTION_TTL,
+                                          tool_calls=None)
+                return SimpleNamespace(
+                    choices=[SimpleNamespace(message=message)])
+
+        class FakeClient:
+            chat = SimpleNamespace(completions=FakeCompletions())
+
+        monkeypatch.setattr(src_llm, "resolve_llm_target", fake_resolve)
+        monkeypatch.setattr(
+            src_llm, "build_chat_client",
+            lambda target, **kwargs: FakeClient())
+        monkeypatch.setattr(builder_module, "build_embedded_graph_html",
+                            lambda ttl: "<html/>")
+
+        client = TestClient(studio.app)
+        response = client.post("/api/synthesize_graph", json={
+            "text": "RESOLUTION 2026-17\nThe Board adopts the resolution.",
+            "user_id": "genre-test-user",
+            "project_id": "genre-test-project",
+        })
+        body = response.json()
+        assert body["ok"] is True
+        assert body["genre"] == "resolution"
+        assert resolved
+        assert all(call["require_tools"] is True for call in resolved)
+
     def test_invalid_genre_fails_before_the_pipeline_runs(self, monkeypatch):
         from fastapi.testclient import TestClient
 

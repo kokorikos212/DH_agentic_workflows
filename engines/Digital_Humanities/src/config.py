@@ -387,14 +387,39 @@ class Config:
 # ── Multi-tenant project path helpers ─────────────────────────────────────
 
 
+def _safe_path_component(value: object, label: str) -> str:
+    """Validate one path component without silently normalising it."""
+    if not isinstance(value, str):
+        raise ValueError(f"{label} must be a string")
+    text = value.strip()
+    if not text or len(text) > 80:
+        raise ValueError(f"invalid {label}")
+    if text in (".", "..") or any(ch in text for ch in ("/", "\\", "\x00")):
+        raise ValueError(f"invalid {label}")
+    return text
+
+
 def resolve_project_dir(user_id: str, project_id: str) -> Path:
     """Return the absolute path to a user project root.
 
     [VENDORED PATCH] Pure resolution: it creates no directories. Reads must
     not leave empty folders behind, and the old skeleton (documents/notes/
-    graphs) is deprecated — each writer creates the parent it needs.
+    graphs) is deprecated — each writer creates the parent it needs. User and
+    project ids are validated as single path components so a crafted
+    ``project_id``/``user_id`` cannot traverse into another account's tree.
     """
-    return config.project_root / "data" / "users" / user_id / "projects" / project_id
+    clean_user = _safe_path_component(user_id, "user_id")
+    clean_project = _safe_path_component(project_id, "project_id")
+    root = config.project_root / "data" / "users" / clean_user / "projects" / clean_project
+    try:
+        users_root = (config.project_root / "data" / "users" / clean_user
+                      / "projects").resolve()
+        resolved = root.resolve()
+    except OSError as exc:
+        raise ValueError("invalid project path") from exc
+    if resolved != users_root and users_root not in resolved.parents:
+        raise ValueError("invalid project path")
+    return root
 
 
 def resolve_documents_dir(user_id: str, project_id: str) -> Path:

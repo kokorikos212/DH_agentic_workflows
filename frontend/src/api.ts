@@ -1,6 +1,6 @@
 // src/api.ts — typed client for the Talos FastAPI backend (/api/*).
 // Mirrors the shapes of the interfaces declared in App.tsx.
-import { apiFetch, apiUrl } from './apiConfig';
+import { apiFetch, apiUrl, createStreamWatchdog } from './apiConfig';
 
 export interface GraphNodeData {
   id: string;
@@ -352,6 +352,10 @@ export interface SaveGraphResponse {
 export interface AuthResponse {
   ok: boolean;
   message: string;
+  username?: string;
+  token?: string;
+  expires_at?: number;
+  expires_in?: number;
   projects?: string[];
 }
 
@@ -715,11 +719,16 @@ export interface StudioHandoff {
   generated_at: string;
 }
 
-async function post<T>(path: string, body: unknown): Promise<T> {
+async function post<T>(
+  path: string,
+  body: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
   const res = await apiFetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    ...(signal ? { signal } : {}),
   });
   if (!res.ok) {
     throw new Error(`API ${res.status} on ${path}`);
@@ -2247,16 +2256,25 @@ async function streamAgent(
   handlers: AgentStreamHandlers,
   signal?: AbortSignal
 ): Promise<AgentStreamFinal> {
-  const res = await apiFetch(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal,
-  });
+  const watchdog = createStreamWatchdog(signal);
+  let res: Response;
+  try {
+    res = await apiFetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: watchdog.signal,
+    });
+  } catch (err) {
+    watchdog.dispose();
+    throw err;
+  }
   if (!res.ok) {
+    watchdog.dispose();
     throw new Error(`API ${res.status} on ${path}`);
   }
   if (!res.body) {
+    watchdog.dispose();
     throw new Error('this browser cannot read a response stream');
   }
 
@@ -2268,6 +2286,7 @@ async function streamAgent(
   const consume = (line: string) => {
     const text = line.trim();
     if (!text) return;
+    if (/^\{[^}]*"type"\s*:\s*"heartbeat"/.test(text)) return;
     const envelope = JSON.parse(text) as
       | AgentStreamStart
       | AgentStreamEventEnvelope
@@ -2283,6 +2302,7 @@ async function streamAgent(
 
   for (;;) {
     const { value, done } = await reader.read();
+    if (!done) watchdog.touch();
     buffer += decoder.decode(value, { stream: !done });
     let newline = buffer.indexOf('\n');
     while (newline >= 0) {
@@ -2293,6 +2313,7 @@ async function streamAgent(
     if (done) break;
   }
   consume(buffer);
+  watchdog.dispose();
   if (!final) {
     throw new Error('the agent stream ended without a final envelope');
   }
@@ -2310,16 +2331,25 @@ async function streamCanvasChat(
   signal?: AbortSignal
 ): Promise<CanvasChatFinal> {
   const path = '/api/discourse/canvas-agent-chat';
-  const res = await apiFetch(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal,
-  });
+  const watchdog = createStreamWatchdog(signal);
+  let res: Response;
+  try {
+    res = await apiFetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: watchdog.signal,
+    });
+  } catch (err) {
+    watchdog.dispose();
+    throw err;
+  }
   if (!res.ok) {
+    watchdog.dispose();
     throw new Error(`API ${res.status} on ${path}`);
   }
   if (!res.body) {
+    watchdog.dispose();
     throw new Error('this browser cannot read a response stream');
   }
 
@@ -2331,6 +2361,7 @@ async function streamCanvasChat(
   const consume = (line: string) => {
     const text = line.trim();
     if (!text) return;
+    if (/^\{[^}]*"type"\s*:\s*"heartbeat"/.test(text)) return;
     const envelope = JSON.parse(text) as
       | CanvasChatStart
       | CanvasChatMemorySearch
@@ -2357,6 +2388,7 @@ async function streamCanvasChat(
 
   for (;;) {
     const { value, done } = await reader.read();
+    if (!done) watchdog.touch();
     buffer += decoder.decode(value, { stream: !done });
     let newline = buffer.indexOf('\n');
     while (newline >= 0) {
@@ -2367,6 +2399,7 @@ async function streamCanvasChat(
     if (done) break;
   }
   consume(buffer);
+  watchdog.dispose();
   if (!final) {
     throw new Error('the agent chat stream ended without a final envelope');
   }
@@ -2917,16 +2950,25 @@ async function streamDeliberation(
   signal?: AbortSignal
 ): Promise<DeliberationFinal> {
   const path = '/api/discourse/deliberation/run';
-  const res = await apiFetch(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal,
-  });
+  const watchdog = createStreamWatchdog(signal);
+  let res: Response;
+  try {
+    res = await apiFetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: watchdog.signal,
+    });
+  } catch (err) {
+    watchdog.dispose();
+    throw err;
+  }
   if (!res.ok) {
+    watchdog.dispose();
     throw new Error(`API ${res.status} on ${path}`);
   }
   if (!res.body) {
+    watchdog.dispose();
     throw new Error('this browser cannot read a response stream');
   }
 
@@ -2938,6 +2980,7 @@ async function streamDeliberation(
   const consume = (line: string) => {
     const text = line.trim();
     if (!text) return;
+    if (/^\{[^}]*"type"\s*:\s*"heartbeat"/.test(text)) return;
     const envelope = JSON.parse(text) as
       | DeliberationStart
       | DeliberationTurnStart
@@ -2963,6 +3006,7 @@ async function streamDeliberation(
 
   for (;;) {
     const { value, done } = await reader.read();
+    if (!done) watchdog.touch();
     buffer += decoder.decode(value, { stream: !done });
     let newline = buffer.indexOf('\n');
     while (newline >= 0) {
@@ -2973,6 +3017,7 @@ async function streamDeliberation(
     if (done) break;
   }
   consume(buffer);
+  watchdog.dispose();
   if (!final) {
     throw new Error('the deliberation stream ended without a final envelope');
   }
@@ -2991,16 +3036,25 @@ async function streamNetworkDiffusion(
   signal?: AbortSignal
 ): Promise<NetworkDiffusionFinal> {
   const path = '/api/discourse/experiments/network/run';
-  const res = await apiFetch(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal,
-  });
+  const watchdog = createStreamWatchdog(signal);
+  let res: Response;
+  try {
+    res = await apiFetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: watchdog.signal,
+    });
+  } catch (err) {
+    watchdog.dispose();
+    throw err;
+  }
   if (!res.ok) {
+    watchdog.dispose();
     throw new Error(`API ${res.status} on ${path}`);
   }
   if (!res.body) {
+    watchdog.dispose();
     throw new Error('this browser cannot read a response stream');
   }
 
@@ -3012,6 +3066,7 @@ async function streamNetworkDiffusion(
   const consume = (line: string) => {
     const text = line.trim();
     if (!text) return;
+    if (/^\{[^}]*"type"\s*:\s*"heartbeat"/.test(text)) return;
     const envelope = JSON.parse(text) as
       | NetworkDiffusionStart
       | DeliberationTurnStart
@@ -3044,6 +3099,7 @@ async function streamNetworkDiffusion(
 
   for (;;) {
     const { value, done } = await reader.read();
+    if (!done) watchdog.touch();
     buffer += decoder.decode(value, { stream: !done });
     let newline = buffer.indexOf('\n');
     while (newline >= 0) {
@@ -3054,6 +3110,7 @@ async function streamNetworkDiffusion(
     if (done) break;
   }
   consume(buffer);
+  watchdog.dispose();
   if (!final) {
     throw new Error('the diffusion stream ended without a final envelope');
   }
@@ -3074,16 +3131,25 @@ async function streamExperiment(
   signal?: AbortSignal
 ): Promise<ExperimentFinal> {
   const path = '/api/discourse/experiments/run';
-  const res = await apiFetch(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal,
-  });
+  const watchdog = createStreamWatchdog(signal);
+  let res: Response;
+  try {
+    res = await apiFetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: watchdog.signal,
+    });
+  } catch (err) {
+    watchdog.dispose();
+    throw err;
+  }
   if (!res.ok) {
+    watchdog.dispose();
     throw new Error(`API ${res.status} on ${path}`);
   }
   if (!res.body) {
+    watchdog.dispose();
     throw new Error('this browser cannot read a response stream');
   }
 
@@ -3095,6 +3161,7 @@ async function streamExperiment(
   const consume = (line: string) => {
     const text = line.trim();
     if (!text) return;
+    if (/^\{[^}]*"type"\s*:\s*"heartbeat"/.test(text)) return;
     const envelope = JSON.parse(text) as ExperimentEvent;
     handlers.onEvent?.(envelope);
     if (envelope.type === 'start') {
@@ -3115,6 +3182,7 @@ async function streamExperiment(
 
   for (;;) {
     const { value, done } = await reader.read();
+    if (!done) watchdog.touch();
     buffer += decoder.decode(value, { stream: !done });
     let newline = buffer.indexOf('\n');
     while (newline >= 0) {
@@ -3125,6 +3193,7 @@ async function streamExperiment(
     if (done) break;
   }
   consume(buffer);
+  watchdog.dispose();
   if (!final) {
     throw new Error('the experiment stream ended without a final envelope');
   }
@@ -3234,8 +3303,8 @@ export const api = {
       ...(genre ? { genre } : {}),
     }),
 
-  triage: (text: string) =>
-    post<TriageResponse>('/api/triage', { text }),
+  triage: (text: string, signal?: AbortSignal) =>
+    post<TriageResponse>('/api/triage', { text }, signal),
 
   /** Load this project's Obsidian workflow vault as a Vis.js graph.
    *
@@ -3532,13 +3601,14 @@ export const api = {
   previewDeliberation: (
     userId: string,
     projectId: string,
-    request: DeliberationRequest
+    request: DeliberationRequest,
+    signal?: AbortSignal,
   ) =>
     post<DeliberationPreview>('/api/discourse/deliberation/preview', {
       user_id: userId,
       project_id: projectId,
       ...request,
-    }),
+    }, signal),
 
   /** Read one persona note: metadata plus the editable system prompt. */
   getAgentNote: async (
@@ -3731,8 +3801,11 @@ export const api = {
 
   /** The SPARQL assistant's curated use cases (including the six
    *  deliberative-quality metrics), used for the panel's example chips. */
-  sparqlAssistantExamples: async () => {
-    const res = await apiFetch('/api/sparql/assistant/examples');
+  sparqlAssistantExamples: async (signal?: AbortSignal) => {
+    const res = await apiFetch(
+      '/api/sparql/assistant/examples',
+      signal ? { signal } : undefined,
+    );
     if (!res.ok) {
       throw new Error(`API ${res.status} on /api/sparql/assistant/examples`);
     }
@@ -3892,11 +3965,18 @@ export const api = {
   register: (username: string, password: string) =>
     post<AuthResponse>('/api/auth', { action: 'register', username, password }),
 
-  projects: (userId: string) =>
+  /** Validate the stored bearer session and return its identity. */
+  me: async () => {
+    const res = await apiFetch('/api/auth/me');
+    if (!res.ok) throw new Error(`API ${res.status} on /api/auth/me`);
+    return (await res.json()) as { ok: boolean; username: string; projects: string[] };
+  },
+
+  projects: (userId: string, signal?: AbortSignal) =>
     post<{ ok: boolean; projects: string[] }>('/api/projects', {
       user_id: userId,
       action: 'list',
-    }),
+    }, signal),
 
   createProject: (userId: string, projectName: string) =>
     post<{ ok: boolean; message: string; projects: string[] }>('/api/projects', {
@@ -3905,10 +3985,16 @@ export const api = {
       project_name: projectName,
     }),
 
-  files: async (userId: string, projectId: string, relPath = '') => {
+  files: async (
+    userId: string,
+    projectId: string,
+    relPath = '',
+    signal?: AbortSignal,
+  ) => {
     const res = await apiFetch(
       `/api/files?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}` +
-        `&rel_path=${encodeURIComponent(relPath)}`
+        `&rel_path=${encodeURIComponent(relPath)}`,
+      signal ? { signal } : undefined,
     );
     if (!res.ok) {
       throw new Error(`API ${res.status} on /api/files`);
@@ -3977,10 +4063,11 @@ export const api = {
   },
 
   /** List one directory of the user's database folder (read-only). */
-  userFiles: async (userId: string, relPath = '') => {
+  userFiles: async (userId: string, relPath = '', signal?: AbortSignal) => {
     const res = await apiFetch(
       `/api/user/files?user_id=${encodeURIComponent(userId)}` +
-        `&rel_path=${encodeURIComponent(relPath)}`
+        `&rel_path=${encodeURIComponent(relPath)}`,
+      signal ? { signal } : undefined,
     );
     if (!res.ok) {
       throw new Error(`API ${res.status} on /api/user/files`);
@@ -3989,10 +4076,15 @@ export const api = {
   },
 
   /** Preview a text file inside the user's database folder. */
-  readUserFile: async (userId: string, relPath: string) => {
+  readUserFile: async (
+    userId: string,
+    relPath: string,
+    signal?: AbortSignal,
+  ) => {
     const res = await apiFetch(
       `/api/user/files/read?user_id=${encodeURIComponent(userId)}` +
-        `&rel_path=${encodeURIComponent(relPath)}`
+        `&rel_path=${encodeURIComponent(relPath)}`,
+      signal ? { signal } : undefined,
     );
     if (!res.ok) {
       throw new Error(`API ${res.status} on /api/user/files/read`);
@@ -4129,8 +4221,11 @@ export const api = {
       signal
     ),
 
-  getKeys: async (userId: string) => {
-    const res = await apiFetch(`/api/keys?user_id=${encodeURIComponent(userId)}`);
+  getKeys: async (userId: string, signal?: AbortSignal) => {
+    const res = await apiFetch(
+      `/api/keys?user_id=${encodeURIComponent(userId)}`,
+      signal ? { signal } : undefined,
+    );
     if (!res.ok) throw new Error(`API ${res.status} on /api/keys`);
     return res.json() as Promise<{
       ok: boolean;
@@ -4141,7 +4236,7 @@ export const api = {
 
   saveKeys: (
     userId: string,
-    keys: { deepseek?: string; hf?: string; brave?: string },
+    keys: { llm?: string; deepseek?: string; hf?: string; brave?: string },
     provider: string
   ) =>
     post<{ ok: boolean; message: string; rejected?: string[] }>('/api/keys', {
@@ -4218,19 +4313,26 @@ export const api = {
     ),
 
   /** List the experiment scenarios and schema canvases in the vault. */
-  getExperimentOptions: (userId: string, projectId: string) =>
+  getExperimentOptions: (
+    userId: string,
+    projectId: string,
+    signal?: AbortSignal,
+  ) =>
     apiFetch(
-      `/api/discourse/experiments/options?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}`
+      `/api/discourse/experiments/options?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}`,
+      signal ? { signal } : undefined,
     ).then(r => r.json()) as Promise<ExperimentOptionsResponse>,
 
   /** The cast and pass chain of one schema canvas, without a scenario. */
   getExperimentSchema: (
     userId: string,
     projectId: string,
-    schema: string
+    schema: string,
+    signal?: AbortSignal,
   ) =>
     apiFetch(
-      `/api/discourse/experiments/schema?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}&schema=${encodeURIComponent(schema)}`
+      `/api/discourse/experiments/schema?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}&schema=${encodeURIComponent(schema)}`,
+      signal ? { signal } : undefined,
     ).then(r => r.json()) as Promise<ExperimentSchemaDetailResponse>,
 
   /** List the vault's small-world runs, newest first. */
@@ -4282,10 +4384,12 @@ export const api = {
   previewExperiment: (
     userId: string,
     projectId: string,
-    request: { scenario: string; schema?: string; max_chars?: number }
+    request: { scenario: string; schema?: string; max_chars?: number },
+    signal?: AbortSignal,
   ) =>
     apiFetch(
-      `/api/discourse/experiments/preview?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}&scenario=${encodeURIComponent(request.scenario)}&schema=${encodeURIComponent(request.schema ?? '')}&max_chars=${request.max_chars ?? 0}`
+      `/api/discourse/experiments/preview?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}&scenario=${encodeURIComponent(request.scenario)}&schema=${encodeURIComponent(request.schema ?? '')}&max_chars=${request.max_chars ?? 0}`,
+      signal ? { signal } : undefined,
     ).then(r => r.json()) as Promise<ExperimentPreview>,
 
   /** Write the derived overview canvas for the selected pair. */
@@ -4418,8 +4522,11 @@ export const api = {
     }>('/api/divergence', { text_a: textA, text_b: textB }),
 
   /** Local per-boot telemetry runs + the retention verdict. */
-  telemetryRuns: () =>
-    apiFetch('/api/telemetry/runs').then(r => r.json()) as Promise<{
+  telemetryRuns: (signal?: AbortSignal) =>
+    apiFetch(
+      '/api/telemetry/runs',
+      signal ? { signal } : undefined,
+    ).then(r => r.json()) as Promise<{
       ok: boolean;
       error?: string;
       active_run_id?: string | null;
@@ -4429,14 +4536,17 @@ export const api = {
 
   /** Newest-first events for one run and subsystem (or all). */
   telemetryEvents: (runId: string, subsystem: string, limit = 200,
-                    query = '') => {
+                    query = '', signal?: AbortSignal) => {
     const params = new URLSearchParams({
       run_id: runId,
       subsystem,
       limit: String(limit),
       query,
     });
-    return apiFetch(`/api/telemetry/events?${params}`).then(r => r.json()) as Promise<{
+    return apiFetch(
+      `/api/telemetry/events?${params}`,
+      signal ? { signal } : undefined,
+    ).then(r => r.json()) as Promise<{
       ok: boolean;
       error?: string;
       run_id?: string | null;

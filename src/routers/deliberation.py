@@ -36,9 +36,11 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, AsyncIterator, Dict, Iterator, Optional, Tuple
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from ..core.streaming import ndjson_rejection, ndjson_response
+from ..core.access import authorize_owner, current_user
 from ..core.deliberation.artifacts import (
     MANIFEST_NAME,
     parse_personal_log,
@@ -247,12 +249,7 @@ def _rejection(error: str) -> StreamingResponse:
         "warnings": [],
     }
 
-    def _one_line() -> Iterator[str]:
-        yield json.dumps(event, ensure_ascii=False) + "\n"
-
-    return StreamingResponse(
-        _one_line(), media_type="application/x-ndjson",
-        headers=dict(_NDJSON_HEADERS))
+    return ndjson_rejection(event)
 
 
 # ── worker ──────────────────────────────────────────────────────────────────
@@ -389,12 +386,15 @@ async def _stream_events(
 
 
 @router.post("/api/discourse/deliberation/run")
-async def api_run_deliberation(request: Request):
+async def api_run_deliberation(request: Request,
+                               session_user: str = Depends(current_user)):
     """Start one deliberation and stream its events as NDJSON."""
     try:
         payload = await request.json()
     except ValueError:
         return _rejection("request body must be valid JSON")
+    if isinstance(payload, dict):
+        payload = {**payload, "user_id": session_user}
 
     try:
         parsed = _parse_request(payload)
@@ -402,7 +402,7 @@ async def api_run_deliberation(request: Request):
         return _rejection(str(exc))
 
     try:
-        reservation = REGISTRY.reserve(RunControl())
+        reservation = REGISTRY.reserve(RunControl(), owner=session_user)
     except RegistryFull as exc:
         return _rejection(str(exc))
 
@@ -420,12 +420,10 @@ async def api_run_deliberation(request: Request):
         REGISTRY.release(reservation)
         raise
 
-    return StreamingResponse(
+    return ndjson_response(
         _stream_events(
             request, bridge, reservation.control,
-            parsed.options.on_disconnect),
-        media_type="application/x-ndjson",
-        headers=dict(_NDJSON_HEADERS),
+            parsed.options.on_disconnect)
     )
 
 
@@ -490,12 +488,16 @@ def _resolve_run_folder(vault_root: Path, run_dir: str) -> Path:
 
 
 @router.post("/api/discourse/deliberation/preview")
-async def api_deliberation_preview(request: Request) -> Dict[str, Any]:
+async def api_deliberation_preview(
+        request: Request,
+        session_user: str = Depends(current_user)) -> Dict[str, Any]:
     """Resolve the roster and turn plan without a key or a run directory."""
     try:
         payload = await request.json()
     except ValueError:
         return {"ok": False, "error": "request body must be valid JSON"}
+    if isinstance(payload, dict):
+        payload = {**payload, "user_id": session_user}
 
     fields, error = _parse_run_fields(payload, require_topic=False)
     if error is not None:
@@ -521,6 +523,7 @@ def api_personal_log(
     project_id: str = "",
     run_dir: str = "",
     agent_id: str = "",
+    session_user: str = Depends(current_user),
 ) -> JSONResponse:
     """Read one agent's private log for a completed or running run."""
     headers = dict(_NO_STORE_HEADERS)
@@ -528,7 +531,7 @@ def api_personal_log(
     def _fail(error: str) -> JSONResponse:
         return JSONResponse({"ok": False, "error": error}, headers=headers)
 
-    user_id = user_id.strip()
+    user_id = session_user
     project_id = project_id.strip()
     agent_id = agent_id.strip()
     if not user_id:
@@ -653,6 +656,7 @@ def api_deliberation_runs(
     user_id: str = "",
     project_id: str = "",
     agent_id: str = "",
+    session_user: str = Depends(current_user),
 ) -> JSONResponse:
     """List the runs whose roster includes *agent_id*, newest first.
 
@@ -668,7 +672,7 @@ def api_deliberation_runs(
     def _fail(error: str) -> JSONResponse:
         return JSONResponse({"ok": False, "error": error}, headers=headers)
 
-    user_id = user_id.strip()
+    user_id = session_user
     project_id = project_id.strip()
     agent_id = agent_id.strip()
     if not user_id:
@@ -733,6 +737,7 @@ def api_deliberation_runs(
 def api_deliberation_debate_runs(
     user_id: str = "",
     project_id: str = "",
+    session_user: str = Depends(current_user),
 ) -> JSONResponse:
     """Every saved deliberation run in the project, newest first.
 
@@ -745,7 +750,7 @@ def api_deliberation_debate_runs(
     def _fail(error: str) -> JSONResponse:
         return JSONResponse({"ok": False, "error": error}, headers=headers)
 
-    user_id = user_id.strip()
+    user_id = session_user
     project_id = project_id.strip()
     if not user_id:
         return _fail("user_id must be a non-empty string")
@@ -764,6 +769,7 @@ def api_deliberation_debate_run(
     user_id: str = "",
     project_id: str = "",
     run_dir: str = "",
+    session_user: str = Depends(current_user),
 ) -> JSONResponse:
     """One saved run in the experiment-log detail shape.
 
@@ -777,7 +783,7 @@ def api_deliberation_debate_run(
     def _fail(error: str) -> JSONResponse:
         return JSONResponse({"ok": False, "error": error}, headers=headers)
 
-    user_id = user_id.strip()
+    user_id = session_user
     project_id = project_id.strip()
     if not user_id:
         return _fail("user_id must be a non-empty string")
@@ -797,8 +803,13 @@ def api_deliberation_debate_run(
 
 
 @router.post("/api/discourse/deliberation/{run_id}/cancel")
-def api_cancel_deliberation(run_id: str) -> Dict[str, Any]:
+def api_cancel_deliberation(run_id: str, request: Request,
+                            session_user: str = Depends(current_user)
+                            ) -> Dict[str, Any]:
     """Set one live run's cancel event; a finished run is not running."""
+    owner = REGISTRY.owner_of(run_id)
+    if owner:
+        authorize_owner(request, owner, session_user)
     if REGISTRY.cancel(run_id):
         return {"ok": True, "run_id": run_id, "status": "cancelling"}
     return {"ok": False, "run_id": run_id, "status": "not-running"}

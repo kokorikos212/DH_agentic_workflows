@@ -14,6 +14,7 @@ import importlib.util
 import logging
 import os
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -108,7 +109,10 @@ except Exception as _exc:  # noqa: BLE001 — a missing .env is not fatal
 # prompt/display language; an explicit value in the launching shell still wins
 # (setdefault).
 _EXPORTED_ENV_PREFIXES = (
-    "TALOS_RAG_", "TALOS_WHISPER_", "TALOS_PROMPT_LANGUAGE")
+    "TALOS_RAG_", "TALOS_PREWARM_EMBEDDINGS", "TALOS_WHISPER_",
+    "TALOS_PROMPT_LANGUAGE",
+    "TALOS_PUBLIC_MODE", "TALOS_CORS_ORIGINS", "TALOS_SESSION_SECRET",
+    "TALOS_ALLOW_REGISTRATION", "TALOS_SESSION_TTL_SECONDS")
 
 
 def _export_talos_env(env_file: Path) -> None:
@@ -135,6 +139,20 @@ if os.environ.get("TALOS_PROJECT_ROOT"):
 
 _export_talos_env(PROJECT_ROOT / ".env")
 
+from talos_src.core.access import (  # noqa: E402
+    PublicPathSanitizeMiddleware,
+    StudioCORSMiddleware,
+    allow_registration,
+    cors_origins,
+    is_public_mode,
+    validate_public_mode_env,
+)
+
+# Public-mode startup gate: fail closed before serving anything when the
+# signing secret is missing or too short.
+validate_public_mode_env()
+_PUBLIC_MODE = is_public_mode()
+
 from talos_src.routers import (  # noqa: E402
     agent as agent_router,
     auth as auth_router,
@@ -149,7 +167,29 @@ from talos_src.routers import (  # noqa: E402
 )
 
 # ── 3. FastAPI app & routers ──────────────────────────────────────────────────
-app = FastAPI(title="Talos Discourse Studio")
+# Public mode removes the interactive API docs/schema surface entirely.
+app = FastAPI(
+    title="Talos Discourse Studio",
+    docs_url=None if _PUBLIC_MODE else "/docs",
+    redoc_url=None if _PUBLIC_MODE else "/redoc",
+    openapi_url=None if _PUBLIC_MODE else "/openapi.json",
+)
+
+# Public-mode response sanitization (absolute host paths in JSON errors).
+app.add_middleware(PublicPathSanitizeMiddleware)
+
+# CORS for a separately hosted static SPA. Exact origins only; Bearer tokens
+# travel in the Authorization header, so credentials/cookies are not enabled.
+_cors_origins = cors_origins()
+app.add_middleware(
+    StudioCORSMiddleware,
+    allow_origins=_cors_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept"],
+    expose_headers=["Content-Disposition"],
+    max_age=600,
+)
 
 app.include_router(auth_router.router)
 app.include_router(ingest_router.router)
@@ -262,7 +302,77 @@ def _telemetry_shutdown() -> None:
     shutdown_run_telemetry()
 
 
+# ── 3b. Optional embedding prewarm ───────────────────────────────────────────
+# Loading BAAI/bge-m3 is seconds of disk and memory work.  Doing it on startup
+# in a background thread keeps the first researcher's network run from paying
+# that cost (and from contending for the GIL) while the NDJSON stream is open.
+# Set TALOS_PREWARM_EMBEDDINGS=false to defer loading until the first query.
+_PREWARM_LOCK = threading.Lock()
+_PREWARM_THREAD: "threading.Thread | None" = None
+
+
+def _prewarm_embeddings_enabled() -> bool:
+    raw = os.environ.get("TALOS_PREWARM_EMBEDDINGS")
+    if raw is None or not raw.strip():
+        return True
+    value = raw.strip().lower()
+    if value in {"0", "false", "no", "off"}:
+        return False
+    if value in {"1", "true", "yes", "on"}:
+        return True
+    logger.warning(
+        "[prewarm] invalid TALOS_PREWARM_EMBEDDINGS=%r; using default true",
+        raw)
+    return True
+
+
+def _prewarm_embeddings() -> None:
+    """Load the configured embedding checkpoint in the background."""
+    started = time.monotonic()
+    try:
+        from talos_src.core.rag.embeddings import get_embedding_model
+        from talos_src.core.rag.settings import RagSettings
+
+        settings = RagSettings.from_env()
+        if not settings.enabled:
+            logger.info("[prewarm] RAG disabled; skipping embedding warmup")
+            return
+        model = get_embedding_model(settings.embedding_model)
+        try:
+            # Force tokenizer + weights + the first encode into the warm path.
+            model.get_text_embedding("warmup")
+        except Exception as exc:  # noqa: BLE001 — the load itself is the goal
+            logger.warning(
+                "[prewarm] embedding probe failed for %s: %s",
+                settings.embedding_model, exc)
+        logger.info(
+            "[prewarm] embedding model %s ready in %.2fs",
+            settings.embedding_model, time.monotonic() - started)
+    except Exception as exc:  # noqa: BLE001 — warmup must not stop boot
+        logger.warning("[prewarm] embedding warmup failed: %s", exc)
+
+
+def _prewarm_embeddings_startup() -> None:
+    """Spawn the non-blocking startup warmup once per process."""
+    if not _prewarm_embeddings_enabled():
+        logger.info("[prewarm] disabled by TALOS_PREWARM_EMBEDDINGS")
+        return
+    global _PREWARM_THREAD
+    with _PREWARM_LOCK:
+        if _PREWARM_THREAD is not None and _PREWARM_THREAD.is_alive():
+            return
+        thread = threading.Thread(
+            target=_prewarm_embeddings,
+            name="talos-embedding-prewarm",
+            daemon=True,
+        )
+        _PREWARM_THREAD = thread
+        thread.start()
+    logger.info("[prewarm] started background embedding warmup")
+
+
 app.add_event_handler("startup", _telemetry_startup)
+app.add_event_handler("startup", _prewarm_embeddings_startup)
 app.add_event_handler("shutdown", _telemetry_shutdown)
 
 # One-time user-data migrations (idempotent). Per-user folder skeletons are
@@ -276,36 +386,40 @@ auth_router.migrate_legacy_key_names()
 def api_health():
     return {"ok": True,
             "backends": ["digital-humanities", "yt-media-pipeline"],
+            "registration_allowed": allow_registration(),
             "time": time.time()}
 
 
 # ── 4. Offline PyVis assets served from this repository's lib/ ───────────────
+# In public mode the SPA and static assets are hosted elsewhere; the backend
+# exposes only the API surface over the tunnel.
 lib_dir = (PROJECT_ROOT / "lib").resolve()
 
-
-@app.get("/lib/{rel_path:path}")
-async def serve_lib(rel_path: str):
-    target = (lib_dir / rel_path).resolve()
-    if not str(target).startswith(str(lib_dir)) or not target.is_file():
-        raise HTTPException(status_code=404, detail="asset not found")
-    return FileResponse(str(target))
+if not _PUBLIC_MODE:
+    @app.get("/lib/{rel_path:path}")
+    async def serve_lib(rel_path: str):
+        target = (lib_dir / rel_path).resolve()
+        if not str(target).startswith(str(lib_dir)) or not target.is_file():
+            raise HTTPException(status_code=404, detail="asset not found")
+        return FileResponse(str(target))
 
 
 # ── 5. React SPA (dist/) at "/" ───────────────────────────────────────────────
 DIST_DIR = PROJECT_ROOT / "dist"
 
-if DIST_DIR.is_dir():
-    # Mounted last, so the /api/* and /lib/* routes above take precedence.
-    app.mount("/", StaticFiles(directory=str(DIST_DIR), html=True), name="spa")
-else:
-    @app.get("/")
-    async def spa_missing():
-        return {
-            "ok": False,
-            "message": "React build missing — from the repository root run: "
-                       "npm run build (requires Node 20+; it installs the "
-                       "frontend/ workspace and emits dist/).",
-        }
+if not _PUBLIC_MODE:
+    if DIST_DIR.is_dir():
+        # Mounted last, so the /api/* and /lib/* routes above take precedence.
+        app.mount("/", StaticFiles(directory=str(DIST_DIR), html=True), name="spa")
+    else:
+        @app.get("/")
+        async def spa_missing():
+            return {
+                "ok": False,
+                "message": "React build missing — from the repository root run: "
+                           "npm run build (requires Node 20+; it installs the "
+                           "frontend/ workspace and emits dist/).",
+            }
 
 
 if __name__ == "__main__":

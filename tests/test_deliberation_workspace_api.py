@@ -440,7 +440,7 @@ def test_personal_log_refuses_a_blank_run_dir(run_dir, project_vault):
     _error_payload(_get_log(run_dir), project_vault, "run_dir")
 
 
-@pytest.mark.parametrize("field", ["user_id", "project_id", "agent_id"])
+@pytest.mark.parametrize("field", ["project_id", "agent_id"])
 def test_personal_log_requires_every_identity_parameter(
         field, project_vault):
     run_dir = _write_run(project_vault)
@@ -633,7 +633,7 @@ def test_runs_skips_malformed_and_symlinked_folders(project_vault, tmp_path):
     assert [row["run_id"] for row in payload["runs"]] == [good.name]
 
 
-@pytest.mark.parametrize("field", ["user_id", "project_id", "agent_id"])
+@pytest.mark.parametrize("field", ["project_id", "agent_id"])
 def test_runs_requires_every_identity_parameter(field, project_vault):
     _write_run_for(
         project_vault, "20261028-160000-bbbbbb",

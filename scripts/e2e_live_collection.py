@@ -628,6 +628,14 @@ def phase_missing_ffmpeg(playlist_url: str) -> None:
 # Phase 6 — the real HTTP agent endpoint (optional)
 # ---------------------------------------------------------------------------
 
+def _http_auth_headers(user: str) -> Dict[str, str]:
+    try:
+        from src.auth_keys import create_session_token
+        return {"Authorization": f"Bearer {create_session_token(user)}"}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def phase_agent_http(server: str, playlist_url: str) -> None:
     print("\n=== Phase 6: HTTP /api/agent → job control ===")
     project = "live_e2e_agent"
@@ -640,10 +648,11 @@ def phase_agent_http(server: str, playlist_url: str) -> None:
         f"{plan['plan_id']}. Call start_collection_download now with "
         f"plan_id={plan['plan_id']}, safe_download=true, fmt='mp3'. Do not "
         "call prepare_composer_collection again. Then tell me the job id.")
+    auth_headers = _http_auth_headers(USER)
     response = requests.post(server.rstrip("/") + "/api/agent", json={
         "message": message, "user_id": USER, "project_id": project,
         "history": [],
-    }, timeout=240)
+    }, headers=auth_headers, timeout=240)
     response.raise_for_status()
     payload = response.json()
     REPORT.check("the HTTP agent request succeeded",
@@ -663,7 +672,7 @@ def phase_agent_http(server: str, playlist_url: str) -> None:
     deadline = time.time() + 900
     while time.time() < deadline:
         snap = requests.get(f"{server.rstrip('/')}/api/jobs/{job_id}",
-                            timeout=30).json()["job"]
+                            headers=auth_headers, timeout=30).json()["job"]
         if snap["status"] == "paused":
             percent = (snap.get("checkpoint") or {}).get("percent")
             if percent in SAFE_PERCENTS and percent not in seen_percents:
@@ -674,7 +683,8 @@ def phase_agent_http(server: str, playlist_url: str) -> None:
                              {"files": len(files)})
                 control = requests.post(
                     f"{server.rstrip('/')}/api/jobs/{job_id}/control",
-                    json={"action": "continue"}, timeout=30).json()
+                    json={"action": "continue"}, headers=auth_headers,
+                    timeout=30).json()
                 REPORT.check(f"HTTP Continue is accepted at {percent}%",
                              control.get("ok") is True
                              and control.get("changed") is True, control)

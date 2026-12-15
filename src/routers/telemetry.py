@@ -11,7 +11,9 @@ import logging
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from fastapi import APIRouter, Body, Query, Response
+from fastapi import APIRouter, Body, Depends, Query, Response
+
+from ..core.access import host_only_user
 
 from ..core.telemetry import (
     LogRetentionThresholdExceeded,
@@ -31,7 +33,7 @@ from ..core.telemetry import (
 
 logger = logging.getLogger("talos.routers.telemetry")
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(host_only_user)])
 
 #: The dock polls every few seconds; record one RETENTION_ALERT per signature
 #: (or once an hour while the condition persists) instead of one per poll.

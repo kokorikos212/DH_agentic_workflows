@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Archive,
@@ -20,7 +20,12 @@ import {
   type TelemetryRetentionStatus,
   type TelemetryRunSummary,
 } from '../api';
-import { STATIC_DEMO } from '../apiConfig';
+import {
+  SESSION_ENDED_EVENT,
+  STATIC_DEMO,
+  downloadWithAuth,
+  hasActiveSession,
+} from '../apiConfig';
 
 const SUBSYSTEM_TABS: Array<{ id: string; label: string }> = [
   { id: 'all', label: 'All' },
@@ -84,6 +89,7 @@ export default function TelemetryWorkbench() {
   const [busy, setBusy] = useState<string>('');
   const [notice, setNotice] = useState<string>('');
   const [alertDismissed, setAlertDismissed] = useState<boolean>(false);
+  const abortRef = useRef<AbortController | null>(null);
 
   const load = useCallback(async (showSpinner = true) => {
     if (STATIC_DEMO) {
@@ -91,9 +97,19 @@ export default function TelemetryWorkbench() {
       setError('The telemetry workbench needs the Talos server; this is the static preview.');
       return;
     }
+    if (!hasActiveSession()) {
+      abortRef.current?.abort();
+      abortRef.current = null;
+      setLoading(false);
+      return;
+    }
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     if (showSpinner) setLoading(true);
     try {
-      const listing = await api.telemetryRuns();
+      const listing = await api.telemetryRuns(controller.signal);
+      if (controller.signal.aborted) return;
       if (!listing.ok) throw new Error(listing.error || 'Could not list telemetry runs.');
       setRuns(listing.runs || []);
       setActiveRunId(listing.active_run_id ?? null);
@@ -102,25 +118,48 @@ export default function TelemetryWorkbench() {
           && !(listing.runs || []).some(run => run.run_id === runId)) {
         setRunId('active');
       }
-      const feed = await api.telemetryEvents(runId, subsystem, 200, appliedQuery);
+      const feed = await api.telemetryEvents(
+        runId, subsystem, 200, appliedQuery, controller.signal);
+      if (controller.signal.aborted) return;
       if (!feed.ok) throw new Error(feed.error || 'Could not read telemetry events.');
       setEvents(feed.events || []);
       setError('');
     } catch (err) {
+      if (controller.signal.aborted) return;
       setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setLoading(false);
+      if (abortRef.current === controller) abortRef.current = null;
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [runId, subsystem, appliedQuery]);
 
   useEffect(() => {
+    if (!hasActiveSession()) {
+      setLoading(false);
+      return;
+    }
     void load();
   }, [load]);
 
   useEffect(() => {
-    const handle = window.setInterval(() => { void load(false); }, 5000);
+    if (!hasActiveSession()) return;
+    const handle = window.setInterval(() => {
+      if (hasActiveSession()) void load(false);
+    }, 5000);
     return () => window.clearInterval(handle);
   }, [load]);
+
+  useEffect(() => {
+    const stop = () => {
+      abortRef.current?.abort();
+      abortRef.current = null;
+    };
+    window.addEventListener(SESSION_ENDED_EVENT, stop);
+    return () => {
+      window.removeEventListener(SESSION_ENDED_EVENT, stop);
+      stop();
+    };
+  }, []);
 
   const selectedRun = useMemo(() => {
     if (runId === 'active') {
@@ -251,14 +290,19 @@ export default function TelemetryWorkbench() {
           {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
           Refresh
         </button>
-        <a
-          href={exportHref}
-          download
+        <button
+          type="button"
+          onClick={() => {
+            void downloadWithAuth(
+              exportHref,
+              `telemetry_${runId}_${subsystem}.jsonl`,
+            );
+          }}
           className="flex min-h-8 items-center gap-1 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-slate-300 hover:border-sky-500/60 hover:text-white"
           title="Download the selected run/stream as JSON Lines"
         >
           <Download className="h-3.5 w-3.5" /> Export JSONL
-        </a>
+        </button>
         <button
           type="button"
           onClick={handleCompress}

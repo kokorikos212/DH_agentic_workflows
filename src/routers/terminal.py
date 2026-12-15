@@ -11,7 +11,9 @@ import logging
 from pathlib import Path
 from typing import Any, Dict
 
-from fastapi import APIRouter, Body
+from fastapi import APIRouter, Body, Depends
+
+from ..core.access import host_only_user
 
 from ..core.ingestion.service import (
     parse_channel_limit,
@@ -23,7 +25,7 @@ from ..core.ingestion.jobs import JOB_MANAGER
 
 logger = logging.getLogger("talos.routers.terminal")
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(host_only_user)])
 
 HELP_TEXT = """================================================================================
 🏛️  TALOS: AGENTIC DISCOURSE EXTRACTION & DEMOCRATIC DELIBERATION ENGINE
@@ -186,14 +188,15 @@ TERMINAL_ALLOWED_COMMANDS = {"ls", "pwd", "cd", "cat", "mkdir", "rm", "touch", "
 
 
 @router.post("/api/terminal")
-def api_terminal(payload: Dict[str, Any] = Body(...)):
+def api_terminal(payload: Dict[str, Any] = Body(...),
+                 session_user: str = Depends(host_only_user)):
     from src.config import resolve_project_dir  # Digital_Humanities
     from src.auth_keys import resolve_llm_provider  # Digital_Humanities
     from src.tools.terminal import execute_project_bash  # Digital_Humanities
 
     from ..core.telemetry import log_pipeline
 
-    user_id = payload.get("user_id", "")
+    user_id = session_user
     project_id = payload.get("project_id", "")
     command = payload.get("command", "").strip()
     cwd = payload.get("cwd", "")

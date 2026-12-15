@@ -13,9 +13,11 @@ import threading
 import time
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Body
+from fastapi import APIRouter, Body, Depends, Request
 from fastapi.responses import StreamingResponse
 
+from ..core.streaming import ndjson_response
+from ..core.access import authorize_owner, current_user
 from ..core.agent import artifacts as agent_artifacts
 from ..core.agent import runs as agent_runs
 from ..core.agent.context import reset_agent_context, set_agent_context
@@ -298,7 +300,7 @@ def get_agent_system_prompt() -> str:
 
 
 @router.get("/api/agent/tools")
-def api_agent_tools():
+def api_agent_tools(session_user: str = Depends(current_user)):
     """Tool descriptions drawn from the Digital_Humanities pipeline and the
     studio ToolRegistry."""
     from src.tools import ALL_TOOL_DEFINITIONS  # Digital_Humanities
@@ -312,7 +314,7 @@ def api_agent_tools():
 
 
 @router.get("/api/agent/subagents")
-def api_agent_subagents():
+def api_agent_subagents(session_user: str = Depends(current_user)):
     """The hierarchical sub-agent catalogue and each allowlist."""
     return {
         "ok": True,
@@ -1174,7 +1176,9 @@ def _run_agent(payload: Dict[str, Any],
 
 
 @router.post("/api/agent/pause")
-def api_agent_pause(payload: Dict[str, Any] = Body(...)):
+def api_agent_pause(request: Request,
+                    payload: Dict[str, Any] = Body(...),
+                    session_user: str = Depends(current_user)):
     """Ask a streamed run to pause after the step already in flight.
 
     The client identifies the run by the ``cell_id`` from the stream's
@@ -1185,6 +1189,9 @@ def api_agent_pause(payload: Dict[str, Any] = Body(...)):
     cell_id = str(payload.get("cell_id", "")).strip()
     if not cell_id:
         return {"ok": False, "error": "Missing cell_id."}
+    owner = agent_runs.owner_of(cell_id)
+    if owner:
+        authorize_owner(request, owner, session_user)
     accepted = agent_runs.request_pause(cell_id)
     return {
         "ok": accepted,
@@ -1226,7 +1233,8 @@ def _run_agent_recording_files(
 
 
 @router.post("/api/agent")
-def api_agent(payload: Dict[str, Any] = Body(...)):
+def api_agent(payload: Dict[str, Any] = Body(...),
+              session_user: str = Depends(current_user)):
     """Conversational agent backed by the configured OpenAI-compatible
     provider (the lab's Qwen server by default), with tool-calling over the
     Digital_Humanities pipeline tool map (the same tools the agentic
@@ -1236,6 +1244,7 @@ def api_agent(payload: Dict[str, Any] = Body(...)):
     ``events``) for clients that do not stream, and the files the run wrote
     into the project sandbox.
     """
+    payload = {**payload, "user_id": session_user}
     return _run_agent_recording_files(payload)
 
 
@@ -1244,9 +1253,7 @@ def _final_only_stream(payload: Dict[str, Any]) -> StreamingResponse:
     def _final():
         yield json.dumps({"type": "final", **payload},
                          ensure_ascii=False) + "\n"
-    return StreamingResponse(
-        _final(), media_type="application/x-ndjson",
-        headers={"Cache-Control": "no-store"})
+    return ndjson_response(_final())
 
 
 def _stream_agent(payload: Dict[str, Any], *,
@@ -1303,7 +1310,9 @@ def _stream_agent(payload: Dict[str, Any], *,
     def _stream():
         # Registered before the start envelope goes out, so the SPA can ask
         # the very run it is about to render to pause.
-        pause_event = agent_runs.register_run(collector.cell_id)
+        run_owner = str(payload.get("user_id") or "").strip()
+        pause_event = agent_runs.register_run(collector.cell_id,
+                                              owner=run_owner)
         try:
             yield json.dumps({
                 "type": "start",
@@ -1343,19 +1352,20 @@ def _stream_agent(payload: Dict[str, Any], *,
             pause_event.set()
             agent_runs.release_run(collector.cell_id)
 
-    return StreamingResponse(
-        _stream(), media_type="application/x-ndjson",
-        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+    return ndjson_response(_stream())
 
 
 @router.post("/api/agent/stream")
-def api_agent_stream(payload: Dict[str, Any] = Body(...)):
+def api_agent_stream(payload: Dict[str, Any] = Body(...),
+                     session_user: str = Depends(current_user)):
     """Run the agent and stream its telemetry cell as newline-delimited JSON."""
-    return _stream_agent(payload)
+    return _stream_agent({**payload, "user_id": session_user})
 
 
 @router.post("/api/agent/continue/stream")
-def api_agent_continue_stream(payload: Dict[str, Any] = Body(...)):
+def api_agent_continue_stream(request: Request,
+                              payload: Dict[str, Any] = Body(...),
+                              session_user: str = Depends(current_user)):
     """Resume a paused run from the checkpoint its final envelope described.
 
     The request carries the paused cell's ``cell_id``. The checkpoint is
@@ -1367,6 +1377,9 @@ def api_agent_continue_stream(payload: Dict[str, Any] = Body(...)):
     if not cell_id:
         return _final_only_stream(
             {"ok": False, "error": "Missing cell_id."})
+    owner = agent_runs.paused_owner(cell_id)
+    if owner:
+        authorize_owner(request, owner, session_user)
     state = agent_runs.take_paused_state(cell_id)
     if state is None:
         return _final_only_stream({

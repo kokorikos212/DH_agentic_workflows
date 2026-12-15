@@ -43,6 +43,11 @@ DEFAULT_STARTUP_TIMEOUT = 30.0
 DEFAULT_CALL_TIMEOUT = 660.0
 DEFAULT_CLOSE_TIMEOUT = 20.0
 
+#: Operator tools exposed inside the public per-user SandboxJail.
+PUBLIC_OPERATOR_TOOLS = frozenset({
+    "read_project_file", "edit_project_file", "search_workspace",
+})
+
 
 class McpOperatorBridgeError(RuntimeError):
     """The bridge could not start, or one tool call failed."""
@@ -134,12 +139,17 @@ class McpOperatorBridge:
         server_module: str = OPERATOR_SERVER_MODULE,
         read_health: bool = True,
         call_timeout: float = DEFAULT_CALL_TIMEOUT,
+        sandbox_root: Optional[Path] = None,
+        public_mode: bool = False,
     ) -> None:
         self.project_root = (Path(project_root).expanduser().resolve()
                              if project_root is not None
                              else default_project_root())
         self.repo_root = (Path(repo_root).expanduser().resolve()
                           if repo_root is not None else default_repo_root())
+        self.sandbox_root = (Path(sandbox_root).expanduser().resolve(strict=False)
+                             if sandbox_root is not None else None)
+        self.public_mode = bool(public_mode or self.sandbox_root is not None)
         self.command = command or sys.executable
         self.server_module = server_module
         self.read_health = read_health
@@ -198,7 +208,7 @@ class McpOperatorBridge:
         existing = os.environ.get("PYTHONPATH")
         pythonpath = os.pathsep.join(
             entry for entry in (str(self.repo_root), existing) if entry)
-        return {
+        env = {
             "TALOS_OPERATOR_ROOT": str(self.project_root),
             "TALOS_PROJECT_ROOT": str(self.project_root),
             # Keep the child's per-request INFO logs out of the studio's
@@ -206,12 +216,24 @@ class McpOperatorBridge:
             "TALOS_OPERATOR_LOG_LEVEL": "WARNING",
             "PYTHONPATH": pythonpath,
         }
+        if self.sandbox_root is not None:
+            env["TALOS_OPERATOR_SANDBOX_ROOT"] = str(self.sandbox_root)
+            env["TALOS_PUBLIC_MODE"] = "true"
+        elif self.public_mode:
+            env["TALOS_PUBLIC_MODE"] = "true"
+        return env
 
     async def _discover(self) -> None:
         assert self._session is not None
         result = await self._session.list_tools()
-        self.tools = [openai_tool_definition(tool) for tool in result.tools]
-        self._tool_names = {str(tool.name) for tool in result.tools}
+        server_tools = list(result.tools)
+        if self.public_mode:
+            server_tools = [
+                tool for tool in server_tools
+                if str(tool.name) in PUBLIC_OPERATOR_TOOLS
+            ]
+        self.tools = [openai_tool_definition(tool) for tool in server_tools]
+        self._tool_names = {str(tool.name) for tool in server_tools}
         if not self.read_health:
             return
         try:
@@ -238,6 +260,9 @@ class McpOperatorBridge:
         """
         if self._session is None:
             raise McpOperatorBridgeError("operator bridge is not open")
+        if self.public_mode and name not in PUBLIC_OPERATOR_TOOLS:
+            raise McpOperatorBridgeError(
+                f"permission denied: tool '{name}' is disabled in public mode")
         if name not in self._tool_names:
             raise McpOperatorBridgeError(f"unknown operator tool: {name}")
         payload = _parse_arguments(name, arguments)
@@ -283,6 +308,8 @@ class SyncMcpOperatorBridge:
         startup_timeout: float = DEFAULT_STARTUP_TIMEOUT,
         call_timeout: float = DEFAULT_CALL_TIMEOUT,
         close_timeout: float = DEFAULT_CLOSE_TIMEOUT,
+        sandbox_root: Optional[Path] = None,
+        public_mode: bool = False,
     ) -> None:
         self._bridge_kwargs: Dict[str, Any] = {
             "project_root": project_root,
@@ -291,6 +318,8 @@ class SyncMcpOperatorBridge:
             "server_module": server_module,
             "read_health": read_health,
             "call_timeout": call_timeout,
+            "sandbox_root": sandbox_root,
+            "public_mode": public_mode,
         }
         self.startup_timeout = startup_timeout
         self.call_timeout = call_timeout

@@ -526,7 +526,7 @@ def test_a_missing_vault_is_a_deliberate_failure(tmp_path, monkeypatch):
 # ── refusals: identity ──────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("field", ["user_id", "project_id", "agent_id"])
+@pytest.mark.parametrize("field", ["project_id", "agent_id"])
 def test_post_without_an_identity_field_is_refused(project_vault, field):
     note = project_vault / "habermas.md"
     _write(note, _note())
@@ -542,7 +542,7 @@ def test_post_without_an_identity_field_is_refused(project_vault, field):
     assert note.read_bytes() == before
 
 
-@pytest.mark.parametrize("field", ["user_id", "project_id", "agent_id"])
+@pytest.mark.parametrize("field", ["project_id", "agent_id"])
 def test_get_without_an_identity_field_is_refused(project_vault, field):
     note = project_vault / "habermas.md"
     _write(note, _note())

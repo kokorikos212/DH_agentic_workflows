@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { FlaskConical, X } from 'lucide-react';
 import { api } from '../api';
+import { SESSION_ENDED_EVENT, hasActiveSession } from '../apiConfig';
 import type {
   CreateNetworkExperimentRequest,
   ExperimentAgentSummary,
@@ -209,13 +210,16 @@ export default function ExperimentConsole({
 
   // Load the pickers whenever the console opens for a project.
   useEffect(() => {
-    if (!open) return;
+    if (!open || !hasActiveSession()) return;
     let cancelled = false;
     setOptionsError(null);
+    const controller = new AbortController();
+    const stop = () => controller.abort();
+    window.addEventListener(SESSION_ENDED_EVENT, stop);
     api
-      .getExperimentOptions(user, project)
+      .getExperimentOptions(user, project, controller.signal)
       .then(response => {
-        if (cancelled) return;
+        if (cancelled || controller.signal.aborted) return;
         if (!response.ok) {
           setOptionsError(
             response.error ?? 'Could not read the experiment options.'
@@ -225,12 +229,14 @@ export default function ExperimentConsole({
         applyOptions(response, false);
       })
       .catch((exc: unknown) => {
-        if (!cancelled) {
+        if (!cancelled && !controller.signal.aborted) {
           setOptionsError(exc instanceof Error ? exc.message : String(exc));
         }
       });
     return () => {
       cancelled = true;
+      window.removeEventListener(SESSION_ENDED_EVENT, stop);
+      controller.abort();
     };
     // The selection setters are intentionally not dependencies; only a new
     // open or a new launch schema should reset the pickers.
@@ -263,7 +269,7 @@ export default function ExperimentConsole({
   // "New experiment" form uses it to avoid asking the user to re-pick the
   // same agents from the whole library.
   useEffect(() => {
-    if (!open || !schemaPath) {
+    if (!open || !schemaPath || !hasActiveSession()) {
       setSchemaCast([]);
       setSchemaCastError(null);
       setSchemaClosedLoop(false);
@@ -275,10 +281,13 @@ export default function ExperimentConsole({
     setSchemaCastError(null);
     setSchemaClosedLoop(false);
     setSchemaCast([]);
+    const controller = new AbortController();
+    const stop = () => controller.abort();
+    window.addEventListener(SESSION_ENDED_EVENT, stop);
     api
-      .getExperimentSchema(user, project, schemaPath)
+      .getExperimentSchema(user, project, schemaPath, controller.signal)
       .then(response => {
-        if (cancelled) return;
+        if (cancelled || controller.signal.aborted) return;
         if (!response.ok) {
           setSchemaCastError(
             response.error ?? 'Could not read the schema cast.'
@@ -289,17 +298,19 @@ export default function ExperimentConsole({
         setSchemaClosedLoop(!!response.closed_loop);
       })
       .catch((exc: unknown) => {
-        if (!cancelled) {
+        if (!cancelled && !controller.signal.aborted) {
           setSchemaCastError(
             exc instanceof Error ? exc.message : String(exc)
           );
         }
       })
       .finally(() => {
-        if (!cancelled) setIsLoadingSchema(false);
+        if (!cancelled && !controller.signal.aborted) setIsLoadingSchema(false);
       });
     return () => {
       cancelled = true;
+      window.removeEventListener(SESSION_ENDED_EVENT, stop);
+      controller.abort();
     };
   }, [open, user, project, schemaPath]);
 
@@ -321,7 +332,7 @@ export default function ExperimentConsole({
   // Re-validate the pair, debounced. A stale response never overwrites a
   // newer one; the sequence ref is what makes that true.
   useEffect(() => {
-    if (!open) return;
+    if (!open || !hasActiveSession()) return;
     if (!scenarioPath || !schemaPath) {
       setPreview(null);
       setPreviewError(
@@ -331,6 +342,9 @@ export default function ExperimentConsole({
       return;
     }
     const seq = ++previewSeqRef.current;
+    const controller = new AbortController();
+    const stop = () => controller.abort();
+    window.addEventListener(SESSION_ENDED_EVENT, stop);
     setIsPreviewing(true);
     const handle = window.setTimeout(() => {
       api
@@ -338,22 +352,28 @@ export default function ExperimentConsole({
           scenario: scenarioPath,
           schema: schemaPath,
           max_chars: maxChars,
-        })
+        }, controller.signal)
         .then(result => {
-          if (seq !== previewSeqRef.current) return;
+          if (seq !== previewSeqRef.current || controller.signal.aborted) return;
           setPreview(result);
           setPreviewError(result.ok ? null : (result.error ?? null));
         })
         .catch((exc: unknown) => {
-          if (seq !== previewSeqRef.current) return;
+          if (seq !== previewSeqRef.current || controller.signal.aborted) return;
           setPreview(null);
           setPreviewError(exc instanceof Error ? exc.message : String(exc));
         })
         .finally(() => {
-          if (seq === previewSeqRef.current) setIsPreviewing(false);
+          if (seq === previewSeqRef.current && !controller.signal.aborted) {
+            setIsPreviewing(false);
+          }
         });
     }, 250);
-    return () => window.clearTimeout(handle);
+    return () => {
+      window.removeEventListener(SESSION_ENDED_EVENT, stop);
+      window.clearTimeout(handle);
+      controller.abort();
+    };
   }, [open, user, project, scenarioPath, schemaPath, maxChars]);
 
   // The derived overview is stale as soon as any of its inputs change.
@@ -369,12 +389,14 @@ export default function ExperimentConsole({
     }
   }, [open]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const stopStream = () => abortRef.current?.abort();
+    window.addEventListener(SESSION_ENDED_EVENT, stopStream);
+    return () => {
+      window.removeEventListener(SESSION_ENDED_EVENT, stopStream);
       abortRef.current?.abort();
-    },
-    []
-  );
+    };
+  }, []);
 
   const chooseScenario = (path: string) => {
     const row = scenarios.find(scenario => scenario.path === path);

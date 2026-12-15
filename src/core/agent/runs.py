@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional
 
 _lock = threading.Lock()
 _events: Dict[str, threading.Event] = {}
+_owners: Dict[str, str] = {}
 
 #: Paused loops waiting to be re-entered, keyed by the cell id the SPA saw.
 #: Bounded so an operator who pauses many runs without continuing them cannot
@@ -51,14 +52,29 @@ class PausedRun:
     pending_tool_calls: List[Dict[str, str]] = field(default_factory=list)
     elapsed_seconds: float = 0.0
     task_description: str = ""
+    owner: str = ""
 
 
 def save_paused_state(run_id: str, state: PausedRun) -> None:
     """Checkpoint *state* under *run_id* so the SPA can continue it."""
     with _lock:
+        if not state.owner:
+            state.owner = _owners.get(run_id, "")
         _paused[run_id] = state
         while len(_paused) > _MAX_PAUSED:
             _paused.pop(next(iter(_paused)))
+
+
+def paused_owner(run_id: str) -> str:
+    """The verified owner of a paused checkpoint, or ``""`` when unknown."""
+    with _lock:
+        state = _paused.get(run_id)
+    if state is None:
+        return ""
+    if state.owner:
+        return state.owner
+    payload = state.payload if isinstance(state.payload, dict) else {}
+    return str(payload.get("user_id") or "")
 
 
 def take_paused_state(run_id: str) -> Optional[PausedRun]:
@@ -77,18 +93,27 @@ def discard_paused_state(run_id: str) -> None:
         _paused.pop(run_id, None)
 
 
-def register_run(run_id: str) -> threading.Event:
+def register_run(run_id: str, owner: str = "") -> threading.Event:
     """Create the pause handle for *run_id* and return it to the worker."""
     event = threading.Event()
     with _lock:
         _events[run_id] = event
+        if owner:
+            _owners[run_id] = str(owner)
     return event
+
+
+def owner_of(run_id: str) -> str:
+    """The verified user that started *run_id*, or ``""`` when unknown."""
+    with _lock:
+        return _owners.get(run_id, "")
 
 
 def release_run(run_id: str) -> None:
     """Forget a finished run; late pause requests then report no-op."""
     with _lock:
         _events.pop(run_id, None)
+        _owners.pop(run_id, None)
 
 
 def request_pause(run_id: str) -> bool:

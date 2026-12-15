@@ -7,10 +7,14 @@ pipelines run as managed background jobs (GET /api/jobs/{id} to poll).
 """
 
 import logging
+from pathlib import Path
 from typing import Any, Dict
 
-from fastapi import APIRouter, Body, File, Form, Query, UploadFile
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException
+from fastapi import Query, Request, UploadFile
 from starlette.concurrency import run_in_threadpool
+
+from ..core.access import authorize_owner, current_user, host_only_user
 
 from ..core.discourse_graph import health_fields, ttl_to_graph_json
 from ..core.ingestion.service import (
@@ -31,9 +35,10 @@ router = APIRouter()
 
 
 @router.post("/api/ingest")
-def api_ingest(payload: Dict[str, Any] = Body(...)):
+def api_ingest(payload: Dict[str, Any] = Body(...),
+               session_user: str = Depends(host_only_user)):
     mode = payload.get("mode", "audio")
-    user_id = payload.get("user_id", "researcher_alpha")
+    user_id = session_user
     project_id = payload.get("project_id", "assembly_deliberation")
     if mode == "stream":
         # Full ingestion pipeline: harvest (URL or bare YT ID) → SQL
@@ -82,11 +87,22 @@ async def api_ingest_upload(
     ocr_mode: str = Form("Original"),
     user_id: str = Form("researcher_alpha"),
     project_id: str = Form("assembly_deliberation"),
+    session_user: str = Depends(host_only_user),
 ):
-    from src.config import resolve_project_dir  # Digital_Humanities
+    from ..core.ingestion.service import SandboxPathError, resolve_sandbox_path
 
-    proj = resolve_project_dir(user_id, project_id)
-    target = proj / "input" / (file.filename or "upload.bin")
+    user_id = session_user
+    # The uploaded filename is client-controlled: strip any directory parts
+    # and run the destination through the shared sandbox containment guard.
+    filename = Path(
+        str(file.filename or "upload.bin").replace("\\", "/")).name
+    if not filename or filename in (".", ".."):
+        filename = "upload.bin"
+    try:
+        _root, target = resolve_sandbox_path(
+            user_id, project_id, f"input/{filename}")
+    except SandboxPathError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(await file.read())
     logger.info("[ingest:upload] mode=%s file=%s (%.1f KB) user=%s project=%s",
@@ -133,7 +149,8 @@ async def api_ingest_upload(
 
 
 @router.post("/api/ingest/channel")
-def api_ingest_channel(payload: Dict[str, Any] = Body(...)):
+def api_ingest_channel(payload: Dict[str, Any] = Body(...),
+                       session_user: str = Depends(current_user)):
     """Register a whole YouTube channel in the SQL DB (channel + every video
     row, yt-media-pipeline persistence schema) and optionally run the full
     ingestion pipeline for up to `limit` videos (arbitrary scale — no clamp).
@@ -144,7 +161,7 @@ def api_ingest_channel(payload: Dict[str, Any] = Body(...)):
     100% progress and emit a terminal log line, success or failure.
     """
     channel = payload.get("channel", "").strip()
-    user_id = payload.get("user_id", "")
+    user_id = session_user
     project_id = payload.get("project_id", "")
     process = bool(payload.get("process", False))
     background = bool(payload.get("background", False))
@@ -163,16 +180,20 @@ def api_ingest_channel(payload: Dict[str, Any] = Body(...)):
 
 
 @router.get("/api/jobs/{job_id}")
-def api_job_status(job_id: str):
+def api_job_status(job_id: str, request: Request,
+                   session_user: str = Depends(current_user)):
     """Poll a background job: progress, stage, logs, terminal status."""
     state = JOB_MANAGER.get(job_id)
     if state is None:
         return {"ok": False, "error": f"Unknown job {job_id}."}
+    authorize_owner(request, state.user_id, session_user)
     return {"ok": True, "job": state.snapshot()}
 
 
 @router.post("/api/jobs/{job_id}/control")
-def api_job_control(job_id: str, payload: Dict[str, Any] = Body(...)):
+def api_job_control(job_id: str, request: Request,
+                    payload: Dict[str, Any] = Body(...),
+                    session_user: str = Depends(current_user)):
     """Stop a running job, or continue past a safe-download checkpoint.
 
     ``stop`` is cooperative: the worker finishes the track/video it is on and
@@ -182,6 +203,7 @@ def api_job_control(job_id: str, payload: Dict[str, Any] = Body(...)):
     state = JOB_MANAGER.get(job_id)
     if state is None:
         return {"ok": False, "error": f"Unknown job {job_id}."}
+    authorize_owner(request, state.user_id, session_user)
     action = str(payload.get("action", "")).strip().lower()
     if action == "stop":
         changed = state.request_stop()
@@ -196,9 +218,10 @@ def api_job_control(job_id: str, payload: Dict[str, Any] = Body(...)):
 
 @router.get("/api/jobs")
 def api_jobs_list(user_id: str = Query(""), project_id: str = Query(""),
-                  active_only: bool = Query(False)):
+                  active_only: bool = Query(False),
+                  session_user: str = Depends(current_user)):
     """List background jobs (optionally filtered to user/project/active)."""
     return {"ok": True,
-            "jobs": JOB_MANAGER.list_jobs(user_id=user_id,
+            "jobs": JOB_MANAGER.list_jobs(user_id=session_user,
                                           project_id=project_id,
                                           active_only=active_only)}

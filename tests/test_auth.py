@@ -57,10 +57,11 @@ class TestAuth:
         shutil.rmtree(auth.USERS_DIR / "wrong_pw", ignore_errors=True)
 
     def test_login_nonexistent_user(self):
-        """Non-existent user returns failure."""
+        """Non-existent user returns the same generic failure message."""
         ok, msg = auth.authenticate_user("no_such_user_xyz", "any")
         assert not ok
-        assert "does not exist" in msg.lower()
+        assert msg == auth.INVALID_CREDENTIALS
+        assert msg.lower() == "invalid username or password."
 
     def test_list_projects_empty(self):
         """New user has no projects."""

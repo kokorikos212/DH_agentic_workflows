@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Loader2, Mic, Square } from 'lucide-react';
 
 import { api } from '../api';
+import { SESSION_ENDED_EVENT } from '../apiConfig';
 
 /** Studio-wide dictation: one microphone for every open leaf. Stop uploads
  *  the clip to the same local Whisper endpoint the composer uses and hands
@@ -43,7 +44,22 @@ export default function SpatialBroadcastControls({
 
   useEffect(() => {
     mountedRef.current = true;
+    const stopSessionWork = () => {
+      abortRef.current?.abort();
+      abortRef.current = null;
+      const recorder = recorderRef.current;
+      if (recorder && recorder.state !== 'inactive') {
+        recorder.onstop = null;
+        recorder.stop();
+      }
+      recorderRef.current = null;
+      micStreamRef.current?.getTracks().forEach(track => track.stop());
+      micStreamRef.current = null;
+      if (mountedRef.current) setState('idle');
+    };
+    window.addEventListener(SESSION_ENDED_EVENT, stopSessionWork);
     return () => {
+      window.removeEventListener(SESSION_ENDED_EVENT, stopSessionWork);
       mountedRef.current = false;
       abortRef.current?.abort();
       const recorder = recorderRef.current;

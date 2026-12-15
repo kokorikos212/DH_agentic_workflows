@@ -147,21 +147,29 @@ export function apiFetch(
     );
   }
   const timeoutController = new AbortController();
-  const timeout = setTimeout(
-    () => timeoutController.abort(new Error('request timed out')),
-    timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
+  // `timeoutMs: 0` (or negative) disables the overall timeout. Streaming
+  // callers use this because their own idle watchdog resets on heartbeats.
+  const timeout = timeoutMs !== undefined && timeoutMs <= 0
+    ? null
+    : setTimeout(
+        () => timeoutController.abort(new Error('request timed out')),
+        timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
+      );
+  const signal = combineSignals(
+    timeout === null
+      ? [callerSignal]
+      : [callerSignal, timeoutController.signal],
   );
-  const signal = combineSignals([callerSignal, timeoutController.signal]);
   return fetch(apiUrl(path), { ...rest, headers, signal })
     .then(response => {
-      clearTimeout(timeout);
+      if (timeout !== null) clearTimeout(timeout);
       if (response.status === 401 && !isPublicApiPath(path)) {
         endSession();
       }
       return response;
     })
     .catch(error => {
-      clearTimeout(timeout);
+      if (timeout !== null) clearTimeout(timeout);
       throw error;
     });
 }

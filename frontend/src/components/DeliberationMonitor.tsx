@@ -109,6 +109,7 @@ export default function DeliberationMonitor({
   const [diffusionSummary, setDiffusionSummary] =
     useState<NetworkDiffusionFinal['summary'] | null>(null);
   const [diffusionSpeaker, setDiffusionSpeaker] = useState<string | null>(null);
+  const [diffusionPhase, setDiffusionPhase] = useState<string | null>(null);
   const lastLaunchSeqRef = useRef(0);
   const [observerRoster, setObserverRoster] = useState<ObserverRoster>('scheme');
   const [onDisconnect, setOnDisconnect] = useState<OnDisconnect>('stop');
@@ -470,13 +471,18 @@ export default function DeliberationMonitor({
     setDiffusionSummary(null);
     setDiffusionExperiment('');
     setDiffusionSpeaker(null);
+    setDiffusionPhase(null);
     setPane('apopsis');
     setStatus('running');
     const controller = new AbortController();
     abortRef.current = controller;
     try {
       await api.startNetworkDiffusion(user, project, request, {
+        onStatus: event => {
+          setDiffusionPhase(event.phase);
+        },
         onStart: event => {
+          setDiffusionPhase(null);
           startRef.current = event;
           setStart(event);
           setDiffusionExperiment(event.experiment_id ?? event.run_id);
@@ -492,6 +498,7 @@ export default function DeliberationMonitor({
             + `${event.topology_label ?? topology}.`);
         },
         onTurnStart: event => {
+          setDiffusionPhase(null);
           setDiffusionSpeaker(event.label || event.speaker);
         },
         onTurn: record => {
@@ -506,6 +513,7 @@ export default function DeliberationMonitor({
           setApopsisLive(event);
         },
         onFinal: event => {
+          setDiffusionPhase(null);
           setFinal(event);
           setDiffusionAttitudeAudit(event.attitude_audit ?? null);
           setDiffusionSummary(event.summary ?? null);
@@ -522,6 +530,7 @@ export default function DeliberationMonitor({
       }, controller.signal);
     } catch (error) {
       if (abortRef.current === controller) abortRef.current = null;
+      setDiffusionPhase(null);
       if (controller.signal.aborted) {
         setStatus(previous => (
           previous === 'running' ? 'stopped' : previous));
@@ -947,7 +956,11 @@ export default function DeliberationMonitor({
                   <Loader2 className="h-3 w-3 animate-spin" />
                   {diffusionSpeaker
                     ? `${diffusionSpeaker} is speaking…`
-                    : 'agents are speaking'}
+                    : diffusionPhase
+                      ? (diffusionPhase === 'initializing_memory'
+                        ? 'initializing memory…'
+                        : `${diffusionPhase.replace(/_/g, ' ')}…`)
+                      : 'agents are speaking'}
                 </span>
               )}
             </div>

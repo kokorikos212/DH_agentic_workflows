@@ -356,3 +356,160 @@ def test_live_network_endpoint_refuses_a_missing_scheme(live_project_vault):
     assert "scheme note" in events[0]["error"]
     assert not (vault / "EXPERIMENTS" / "Networks"
                 / "api-live-no-scheme").exists()
+
+
+def test_live_network_health_and_heartbeat_while_embedding_loads(
+        live_project_vault, tmp_path, monkeypatch):
+    """A cold embedding load must not freeze health or NDJSON heartbeats."""
+    import socket
+    import threading
+    import time
+
+    import httpx
+    import uvicorn
+
+    from talos_src.core.experiment import network_live
+    from talos_src.core.rag import embeddings
+    from talos_src.core.rag.vector_store import reset_stores
+    from talos_src.routers import experiment as experiment_router
+
+    _, _vault = live_project_vault
+    monkeypatch.setenv("TALOS_RAG_ENABLED", "true")
+    monkeypatch.setenv("TALOS_RAG_RERANK_ENABLED", "false")
+    monkeypatch.setenv("TALOS_NDJSON_HEARTBEAT_SECONDS", "0.05")
+
+    corpus_dir = tmp_path / "corpus"
+    corpus_dir.mkdir()
+    for index in range(8):
+        agent_id = f"agent_{index:02d}"
+        (corpus_dir / f"{agent_id}.json").write_text(json.dumps([{
+            "chunk_id": f"{agent_id}-chunk-1",
+            "agent_id": agent_id,
+            "topic": "Budget",
+            "stance": "for",
+            "text": "A stored position used to exercise the cold-load path.",
+            "metadata": {"political_party": "test",
+                         "sitting_date": "2026-03-12"},
+        }]), encoding="utf-8")
+    monkeypatch.setattr(network_live, "_CORPUS_RAG_DIR", corpus_dir)
+
+    load_started = threading.Event()
+    release_load = threading.Event()
+    load_threads = []
+
+    def blocking_embedding_loader(name):
+        load_threads.append(threading.current_thread().name)
+        if not load_started.is_set():
+            load_started.set()
+            release_load.wait(timeout=20)
+        raise embeddings.EmbeddingUnavailable(
+            "simulated cold embedding load")
+
+    embeddings.reset_embedding_models()
+    monkeypatch.setattr(
+        embeddings, "_load_embedding_model", blocking_embedding_loader)
+
+    prepare_threads = []
+    real_prepare = experiment_router.prepare_topology_experiment
+
+    def recording_prepare(*args, **kwargs):
+        prepare_threads.append(threading.current_thread().name)
+        return real_prepare(*args, **kwargs)
+
+    monkeypatch.setattr(
+        experiment_router, "prepare_topology_experiment",
+        recording_prepare)
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    config = uvicorn.Config(
+        fastapi_app, host="127.0.0.1", port=port,
+        log_level="warning", access_log=False, lifespan="off")
+    server = uvicorn.Server(config)
+    server_thread = threading.Thread(target=server.run, daemon=True)
+    server_thread.start()
+    base = f"http://127.0.0.1:{port}"
+
+    events = []
+    stream_errors = []
+
+    def consume():
+        try:
+            with httpx.Client(timeout=30.0) as client:
+                with client.stream(
+                    "POST",
+                    base + "/api/discourse/experiments/network/run",
+                    json={
+                        "user_id": "alice", "project_id": "thesis",
+                        "topology": "line", "num_agents": 6, "seed": 42,
+                        "rounds": 1, "send_prob": 1.0, "spy_degree": 1,
+                        "seed_passage": "We must fund the retrofits.",
+                        "canary_phrase": "the canary",
+                        "experiment_id": "api-live-event-loop",
+                        "scheme": "EXPERIMENTS/Schemas/duet_scheme.md",
+                        "max_chars": 400, "max_output_tokens": 220,
+                        "temperature": 0.0,
+                    },
+                ) as response:
+                    assert response.status_code == 200, response.text
+                    assert response.headers["content-type"].startswith(
+                        "application/x-ndjson")
+                    for line in response.iter_lines():
+                        if line.strip():
+                            events.append(json.loads(line))
+        except Exception as exc:  # noqa: BLE001
+            stream_errors.append(exc)
+
+    try:
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            try:
+                if httpx.get(
+                        base + "/api/health",
+                        timeout=0.5).status_code == 200:
+                    break
+            except Exception:
+                time.sleep(0.05)
+        else:
+            raise AssertionError("live test server did not start")
+
+        consumer = threading.Thread(target=consume, daemon=True)
+        consumer.start()
+        assert load_started.wait(timeout=20), "embedding loader never ran"
+
+        # Prelude (library scan / Qdrant readiness) and the embedding load
+        # itself both ran off the server's event-loop thread.
+        assert prepare_threads
+        assert prepare_threads[0] != server_thread.name
+        assert load_threads
+        assert load_threads[0].startswith("network-live-")
+
+        # Health remains responsive while the embedding load is blocked.
+        before = time.perf_counter()
+        health = httpx.get(base + "/api/health", timeout=2.0)
+        health_ms = (time.perf_counter() - before) * 1000.0
+        assert health.status_code == 200
+        assert health.json()["ok"] is True
+        assert health_ms < 100.0, f"/api/health took {health_ms:.1f} ms"
+
+        # The NDJSON stream emits heartbeats while the worker is occupied.
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline:
+            if any(event.get("type") == "heartbeat" for event in events):
+                break
+            time.sleep(0.02)
+        assert any(event.get("type") == "heartbeat" for event in events)
+
+        release_load.set()
+        consumer.join(timeout=30)
+        assert not consumer.is_alive()
+        assert not stream_errors, stream_errors
+        assert events[-1]["type"] == "final"
+        assert events[-1]["ok"] is True, events[-1]
+    finally:
+        release_load.set()
+        server.should_exit = True
+        server_thread.join(timeout=10)
+        reset_stores()
+        embeddings.reset_embedding_models()

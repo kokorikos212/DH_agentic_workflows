@@ -15,7 +15,7 @@ import threading
 import uuid
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any, AsyncIterator, Dict, Iterator, Optional, Tuple
+from typing import Any, AsyncIterator, Callable, Dict, Iterator, Optional, Tuple
 
 import frontmatter
 from fastapi import APIRouter, Depends, Request
@@ -138,6 +138,45 @@ def _vault_json(vault: Path, relative: str) -> Optional[Any]:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+
+
+def _run_in_daemon_thread(
+        fn: Callable[[], Any], *, name: str) -> "asyncio.Future[Any]":
+    """Run blocking *fn* in a daemon thread and return an awaitable Future.
+
+    ``asyncio.to_thread`` uses the loop's default ThreadPoolExecutor, whose
+    non-daemon workers keep the interpreter alive after uvicorn has closed
+    the socket when a model load or Qdrant scan is still running.  A one-shot
+    daemon thread cannot block shutdown; if the event loop is gone the result
+    is simply dropped.
+    """
+    loop = asyncio.get_running_loop()
+    future: "asyncio.Future[Any]" = loop.create_future()
+
+    def runner() -> None:
+        try:
+            result = fn()
+        except BaseException as exc:  # noqa: BLE001 — forwarded to the route
+            def fail() -> None:
+                if not future.done():
+                    future.set_exception(exc)
+
+            try:
+                loop.call_soon_threadsafe(fail)
+            except RuntimeError:
+                pass
+        else:
+            def succeed() -> None:
+                if not future.done():
+                    future.set_result(result)
+
+            try:
+                loop.call_soon_threadsafe(succeed)
+            except RuntimeError:
+                pass
+
+    threading.Thread(target=runner, name=name, daemon=True).start()
+    return future
 
 
 def _rejection(error: str) -> StreamingResponse:
@@ -399,8 +438,10 @@ async def api_create_network_experiment(
             )
 
         # ``memory_ready_agent_ids`` scans the library and may open embedded
-        # Qdrant stores; keep that filesystem/database work off the event loop.
-        experiment = await asyncio.to_thread(_build)
+        # Qdrant stores; keep that work off the event loop in a daemon
+        # thread so it can never block uvicorn's shutdown.
+        experiment = await _run_in_daemon_thread(
+            _build, name="network-create")
     except (NetworkExperimentError, FileExistsError, OSError,
             ValueError) as exc:
         return _error_response(str(exc))
@@ -631,8 +672,11 @@ async def api_run_live_network(
 
     Unlike the synchronous ``/network`` builder, every sending agent makes a
     provider call. The stream has the same envelope vocabulary as the
-    multi-agent deliberation panel (``start``, ``turn_start``, ``turn``,
-    ``apopsis``, ``final``), so the panel can render both kinds of run.
+    multi-agent deliberation panel (``status``, ``start``, ``turn_start``,
+    ``turn``, ``apopsis``, ``final``), so the panel can render both kinds of
+    run. Preparation runs in the daemon worker thread after an immediate
+    ``status`` envelope: a cold embedding load or a large archive ingest can
+    take minutes without freezing the stream or the event loop.
     """
     try:
         payload = await request.json()
@@ -645,47 +689,7 @@ async def api_run_live_network(
     if fields is None:
         return _rejection(error or "invalid request")
 
-    def _prepare_live() -> Tuple[Any, Any, str]:
-        from src.config import config as dh_config
-        from ..core.agent.identity import agent_library_dir
-
-        prepared = prepare_topology_experiment(
-            vault=fields["vault"],
-            topology=fields["topology"],
-            num_agents=fields["num_agents"],
-            seed=fields["seed"],
-            rounds=fields["rounds"],
-            send_prob=fields["send_prob"],
-            spy_degree=fields["spy_degree"],
-            seed_passage=fields["seed_passage"],
-            canary_phrase=fields["canary_phrase"],
-            experiment_id=fields["experiment_id"],
-            params=fields["params"],
-            library_dir=agent_library_dir(fields["user_id"]),
-            project_root=Path(dh_config.project_root),
-            live_passages=True,
-            eligible_agent_ids=memory_ready_agent_ids(fields["user_id"]),
-            antipodal_seeding=fields["antipodal_seeding"],
-            source_seed_ids=fields["source_seed_ids"],
-            target_seed_ids=fields["target_seed_ids"],
-            target_seed_passage=fields["target_seed_passage"],
-        )
-        resolved_scheme, resolved_path = ensure_network_scheme(
-            fields["vault"], fields["scheme"])
-        return prepared, resolved_scheme, resolved_path
-
-    try:
-        # Topology prep scans the library and may open embedded Qdrant stores
-        # (memory_ready_agent_ids). Run it in the threadpool so the event loop
-        # keeps serving heartbeats and other HTTP requests. The heavy load of
-        # bge-m3 and the store queries happen in the dedicated network worker
-        # thread started below, never on the event loop.
-        prepared, scheme, scheme_path = await asyncio.to_thread(_prepare_live)
-    except (NetworkExperimentError, FileExistsError, OSError,
-            ValueError) as exc:
-        return _rejection(str(exc))
-
-    run_id = prepared.experiment_id
+    run_id = fields["experiment_id"]
     control = ExperimentControl()
     if not ACTIVE.register(run_id, control, owner=session_user):
         return _rejection("too many live experiments")
@@ -693,54 +697,20 @@ async def api_run_live_network(
     events: "queue.Queue[Any]" = queue.Queue()
     detached = threading.Event()
 
-    # The diffusion transcript mirrors the standard deliberation log: one
-    # JSON + Obsidian Markdown pair under Verse/conversations_log, flushed
-    # after every completed turn.
-    conversation = None
-    try:
-        from ..core.telemetry.conversation_store import ConversationLog
+    # Announce memory initialization immediately when retrieval is active.
+    # The stream is returned before any library scan, Qdrant open, or
+    # embedding-model load, so the UI renders a live status instead of an
+    # apparently frozen request.
+    memory_status_sent = False
+    if fields["memory_enabled"]:
+        try:
+            from ..core.rag.settings import RagSettings
 
-        conversation = ConversationLog(
-            user_id=fields["user_id"], project_id=fields["project_id"],
-            conversation_id=run_id, kind="network_diffusion",
-            title=f"{fields['topology']} diffusion · {run_id}",
-            cognitive_mode="SYSTEM_2",
-            deep_thought_enabled=bool(fields.get("deep_thought", True)),
-            metadata={"topology": fields["topology"],
-                      "scheme": fields["scheme"],
-                      "experiment_config": ExperimentConfig.for_run(
-                          deep_thought=fields.get("deep_thought"),
-                          reasoning_depth=fields.get("reasoning_depth"),
-                          thinking_tier=fields.get("thinking_tier"),
-                          allow_system1_fatigue=fields.get(
-                              "allow_system1_fatigue", False),
-                          measure_attitudes=fields.get(
-                              "measure_attitudes", False),
-                          attitude_axes=fields.get(
-                              "attitude_axes")).to_dict()},
-        )
-    except Exception:  # noqa: BLE001 — transcript logging is not the run
-        conversation = None
-
-    def push(event: Dict[str, Any]) -> None:
-        if conversation is not None and event.get("type") == "turn":
-            turn = event.get("turn") or {}
-            rag = event.get("rag") or {}
-            try:
-                conversation.add_turn(
-                    role="assistant",
-                    text=str(turn.get("reply") or ""),
-                    agent_id=str(turn.get("agent_id") or ""),
-                    label=str(turn.get("label") or ""),
-                    deep_thought=event.get("deep_thought"),
-                    rag={"reason": rag.get("reason", ""),
-                         "query": rag.get("query", ""),
-                         "effective_query": rag.get("effective_query", ""),
-                         "chunk_ids": list(rag.get("chunk_ids") or [])})
-            except Exception:  # noqa: BLE001 — never stop the stream
-                pass
-        if not detached.is_set():
-            events.put(event)
+            if RagSettings.from_env().enabled:
+                events.put({"type": "status", "phase": "initializing_memory"})
+                memory_status_sent = True
+        except Exception:  # noqa: BLE001 — status is advisory
+            pass
 
     def worker() -> None:
         final: Dict[str, Any] = {
@@ -752,7 +722,121 @@ async def api_run_live_network(
             "error": "the live diffusion worker ended unexpectedly",
             "warnings": [],
         }
+        conversation = None
+
+        def push(event: Dict[str, Any]) -> None:
+            if conversation is not None and event.get("type") == "turn":
+                turn = event.get("turn") or {}
+                rag = event.get("rag") or {}
+                try:
+                    conversation.add_turn(
+                        role="assistant",
+                        text=str(turn.get("reply") or ""),
+                        agent_id=str(turn.get("agent_id") or ""),
+                        label=str(turn.get("label") or ""),
+                        deep_thought=event.get("deep_thought"),
+                        rag={"reason": rag.get("reason", ""),
+                             "query": rag.get("query", ""),
+                             "effective_query": rag.get(
+                                 "effective_query", ""),
+                             "chunk_ids": list(
+                                 rag.get("chunk_ids") or [])})
+                except Exception:  # noqa: BLE001 — never stop the stream
+                    pass
+            if not detached.is_set():
+                events.put(event)
+
         try:
+            if control.cancel_event.is_set():
+                final = {
+                    "type": "final", "ok": True, "status": "stopped",
+                    "run_id": run_id, "turns_completed": 0,
+                    "warnings": ["stopped before preparing the run"],
+                }
+                return
+
+            def _prepare_live() -> Tuple[Any, Any, str]:
+                from src.config import config as dh_config
+                from ..core.agent.identity import agent_library_dir
+
+                prepared = prepare_topology_experiment(
+                    vault=fields["vault"],
+                    topology=fields["topology"],
+                    num_agents=fields["num_agents"],
+                    seed=fields["seed"],
+                    rounds=fields["rounds"],
+                    send_prob=fields["send_prob"],
+                    spy_degree=fields["spy_degree"],
+                    seed_passage=fields["seed_passage"],
+                    canary_phrase=fields["canary_phrase"],
+                    experiment_id=fields["experiment_id"],
+                    params=fields["params"],
+                    library_dir=agent_library_dir(fields["user_id"]),
+                    project_root=Path(dh_config.project_root),
+                    live_passages=True,
+                    eligible_agent_ids=memory_ready_agent_ids(
+                        fields["user_id"]),
+                    antipodal_seeding=fields["antipodal_seeding"],
+                    source_seed_ids=fields["source_seed_ids"],
+                    target_seed_ids=fields["target_seed_ids"],
+                    target_seed_passage=fields["target_seed_passage"],
+                )
+                resolved_scheme, resolved_path = ensure_network_scheme(
+                    fields["vault"], fields["scheme"])
+                return prepared, resolved_scheme, resolved_path
+
+            try:
+                prepared, scheme, scheme_path = _prepare_live()
+            except (NetworkExperimentError, FileExistsError, OSError,
+                    ValueError) as exc:
+                final = {
+                    "type": "final", "ok": False, "status": "failed",
+                    "run_id": run_id, "turns_completed": 0,
+                    "error": str(exc), "warnings": [],
+                }
+                return
+            if control.cancel_event.is_set():
+                final = {
+                    "type": "final", "ok": True, "status": "stopped",
+                    "run_id": run_id, "turns_completed": 0,
+                    "warnings": ["stopped before the first turn"],
+                }
+                return
+
+            # The diffusion transcript mirrors the standard deliberation log:
+            # one JSON + Obsidian Markdown pair under Verse/conversations_log,
+            # flushed after every completed turn.
+            try:
+                from ..core.telemetry.conversation_store import ConversationLog
+
+                conversation = ConversationLog(
+                    user_id=fields["user_id"],
+                    project_id=fields["project_id"],
+                    conversation_id=run_id, kind="network_diffusion",
+                    title=f"{fields['topology']} diffusion · {run_id}",
+                    cognitive_mode="SYSTEM_2",
+                    deep_thought_enabled=bool(
+                        fields.get("deep_thought", True)),
+                    metadata={"topology": fields["topology"],
+                              "scheme": fields["scheme"],
+                              "experiment_config":
+                                  ExperimentConfig.for_run(
+                                      deep_thought=fields.get(
+                                          "deep_thought"),
+                                      reasoning_depth=fields.get(
+                                          "reasoning_depth"),
+                                      thinking_tier=fields.get(
+                                          "thinking_tier"),
+                                      allow_system1_fatigue=fields.get(
+                                          "allow_system1_fatigue", False),
+                                      measure_attitudes=fields.get(
+                                          "measure_attitudes", False),
+                                      attitude_axes=fields.get(
+                                          "attitude_axes")).to_dict()},
+                )
+            except Exception:  # noqa: BLE001 — transcript logging is not the run
+                conversation = None
+
             final = run_live_network(
                 prepared=prepared,
                 user_id=fields["user_id"],
@@ -765,6 +849,7 @@ async def api_run_live_network(
                 temperature=fields["temperature"],
                 push=push,
                 cancel_event=control.cancel_event,
+                announce_status=not memory_status_sent,
                 experiment_config=ExperimentConfig.for_run(
                     deep_thought=fields.get("deep_thought"),
                     reasoning_depth=fields.get("reasoning_depth"),

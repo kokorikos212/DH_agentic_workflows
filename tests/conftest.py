@@ -48,7 +48,7 @@ os.environ["TALOS_PROMPT_LANGUAGE"] = "auto"
 os.environ["TALOS_STANZA_ENABLED"] = "0"
 # Background embedding prewarm is on by default in production; keep the
 # offline suite from starting a model load when a test enters app startup.
-os.environ.setdefault("TALOS_PREWARM_EMBEDDINGS", "0")
+os.environ["TALOS_PREWARM_EMBEDDINGS"] = "0"
 for _p in (_DH_SRC, _YT_SRC):
     _s = str(_p)
     if _s not in sys.path:

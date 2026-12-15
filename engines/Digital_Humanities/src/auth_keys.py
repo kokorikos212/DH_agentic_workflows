@@ -235,6 +235,14 @@ def _b64url_decode(value: str) -> bytes:
     return base64.urlsafe_b64decode(value + padding)
 
 
+def _b64url_decode_canonical(value: str) -> bytes:
+    """Decode and refuse non-canonical trailing padding bits."""
+    decoded = _b64url_decode(value)
+    if _b64url_encode(decoded) != value:
+        raise ValueError("non-canonical base64url")
+    return decoded
+
+
 def create_session_token(username: str, *, ttl_seconds: Optional[int] = None,
                          secret: Optional[str] = None) -> str:
     """Return a signed ``base64url(payload).base64url(HMAC-SHA256)`` token."""
@@ -281,13 +289,14 @@ def verify_session_token(token: str, *, secret: Optional[str] = None
         expected = hmac.new(_session_secret(secret),
                             body_b64.encode("ascii"),
                             hashlib.sha256).digest()
-        supplied = _b64url_decode(sig_b64)
+        supplied = _b64url_decode_canonical(sig_b64)
     except Exception:  # noqa: BLE001 — malformed base64/secret is invalid
         return None
     if not hmac.compare_digest(expected, supplied):
         return None
     try:
-        claims = json.loads(_b64url_decode(body_b64).decode("utf-8"))
+        claims = json.loads(
+            _b64url_decode_canonical(body_b64).decode("utf-8"))
     except Exception:  # noqa: BLE001
         return None
     if not isinstance(claims, dict):

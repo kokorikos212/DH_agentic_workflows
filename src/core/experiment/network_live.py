@@ -138,6 +138,13 @@ _CORPUS_RAG_DIR = (
     Path(__file__).resolve().parents[3]
     / "data" / "parliament_corpus" / "personas" / "rag" / "personas")
 
+#: Embedded Qdrant stores have a process-wide registry with its own lock, but
+#: opening many stores or triggering an on-demand archive ingest concurrently
+#: from several live runs still thrashes CPU/memory. Serialize every
+#: participant store open/ingest path through this re-entrant lock; the
+#: registry cache still makes later runs cheap.
+_STORE_INIT_LOCK = threading.RLock()
+
 
 def memory_ready_agent_ids(user_id: str) -> set[str]:
     """Agent ids whose archive has records, without opening every store.
@@ -153,14 +160,16 @@ def memory_ready_agent_ids(user_id: str) -> set[str]:
     if not root.is_dir():
         return set()
     ready: set[str] = set()
-    for entry in root.iterdir():
-        if not entry.is_dir():
-            continue
-        try:
-            if agent_has_memory(user_id, entry.name):
-                ready.add(entry.name)
-        except Exception:  # noqa: BLE001 — an unreadable archive is not ready
-            continue
+    entries = sorted(root.iterdir(), key=lambda item: item.name)
+    with _STORE_INIT_LOCK:
+        for entry in entries:
+            if not entry.is_dir():
+                continue
+            try:
+                if agent_has_memory(user_id, entry.name):
+                    ready.add(entry.name)
+            except Exception:  # noqa: BLE001 — unreadable archive not ready
+                continue
     return ready
 
 
@@ -667,38 +676,43 @@ class LivePassageFactory:
         later run is a no-op. No other persona's records enter this store.
         """
         path = agent_store_path(self.user_id, agent.agent_id)
-        try:
-            if path.exists() and get_store(path).has_memory(agent.agent_id):
-                return ""
-        except Exception:  # noqa: BLE001 — fall through to the corpus
-            pass
-        corpus = self.corpus_rag_dir / f"{agent.agent_id}.json"
-        if not corpus.is_file():
-            return (f"rag_empty: {agent.agent_id} has 0 chunks "
-                    f"(no store at {path}; no corpus payload at {corpus})")
-        try:
-            result = ingest_file(
-                user_id=self.user_id,
-                path=corpus,
-                source="parliament-plenary",
-                mode="merge",
-                settings=self.settings,
-            )
-        except (IngestError, OSError, ValueError) as exc:
-            return (f"rag_ingest_failed: {agent.agent_id}: "
-                    f"{type(exc).__name__}: {exc}")
-        except Exception as exc:  # noqa: BLE001 — a memory seed is not fatal
-            return (f"rag_ingest_failed: {agent.agent_id}: "
-                    f"{type(exc).__name__}: {exc}")
-        try:
-            count = (get_store(path).count(agent.agent_id)
-                     if path.exists() else 0)
-        except Exception:  # noqa: BLE001 — report the write, not a read fault
-            count = 0
-        if count:
-            return (f"rag_ingested: {agent.agent_id}: {count} chunks "
-                    f"from {corpus.name}")
-        return f"rag_empty: {agent.agent_id} still has 0 chunks at {path}"
+        # Serialize store opening/ingest across concurrent runs. RLock lets
+        # the nested ``get_store`` registry lock and re-entrant readiness
+        # scan share the same caller without deadlocking.
+        with _STORE_INIT_LOCK:
+            try:
+                if path.exists() and get_store(path).has_memory(
+                        agent.agent_id):
+                    return ""
+            except Exception:  # noqa: BLE001 — fall through to the corpus
+                pass
+            corpus = self.corpus_rag_dir / f"{agent.agent_id}.json"
+            if not corpus.is_file():
+                return (f"rag_empty: {agent.agent_id} has 0 chunks "
+                        f"(no store at {path}; no corpus payload at {corpus})")
+            try:
+                ingest_file(
+                    user_id=self.user_id,
+                    path=corpus,
+                    source="parliament-plenary",
+                    mode="merge",
+                    settings=self.settings,
+                )
+            except (IngestError, OSError, ValueError) as exc:
+                return (f"rag_ingest_failed: {agent.agent_id}: "
+                        f"{type(exc).__name__}: {exc}")
+            except Exception as exc:  # noqa: BLE001 — memory seed is not fatal
+                return (f"rag_ingest_failed: {agent.agent_id}: "
+                        f"{type(exc).__name__}: {exc}")
+            try:
+                count = (get_store(path).count(agent.agent_id)
+                         if path.exists() else 0)
+            except Exception:  # noqa: BLE001 — report the write, not read
+                count = 0
+            if count:
+                return (f"rag_ingested: {agent.agent_id}: {count} chunks "
+                        f"from {corpus.name}")
+            return f"rag_empty: {agent.agent_id} still has 0 chunks at {path}"
 
     def preflight_memory(self, agents: Sequence[AgentRef]) -> List[str]:
         """Ensure every sampled persona's archive and return clear warnings."""
@@ -1199,6 +1213,7 @@ def run_live_network(
     consult_fn: Optional[Any] = None,
     corpus_rag_dir: Optional[Path] = None,
     experiment_config: Optional[ExperimentConfig] = None,
+    announce_status: bool = True,
 ) -> Dict[str, Any]:
     """Run one live diffusion, pushing NDJSON envelopes as passages commit.
 
@@ -1229,6 +1244,11 @@ def run_live_network(
     run_id = prepared.experiment_id
     started = time.monotonic()
     turn_count = 0
+    # Give the UI a visible phase before the first cold embedding/Qdrant
+    # operation. The HTTP route usually emits this before returning the
+    # stream and passes ``announce_status=False`` to avoid a duplicate.
+    if announce_status and memory_enabled and factory.settings.enabled:
+        push({"type": "status", "phase": "initializing_memory"})
     # The task's preflight: make an empty archive visible before any turn,
     # rather than discovering it as an unexpected reason="no-memory" later.
     rag_warnings = factory.preflight_memory(prepared.agents)

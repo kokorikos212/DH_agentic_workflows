@@ -18,6 +18,48 @@ import threading
 import time
 from pathlib import Path
 
+# ── 0a. CPU thread budget (before torch / sentence-transformers import) ─────
+# Native BLAS/OMP pools read these variables when torch is imported.  A
+# developer .env override wins; otherwise keep the embedding and reranker
+# pools at four threads so they cannot saturate the workstation.
+_THREAD_ENV_KEYS = frozenset({
+    "OMP_NUM_THREADS", "MKL_NUM_THREADS",
+    "TORCH_NUM_THREADS", "TALOS_TORCH_THREADS",
+})
+
+
+def _bootstrap_cpu_thread_env() -> None:
+    roots: list[Path] = []
+    configured = os.environ.get("TALOS_PROJECT_ROOT", "").strip()
+    if configured:
+        roots.append(Path(configured).expanduser())
+    roots.append(Path(__file__).resolve().parent)
+    seen: set[Path] = set()
+    for root in roots:
+        if root in seen:
+            continue
+        seen.add(root)
+        try:
+            lines = (root / ".env").read_text(
+                encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for raw in lines:
+            text = raw.strip()
+            if not text or text.startswith("#") or "=" not in text:
+                continue
+            key, _, value = text.partition("=")
+            key = key.strip()
+            if key in _THREAD_ENV_KEYS:
+                os.environ.setdefault(key, value.strip().strip("'\""))
+    for key in ("OMP_NUM_THREADS", "MKL_NUM_THREADS",
+                "TORCH_NUM_THREADS"):
+        os.environ.setdefault(key, "4")
+    os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+
+
+_bootstrap_cpu_thread_env()
+
 import uvicorn
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
@@ -309,6 +351,9 @@ def _telemetry_shutdown() -> None:
 # Set TALOS_PREWARM_EMBEDDINGS=false to defer loading until the first query.
 _PREWARM_LOCK = threading.Lock()
 _PREWARM_THREAD: "threading.Thread | None" = None
+#: Set on shutdown so the prewarm thread can exit at its next boundary; the
+#: thread itself is a daemon, so a native model load cannot block process exit.
+_PREWARM_STOP = threading.Event()
 
 
 def _prewarm_embeddings_enabled() -> bool:
@@ -326,10 +371,23 @@ def _prewarm_embeddings_enabled() -> bool:
     return True
 
 
+def _prewarm_should_stop() -> bool:
+    """True only for the background startup thread after shutdown signalled.
+
+    A direct synchronous call (tests, scripts) is not the daemon warmup and
+    must not be suppressed by a stop flag left over from an earlier app
+    shutdown in the same process.
+    """
+    return (_PREWARM_STOP.is_set()
+            and threading.current_thread() is _PREWARM_THREAD)
+
+
 def _prewarm_embeddings() -> None:
     """Load the configured embedding checkpoint in the background."""
     started = time.monotonic()
     try:
+        if _prewarm_should_stop():
+            return
         from talos_src.core.rag.embeddings import get_embedding_model
         from talos_src.core.rag.settings import RagSettings
 
@@ -338,6 +396,8 @@ def _prewarm_embeddings() -> None:
             logger.info("[prewarm] RAG disabled; skipping embedding warmup")
             return
         model = get_embedding_model(settings.embedding_model)
+        if _prewarm_should_stop():
+            return
         try:
             # Force tokenizer + weights + the first encode into the warm path.
             model.get_text_embedding("warmup")
@@ -361,6 +421,7 @@ def _prewarm_embeddings_startup() -> None:
     with _PREWARM_LOCK:
         if _PREWARM_THREAD is not None and _PREWARM_THREAD.is_alive():
             return
+        _PREWARM_STOP.clear()
         thread = threading.Thread(
             target=_prewarm_embeddings,
             name="talos-embedding-prewarm",
@@ -371,8 +432,14 @@ def _prewarm_embeddings_startup() -> None:
     logger.info("[prewarm] started background embedding warmup")
 
 
+def _prewarm_embeddings_shutdown() -> None:
+    """Signal the daemon warmup to stop without waiting on a model load."""
+    _PREWARM_STOP.set()
+
+
 app.add_event_handler("startup", _telemetry_startup)
 app.add_event_handler("startup", _prewarm_embeddings_startup)
+app.add_event_handler("shutdown", _prewarm_embeddings_shutdown)
 app.add_event_handler("shutdown", _telemetry_shutdown)
 
 # One-time user-data migrations (idempotent). Per-user folder skeletons are

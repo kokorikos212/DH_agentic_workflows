@@ -1640,8 +1640,15 @@ export interface NetworkDiffusionFinal extends DeliberationFinal {
   outcome_metrics?: ExperimentOutcomeMetrics;
 }
 
+/** Advisory progress envelope emitted before heavy initialization work. */
+export interface NetworkDiffusionStatusEvent {
+  type: 'status';
+  phase: string;
+}
+
 /** Callbacks for the live diffusion stream; event shapes are the panel's. */
 export interface NetworkDiffusionHandlers {
+  onStatus?: (event: NetworkDiffusionStatusEvent) => void;
   onStart?: (start: NetworkDiffusionStart) => void;
   onTurnStart?: (event: DeliberationTurnStart) => void;
   onTurn?: (record: DeliberationTurnRecord) => void;
@@ -2264,6 +2271,7 @@ async function streamAgent(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
       signal: watchdog.signal,
+      timeoutMs: 0,
     });
   } catch (err) {
     watchdog.dispose();
@@ -2339,6 +2347,7 @@ async function streamCanvasChat(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
       signal: watchdog.signal,
+      timeoutMs: 0,
     });
   } catch (err) {
     watchdog.dispose();
@@ -2958,6 +2967,7 @@ async function streamDeliberation(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
       signal: watchdog.signal,
+      timeoutMs: 0,
     });
   } catch (err) {
     watchdog.dispose();
@@ -3044,6 +3054,7 @@ async function streamNetworkDiffusion(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
       signal: watchdog.signal,
+      timeoutMs: 0,
     });
   } catch (err) {
     watchdog.dispose();
@@ -3068,6 +3079,7 @@ async function streamNetworkDiffusion(
     if (!text) return;
     if (/^\{[^}]*"type"\s*:\s*"heartbeat"/.test(text)) return;
     const envelope = JSON.parse(text) as
+      | NetworkDiffusionStatusEvent
       | NetworkDiffusionStart
       | DeliberationTurnStart
       | (DeliberationTurnRecord & { type: 'turn'; run_id: string })
@@ -3079,7 +3091,9 @@ async function streamNetworkDiffusion(
           outcome_metrics: ExperimentOutcomeMetrics;
         }
       | NetworkDiffusionFinal;
-    if (envelope.type === 'start') {
+    if (envelope.type === 'status') {
+      handlers.onStatus?.(envelope);
+    } else if (envelope.type === 'start') {
       handlers.onStart?.(envelope);
     } else if (envelope.type === 'turn_start') {
       handlers.onTurnStart?.(envelope);
@@ -3139,6 +3153,7 @@ async function streamExperiment(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
       signal: watchdog.signal,
+      timeoutMs: 0,
     });
   } catch (err) {
     watchdog.dispose();

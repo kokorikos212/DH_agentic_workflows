@@ -24,14 +24,22 @@ def list_project_directory(
 
     Columns: ``Name``, ``Type``, ``Size``, ``Relative Path``.
     """
+    empty = pd.DataFrame(columns=["Name", "Type", "Size", "Relative Path"])
     if not user_id or not project_id:
-        return pd.DataFrame(columns=["Name", "Type", "Size", "Relative Path"])
+        return empty
 
+    # [VENDORED PATCH] resolve_project_dir no longer creates the sandbox, and
+    # a missing directory must list as empty rather than falling back to the
+    # project root (which hid a missing documents/ folder behind root files).
     project_root = resolve_project_dir(user_id, project_id).resolve()
-    target_dir = (project_root / rel_path).resolve()
+    if not project_root.is_dir():
+        return empty
+    target_dir = (project_root / rel_path).resolve() if rel_path else project_root
 
-    if not str(target_dir).startswith(str(project_root)) or not target_dir.exists():
+    if not target_dir.is_relative_to(project_root):
         target_dir = project_root
+    if not target_dir.is_dir():
+        return empty
 
     items = []
     for entry in sorted(target_dir.iterdir(), key=lambda e: (not e.is_dir(), e.name.lower())):
@@ -105,7 +113,8 @@ def prepare_download(user_id: str, project_id: str, rel_path: str) -> str:
     import tempfile
 
     tmp_dir = project_root / ".tmp"
-    tmp_dir.mkdir(exist_ok=True)
+    # [VENDORED PATCH] pure resolve_project_dir: create the sandbox on demand.
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     zip_path = tmp_dir / f"{target.name}.zip"
 
     try:

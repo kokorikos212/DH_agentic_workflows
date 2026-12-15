@@ -16,15 +16,10 @@ from src.config import config
 
 USERS_DIR = config.project_root / "data" / "users"
 
-# Canonical per-user folder structure scaffolded at registration
-USER_SKELETON_DIRS = ("documents", "graphs", "input", "notes")
-
-
-def ensure_user_skeleton(user_dir: Path) -> None:
-    """Create the canonical per-user folder structure (idempotent)."""
-    for name in USER_SKELETON_DIRS:
-        (user_dir / name).mkdir(parents=True, exist_ok=True)
-
+# [VENDORED PATCH] The per-user folder skeleton (documents/graphs/input/notes)
+# was removed on purpose. Users start with an empty account folder and create
+# only the files and folders they need (the Studio's file explorer does so on
+# demand); writes ensure their own parent directories exist.
 
 
 def _hash_password(password: str) -> str:
@@ -41,7 +36,6 @@ def register_user(username: str, password: str) -> Tuple[bool, str]:
         return False, "Username already exists."
 
     user_dir.mkdir(parents=True, exist_ok=True)
-    ensure_user_skeleton(user_dir)
     creds_file = user_dir / ".credentials.json"
     creds_file.write_text(
         json.dumps({"username": username, "password": _hash_password(password)}),
@@ -81,8 +75,7 @@ def create_project(username: str, project_name: str) -> Tuple[bool, str]:
     if proj_dir.exists():
         return False, f"Project '{safe}' already exists."
 
+    # [VENDORED PATCH] A project is just its folder; no identical skeleton
+    # subdirectories (documents/notes/graphs) are pre-created.
     proj_dir.mkdir(parents=True, exist_ok=True)
-    (proj_dir / "documents").mkdir(exist_ok=True)
-    (proj_dir / "notes").mkdir(exist_ok=True)
-    (proj_dir / "graphs").mkdir(exist_ok=True)
     return True, safe

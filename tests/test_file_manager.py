@@ -12,17 +12,25 @@ from src.tools.file_manager import list_project_directory, delete_project_item
 class TestFileManager:
     """Verify file manager listing and deletion."""
 
-    def test_list_empty_project_has_documents_folder(self):
-        """A new project shows documents/ in the listing."""
+    def test_list_new_project_is_empty_and_creates_nothing(self):
+        """A new project has no scaffolded skeleton; listing stays pure."""
         proj = resolve_project_dir("fm_user", "fm_proj")
+        df = list_project_directory("fm_user", "fm_proj", "")
+        assert df.empty
+        assert not proj.exists()
+
+    def test_listing_shows_only_the_folders_the_user_created(self):
+        proj = resolve_project_dir("fm_user", "fm_proj")
+        (proj / "documents").mkdir(parents=True)
         (proj / "documents" / "sample.txt").write_text("hello")
         df = list_project_directory("fm_user", "fm_proj", "")
-        assert "documents" in df["Name"].values
+        assert list(df["Name"].values) == ["documents"]
         shutil.rmtree(config.project_root / "data" / "users" / "fm_user", ignore_errors=True)
 
     def test_delete_file(self):
         """Deleting a file returns success and removes it."""
         proj = resolve_project_dir("fm_user", "fm_proj")
+        proj.mkdir(parents=True)
         (proj / "test_delete.txt").write_text("bye")
         result = delete_project_item("fm_user", "fm_proj", "test_delete.txt")
         assert "Deleted" in result
@@ -34,7 +42,7 @@ class TestFileManager:
         import zipfile
         proj = resolve_project_dir("fm_user", "fm_proj")
         sub = proj / "test_zip"
-        sub.mkdir(exist_ok=True)
+        sub.mkdir(parents=True)
         (sub / "a.txt").write_text("hello")
         (sub / "b.md").write_text("world")
 
@@ -53,6 +61,7 @@ class TestFileManager:
     def test_download_single_file(self):
         """Downloading a single file returns its path directly."""
         proj = resolve_project_dir("fm_user", "fm_proj")
+        proj.mkdir(parents=True)
         (proj / "single.txt").write_text("data")
 
         from src.tools.file_manager import prepare_download

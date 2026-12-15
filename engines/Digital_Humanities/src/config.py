@@ -456,12 +456,13 @@ class Config:
 
 
 def resolve_project_dir(user_id: str, project_id: str) -> Path:
-    """Return the absolute path to a user project root, creating dirs if missing."""
-    base = config.project_root / "data" / "users" / user_id / "projects" / project_id
-    (base / "documents").mkdir(parents=True, exist_ok=True)
-    (base / "notes").mkdir(parents=True, exist_ok=True)
-    (base / "graphs").mkdir(parents=True, exist_ok=True)
-    return base
+    """Return the absolute path to a user project root.
+
+    [VENDORED PATCH] Pure resolution: it creates no directories. Reads must
+    not leave empty folders behind, and the old skeleton (documents/notes/
+    graphs) is deprecated — each writer creates the parent it needs.
+    """
+    return config.project_root / "data" / "users" / user_id / "projects" / project_id
 
 
 def resolve_documents_dir(user_id: str, project_id: str) -> Path:

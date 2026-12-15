@@ -81,11 +81,11 @@ commit, or it will silently revert those edits.
 | Both engines' `run_pipeline.py`, `app.py`, `cli.py`, frontends, `tests/` | Their own application entry points. This platform has its own (`app.py`, `scripts/`). |
 | `Digital_Humanities/assets/` minus `precomputed/` | Posters, screenshots, logs — not read at runtime. `precomputed/` **is** copied: the vendored `src/precomputed.py` is dead without it. |
 
-## The five patches
+## The six patches
 
-Every local edit is marked `# [VENDORED PATCH]` in the file — nine markers
-across five files, and those five are the only files in `engines/` that
-differ from upstream:
+Every local edit is marked `# [VENDORED PATCH]` in the file — seventeen
+markers across nine files, and those nine are the only files in `engines/`
+that differ from upstream:
 
 ### 1. `engines/Digital_Humanities/src/config.py` — project root and VLM selection
 
@@ -234,6 +234,39 @@ and the CLIs get numbered playlist files too, since the numbering lives in
 `download_playlist` rather than in this repository's harvest path. No
 signature, return value or caller changes.
 
+### 6. `engines/Digital_Humanities/src/{auth,config,ingestion}.py` and `src/tools/{file_manager,terminal}.py` — no scaffolded folder skeleton
+
+Accounts and projects used to be born with identical empty folder trees:
+`register_user()` ran `ensure_user_skeleton()` to create `documents`, `graphs`,
+`input` and `notes` under the user, `create_project()` created
+`documents`/`notes`/`graphs` under every project, and `resolve_project_dir()`
+re-created those three on every call (including read-only listings). That
+turned every workspace into duplicated boilerplate and re-created folders a
+user deleted.
+
+The patch removes the skeleton and makes resolution pure:
+
+- `auth.py`: no `USER_SKELETON_DIRS`/`ensure_user_skeleton`; a registered
+  account holds only `.credentials.json`, and a new project is a bare folder.
+- `config.py`: `resolve_project_dir()` resolves the path and creates nothing.
+- `ingestion.py`: `save_uploaded_files()` creates its `documents/` destination
+  on demand.
+- `tools/file_manager.py`: a missing project/`rel_path` lists as an empty
+  table (instead of falling back to the root), and the ZIP temp dir uses
+  `parents=True`.
+- `tools/terminal.py`: the sandbox terminal creates only the project root on
+  first use.
+
+The host-side counterpart lives in `src/routers/auth.py`:
+`POST /api/files/write`, `/api/files/mkdir` and `/api/files/delete` let the
+Studio explorer create/delete files and folders inside a project sandbox, and
+the boot-time `ensure_all_user_skeletons()` backfill was removed from
+`app.py`. Existing non-empty folders are untouched; an empty legacy skeleton
+directory is no longer recreated after deletion.
+
+**Patch 6 is inert when the engines run standalone** except that accounts and
+projects start empty and writers create their own parent directories.
+
 **Patches 1 and 3 are inert when the engines run standalone** —
 `TALOS_PROJECT_ROOT` is set only by this repository, so both no-op without it.
 
@@ -321,7 +354,7 @@ engines, so it is left to their owner rather than done from here.
 
 ## Re-syncing
 
-There is no automated sync, deliberately: the closure is small and the three
+There is no automated sync, deliberately: the closure is small and the six
 patches are the whole divergence. To refresh from upstream:
 
 ```bash
@@ -336,16 +369,18 @@ rsync -a --exclude=__pycache__ --exclude=*.pyc \
   ../agentic_workflows/yt-media-pipeline/analytics/ \
   ../agentic_workflows/yt-media-pipeline/exporters/ \
   engines/yt-media-pipeline/
-# then: re-apply the three [VENDORED PATCH] files, which rsync just overwrote,
+# then: re-apply the [VENDORED PATCH] files, which rsync just overwrote,
 # and re-check the excluded-files table above still holds.
 ```
 
-**rsync overwrites all three patched files, and the re-apply is not uniform.**
+**rsync overwrites every patched file, and the re-apply is not uniform.**
 The `config.py` and `settings.py` patches are self-contained blocks that can be
 pasted back onto the new upstream file. The `transcription.py` patch is a
 rewrite of the failure path spread across the module, so it has to be
 reconstructed against whatever upstream looks like afterwards — the description
-in patch 2 above is the specification.
+in patch 2 above is the specification. Patch 6's changes are small and marked
+where they live in `auth.py`, `config.py`, `ingestion.py`, `file_manager.py`
+and `terminal.py`; re-apply them after the rsync too.
 
 The safe order is to run the rsync and *then* `git diff engines/`: this
 repository tracks `engines/`, so that one diff shows both what upstream changed

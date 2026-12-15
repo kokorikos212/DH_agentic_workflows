@@ -41,6 +41,9 @@ def save_uploaded_files(
     """
     project_dir = resolve_project_dir(user_id, project_id)
     doc_dir = project_dir / "documents"
+    # [VENDORED PATCH] resolve_project_dir is pure; create the destination on
+    # demand instead of relying on a pre-scaffolded skeleton.
+    doc_dir.mkdir(parents=True, exist_ok=True)
     saved_files: List[str] = []
 
     for file_obj in uploaded_files:

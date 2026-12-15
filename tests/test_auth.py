@@ -77,4 +77,20 @@ class TestAuth:
         assert slug == "my_debate"
         projects = auth.list_user_projects("proj_owner")
         assert "my_debate" in projects
+        # A project starts as a bare folder — no documents/notes/graphs skeleton.
+        proj_dir = auth.USERS_DIR / "proj_owner" / "projects" / "my_debate"
+        assert proj_dir.is_dir()
+        assert not (proj_dir / "documents").exists()
+        assert not (proj_dir / "notes").exists()
+        assert not (proj_dir / "graphs").exists()
         shutil.rmtree(auth.USERS_DIR / "proj_owner", ignore_errors=True)
+
+    def test_register_does_not_scaffold_user_folders(self):
+        """A fresh account holds only its credentials file."""
+        ok, _ = auth.register_user("bare_account", "pw")
+        assert ok
+        user_dir = auth.USERS_DIR / "bare_account"
+        assert (user_dir / ".credentials.json").is_file()
+        for name in ("documents", "graphs", "input", "notes"):
+            assert not (user_dir / name).exists(), f"unexpected skeleton {name}/"
+        shutil.rmtree(user_dir, ignore_errors=True)

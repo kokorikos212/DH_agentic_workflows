@@ -1,0 +1,115 @@
+{
+  "schema": "plurals-hybrid-manifest-v1",
+  "created_at_utc": "2026-12-15T09:41:28.475885+00:00",
+  "mode": "dry-run",
+  "seed": 20261215,
+  "base_url": "offline",
+  "model_requested": null,
+  "model_served": "dry-run-responder",
+  "plurals": {
+    "version": "0.7",
+    "distribution": {
+      "url": "https://github.com/josh-ashkinaze/plurals.git",
+      "vcs_info": {
+        "vcs": "git",
+        "commit_id": "95a176cf512f41065584911ee3e8035ada689bb5",
+        "requested_revision": "95a176c"
+      }
+    }
+  },
+  "python": "3.10.22",
+  "packages": {
+    "torch": "2.14.1+cpu",
+    "qdrant-client": "1.20.0",
+    "transformers": "4.57.6",
+    "openai": "2.41.0",
+    "httpx": "0.28.1",
+    "pydantic": "2.13.4",
+    "pandas": "2.3.3",
+    "PyYAML": "6.0.3",
+    "plurals": "0.7"
+  },
+  "settings": {
+    "turn_temperature": 0.45,
+    "num_responses": 3,
+    "turn_max_tokens": 900,
+    "audit_temperature": 0.0,
+    "audit_max_tokens": 500,
+    "extractor_max_tokens": 700,
+    "interview_max_tokens": 2200,
+    "max_concurrency": 6,
+    "enable_thinking": false,
+    "min_words_accepted": 65,
+    "max_words_accepted": 120,
+    "target_words": 95,
+    "loop_cycles": 3,
+    "loop_min_cycles": 2,
+    "loop_novelty_threshold": 0.3,
+    "moderator": null,
+    "shared_pre_audit": true,
+    "reasoning_stripping": "strip <think> blocks before scoring/parsing"
+  },
+  "prompt_hashes": {
+    "policy_question": "1132358c5fc9ef6c0c9b04249c006ddf4bcd1e25fc57135046bf3f37d2b2fbfb",
+    "deliberation_task": "ba393548750b6109a96fd87f1d5304fde6948d23ecbfdad20a19de448c879d2f",
+    "apopsis_instructions": "a37268907686341071684ae7d303b104a2f89e85eabd00b522c1251c76a14e52",
+    "bridge_instructions": "49e0d122e782dd016d3a77a251317b97386e10d1af1e73a8203e03aadbac45be",
+    "final_instructions": "6d6f54c5cfe93d985069175dfde6a1de95024520aae000222c1e0e4823ed46e8",
+    "audit_prompt_template": "89719a6976441d2cc32738b9527ac314ce169c20489315281c70a26f702f4a85",
+    "participant_system_prompts": {
+      "mitsotakis_anchor": "ed3e643af5ab8166ba6b70b5352207b9c99de2e98c57a4fd2167c4cd81d8e750",
+      "tsipras_anchor": "166a7d473c321e27186cac49ff758537c3d1f829a44cf599569cb273c5515486",
+      "varoufakis_anchor": "4e9f20ac3fd2bfff79194c117a09b861454a53d51305e596ad5ef4ee07eb97b6",
+      "citizen_farmer": "a76672364cb09dda812e808da090fb246815dee10bf66bc49ccae664f2a5f129",
+      "citizen_teacher": "a76672364cb09dda812e808da090fb246815dee10bf66bc49ccae664f2a5f129",
+      "citizen_pensioner": "a76672364cb09dda812e808da090fb246815dee10bf66bc49ccae664f2a5f129"
+    }
+  },
+  "cutoff_provenance": [
+    {
+      "participant_id": "mitsotakis_anchor",
+      "path": "data/projects/temporal_cutoff_20230509/backups/agent_md_anchors_en_20261208_150312/kyriakos_mitsotakis_agent.agent.md",
+      "exists": true,
+      "sha256": "81042d0b8fdebcd2ebd25e3a5ede1ecd475959ac3b49c31d3c38233ab7de3984",
+      "cutoff_project": "2023-05-10",
+      "mentions_pre_cutoff": false,
+      "prompt_cutoff_date": "2023-05-10"
+    },
+    {
+      "participant_id": "tsipras_anchor",
+      "path": "data/projects/temporal_cutoff_20230509/backups/agent_md_anchors_en_20261208_150312/alexis_tsipras_agent.agent.md",
+      "exists": true,
+      "sha256": "cec69f43140b3a8c5db6be4f08f407d7d083a00209abd669a04c35cb046e3420",
+      "cutoff_project": "2023-05-10",
+      "mentions_pre_cutoff": true,
+      "prompt_cutoff_date": null
+    },
+    {
+      "participant_id": "varoufakis_anchor",
+      "path": "data/projects/temporal_cutoff_20230509/backups/agent_md_anchors_en_20261208_150312/gianis_varoufakis_agent.agent.md",
+      "exists": true,
+      "sha256": "fd2b31ba6470e659a0c978bd8161d2d232571f8fb43057473269434e0a267f5c",
+      "cutoff_project": "2023-05-10",
+      "mentions_pre_cutoff": true,
+      "prompt_cutoff_date": null
+    }
+  ],
+  "storage_policy": {
+    "rag_accessed": false,
+    "qdrant_accessed": false,
+    "talos_app_imported": false
+  },
+  "artifacts": {
+    "citizen_perigrafes.json": "f9cc23df1de4c23d010297de2987ac11ffb72f618a1d53941b05c5525a5ea8fc",
+    "stance_audits.json": "d7296276b22e891e5b8edf96262ca9f5bfe30023443a931af2d9af62c0809869",
+    "turns_all_arms.json": "c2f5678e17fc9378829fab41889a81d7e7e028266c0a72c64cd2d022827e4fc1",
+    "turns_all_arms.csv": "87f04850a567b55895ccf0666029db314babe3e625f8cd47771ae8b739e47a77",
+    "selection_audit.jsonl": "f9be19b1021ef7777b19a6b9de81ae8319bc852f94e06c1f4a6cc15fa795d64d",
+    "apopsis_dimensional_summary.json": "6b8e10c570eac70809c87e35b6a4507101e227d4ac308a67b8e90d381bc39f1c",
+    "REPORT.md": "4cb1ede60ea74c72bc0d707b49e695bc74a1fefa153266bb15064b1ef53c37f8",
+    "structures/ensemble_baseline.json": "73dc500cfc8a4179148a0138c173a7aeb9b9ac1efb60108a9b6a46e5c924352b",
+    "structures/loop_reciprocal_apopsis.json": "76ee5999110d1fc874ad00c84c67057e36935cc009cd9ebbaa253e26d98bfbcb",
+    "structures/modular_bridge_dag.json": "d8fdc9d0b6b92ef4518967f7e9fa95ea41c2069db4c0d4c630ae5d066c7aac1d"
+  },
+  "completed_at_utc": "2026-12-15T09:41:28.515795+00:00"
+}

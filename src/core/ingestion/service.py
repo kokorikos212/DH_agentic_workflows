@@ -506,9 +506,17 @@ def resolve_sandbox_path(user_id: str, project_id: str,
     download cannot be looser than a read.
     """
     from src.config import resolve_project_dir  # Digital_Humanities
+    from ..agent.identity import AgentIdError, validate_user_id
 
     if not user_id or not project_id:
         raise SandboxPathError("user_id and project_id are required.")
+    # Both ids name path segments under data/users; reject separators and
+    # traversal before building the sandbox root.
+    try:
+        user_id = validate_user_id(str(user_id))
+        project_id = validate_user_id(str(project_id))
+    except AgentIdError as exc:
+        raise SandboxPathError(str(exc)) from exc
     rel_path = (rel_path or "").strip()
     if not rel_path:
         raise SandboxPathError("rel_path is required.")

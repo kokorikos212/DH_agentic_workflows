@@ -101,9 +101,11 @@ class TestIngestion:
             Path(tmp).unlink(missing_ok=True)
 
     def test_project_dir_is_under_data_users(self):
-        """Resolved project directory is always under data/users/."""
+        """Resolved project directory is always under data/users/ and pure."""
         proj = resolve_project_dir("alice", "debate_analysis")
         assert "data/users/alice/projects/debate_analysis" in str(proj)
-        assert (proj / "documents").exists()
-        assert (proj / "notes").exists()
-        assert (proj / "graphs").exists()
+        # No identical folder skeleton is scaffolded; writers create what they need.
+        assert not proj.exists()
+        assert not (proj / "documents").exists()
+        assert not (proj / "notes").exists()
+        assert not (proj / "graphs").exists()

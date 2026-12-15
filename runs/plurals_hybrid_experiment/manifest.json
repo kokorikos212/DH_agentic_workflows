@@ -1,0 +1,116 @@
+{
+  "schema": "plurals-hybrid-manifest-v1",
+  "created_at_utc": "2026-12-15T10:42:47.256832+00:00",
+  "mode": "live",
+  "seed": 20261215,
+  "base_url": "http://139.91.183.23:12345/v1",
+  "model_requested": null,
+  "model_served": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "plurals": {
+    "version": "0.7",
+    "distribution": {
+      "url": "https://github.com/josh-ashkinaze/plurals.git",
+      "vcs_info": {
+        "vcs": "git",
+        "commit_id": "95a176cf512f41065584911ee3e8035ada689bb5",
+        "requested_revision": "95a176c"
+      }
+    }
+  },
+  "python": "3.10.22",
+  "packages": {
+    "torch": "2.14.1+cpu",
+    "qdrant-client": "1.20.0",
+    "transformers": "4.57.6",
+    "openai": "2.41.0",
+    "httpx": "0.28.1",
+    "pydantic": "2.13.4",
+    "pandas": "2.3.3",
+    "PyYAML": "6.0.3",
+    "plurals": "0.7"
+  },
+  "settings": {
+    "turn_temperature": 0.45,
+    "num_responses": 3,
+    "turn_max_tokens": 900,
+    "audit_temperature": 0.0,
+    "audit_max_tokens": 500,
+    "extractor_max_tokens": 700,
+    "interview_max_tokens": 2200,
+    "max_concurrency": 6,
+    "enable_thinking": false,
+    "min_words_accepted": 65,
+    "max_words_accepted": 120,
+    "target_words": 95,
+    "loop_cycles": 3,
+    "loop_min_cycles": 2,
+    "loop_novelty_threshold": 0.3,
+    "moderator": null,
+    "shared_pre_audit": true,
+    "reasoning_stripping": "strip <think> blocks before scoring/parsing",
+    "perigrafi_validation": "Greek-only script check; foreign tokens trigger a full natural-Greek JSON rewrite and revalidation"
+  },
+  "prompt_hashes": {
+    "policy_question": "1132358c5fc9ef6c0c9b04249c006ddf4bcd1e25fc57135046bf3f37d2b2fbfb",
+    "deliberation_task": "ba393548750b6109a96fd87f1d5304fde6948d23ecbfdad20a19de448c879d2f",
+    "apopsis_instructions": "a37268907686341071684ae7d303b104a2f89e85eabd00b522c1251c76a14e52",
+    "bridge_instructions": "49e0d122e782dd016d3a77a251317b97386e10d1af1e73a8203e03aadbac45be",
+    "final_instructions": "6d6f54c5cfe93d985069175dfde6a1de95024520aae000222c1e0e4823ed46e8",
+    "audit_prompt_template": "89719a6976441d2cc32738b9527ac314ce169c20489315281c70a26f702f4a85",
+    "participant_system_prompts": {
+      "mitsotakis_anchor": "ed3e643af5ab8166ba6b70b5352207b9c99de2e98c57a4fd2167c4cd81d8e750",
+      "tsipras_anchor": "166a7d473c321e27186cac49ff758537c3d1f829a44cf599569cb273c5515486",
+      "varoufakis_anchor": "4e9f20ac3fd2bfff79194c117a09b861454a53d51305e596ad5ef4ee07eb97b6",
+      "citizen_farmer": "2f1799e0aa3d40c2fa5da836019fa306ebe501fd8d1f617213297473838695da",
+      "citizen_teacher": "0d9f1344352b4eb84b2d224341206d48b111621cfdbb329a1cb6d960ba3d04ea",
+      "citizen_pensioner": "842058515374e1f3d7b587d9c3b0507d5f197e30b472c685a9e1e2125f7f3245"
+    }
+  },
+  "cutoff_provenance": [
+    {
+      "participant_id": "mitsotakis_anchor",
+      "path": "data/projects/temporal_cutoff_20230509/backups/agent_md_anchors_en_20261208_150312/kyriakos_mitsotakis_agent.agent.md",
+      "exists": true,
+      "sha256": "81042d0b8fdebcd2ebd25e3a5ede1ecd475959ac3b49c31d3c38233ab7de3984",
+      "cutoff_project": "2023-05-10",
+      "mentions_pre_cutoff": false,
+      "prompt_cutoff_date": "2023-05-10"
+    },
+    {
+      "participant_id": "tsipras_anchor",
+      "path": "data/projects/temporal_cutoff_20230509/backups/agent_md_anchors_en_20261208_150312/alexis_tsipras_agent.agent.md",
+      "exists": true,
+      "sha256": "cec69f43140b3a8c5db6be4f08f407d7d083a00209abd669a04c35cb046e3420",
+      "cutoff_project": "2023-05-10",
+      "mentions_pre_cutoff": true,
+      "prompt_cutoff_date": null
+    },
+    {
+      "participant_id": "varoufakis_anchor",
+      "path": "data/projects/temporal_cutoff_20230509/backups/agent_md_anchors_en_20261208_150312/gianis_varoufakis_agent.agent.md",
+      "exists": true,
+      "sha256": "fd2b31ba6470e659a0c978bd8161d2d232571f8fb43057473269434e0a267f5c",
+      "cutoff_project": "2023-05-10",
+      "mentions_pre_cutoff": true,
+      "prompt_cutoff_date": null
+    }
+  ],
+  "storage_policy": {
+    "rag_accessed": false,
+    "qdrant_accessed": false,
+    "talos_app_imported": false
+  },
+  "artifacts": {
+    "citizen_perigrafes.json": "c256ac0062af2cb5fad7c1567cf4abbe5f14755182b5ab090f68338d0cfeb474",
+    "stance_audits.json": "6c02b7dfba58aaeedb7ba8ca13b67478f8bda7fdf7986f1d7a93934cfb7b065d",
+    "turns_all_arms.json": "b929459918d89de1cee5c7df87908bbd6897abddb013b16583d972037d03ac7d",
+    "turns_all_arms.csv": "a903bac643593b77489b6131b6dfe60f1d280a13be23357edda9949b08dd92c3",
+    "selection_audit.jsonl": "915dd2a96fb1cab3b5d0a3a98077c39d6907ad1b2bbc9175929841b0dcbf771d",
+    "apopsis_dimensional_summary.json": "6aec42a5d996bcccb5cd82d028856d894ced41ca9a1dce82676c1a054d0627a5",
+    "REPORT.md": "d3af8f3626779549708f8306f2697fef7f74960b6a1024179695855692bc9bee",
+    "structures/ensemble_baseline.json": "2efa2fa775a4681cf54b2027062ac28f799709b5d94a023877f6a9a1b546e0b6",
+    "structures/loop_reciprocal_apopsis.json": "7c890ac63e80166775c40dda15bc2f18c55c995855fb10ae8e6b48348448351d",
+    "structures/modular_bridge_dag.json": "5926d79c19d29abcfcf1898033b9e8e56145d351a44b625e1d8b6375c9961b58"
+  },
+  "completed_at_utc": "2026-12-15T10:42:47.309692+00:00"
+}

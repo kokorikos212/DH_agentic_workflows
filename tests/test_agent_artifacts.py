@@ -46,6 +46,7 @@ def test_snapshot_reports_created_and_updated_files():
     user, project = "artifact-user", "artifact-project"
     root = resolve_project_dir(user, project).resolve()
     documents = root / "documents"
+    documents.mkdir(parents=True, exist_ok=True)
     (documents / "existing.md").write_text("first", encoding="utf-8")
     outside = root.parent / "outside.txt"
     outside.write_text("not in the sandbox", encoding="utf-8")
@@ -74,6 +75,7 @@ def test_snapshot_ignores_internal_and_database_files():
     user, project = "artifact-user2", "artifact-project2"
     root = resolve_project_dir(user, project).resolve()
     before = artifacts.snapshot_sandbox(user, project)
+    root.mkdir(parents=True, exist_ok=True)
     (root / "stats.db").write_text("db", encoding="utf-8")
     (root / "stats.db-wal").write_text("wal", encoding="utf-8")
     cache = root / "__pycache__"
@@ -92,6 +94,7 @@ def test_reveal_endpoint_opens_the_containing_folder(live_app, monkeypatch):
     user, project = "reveal-user", "reveal-project"
     root = resolve_project_dir(user, project).resolve()
     target = root / "documents" / "report.md"
+    target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("hello", encoding="utf-8")
     opened = []
 
@@ -129,6 +132,7 @@ def test_agent_run_reports_the_file_its_tool_wrote(fake_llm, live_app,
                                                    monkeypatch):
     user, project = "agent-files", "agent-files-project"
     root = resolve_project_dir(user, project).resolve()
+    (root / "documents").mkdir(parents=True, exist_ok=True)
     (root / "documents" / "pre-existing.md").write_text(
         "old", encoding="utf-8")
 
@@ -276,6 +280,7 @@ def test_streamed_final_carries_the_files_the_run_wrote(
 
     def write_note(**kwargs):
         target = root / "notes" / "stream-note.md"
+        target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("streamed", encoding="utf-8")
         return json.dumps({"ok": True})
 

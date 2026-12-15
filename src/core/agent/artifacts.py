@@ -64,20 +64,24 @@ def _skip_file(name: str) -> bool:
 def sandbox_root(user_id: str, project_id: str) -> Optional[Path]:
     """Resolve the caller's project sandbox, or ``None`` when unusable.
 
-    ``resolve_project_dir`` creates the sandbox's standard subdirectories, so
-    this is only called for requests that selected a workspace. A missing or
-    malformed user/project is not an error here: the agent will report it in
-    its own envelope.
+    Resolution is pure (no folder scaffolding), so the root may not exist yet:
+    it is still returned, and the snapshot simply sees an empty tree. A
+    malformed user/project is ``None`` — the agent will report it in its own
+    envelope.
     """
     if not user_id or not project_id:
         return None
     from src.config import resolve_project_dir  # Digital_Humanities
+    from .identity import AgentIdError, validate_user_id
 
     try:
-        root = resolve_project_dir(user_id, project_id).resolve()
-    except (OSError, ValueError):
+        root = resolve_project_dir(
+            validate_user_id(str(user_id)),
+            validate_user_id(str(project_id)),
+        ).resolve()
+    except (AgentIdError, OSError, ValueError):
         return None
-    return root if root.is_dir() else None
+    return root
 
 
 def snapshot_sandbox(user_id: str, project_id: str) -> Optional[Snapshot]:

@@ -265,8 +265,9 @@ def _telemetry_shutdown() -> None:
 app.add_event_handler("startup", _telemetry_startup)
 app.add_event_handler("shutdown", _telemetry_shutdown)
 
-# One-time user-data migrations (idempotent).
-auth_router.ensure_all_user_skeletons()
+# One-time user-data migrations (idempotent). Per-user folder skeletons are
+# deliberately not backfilled: accounts and projects start empty and the
+# Studio's file explorer creates/deletes files and folders on demand.
 auth_router.migrate_legacy_user_settings()
 auth_router.migrate_legacy_key_names()
 

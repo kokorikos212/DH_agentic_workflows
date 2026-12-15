@@ -1,11 +1,12 @@
-"""Account, project, key-vault and sandbox-listing endpoints.
+"""Account, project, key-vault and sandbox-file endpoints.
 
-Also hosts the one-time user-data migrations (skeleton backfill and the
-legacy CWD-relative settings path) invoked at app bootstrap.
+Also hosts the one-time user-data migrations (the legacy CWD-relative settings
+path) invoked at app bootstrap.
 """
 
 import logging
 import os
+import shutil
 import tempfile
 import zipfile
 from datetime import datetime, timezone
@@ -123,11 +124,97 @@ def api_files(user_id: str = Query(""), project_id: str = Query(""),
               rel_path: str = Query("")):
     """List the project sandbox (root by default, or a subdirectory).
 
-    Non-recursive: ``rel_path=documents`` returns the transcript Markdown
-    files that the ingestion pipeline writes.
+    Non-recursive. A project starts empty: nothing is scaffolded, and the
+    caller creates the files/folders it needs via ``/api/files/write``,
+    ``/api/files/mkdir`` and ``/api/files/delete``.
     """
     df = safe_list_dir(user_id, project_id, rel_path)
     return {"ok": True, "columns": list(df.columns), "rows": df.fillna("").values.tolist()}
+
+
+@router.post("/api/files/write")
+def api_write_sandbox_file(payload: Dict[str, Any] = Body(...)):
+    """Create (or overwrite, with ``overwrite: true``) a UTF-8 text file.
+
+    ``rel_path`` is project-relative and confined by the same sandbox guard
+    as every read/download endpoint; missing parent directories are created
+    on demand so a new folder is not a prerequisite for creating a file.
+    """
+    user_id = str(payload.get("user_id", "")).strip()
+    project_id = str(payload.get("project_id", "")).strip()
+    rel_path = str(payload.get("rel_path", "")).strip()
+    content = payload.get("content", "")
+    overwrite = payload.get("overwrite") is True
+    if not isinstance(content, str):
+        return {"ok": False, "error": "content must be a string."}
+    try:
+        root, target = resolve_sandbox_path(user_id, project_id, rel_path)
+        if target == root:
+            raise SandboxPathError("rel_path must name a file inside the sandbox.")
+        if target.is_dir():
+            return {"ok": False, "error": "rel_path points to a directory."}
+        if target.exists() and not overwrite:
+            return {"ok": False,
+                    "error": f"'{rel_path}' already exists; pass overwrite=true to replace it."}
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+    except (SandboxPathError, OSError) as exc:
+        return {"ok": False, "error": str(exc)}
+    return {
+        "ok": True,
+        "rel_path": target.relative_to(root).as_posix(),
+        "bytes": len(content.encode("utf-8")),
+    }
+
+
+@router.post("/api/files/mkdir")
+def api_mkdir_sandbox(payload: Dict[str, Any] = Body(...)):
+    """Create a directory inside the project sandbox (parents included)."""
+    user_id = str(payload.get("user_id", "")).strip()
+    project_id = str(payload.get("project_id", "")).strip()
+    rel_path = str(payload.get("rel_path", "")).strip()
+    try:
+        root, target = resolve_sandbox_path(user_id, project_id, rel_path)
+        if target == root:
+            raise SandboxPathError(
+                "rel_path must name a directory inside the sandbox.")
+        if target.exists():
+            return {"ok": False, "error": f"'{rel_path}' already exists."}
+        target.mkdir(parents=True, exist_ok=False)
+    except (SandboxPathError, OSError) as exc:
+        return {"ok": False, "error": str(exc)}
+    return {"ok": True, "rel_path": target.relative_to(root).as_posix()}
+
+
+@router.post("/api/files/delete")
+def api_delete_sandbox_entry(payload: Dict[str, Any] = Body(...)):
+    """Delete one file or directory (recursively) inside the project sandbox.
+
+    The project root itself is protected; everything the user created inside
+    it is fair game, matching the create/write endpoints.
+    """
+    user_id = str(payload.get("user_id", "")).strip()
+    project_id = str(payload.get("project_id", "")).strip()
+    rel_path = str(payload.get("rel_path", "")).strip()
+    try:
+        root, target = resolve_sandbox_path(user_id, project_id, rel_path)
+        if target == root:
+            raise SandboxPathError("The project sandbox root cannot be deleted.")
+        if not target.exists():
+            return {"ok": False,
+                    "error": f"No such file in the sandbox: {rel_path}"}
+        kind = "directory" if target.is_dir() else "file"
+        if kind == "directory":
+            shutil.rmtree(target)
+        else:
+            target.unlink()
+    except (SandboxPathError, OSError) as exc:
+        return {"ok": False, "error": str(exc)}
+    return {
+        "ok": True,
+        "deleted": target.relative_to(root).as_posix(),
+        "kind": kind,
+    }
 
 
 @router.post("/api/files/reveal")
@@ -510,17 +597,6 @@ def api_get_keys(user_id: str = Query("")):
     return {"ok": True,
             "keys": {k: mask_key(v) for k, v in load_user_keys(user_id).items()},
             "provider": resolve_llm_provider(user_id)}
-
-
-def ensure_all_user_skeletons() -> None:
-    """Idempotent backfill of the canonical per-user folder structure."""
-    try:
-        from src.auth import USERS_DIR, ensure_user_skeleton
-        for child in USERS_DIR.iterdir():
-            if child.is_dir() and not child.name.startswith("."):
-                ensure_user_skeleton(child)
-    except Exception:
-        pass
 
 
 def migrate_legacy_key_names() -> None:

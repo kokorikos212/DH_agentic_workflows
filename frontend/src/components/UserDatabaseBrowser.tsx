@@ -123,7 +123,7 @@ export default function UserDatabaseBrowser({
       entry.rel_path.toLocaleLowerCase().includes(needle));
   }, [listing, filter]);
 
-  const shortcuts = ['agents', 'projects', 'documents', 'notes', 'data'];
+  const shortcuts = ['agents', 'projects', 'data'];
 
   const breadcrumb = useMemo(() => {
     if (!path) return [];
@@ -181,8 +181,9 @@ export default function UserDatabaseBrowser({
                 </span>
               </div>
               <p className="mt-0.5 text-xs text-slate-400">
-                Browse the account folder that stores agents, projects,
-                documents, notes and generated indexes.
+                Browse the account folder that stores agents, projects and
+                generated indexes. Project files are created and deleted in
+                the Studio workspace file explorer.
               </p>
             </div>
           </div>

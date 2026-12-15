@@ -330,6 +330,16 @@ export interface ReadFileResponse {
   error?: string;
 }
 
+/** Outcome of creating/deleting one sandbox file or folder. */
+export interface SandboxFileMutationResponse {
+  ok: boolean;
+  rel_path?: string;
+  deleted?: string;
+  kind?: 'file' | 'directory' | string;
+  bytes?: number;
+  error?: string;
+}
+
 /** Result of persisting the canvas Turtle into the user's graphs folder.
  *  `rel_path` is sandbox-relative (`graphs/<file>.ttl`), never a host path. */
 export interface SaveGraphResponse {
@@ -3905,6 +3915,40 @@ export const api = {
     }
     return res.json() as Promise<{ ok: boolean; columns: string[]; rows: (string | number)[][] }>;
   },
+
+  /** Create (or overwrite, with `overwrite`) a UTF-8 text file in the sandbox. */
+  writeFile: async (
+    userId: string,
+    projectId: string,
+    relPath: string,
+    content = '',
+    overwrite = false,
+  ) => {
+    const res = await post<SandboxFileMutationResponse>('/api/files/write', {
+      user_id: userId,
+      project_id: projectId,
+      rel_path: relPath,
+      content,
+      overwrite,
+    });
+    return res;
+  },
+
+  /** Create a folder (parents included) inside the project sandbox. */
+  makeDirectory: (userId: string, projectId: string, relPath: string) =>
+    post<SandboxFileMutationResponse>('/api/files/mkdir', {
+      user_id: userId,
+      project_id: projectId,
+      rel_path: relPath,
+    }),
+
+  /** Delete a file or folder (recursively) inside the project sandbox. */
+  deleteFile: (userId: string, projectId: string, relPath: string) =>
+    post<SandboxFileMutationResponse>('/api/files/delete', {
+      user_id: userId,
+      project_id: projectId,
+      rel_path: relPath,
+    }),
 
   /** Attachment link for one sandbox file (traversal-guarded server-side). */
   downloadUrl: (userId: string, projectId: string, relPath: string) =>

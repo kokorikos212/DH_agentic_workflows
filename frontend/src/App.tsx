@@ -36,6 +36,9 @@ import {
   FileAudio,
   FileCheck,
   FolderOpen,
+  FolderPlus,
+  FilePlus,
+  ArrowUp,
   Sparkles,
   Maximize2,
   Minimize2,
@@ -953,11 +956,8 @@ export default function App() {
   }, [activeScreen]);
 
   // Session & User. Empty until the ballot authenticates: mounting the app
-  // must not call the sandbox API with a username, because merely listing a
-  // project's files creates that user's directory (resolve_project_dir) and
-  // a directory without credentials makes the first Quick Demo registration
-  // fail as "Username already exists." The login card supplies the demo
-  // profile itself; Quick Demo uses it.
+  // should not probe an account's sandbox before there is an account. The
+  // login card supplies the demo profile itself; Quick Demo uses it.
   const [currentUser, setCurrentUser] = useState<string>('');
   const [activeProject, setActiveProject] = useState<string>('assembly_deliberation');
   const [projectsList, setProjectsList] = useState<string[]>([
@@ -993,12 +993,19 @@ export default function App() {
     return () => { cancelled = true; };
   }, [currentUser]);
 
-  // Files in Sandbox
-  const [projectFiles, setProjectFiles] = useState<Array<{ name: string; type: string; size: string; relPath: string }>>([
-    { name: 'transcript_session_01.md', type: 'Markdown', size: '14,280 B', relPath: 'documents/transcript_session_01.md' },
-    { name: 'graph.ttl', type: 'Turtle RDF', size: '22,410 B', relPath: 'rdf/graph.ttl' },
-    { name: 'assembly_audio_ex.mp3', type: 'Audio', size: '3.4 MB', relPath: 'input/audio/assembly_audio_ex.mp3' }
-  ]);
+  // Files in Sandbox. A project starts empty: there is no pre-built folder
+  // skeleton, so the explorer below is where the user creates what they need.
+  const [projectFiles, setProjectFiles] = useState<Array<{ name: string; type: string; size: string; relPath: string }>>([]);
+  // GUI file explorer state: the current sandbox directory plus the inline
+  // create form and the busy/error flags for create/delete mutations.
+  const [fileBrowserPath, setFileBrowserPath] = useState<string>('');
+  const [fileBrowserRows, setFileBrowserRows] = useState<Array<{ name: string; type: string; size: string; relPath: string }>>([]);
+  const [fileBrowserLoading, setFileBrowserLoading] = useState<boolean>(false);
+  const [fileBrowserError, setFileBrowserError] = useState<string>('');
+  const [fileCreateMode, setFileCreateMode] = useState<null | 'file' | 'folder'>(null);
+  const [fileCreateName, setFileCreateName] = useState<string>('');
+  const [fileCreateContent, setFileCreateContent] = useState<string>('');
+  const [fileMutationBusy, setFileMutationBusy] = useState<boolean>(false);
   // Transcripts in sandbox documents/ — the pool Screen 3 stages from.
   const [sandboxDocs, setSandboxDocs] = useState<Array<{ name: string; relPath: string }>>([]);
   // Documents produced by the most recent ingest run: the completion hand-off
@@ -2248,6 +2255,16 @@ export default function App() {
   const [health, setHealth] = useState<HealthReport | null>(null);
   const displayGraph = liveGraph || { nodes: currentCase.nodes, edges: currentCase.edges };
 
+  // Map the backend's Name/Type/Size/Relative Path table rows into the UI's
+  // flat file row shape (shared by root, documents/ and the explorer).
+  const rowsToSandboxFiles = (rows?: (string | number)[][]) =>
+    (rows || []).map(r => ({
+      name: String(r[0] ?? ''),
+      type: String(r[1] ?? ''),
+      size: String(r[2] ?? ''),
+      relPath: String(r[3] ?? ''),
+    }));
+
   // Read the sandbox root listing plus the documents/ dir (the listing is not
   // recursive, so transcripts need their own query). Shared by the
   // user/project effect and the post-ingest refresh.
@@ -2257,16 +2274,31 @@ export default function App() {
       api.files(currentUser, activeProject, 'documents'),
     ]);
     return {
-      files: (root.rows || []).map(r => ({
-        name: String(r[0] ?? ''),
-        type: String(r[1] ?? ''),
-        size: String(r[2] ?? ''),
-        relPath: String(r[3] ?? ''),
-      })),
+      files: rowsToSandboxFiles(root.rows),
       docs: (docs.rows || [])
         .filter(r => String(r[0] ?? '').toLowerCase().endsWith('.md'))
         .map(r => ({ name: String(r[0] ?? ''), relPath: String(r[3] ?? '') })),
     };
+  };
+
+  // Load the directory the GUI explorer is currently showing. A missing
+  // folder lists as empty (the backend never creates scaffolding).
+  const loadFileBrowser = async (relPath: string) => {
+    if (!currentUser) {
+      setFileBrowserRows([]);
+      return;
+    }
+    setFileBrowserLoading(true);
+    setFileBrowserError('');
+    try {
+      const listing = await api.files(currentUser, activeProject, relPath);
+      setFileBrowserRows(rowsToSandboxFiles(listing.rows));
+    } catch (err) {
+      setFileBrowserRows([]);
+      setFileBrowserError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setFileBrowserLoading(false);
+    }
   };
 
   // Re-sync after an ingest writes new documents, so the file table and the
@@ -2279,7 +2311,22 @@ export default function App() {
     } catch {
       /* sandbox may not exist yet — keep the current listing */
     }
+    await loadFileBrowser(fileBrowserPath);
   };
+
+  // A fresh user/project starts at the sandbox root with the create form
+  // closed, so no path or pending name leaks across workspaces.
+  useEffect(() => {
+    setFileBrowserPath('');
+    setFileCreateMode(null);
+    setFileCreateName('');
+    setFileCreateContent('');
+    setFileBrowserError('');
+  }, [currentUser, activeProject]);
+
+  useEffect(() => {
+    void loadFileBrowser(fileBrowserPath);
+  }, [currentUser, activeProject, fileBrowserPath]);
 
   // The document handles a channel run produced, for the completion card.
   const docsFromProcessed = (processed?: ProcessedVideo[]) =>
@@ -2291,9 +2338,7 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     if (!currentUser) {
-      // Pre-login: a blank user must not reach the sandbox API. Beyond being
-      // pointless, the listing resolves the project directory and would
-      // create a user folder that then blocks Quick Demo's registration.
+      // Pre-login: a blank user must not reach the sandbox API.
       return;
     }
     fetchSandbox()
@@ -2672,6 +2717,82 @@ export default function App() {
 
   const addLog = (msg: string, level: LogLevel = 'info') => {
     setTelemetryLogs(prev => [...prev.slice(-30), telemetryLine(msg, level)]);
+  };
+
+  // ── Project sandbox explorer: navigation and create/delete ──────────────
+  const openFileBrowser = (relPath: string) => {
+    setFileBrowserPath(relPath);
+    setFileBrowserError('');
+    setFileCreateMode(null);
+    setFileCreateName('');
+    setFileCreateContent('');
+  };
+
+  const fileBrowserCrumbs = () => {
+    const crumbs: Array<{ label: string; path: string }> = [];
+    let current = '';
+    for (const part of fileBrowserPath.split('/').filter(Boolean)) {
+      current = current ? `${current}/${part}` : part;
+      crumbs.push({ label: part, path: current });
+    }
+    return crumbs;
+  };
+
+  const handleCreateSandboxEntry = async () => {
+    if (!currentUser || !fileCreateMode || fileMutationBusy) return;
+    const rawName = fileCreateName.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    if (!rawName) {
+      setFileBrowserError('Enter a name first.');
+      return;
+    }
+    const relPath = fileBrowserPath ? `${fileBrowserPath}/${rawName}` : rawName;
+    setFileMutationBusy(true);
+    setFileBrowserError('');
+    try {
+      const res = fileCreateMode === 'folder'
+        ? await api.makeDirectory(currentUser, activeProject, relPath)
+        : await api.writeFile(currentUser, activeProject, relPath, fileCreateContent);
+      if (!res.ok) throw new Error(res.error || 'operation failed');
+      addLog(fileCreateMode === 'folder'
+        ? `Created folder ${res.rel_path || relPath}`
+        : `Created file ${res.rel_path || relPath}`);
+      setFileCreateMode(null);
+      setFileCreateName('');
+      setFileCreateContent('');
+      await refreshSandbox();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setFileBrowserError(message);
+      addLog(`Could not create ${fileCreateMode === 'folder' ? 'folder' : 'file'}: ${message}`, 'warn');
+    } finally {
+      setFileMutationBusy(false);
+    }
+  };
+
+  const handleDeleteSandboxEntry = async (
+    row: { name: string; type: string; relPath: string },
+  ) => {
+    if (!currentUser || fileMutationBusy) return;
+    const isFolder = row.type.toLowerCase() === 'folder';
+    const label = isFolder ? 'folder' : 'file';
+    if (typeof window !== 'undefined'
+        && !window.confirm(`Delete ${label} "${row.relPath}"? This cannot be undone.`)) {
+      return;
+    }
+    setFileMutationBusy(true);
+    setFileBrowserError('');
+    try {
+      const res = await api.deleteFile(currentUser, activeProject, row.relPath);
+      if (!res.ok) throw new Error(res.error || 'delete failed');
+      addLog(`Deleted ${label} ${res.deleted || row.relPath}`);
+      await refreshSandbox();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setFileBrowserError(message);
+      addLog(`Could not delete ${label}: ${message}`, 'warn');
+    } finally {
+      setFileMutationBusy(false);
+    }
   };
 
   // A dock that is open should follow the newest line without stealing focus.
@@ -4637,26 +4758,226 @@ export default function App() {
                         style={{
                           height: `${Math.max(workspaceHeight - 210, 200)}px`
                         }}
-                        className="min-h-0 flex-1 overflow-auto rounded-lg border border-slate-800 text-xs"
+                        className="min-h-0 flex-1 flex flex-col overflow-hidden rounded-lg border border-slate-800 text-xs"
                       >
-                        <table className="w-full text-left font-mono">
-                          <thead className="bg-slate-950 text-slate-400 border-b border-slate-800 text-[11px] sticky top-0">
-                            <tr>
-                              <th className="p-2">Name</th>
-                              <th className="p-2">Type</th>
-                              <th className="p-2">Size</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-800 bg-slate-900/60">
-                            {projectFiles.map((file, i) => (
-                              <tr key={i} className="hover:bg-slate-800/40">
-                                <td className="p-2 text-slate-200">{file.name}</td>
-                                <td className="p-2 text-slate-400">{file.type}</td>
-                                <td className="p-2 text-slate-400">{file.size}</td>
+                        {/* Explorer toolbar: breadcrumb, up, create, refresh */}
+                        <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-800 bg-slate-950 px-2 py-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => openFileBrowser('')}
+                            disabled={!fileBrowserPath}
+                            className="rounded px-1.5 py-0.5 font-mono text-[11px] text-slate-300 transition-colors hover:bg-slate-800 hover:text-white disabled:opacity-50"
+                            title="Sandbox root"
+                          >
+                            /{activeProject}
+                          </button>
+                          {fileBrowserCrumbs().map(crumb => (
+                            <React.Fragment key={crumb.path}>
+                              <span className="text-slate-600">/</span>
+                              <button
+                                type="button"
+                                onClick={() => openFileBrowser(crumb.path)}
+                                className="rounded px-1.5 py-0.5 font-mono text-[11px] text-slate-300 transition-colors hover:bg-slate-800 hover:text-white"
+                              >
+                                {crumb.label}
+                              </button>
+                            </React.Fragment>
+                          ))}
+                          <span className="ml-auto flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openFileBrowser(
+                                fileBrowserPath.split('/').filter(Boolean).slice(0, -1).join('/'))}
+                              disabled={!fileBrowserPath}
+                              className="inline-flex items-center gap-1 rounded border border-slate-800 bg-slate-900 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800 disabled:opacity-40"
+                              title="Up one folder"
+                            >
+                              <ArrowUp className="w-3 h-3" />
+                              Up
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFileCreateMode('file');
+                                setFileCreateName('');
+                                setFileCreateContent('');
+                                setFileBrowserError('');
+                              }}
+                              className="inline-flex items-center gap-1 rounded border border-indigo-800/70 bg-indigo-950/50 px-2 py-1 text-[10px] font-medium text-indigo-200 hover:bg-indigo-900/60"
+                            >
+                              <FilePlus className="w-3 h-3" />
+                              New file
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFileCreateMode('folder');
+                                setFileCreateName('');
+                                setFileCreateContent('');
+                                setFileBrowserError('');
+                              }}
+                              className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[10px] font-medium text-slate-200 hover:bg-slate-800"
+                            >
+                              <FolderPlus className="w-3 h-3" />
+                              New folder
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void loadFileBrowser(fileBrowserPath)}
+                              disabled={fileBrowserLoading}
+                              className="rounded border border-slate-800 bg-slate-900 p-1 text-slate-400 hover:text-white disabled:opacity-40"
+                              title="Refresh this folder"
+                            >
+                              <RefreshCw className={`w-3 h-3 ${fileBrowserLoading ? 'animate-spin' : ''}`} />
+                            </button>
+                          </span>
+                        </div>
+
+                        {fileCreateMode && (
+                          <div className="border-b border-slate-800 bg-slate-900/80 px-3 py-2 space-y-2 shrink-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-[10px] font-mono uppercase tracking-wide text-indigo-300">
+                                {fileCreateMode === 'folder' ? 'New folder' : 'New file'}
+                              </span>
+                              <input
+                                type="text"
+                                value={fileCreateName}
+                                onChange={e => setFileCreateName(e.target.value)}
+                                onKeyDown={e => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    void handleCreateSandboxEntry();
+                                  }
+                                  if (e.key === 'Escape') {
+                                    setFileCreateMode(null);
+                                    setFileCreateName('');
+                                    setFileCreateContent('');
+                                  }
+                                }}
+                                placeholder={fileCreateMode === 'folder'
+                                  ? 'folder name'
+                                  : 'report.md or notes/report.md'}
+                                autoFocus
+                                autoComplete="off"
+                                spellCheck={false}
+                                className="min-w-[150px] flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-[11px] text-white outline-none focus:border-indigo-500"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => void handleCreateSandboxEntry()}
+                                disabled={fileMutationBusy}
+                                className="rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                              >
+                                {fileMutationBusy ? 'Working…' : 'Create'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setFileCreateMode(null);
+                                  setFileCreateName('');
+                                  setFileCreateContent('');
+                                }}
+                                className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-[11px] text-slate-300 hover:bg-slate-800"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                            {fileCreateMode === 'file' && (
+                              <textarea
+                                value={fileCreateContent}
+                                onChange={e => setFileCreateContent(e.target.value)}
+                                rows={3}
+                                placeholder="File contents (optional)"
+                                spellCheck={false}
+                                className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-2 font-mono text-[11px] text-white outline-none focus:border-indigo-500"
+                              />
+                            )}
+                          </div>
+                        )}
+
+                        {fileBrowserError && (
+                          <div className="border-b border-rose-900/50 bg-rose-950/30 px-3 py-1.5 text-[11px] text-rose-300 shrink-0">
+                            {fileBrowserError}
+                          </div>
+                        )}
+
+                        <div className="min-h-0 flex-1 overflow-auto">
+                          <table className="w-full text-left font-mono">
+                            <thead className="bg-slate-950 text-slate-400 border-b border-slate-800 text-[11px] sticky top-0">
+                              <tr>
+                                <th className="p-2">Name</th>
+                                <th className="p-2">Type</th>
+                                <th className="p-2">Size</th>
+                                <th className="p-2 text-right">Actions</th>
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                            </thead>
+                            <tbody className="divide-y divide-slate-800 bg-slate-900/60">
+                              {fileBrowserRows.map((file, i) => {
+                                const isFolder = file.type.toLowerCase() === 'folder';
+                                return (
+                                  <tr key={file.relPath || i} className="hover:bg-slate-800/40 group">
+                                    <td className="p-2 text-slate-200">
+                                      {isFolder ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => openFileBrowser(file.relPath)}
+                                          className="inline-flex items-center gap-1.5 text-left text-slate-200 hover:text-indigo-300"
+                                          title={`Open ${file.relPath}`}
+                                        >
+                                          <FolderOpen className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+                                          <span>{file.name}</span>
+                                        </button>
+                                      ) : (
+                                        <span className="inline-flex items-center gap-1.5">
+                                          <FileText className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+                                          <span>{file.name}</span>
+                                        </span>
+                                      )}
+                                    </td>
+                                    <td className="p-2 text-slate-400">{file.type}</td>
+                                    <td className="p-2 text-slate-400">{file.size}</td>
+                                    <td className="p-2 text-right">
+                                      <div className="inline-flex items-center gap-1.5">
+                                        <a
+                                          href={isFolder
+                                            ? api.downloadZipUrl(currentUser, activeProject, file.relPath)
+                                            : api.downloadUrl(currentUser, activeProject, file.relPath)}
+                                          className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-indigo-300"
+                                          title={isFolder ? 'Download folder as ZIP' : 'Download file'}
+                                        >
+                                          <Download className="w-3.5 h-3.5" />
+                                        </a>
+                                        <button
+                                          type="button"
+                                          onClick={() => void handleDeleteSandboxEntry(file)}
+                                          disabled={fileMutationBusy}
+                                          className="rounded p-1 text-slate-500 hover:bg-rose-950/50 hover:text-rose-400 disabled:opacity-40"
+                                          title={`Delete ${file.relPath}`}
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                              {fileBrowserLoading && (
+                                <tr>
+                                  <td colSpan={4} className="p-4 text-center text-slate-500">
+                                    Loading…
+                                  </td>
+                                </tr>
+                              )}
+                              {!fileBrowserLoading && fileBrowserRows.length === 0 && (
+                                <tr>
+                                  <td colSpan={4} className="p-4 text-center text-slate-500">
+                                    This folder is empty. Use New file or New folder to add what you need.
+                                  </td>
+                                </tr>
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
                       </div>
                     )}
                   </div>

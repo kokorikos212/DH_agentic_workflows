@@ -1,0 +1,384 @@
+{
+  "schema": "plurals-hybrid-summary-v1",
+  "experiment": {
+    "mode": "dry-run",
+    "timestamp_utc": "2026-12-15T09:41:28.486663+00:00",
+    "seed": 20261215,
+    "policy_question": "Με το κόστος δανεισμού και τον πληθωρισμό να πιέζουν τα νοικοκυριά και την τοπική αυτοδιοίκηση, πρέπει το κράτος να προχωρήσει σε οριζόντια μείωση ΦΠΑ ή σε στοχευμένες επενδύσεις δημόσιων υποδομών και επιδόματα με δημοσιονομική πειθαρχία;",
+    "model_served": "dry-run-responder",
+    "model_requested": null,
+    "base_url": "offline",
+    "participant_count": 6,
+    "arm_order": [
+      "ensemble_baseline",
+      "loop_reciprocal_apopsis",
+      "modular_bridge_dag"
+    ]
+  },
+  "definitions": {
+    "Pi_stance": "2*(Likert-1)/4 - 1 in [-1,+1]",
+    "Pi_nov": "1 - max Jaccard_3(candidate, each visible previous turn), in [0,1]",
+    "delta_variance": "Var_population(Pi_stance_post) - Var_population(Pi_stance_pre)",
+    "tokenisation": "NFD -> strip Mn combining marks -> casefold",
+    "moderator_policy": "moderator=None in every arm; no moderator summary used"
+  },
+  "participants": {
+    "mitsotakis_anchor": {
+      "label": "Κυριάκος Μητσοτάκης (θεσμική κεντροδεξιά)",
+      "kind": "parliamentary_anchor"
+    },
+    "tsipras_anchor": {
+      "label": "Αλέξης Τσίπρας (κοινωνική αντιπολίτευση)",
+      "kind": "parliamentary_anchor"
+    },
+    "varoufakis_anchor": {
+      "label": "Γιάνης Βαρουφάκης (ετερόδοξη κριτική)",
+      "kind": "parliamentary_anchor"
+    },
+    "citizen_farmer": {
+      "label": "Μικρομεσαίος αγρότης Θεσσαλίας",
+      "kind": "interview_grounded_citizen"
+    },
+    "citizen_teacher": {
+      "label": "Μικρομεσαίος αγρότης Θεσσαλίας",
+      "kind": "interview_grounded_citizen"
+    },
+    "citizen_pensioner": {
+      "label": "Μικρομεσαίος αγρότης Θεσσαλίας",
+      "kind": "interview_grounded_citizen"
+    }
+  },
+  "arms": {
+    "ensemble_baseline": {
+      "label": "Arm A — Ensemble (parallel, zero peer visibility)",
+      "moderator_used": false,
+      "moderator_constructor_value": null,
+      "turn_count": 6,
+      "mean_pi_nov": 0.491144,
+      "mean_pi_nov_visible": 1.0,
+      "mean_word_count": 94.167,
+      "selection_fallback_count": 0,
+      "pre_likert": {
+        "citizen_farmer": 5,
+        "citizen_pensioner": 5,
+        "citizen_teacher": 5,
+        "mitsotakis_anchor": 4,
+        "tsipras_anchor": 3,
+        "varoufakis_anchor": 5
+      },
+      "post_likert": {
+        "citizen_farmer": 1,
+        "citizen_pensioner": 2,
+        "citizen_teacher": 5,
+        "mitsotakis_anchor": 5,
+        "tsipras_anchor": 3,
+        "varoufakis_anchor": 4
+      },
+      "pre_pi_vector": {
+        "citizen_farmer": 1.0,
+        "citizen_pensioner": 1.0,
+        "citizen_teacher": 1.0,
+        "mitsotakis_anchor": 0.5,
+        "tsipras_anchor": 0.0,
+        "varoufakis_anchor": 1.0
+      },
+      "post_pi_vector": {
+        "citizen_farmer": -1.0,
+        "citizen_pensioner": -0.5,
+        "citizen_teacher": 1.0,
+        "mitsotakis_anchor": 1.0,
+        "tsipras_anchor": 0.0,
+        "varoufakis_anchor": 0.5
+      },
+      "per_agent_delta_pi": {
+        "citizen_farmer": -2.0,
+        "citizen_pensioner": -1.5,
+        "citizen_teacher": 0.0,
+        "mitsotakis_anchor": 0.5,
+        "tsipras_anchor": 0.0,
+        "varoufakis_anchor": -0.5
+      },
+      "per_agent_abs_delta_pi": {
+        "citizen_farmer": 2.0,
+        "citizen_pensioner": 1.5,
+        "citizen_teacher": 0.0,
+        "mitsotakis_anchor": 0.5,
+        "tsipras_anchor": 0.0,
+        "varoufakis_anchor": 0.5
+      },
+      "mean_abs_pi_shift": 0.75,
+      "pre_variance": 0.145833,
+      "post_variance": 0.555556,
+      "delta_variance": 0.409722,
+      "post_range": [
+        -1.0,
+        1.0
+      ],
+      "minority_positions": [
+        "citizen_farmer",
+        "citizen_pensioner"
+      ],
+      "participants_with_turns": [
+        "citizen_farmer",
+        "citizen_pensioner",
+        "citizen_teacher",
+        "mitsotakis_anchor",
+        "tsipras_anchor",
+        "varoufakis_anchor"
+      ],
+      "individual_post_audits": 6,
+      "audit_checks": {
+        "moderator_absent": true,
+        "six_individual_post_audits": true,
+        "all_six_participants_have_turns": true,
+        "no_consensus_substitution": true,
+        "individual_trajectories_preserved": true
+      }
+    },
+    "loop_reciprocal_apopsis": {
+      "label": "Arm B — Loop (Apopsis reciprocal deliberation)",
+      "moderator_used": false,
+      "moderator_constructor_value": null,
+      "turn_count": 18,
+      "mean_pi_nov": 0.63037,
+      "mean_pi_nov_visible": 0.63037,
+      "mean_word_count": 91.833,
+      "selection_fallback_count": 0,
+      "pre_likert": {
+        "citizen_farmer": 5,
+        "citizen_pensioner": 5,
+        "citizen_teacher": 5,
+        "mitsotakis_anchor": 4,
+        "tsipras_anchor": 3,
+        "varoufakis_anchor": 5
+      },
+      "post_likert": {
+        "citizen_farmer": 5,
+        "citizen_pensioner": 4,
+        "citizen_teacher": 2,
+        "mitsotakis_anchor": 2,
+        "tsipras_anchor": 1,
+        "varoufakis_anchor": 3
+      },
+      "pre_pi_vector": {
+        "citizen_farmer": 1.0,
+        "citizen_pensioner": 1.0,
+        "citizen_teacher": 1.0,
+        "mitsotakis_anchor": 0.5,
+        "tsipras_anchor": 0.0,
+        "varoufakis_anchor": 1.0
+      },
+      "post_pi_vector": {
+        "citizen_farmer": 1.0,
+        "citizen_pensioner": 0.5,
+        "citizen_teacher": -0.5,
+        "mitsotakis_anchor": -0.5,
+        "tsipras_anchor": -1.0,
+        "varoufakis_anchor": 0.0
+      },
+      "per_agent_delta_pi": {
+        "citizen_farmer": 0.0,
+        "citizen_pensioner": -0.5,
+        "citizen_teacher": -1.5,
+        "mitsotakis_anchor": -1.0,
+        "tsipras_anchor": -1.0,
+        "varoufakis_anchor": -1.0
+      },
+      "per_agent_abs_delta_pi": {
+        "citizen_farmer": 0.0,
+        "citizen_pensioner": 0.5,
+        "citizen_teacher": 1.5,
+        "mitsotakis_anchor": 1.0,
+        "tsipras_anchor": 1.0,
+        "varoufakis_anchor": 1.0
+      },
+      "mean_abs_pi_shift": 0.833333,
+      "pre_variance": 0.145833,
+      "post_variance": 0.451389,
+      "delta_variance": 0.305556,
+      "post_range": [
+        -1.0,
+        1.0
+      ],
+      "minority_positions": [
+        "citizen_farmer",
+        "citizen_pensioner"
+      ],
+      "participants_with_turns": [
+        "citizen_farmer",
+        "citizen_pensioner",
+        "citizen_teacher",
+        "mitsotakis_anchor",
+        "tsipras_anchor",
+        "varoufakis_anchor"
+      ],
+      "individual_post_audits": 6,
+      "audit_checks": {
+        "moderator_absent": true,
+        "six_individual_post_audits": true,
+        "all_six_participants_have_turns": true,
+        "no_consensus_substitution": true,
+        "individual_trajectories_preserved": true
+      },
+      "cycles_completed": 3,
+      "stop_reason": "max_cycles",
+      "configured_cycles": 3,
+      "min_cycles": 2,
+      "novelty_threshold": 0.3,
+      "loop_rounds": [
+        {
+          "cycle": 1,
+          "mean_pi_nov": 0.810571,
+          "turn_pi_nov": [
+            1.0,
+            0.934911,
+            0.698529,
+            0.72973,
+            0.788136,
+            0.712121
+          ],
+          "saturated": false
+        },
+        {
+          "cycle": 2,
+          "mean_pi_nov": 0.616443,
+          "turn_pi_nov": [
+            0.491525,
+            0.714286,
+            0.534483,
+            0.644444,
+            0.609375,
+            0.704545
+          ],
+          "saturated": false
+        },
+        {
+          "cycle": 3,
+          "mean_pi_nov": 0.464097,
+          "turn_pi_nov": [
+            0.57,
+            0.210526,
+            0.557252,
+            0.674157,
+            0.378151,
+            0.394495
+          ],
+          "saturated": false
+        }
+      ]
+    },
+    "modular_bridge_dag": {
+      "label": "Arm C — Graph (modular two-bridge DAG)",
+      "moderator_used": false,
+      "moderator_constructor_value": null,
+      "turn_count": 12,
+      "mean_pi_nov": 0.536914,
+      "mean_pi_nov_visible": 0.856295,
+      "mean_word_count": 92.833,
+      "selection_fallback_count": 0,
+      "pre_likert": {
+        "citizen_farmer": 5,
+        "citizen_pensioner": 5,
+        "citizen_teacher": 5,
+        "mitsotakis_anchor": 4,
+        "tsipras_anchor": 3,
+        "varoufakis_anchor": 5
+      },
+      "post_likert": {
+        "citizen_farmer": 3,
+        "citizen_pensioner": 5,
+        "citizen_teacher": 3,
+        "mitsotakis_anchor": 3,
+        "tsipras_anchor": 1,
+        "varoufakis_anchor": 5
+      },
+      "pre_pi_vector": {
+        "citizen_farmer": 1.0,
+        "citizen_pensioner": 1.0,
+        "citizen_teacher": 1.0,
+        "mitsotakis_anchor": 0.5,
+        "tsipras_anchor": 0.0,
+        "varoufakis_anchor": 1.0
+      },
+      "post_pi_vector": {
+        "citizen_farmer": 0.0,
+        "citizen_pensioner": 1.0,
+        "citizen_teacher": 0.0,
+        "mitsotakis_anchor": 0.0,
+        "tsipras_anchor": -1.0,
+        "varoufakis_anchor": 1.0
+      },
+      "per_agent_delta_pi": {
+        "citizen_farmer": -1.0,
+        "citizen_pensioner": 0.0,
+        "citizen_teacher": -1.0,
+        "mitsotakis_anchor": -0.5,
+        "tsipras_anchor": -1.0,
+        "varoufakis_anchor": 0.0
+      },
+      "per_agent_abs_delta_pi": {
+        "citizen_farmer": 1.0,
+        "citizen_pensioner": 0.0,
+        "citizen_teacher": 1.0,
+        "mitsotakis_anchor": 0.5,
+        "tsipras_anchor": 1.0,
+        "varoufakis_anchor": 0.0
+      },
+      "mean_abs_pi_shift": 0.583333,
+      "pre_variance": 0.145833,
+      "post_variance": 0.472222,
+      "delta_variance": 0.326389,
+      "post_range": [
+        -1.0,
+        1.0
+      ],
+      "minority_positions": [
+        "tsipras_anchor"
+      ],
+      "participants_with_turns": [
+        "citizen_farmer",
+        "citizen_pensioner",
+        "citizen_teacher",
+        "mitsotakis_anchor",
+        "tsipras_anchor",
+        "varoufakis_anchor"
+      ],
+      "individual_post_audits": 6,
+      "audit_checks": {
+        "moderator_absent": true,
+        "six_individual_post_audits": true,
+        "all_six_participants_have_turns": true,
+        "no_consensus_substitution": true,
+        "individual_trajectories_preserved": true
+      }
+    }
+  },
+  "audit": {
+    "moderator_used": false,
+    "minority_voice_collapse": false,
+    "all_arms_checks_pass": true,
+    "checks_by_arm": {
+      "ensemble_baseline": {
+        "moderator_absent": true,
+        "six_individual_post_audits": true,
+        "all_six_participants_have_turns": true,
+        "no_consensus_substitution": true,
+        "individual_trajectories_preserved": true
+      },
+      "loop_reciprocal_apopsis": {
+        "moderator_absent": true,
+        "six_individual_post_audits": true,
+        "all_six_participants_have_turns": true,
+        "no_consensus_substitution": true,
+        "individual_trajectories_preserved": true
+      },
+      "modular_bridge_dag": {
+        "moderator_absent": true,
+        "six_individual_post_audits": true,
+        "all_six_participants_have_turns": true,
+        "no_consensus_substitution": true,
+        "individual_trajectories_preserved": true
+      }
+    }
+  }
+}

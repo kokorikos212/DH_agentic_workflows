@@ -43,6 +43,9 @@ def execute_project_bash(
         return "", "Error: No active user or project selected."
 
     project_root = resolve_project_dir(user_id, project_id).resolve()
+    # [VENDORED PATCH] resolve_project_dir no longer scaffolds the sandbox;
+    # the terminal creates just the project root on first use.
+    project_root.mkdir(parents=True, exist_ok=True)
     target_cwd = (project_root / current_rel_path).resolve()
 
     # Sandbox guardrail — ensure we stay inside the project

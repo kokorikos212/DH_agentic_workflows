@@ -52,6 +52,7 @@ from ..agent.language import (
     resolve_prompt_language,
     retry_seed,
     strip_chunk_ids,
+    uses_greek_repetition_penalty,
 )
 from ..agent.persona_chat import PersonaUnavailable, resolve_chat_client
 from ..agent.persona_prompt_compiler import (
@@ -117,7 +118,7 @@ from .network import (
 
 DEFAULT_NETWORK_SCHEME = DEFAULT_LIVE_SCHEME
 
-#: vLLM sampling parameter for the lab's Qwen 3.6 deployment.  At
+#: vLLM sampling parameter for the lab's Qwen deployments.  At
 #: temperature 0 the receiver copied the previous turn's syntax almost
 #: verbatim; a small penalty breaks that cross-turn mode collapse.  It is
 #: only sent for that model id, because a public OpenAI-compatible provider
@@ -603,7 +604,7 @@ class LivePassageFactory:
         _client, model_id = self._client_for(receiver)
         language = resolve_prompt_language(receiver.system_prompt)
         repetition = None
-        if "qwen3.6" in str(model_id).casefold():
+        if uses_greek_repetition_penalty(model_id):
             repetition = (NETWORK_REPETITION_PENALTY if language == "el"
                           else NETWORK_REPETITION_PENALTY_EN)
         capital = int(trace.get("token_capital") or 0)
@@ -793,7 +794,7 @@ class LivePassageFactory:
                 kwargs[key] = value
         if seed_override is not None:
             kwargs["seed"] = int(seed_override)
-        if "qwen3.6" in model.casefold():
+        if uses_greek_repetition_penalty(model):
             # Sent through extra_body so the OpenAI SDK forwards it to vLLM;
             # profile defaults (chat_template_kwargs) are merged underneath.
             penalty = (NETWORK_REPETITION_PENALTY

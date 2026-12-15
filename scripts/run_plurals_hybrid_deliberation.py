@@ -52,6 +52,12 @@ if "talos_src" not in sys.modules:
     sys.modules["talos_src"] = _talos_src
     _spec.loader.exec_module(_talos_src)
 
+from talos_src import paths  # noqa: E402
+
+paths.bind_engine_paths()
+
+from src.llm_profiles import get_llm_profile  # noqa: E402
+
 from talos_src.core.experiment.plurals_hybrid import (  # noqa: E402
     CitizenPerigrafi,
     ExperimentError,
@@ -72,9 +78,9 @@ from talos_src.core.experiment.plurals_hybrid import (  # noqa: E402
     summarize_scores,
 )
 
-DEFAULT_BASE_URL = "http://139.91.183.23:12345/v1"
+DEFAULT_BASE_URL = get_llm_profile().base_url
 DEFAULT_SEED = 20261215
-SERVED_MODEL_FALLBACK = "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM"
+SERVED_MODEL_FALLBACK = get_llm_profile().model
 DEFAULT_TURN_MAX_TOKENS = 900       # >= 700 safeguard against truncation
 DEFAULT_AUDIT_MAX_TOKENS = 500      # >= 450 safeguard against truncation
 DEFAULT_EXTRACTOR_MAX_TOKENS = 700
@@ -2313,6 +2319,31 @@ def update_manifest_artifacts(manifest: Mapping[str, Any], output_dir: Path) -> 
 # CLI
 # ---------------------------------------------------------------------------
 
+def _configured_profile():
+    """The model profile selected by the project's .env (qwen by default)."""
+    try:
+        from src.config import config as engine_config
+
+        try:
+            engine_config.load_env()
+        except Exception:  # noqa: BLE001 — fall back to env/default profile
+            pass
+        return get_llm_profile(engine_config.llm_profile)
+    except Exception:  # noqa: BLE001 — registry default
+        return get_llm_profile()
+
+
+def _configured_llm_api_key() -> str:
+    """The project's shared lab LLM key from ``.env``, if one is configured."""
+    try:
+        from src.config import config as engine_config
+
+        engine_config.load_env()
+        return str(engine_config.llm_api_key or "")
+    except Exception:  # noqa: BLE001 — a missing .env leaves the env fallback
+        return ""
+
+
 def _resolve_live_model(backend: OpenAIBackend, requested: Optional[str]) -> str:
     advertised = backend.list_models()
     if not advertised:
@@ -2343,7 +2374,7 @@ def _parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--output-dir", default="",
                         help="artifact directory (defaults by mode)")
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
-    parser.add_argument("--base-url", default=DEFAULT_BASE_URL)
+    parser.add_argument("--base-url", default=_configured_profile().base_url)
     parser.add_argument("--model", default="",
                         help="served model ID or openai/<id>; default resolves /v1/models")
     parser.add_argument("--max-concurrency", type=int, default=6)
@@ -2366,6 +2397,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             os.environ.get("PLURALS_VLLM_API_KEY")
             or os.environ.get("VLLM_API_KEY")
             or os.environ.get("LLM_API_KEY")
+            or _configured_llm_api_key()
             or "local-no-key")
         backend: BaseBackend = OpenAIBackend(
             base_url=args.base_url,

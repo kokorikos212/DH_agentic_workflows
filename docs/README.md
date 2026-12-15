@@ -85,12 +85,13 @@ venv/bin/python app.py          # Available at http://localhost:7860
 Every inference surface (studio chat, the multi-agent experiment runner, and
 the branching-deliberation CLI) resolves through one seam,
 `src.llm.resolve_llm_target`. It reads a named profile from the single
-`LLM_PROFILES` table in `engines/Digital_Humanities/src/config.py`:
+`LLM_PROFILES` model registry in
+`engines/Digital_Humanities/src/llm_profiles.py`:
 
 | Profile | Endpoint | Default model | Credential |
 |---|---|---|---|
-| `qwen` (default) | `http://139.91.183.23:12345/v1` | `QuantTrio/Qwen3.6-35B-A3B-AWQ` | `LLM_API_KEY` |
-| `gemma` | `http://139.91.183.23:1234/v1` | `RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic` | `LLM_API_KEY` |
+| `qwen` (default) | `https://pangaia.ics.forth.gr/llm/qwen/v1` | `Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM` | `LLM_API_KEY` |
+| `gemma` | `https://pangaia.ics.forth.gr/llm/gemma/v1` | `RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic` | `LLM_API_KEY` |
 | `deepseek` | `https://api.deepseek.com` | `deepseek-chat` | `DEEPSEEK_KEY` or `LLM_API_KEY` |
 | `hf` | `https://api-inference.huggingface.co/v1` | `Qwen/Qwen2.5-72B-Instruct` | `HF_TOKEN` |
 
@@ -98,7 +99,7 @@ Add a model by adding one row to `LLM_PROFILES`; switch with one variable in
 `.env` or the shell:
 
 ```bash
-# Default: lab Qwen 3.6
+# Default: lab Qwen 4
 export LLM_PROFILE=qwen LLM_API_KEY=MY_LLM_API_KEY
 
 # Gemma 4 benchmark
@@ -114,7 +115,7 @@ export LLM_PROFILE=hf HF_TOKEN=hf_...
 Per-field `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY` overrides still work on
 top of any profile, so an ad-hoc endpoint needs no table entry. Profiles also
 carry request defaults: the Qwen profile sends
-`chat_template_kwargs.enable_thinking=false` (Qwen 3.x reasoning otherwise
+`chat_template_kwargs.enable_thinking=false` (Qwen reasoning otherwise
 delays the streamed answer and can exhaust small `max_tokens` budgets before
 any content). Set `LLM_THINKING=1` to enable it.
 

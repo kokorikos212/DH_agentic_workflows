@@ -505,7 +505,13 @@ def test_health_resource_reports_ports_and_hides_secrets(
     assert payload["server"]["name"] == "talos-operator"
     assert payload["studio"]["port"] == 7860
     assert payload["studio"]["reachable"] is True
-    assert {item["port"] for item in payload["lab_endpoints"]} == {1234, 12345}
+    assert {item["port"] for item in payload["lab_endpoints"]} == {443}
+    assert {item["url"] for item in payload["lab_endpoints"]} == {
+        "https://pangaia.ics.forth.gr/llm/gemma/v1",
+        "https://pangaia.ics.forth.gr/llm/qwen/v1",
+    }
+    assert all(item["host"] == "pangaia.ics.forth.gr"
+               for item in payload["lab_endpoints"])
     assert all(item["reachable"] is False
                for item in payload["lab_endpoints"])
     assert payload["env"]["exists"] is True

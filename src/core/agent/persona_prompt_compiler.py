@@ -28,8 +28,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .deepthought import DeepThoughtConfig, apply_protocol
 
-#: Qwen3.6's served context window.  A caller with another model passes its
-#: own ``model_context_tokens`` to :func:`estimate_cognitive_budget`.
+#: A conservative served context window for the lab Qwen deployments.  A
+#: caller with another model passes its own ``model_context_tokens`` to
+#: :func:`estimate_cognitive_budget`.
 DEFAULT_MODEL_CONTEXT_TOKENS = 24576
 #: Leave room for the answer even when the prompt is long.
 DEFAULT_RESERVED_OUTPUT_TOKENS = 1200

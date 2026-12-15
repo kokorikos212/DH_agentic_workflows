@@ -182,7 +182,7 @@ Protect write access to the agent library and project vaults.
 
 | URI | Returns |
 |---|---|
-| `talos://status/health` | YAML: studio port 7860 reachability, both lab vLLM endpoints (`139.91.183.23:1234` gemma, `:12345` qwen), and parsed `.env` settings. Secret keys (`LLM_API_KEY`, `HF_TOKEN`, `BRAVE_API_KEY`, …) appear only as `set`/`unset`. |
+| `talos://status/health` | YAML: studio port 7860 reachability, both lab LLM endpoints (`https://pangaia.ics.forth.gr/llm/gemma/v1` gemma, `.../llm/qwen/v1` qwen), and parsed `.env` settings. Secret keys (`LLM_API_KEY`, `HF_TOKEN`, `BRAVE_API_KEY`, …) appear only as `set`/`unset`. |
 | `talos://persona/{agent_id}` | YAML: `style_vector`, `persona_anchor`, `display_name`, `mined`, archived dossier summary (evidence tier, session/speech counts, section list, excerpt), and a compact mining-provenance summary when present. Looks in `data/users/*/agents/<id>/agent.md` and the parliament corpus archive; unknown ids return suggestions. |
 
 ## Safety model

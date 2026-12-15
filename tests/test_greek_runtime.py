@@ -152,8 +152,8 @@ def test_greek_bleed_triggers_one_seeded_retry():
     completions = _FakeCompletions(["This is here.", "Καλημέρα, συνάδελφε."])
     client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
     result = _complete_guarded(
-        client, "QuantTrio/Qwen3.6-35B-A3B-AWQ", "Σύστημα", "Ερώτηση",
-        0.0, time.monotonic, language="el", seed=None)
+        client, "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+        "Σύστημα", "Ερώτηση", 0.0, time.monotonic, language="el", seed=None)
     assert result.ok
     assert result.text == "Καλημέρα, συνάδελφε."
     assert result.attempts == 2

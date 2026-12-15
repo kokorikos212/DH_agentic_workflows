@@ -125,10 +125,10 @@ def test_a_legacy_deepseek_chat_note_follows_the_configured_default(
     _isolate_settings(monkeypatch, tmp_path)
     monkeypatch.setenv("LLM_PROVIDER", "deepseek")
     monkeypatch.setattr(dh_config, "llm_model",
-                        "QuantTrio/Qwen3.6-35B-A3B-AWQ")
+                        "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM")
 
     assert resolve_chat_model(
-        "deepseek-chat") == "QuantTrio/Qwen3.6-35B-A3B-AWQ"
+        "deepseek-chat") == "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM"
     assert resolve_chat_model(
         "deepseek-reasoner") == "deepseek-reasoner"
     assert resolve_chat_model(
@@ -147,7 +147,7 @@ def test_resolve_chat_client_passes_a_self_hosted_model_through(
     monkeypatch.delenv("DEEPSEEK_KEY", raising=False)
     monkeypatch.setattr(dh_config, "llm_provider", "deepseek")
     monkeypatch.setattr(dh_config, "llm_base_url",
-                        "http://139.91.183.23:1234/v1")
+                        "https://pangaia.ics.forth.gr/llm/gemma/v1")
     monkeypatch.setattr(dh_config, "llm_api_key", "test-lab-key")
     monkeypatch.setattr(dh_config, "llm_model",
                         "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic")
@@ -156,5 +156,6 @@ def test_resolve_chat_client_passes_a_self_hosted_model_through(
         "alice", "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic")
 
     assert model == "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic"
-    assert str(client.base_url).rstrip("/") == "http://139.91.183.23:1234/v1"
+    assert str(client.base_url).rstrip("/") == (
+        "https://pangaia.ics.forth.gr/llm/gemma/v1")
     assert client.api_key == "test-lab-key"

@@ -58,7 +58,10 @@ from talos_src.core.agent.deepthought import (  # noqa: E402
     create_completion,
     extract_message_reasoning,
 )
-from talos_src.core.agent.language import foreign_latin_words  # noqa: E402
+from talos_src.core.agent.language import (  # noqa: E402
+    foreign_latin_words,
+    uses_greek_repetition_penalty,
+)
 from talos_src.core.agent.persona_chat import resolve_chat_client  # noqa: E402
 from talos_src.core.rag.service import consult  # noqa: E402
 from talos_src.core.rag.settings import RagSettings  # noqa: E402
@@ -342,7 +345,7 @@ def _call_model(*, client: Any, model: str, messages: Sequence[Mapping[str, str]
         "seed": int(seed),
         "stream": False,
     }
-    if "qwen3.6" in model.casefold():
+    if uses_greek_repetition_penalty(model):
         kwargs["extra_body"] = {
             "repetition_penalty": float(repetition_penalty)}
     if json_mode:

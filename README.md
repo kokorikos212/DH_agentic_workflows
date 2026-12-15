@@ -139,9 +139,10 @@ without reconstructing it from a manifest.
   dependency parsing, NER with complementary colour-coded inline entity spans
   (PER, ORG, LOC, LAW, NUM), and comparative stylometric deltas directly beside
   the live simulation studio.
-- **Local vLLM and MCP orchestration.** Runs self-hosted open-weights models
-  (`QuantTrio/Qwen3.6-35B-A3B-AWQ`, `RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic`)
-  alongside an isolated stdio MCP control plane (`talos-operator`) for Qdrant
+- **Lab vLLM and MCP orchestration.** Runs self-hosted open-weights models
+  (`Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM`,
+  `RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic`) through the `pangaia` inference
+  gateway alongside an isolated stdio MCP control plane (`talos-operator`) for Qdrant
   single-writer lock safety and automated pytest verification. Experiment runs
   export reproducible JSON (`report.json`) and Overleaf-ready LaTeX summaries.
 

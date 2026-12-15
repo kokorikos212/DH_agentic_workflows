@@ -3,8 +3,8 @@
 Every chat-completions call in the application — persona chat, the agent tool
 loop, the SPARQL assistant, Turtle repair, the DH pipeline and the experiment
 CLIs — resolves through :func:`resolve_llm_target`.  The profile table lives
-in :mod:`src.config`, so adding a model is one entry there and switching is
-one environment variable: ``LLM_PROFILE=qwen|gemma|deepseek|hf``.
+in :mod:`src.llm_profiles`, so adding a model is one entry there and switching
+is one environment variable: ``LLM_PROFILE=qwen|gemma|deepseek|hf``.
 
 The legacy knobs keep working: ``LLM_BASE_URL`` / ``LLM_MODEL`` override the
 selected profile field by field, a user-saved provider of ``"hf"`` maps that
@@ -23,12 +23,14 @@ from typing import Any, Mapping
 # Key Enclave) swap ``auth_keys.resolve_*`` at runtime, and a by-value import
 # would freeze whichever binding happened to exist at first import.
 from src import auth_keys
-from src.config import (
+from src.config import config
+from src.llm_profiles import (
     DEEPSEEK_LLM_MODEL,
     LLMProfile,
-    config,
     get_llm_profile,
     is_switchable_default_model,
+    model_matches_profile,
+    tool_capable_profile,
 )
 
 __all__ = [
@@ -80,7 +82,8 @@ def _profile_for(provider: str) -> LLMProfile:
 
 
 def resolve_llm_target(user_id: str = "", requested_model: str = "",
-                       provider: str = "") -> LLMTarget:
+                       provider: str = "",
+                       require_tools: bool = False) -> LLMTarget:
     """Resolve the endpoint, model and credential for one inference call.
 
     Parameters
@@ -93,10 +96,16 @@ def resolve_llm_target(user_id: str = "", requested_model: str = "",
     provider:
         An explicit provider override (``"deepseek"`` or ``"hf"``); when
         empty the user's saved preference, then ``LLM_PROVIDER``, decides.
+    require_tools:
+        Resolve to a tool-capable profile when the active profile's served
+        deployment does not accept OpenAI tool calling.  A custom deployment
+        override (a base URL or model different from the profile default) is
+        left untouched, so ad-hoc endpoints and tests keep their target.
     """
     provider = (provider or auth_keys.resolve_llm_provider(user_id)
                 or config.llm_provider or "deepseek").strip().lower()
     profile = _profile_for(provider)
+    original_profile = profile
 
     if profile.name == config.llm_profile:
         # The deployment profile is active: its effective values already
@@ -112,21 +121,47 @@ def resolve_llm_target(user_id: str = "", requested_model: str = "",
         default_model = (config.llm_model if config.llm_model_explicit
                          else profile.model)
 
-    model = (requested_model if requested_model not in ("", "default")
-             else default_model)
-    if provider == "hf" and is_switchable_default_model(model):
-        # A note/CLI asking for a lab or DeepSeek default on the Hub would
-        # 404; the Hub profile's own model is the honest substitution.
-        model = profile.model
-    elif (model == DEEPSEEK_LLM_MODEL
-          and default_model != DEEPSEEK_LLM_MODEL):
-        # ``deepseek-chat`` was the studio default before the lab endpoint;
-        # existing notes follow the configured default from now on.
-        model = default_model
+    custom_deployment = (base_url != profile.base_url
+                         or default_model != profile.model)
+    fell_back = False
+    if (require_tools and not profile.supports_tool_calling
+            and not custom_deployment):
+        fallback = tool_capable_profile(profile)
+        if fallback.name != profile.name:
+            profile = fallback
+            provider = profile.provider
+            base_url = profile.base_url
+            default_model = profile.model
+            fell_back = True
+
+    requested_is_default = requested_model in ("", "default")
+    if fell_back:
+        # A model that merely named the inactive profile's default (or the
+        # legacy DeepSeek default) follows the tool-capable profile; an
+        # explicit unrelated model id is passed through unchanged.
+        model_is_profile_default = (
+            requested_is_default
+            or requested_model == DEEPSEEK_LLM_MODEL
+            or is_switchable_default_model(requested_model)
+            or model_matches_profile(original_profile, requested_model))
+        model = default_model if model_is_profile_default else requested_model
+    else:
+        model = (requested_model if not requested_is_default
+                 else default_model)
+        if provider == "hf" and is_switchable_default_model(model):
+            # A note/CLI asking for a lab or DeepSeek default on the Hub
+            # would 404; the Hub profile's own model is the honest
+            # substitution.
+            model = profile.model
+        elif (model == DEEPSEEK_LLM_MODEL
+              and default_model != DEEPSEEK_LLM_MODEL):
+            # ``deepseek-chat`` was the studio default before the lab
+            # endpoint; existing notes follow the configured default now.
+            model = default_model
 
     request_defaults: dict[str, Any] = {}
     if profile.supports_thinking:
-        # Qwen 3.x puts its chain-of-thought in a separate ``reasoning``
+        # Qwen 3.x/4 puts its chain-of-thought in a separate ``reasoning``
         # field that every caller in this codebase ignores, and it can
         # exhaust a small ``max_tokens`` budget before the answer starts.
         # Thinking is therefore opt-in (``LLM_THINKING=1``).

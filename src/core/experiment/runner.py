@@ -35,6 +35,7 @@ from ..agent.language import (
     resolve_prompt_language,
     retry_seed,
     strip_chunk_ids,
+    uses_greek_repetition_penalty,
 )
 from ..agent.persona_prompt_compiler import (
     DELIBERATIVE_TIER,
@@ -78,7 +79,7 @@ from .vault import prepare_plan, vault_root
 
 logger = logging.getLogger("talos.core.experiment.runner")
 
-#: Qwen3.6's tokenizer splits Greek inflectional suffixes aggressively.  A
+#: The lab Qwen tokenizer splits Greek inflectional suffixes aggressively.  A
 #: 1.12 penalty (tuned for English network diffusion) pushes the sampler away
 #: from legitimate recurring Greek endings and toward foreign synonyms.  Even
 #: 1.08 mutated «επιδοτήσεις» into «επιδόσεις» to dodge the stem; 1.035 fixed
@@ -214,7 +215,7 @@ def _complete(client, model: str, system_prompt: str, prompt: str,
         kwargs["temperature"] = temperature
     if seed is not None:
         kwargs["seed"] = int(seed)
-    if language == "el" and "qwen3.6" in str(model).casefold():
+    if language == "el" and uses_greek_repetition_penalty(model):
         # Sent through extra_body for vLLM; provider profile defaults are
         # merged underneath by the client wrapper.
         kwargs["extra_body"] = {
@@ -575,7 +576,7 @@ def _execution_envelope(
     trace = getattr(memory_turn, "trace", {}) or {}
     chunk_ids = _chunk_ids_from_trace(trace)
     penalty = (GREEK_REPETITION_PENALTY
-               if language == "el" and "qwen3.6" in str(model).casefold()
+               if language == "el" and uses_greek_repetition_penalty(model)
                else None)
     capital = int(trace.get("token_capital") or 0)
     return build_execution_envelope(

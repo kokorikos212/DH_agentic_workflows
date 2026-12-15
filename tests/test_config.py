@@ -75,7 +75,7 @@ class TestConfig:
             monkeypatch.delenv(name, raising=False)
         cfg = Config()
         assert cfg.llm_profile == "qwen"
-        assert cfg.model == "QuantTrio/Qwen3.6-35B-A3B-AWQ"
+        assert cfg.model == "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM"
         assert cfg.max_iterations == 30
         assert cfg.spacy_model == "en_core_web_sm"
         assert cfg.deepseek_key == ""
@@ -174,7 +174,7 @@ class TestLLMProviderConfig:
         assert cfg.llm_base_url == "https://api-inference.huggingface.co/v1"
 
     def test_default_provider_points_at_the_lab_qwen_server(self, monkeypatch):
-        """With nothing configured, inference goes to the lab's Qwen 3.6."""
+        """With nothing configured, inference goes to the lab's Qwen 4."""
         from src.config import LAB_LLM_BASE_URL, LAB_LLM_MODEL, Config
 
         monkeypatch.delenv("LLM_PROVIDER", raising=False)
@@ -190,12 +190,13 @@ class TestLLMProviderConfig:
         """The Gemma profile is an env-only switch, no code edit."""
         from src.config import Config
 
-        monkeypatch.setenv("LLM_BASE_URL", "http://139.91.183.23:1234/v1")
+        monkeypatch.setenv(
+            "LLM_BASE_URL", "https://pangaia.ics.forth.gr/llm/gemma/v1")
         monkeypatch.setenv("LLM_MODEL",
                            "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic")
 
         cfg = Config()
-        assert cfg.llm_base_url == "http://139.91.183.23:1234/v1"
+        assert cfg.llm_base_url == "https://pangaia.ics.forth.gr/llm/gemma/v1"
         assert cfg.llm_model == "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic"
 
     def test_explicit_env_switches_back_to_deepseek(self, monkeypatch):

@@ -46,6 +46,19 @@ _CHUNK_ID_RE = re.compile(r"\[(?:grpar|epar)-[^\]]*\]")
 _TRUTHY = {"1", "true", "yes", "on"}
 _FALSY = {"0", "false", "no", "off"}
 
+def uses_greek_repetition_penalty(model: str | None) -> bool:
+    """True when *model* belongs to a profile needing the Greek penalty.
+
+    The capability lives on the model profile registry
+    (``engines/Digital_Humanities/src/llm_profiles.py``); the lazy import
+    keeps this core module free of an import-time engine path dependency.
+    """
+    try:
+        from src.llm_profiles import uses_greek_repetition_penalty as _match
+    except Exception:  # noqa: BLE001 — engine path not bound (bare import)
+        return False
+    return _match(model)
+
 
 def prompt_language_setting() -> str:
     """The configured policy: ``en``, ``el`` or ``auto``."""
@@ -200,4 +213,5 @@ __all__ = [
     "resolve_prompt_language",
     "retry_seed",
     "strip_chunk_ids",
+    "uses_greek_repetition_penalty",
 ]

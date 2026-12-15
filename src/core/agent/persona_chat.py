@@ -389,18 +389,21 @@ def resolve_chat_model(requested_model: str, *, user_id: str = "") -> str:
 
 
 def resolve_chat_client(
-        user_id: str, requested_model: str) -> tuple[openai.OpenAI, str]:
+        user_id: str, requested_model: str, *,
+        require_tools: bool = False) -> tuple[openai.OpenAI, str]:
     """Build an OpenAI-compatible client using the studio's saved settings.
 
     Mirrors the agent loop's provider/key resolution so a key saved in the
     Client Key Enclave works identically in both surfaces.  The endpoint and
     model come from the active profile (the lab's Qwen server by default);
     no vendor URL is forced, and any OpenAI-compatible model id is passed
-    through unchanged.
+    through unchanged.  ``require_tools`` selects a tool-capable profile when
+    the active deployment cannot call tools.
     """
     from src.llm import build_chat_client, resolve_llm_target
 
-    target = resolve_llm_target(user_id, requested_model)
+    target = resolve_llm_target(
+        user_id, requested_model, require_tools=require_tools)
     if not target.configured:
         raise PersonaUnavailable(
             f"No {target.key_label} configured for this agent. Save one in "
@@ -573,12 +576,6 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
         parametric_prompt = caller.style_vector is not None
     prompt_language = resolve_prompt_language(effective_system_prompt)
 
-    try:
-        client, model = resolve_chat_client(user_id, caller.model)
-    except PersonaUnavailable as exc:
-        yield _error(agent_id, str(exc))
-        return
-
     # System 2: retrieve this persona's stored positions before answering.
     # The same turn decides whether the archive tool is worth offering.
     memory_turn, settings = _prepare_memory(
@@ -594,6 +591,15 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
     else:
         logger.debug("[rag] agent=%s used=False reason=%s",
                      caller.agent_id, trace["reason"])
+
+    needs_tools = (bool(peers) or memory_turn.tool_available
+                   or is_operator_agent(caller))
+    try:
+        client, model = resolve_chat_client(
+            user_id, caller.model, require_tools=needs_tools)
+    except PersonaUnavailable as exc:
+        yield _error(agent_id, str(exc))
+        return
 
     tool_schemas: List[Dict[str, Any]] = []
     if peers:
@@ -1023,10 +1029,13 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
                     return
 
                 try:
-                    peer_model = resolve_chat_model(
-                        peer.model, user_id=user_id)
+                    # The peer answers without tools, so it gets its own
+                    # client: the caller's client may be a tool-capable
+                    # fallback profile that does not serve the peer's model.
+                    peer_client, peer_model = resolve_chat_client(
+                        user_id, peer.model)
                     peer_result = peer_reply(
-                        client, peer=peer, model=peer_model,
+                        peer_client, peer=peer, model=peer_model,
                         sender=caller, message=text,
                         user_id=user_id, history=history or [],
                         deep_thought=policy.enabled,

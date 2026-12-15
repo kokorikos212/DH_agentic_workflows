@@ -645,9 +645,14 @@ def query_and_analyze(payload: Dict[str, Any]) -> Dict[str, Any]:
     ))
     merged = merged[:limit]
     if not merged:
+        error = "No speech or persona-memory slice matched this request."
+        if warnings:
+            # Surface the real cause (for example a missing search index)
+            # instead of a misleading no-match message.
+            error = f"{error} {' '.join(dict.fromkeys(warnings))[:500]}"
         return {
             "ok": False,
-            "error": "No speech or persona-memory slice matched this request.",
+            "error": error,
             "warnings": warnings,
             "scope": scope,
             "query": query,

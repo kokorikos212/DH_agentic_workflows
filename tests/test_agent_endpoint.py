@@ -314,8 +314,9 @@ def test_telemetry_records_llm_tool_and_reply_timings(fake_llm):
         "llm", "tool", "llm", "reply"]
     first_llm, tool, second_llm, reply = telemetry
     assert first_llm["iteration"] == 1
-    from src.config import config as dh_config
-    assert first_llm["model"] == dh_config.llm_model
+    from src.llm import resolve_llm_target
+    assert first_llm["model"] == resolve_llm_target(
+        "u", require_tools=True).model
     assert first_llm["tool_calls"] == 1
     assert first_llm["seconds"] >= 0
     assert tool["iteration"] == 1

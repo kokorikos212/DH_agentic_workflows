@@ -56,6 +56,7 @@ from ..agent.language import (
     resolve_prompt_language,
     retry_seed,
     strip_chunk_ids,
+    uses_greek_repetition_penalty,
 )
 from ..agent.persona_chat import (
     PersonaUnavailable,
@@ -1368,7 +1369,8 @@ def _complete(
                 kwargs[key] = value
         if seed is not None:
             kwargs["seed"] = int(seed)
-        if session.language == "el" and "qwen3.6" in session.model.casefold():
+        if session.language == "el" and uses_greek_repetition_penalty(
+                session.model):
             kwargs["extra_body"] = {"repetition_penalty": 1.06}
         started = _clock_value(clock)
         try:

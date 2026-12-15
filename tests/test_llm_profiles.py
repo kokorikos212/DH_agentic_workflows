@@ -53,8 +53,8 @@ def test_the_default_target_is_the_lab_qwen_server(settings):
 
     assert target.profile == "qwen"
     assert target.provider == "deepseek"
-    assert target.base_url == "http://139.91.183.23:12345/v1"
-    assert target.model == "QuantTrio/Qwen3.6-35B-A3B-AWQ"
+    assert target.base_url == "https://pangaia.ics.forth.gr/llm/qwen/v1"
+    assert target.model == "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM"
     assert target.api_key == "lab-key"
     assert target.configured is True
 
@@ -88,7 +88,8 @@ def test_legacy_note_models_follow_the_configured_default(settings):
 
     # ``deepseek-chat`` was the old studio default: it follows the profile.
     assert resolve_llm_target(
-        "alice", "deepseek-chat").model == "QuantTrio/Qwen3.6-35B-A3B-AWQ"
+        "alice", "deepseek-chat").model == (
+            "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM")
     # Anything else is an explicit choice and passes through untouched.
     assert resolve_llm_target(
         "alice", "deepseek-reasoner").model == "deepseek-reasoner"
@@ -128,6 +129,50 @@ def test_a_saved_deepseek_key_never_reaches_the_lab_endpoint(
     }), encoding="utf-8")
 
     assert resolve_llm_target("alice").api_key == "lab-key"
+
+
+def test_a_saved_pangaia_key_overrides_the_env_fallback(settings, tmp_path):
+    """A personal LLM_API_KEY from the key vault beats .env's fallback."""
+    from src.auth_keys import resolve_llm_api_key
+    from src.llm import resolve_llm_target
+
+    path = tmp_path / "data" / "users" / "alice" / "settings.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({
+        "api_keys": {"LLM_API_KEY": "sk-user-pangaia"},
+    }), encoding="utf-8")
+
+    assert resolve_llm_api_key("alice") == "sk-user-pangaia"
+    target = resolve_llm_target("alice")
+    assert target.base_url == "https://pangaia.ics.forth.gr/llm/qwen/v1"
+    assert target.api_key == "sk-user-pangaia"
+    assert resolve_llm_target(
+        "alice", require_tools=True).api_key == "sk-user-pangaia"
+
+
+def test_pangaia_key_falls_back_to_the_env_when_user_has_none(
+        settings, tmp_path, monkeypatch):
+    """Without a personal key, Config.load_env's LLM_API_KEY is the fallback."""
+    from src.auth_keys import resolve_llm_api_key
+    from src.config import Config
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "LLM_PROFILE=qwen\nLLM_API_KEY=sk-env-pangaia\n", encoding="utf-8")
+    cfg = Config(project_root=tmp_path)
+    cfg.load_env(env_file=env_file)
+    monkeypatch.setattr("src.auth_keys.config", cfg)
+
+    assert resolve_llm_api_key("alice") == "sk-env-pangaia"
+    assert resolve_llm_api_key("alice", "deepseek") == "sk-env-pangaia"
+
+    # A personal key in the vault takes precedence over the .env fallback.
+    path = tmp_path / "data" / "users" / "alice" / "settings.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({
+        "api_keys": {"LLM_API_KEY": "sk-user-pangaia"},
+    }), encoding="utf-8")
+    assert resolve_llm_api_key("alice") == "sk-user-pangaia"
 
 
 def test_a_legacy_deepseek_env_key_is_not_sent_to_the_lab(settings):
@@ -206,7 +251,7 @@ def _capturing_openai(monkeypatch):
 
 def test_thinking_is_disabled_by_default_on_the_qwen_profile(
         settings, monkeypatch):
-    """Qwen 3.x reasoning is opt-in, so small max_tokens budgets are usable."""
+    """Qwen reasoning is opt-in, so small max_tokens budgets are usable."""
     from src.llm import build_chat_client, resolve_llm_target
 
     captured = _capturing_openai(monkeypatch)
@@ -253,3 +298,50 @@ def test_profiles_without_thinking_support_send_no_extra_body(settings):
     settings.llm_model = "deepseek-chat"
 
     assert resolve_llm_target("alice").request_defaults == {}
+
+
+def test_tool_surfaces_fall_back_to_a_tool_capable_profile(settings):
+    """The default Qwen deployment lacks a tool parser; tools use Gemma."""
+    from src.config import LAB_GEMMA_BASE_URL, LAB_GEMMA_MODEL
+    from src.llm import resolve_llm_target
+
+    target = resolve_llm_target("alice", require_tools=True)
+
+    assert target.profile == "gemma"
+    assert target.base_url == LAB_GEMMA_BASE_URL
+    assert target.model == LAB_GEMMA_MODEL
+    assert target.request_defaults == {}
+    # Ordinary (non-tool) inference still uses the default profile.
+    assert resolve_llm_target("alice").profile == "qwen"
+
+
+def test_tool_fallback_leaves_a_custom_deployment_override_alone(settings):
+    from src.llm import resolve_llm_target
+
+    settings.llm_base_url = "http://127.0.0.1:9999/v1"
+    settings.llm_model = "custom-model"
+
+    target = resolve_llm_target("alice", require_tools=True)
+
+    assert target.profile == "qwen"
+    assert target.base_url == "http://127.0.0.1:9999/v1"
+    assert target.model == "custom-model"
+
+
+def test_the_model_registry_is_the_single_source_of_capabilities():
+    """Changing a model means editing one LLMProfile row."""
+    from src.llm_profiles import (
+        LAB_GEMMA_MODEL,
+        LAB_LLM_MODEL,
+        lab_deployment_profiles,
+        uses_greek_repetition_penalty,
+    )
+
+    assert {profile.name for profile in lab_deployment_profiles()} == {
+        "qwen", "gemma"}
+    assert uses_greek_repetition_penalty(LAB_LLM_MODEL) is True
+    # Persisted notes naming the previous default keep their Greek tuning.
+    assert uses_greek_repetition_penalty(
+        "QuantTrio/Qwen3.6-35B-A3B-AWQ") is True
+    assert uses_greek_repetition_penalty(LAB_GEMMA_MODEL) is False
+    assert uses_greek_repetition_penalty("") is False

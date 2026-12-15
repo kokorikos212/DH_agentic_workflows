@@ -119,6 +119,16 @@ PROBE_GUIDANCE = (
     "θεσμικά γεγονότα που δεν προκύπτουν από αυτά.")
 
 
+def _configured_model(user: str) -> str:
+    """The default model the Studio will resolve for *user*."""
+    try:
+        from src.llm import resolve_llm_target
+
+        return str(resolve_llm_target(user).model or "default")
+    except Exception:  # noqa: BLE001 — audit metadata only
+        return "default"
+
+
 def _expected_prompt_hash(user: str, project: str, agent_id: str) -> str:
     """Hash the prompt the server will compile for this agent.
 
@@ -472,6 +482,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    requested_model = _configured_model(args.user)
     rows: List[Dict[str, Any]] = []
     q09_answer = ""
     for probe_id, axis, question in PROBES:
@@ -506,7 +517,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             probe_id=probe_id, axis=axis, question=question,
             payload=payload, final=final, latency_ms=latency_ms,
             prompt_hash=prompt_hash, note_path=str(note_path),
-            model_requested="QuantTrio/Qwen3.6-35B-A3B-AWQ",
+            model_requested=requested_model,
             temperature=args.temperature,
             dialogic_turn=(2 if probe_id == "Q10" else 1))
         if probe_id == "Q10" and q09_answer:
@@ -526,7 +537,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     run = {
         "run_id": f"{args.agent}_probe_run_{timestamp}",
         "agent_id": args.agent,
-        "model_requested": "QuantTrio/Qwen3.6-35B-A3B-AWQ",
+        "model_requested": requested_model,
         "knowledge_cutoff": "<2023-05-10",
         "temperature": args.temperature,
         "repetition_penalty": args.repetition_penalty,

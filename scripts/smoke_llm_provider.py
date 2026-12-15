@@ -194,6 +194,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         try:
             from talos_src.core.agent.registry import TOOL_REGISTRY
 
+            tool_target = resolve_llm_target(
+                args.user, require_tools=True)
+            tool_client = (
+                client if tool_target.base_url == target.base_url
+                and tool_target.model == target.model
+                else build_chat_client(tool_target))
+            if tool_target.profile != target.profile:
+                print(f"INFO  tools.profile — {target.profile} cannot call "
+                      f"tools; using {tool_target.profile} "
+                      f"({tool_target.model})")
             tool_schema = next(
                 (definition for definition in TOOL_REGISTRY.get_definitions()
                  if definition.get("function", {}).get("name")
@@ -201,8 +211,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 None)
             if tool_schema is None:
                 tool_schema = build_bound_memory_tool()
-            tool_response = client.chat.completions.create(
-                model=target.model,
+            tool_response = tool_client.chat.completions.create(
+                model=tool_target.model,
                 messages=[{
                     "role": "user",
                     "content": (

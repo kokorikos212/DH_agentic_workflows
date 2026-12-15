@@ -481,7 +481,7 @@ def _stream_completion(client: Any, kwargs: Dict[str, Any],
             if text:
                 content.append(text)
             # DeepSeek names the chain-of-thought ``reasoning_content``;
-            # vLLM serves Qwen 3.x under ``reasoning``.  Read both.
+            # vLLM serves Qwen 3.x/4 under ``reasoning``.  Read both.
             thought = (getattr(delta, "reasoning_content", None)
                        or getattr(delta, "reasoning", None))
             if thought:
@@ -768,7 +768,7 @@ def _run_agent(payload: Dict[str, Any],
                     "(context: corpus=%d chars, ttl=%d chars)",
                     message[:120], len(history), user_id, len(corpus), len(ttl))
 
-        target = resolve_llm_target(user_id)
+        target = resolve_llm_target(user_id, require_tools=True)
         provider = target.provider
         model = target.model
         if not target.configured:
@@ -1099,7 +1099,7 @@ def _run_agent(payload: Dict[str, Any],
                     "tool_calls": len(tool_calls or []),
                 })
             # DeepSeek's reasoner exposes its chain-of-thought separately;
-            # vLLM serves Qwen 3.x under ``reasoning``; chat models sometimes
+            # vLLM serves Qwen 3.x/4 under ``reasoning``; chat models sometimes
             # state a plan alongside their tool calls.  Either is shown as a
             # thought, never invented.
             reasoning = (getattr(response_message, "reasoning_content", None)

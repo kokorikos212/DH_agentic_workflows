@@ -9,7 +9,7 @@ instruction and cannot override the persona.
 The block is language-aware.  ``language="en"`` (the default) keeps the
 historical English wording byte-for-byte.  ``language="el"`` renders Greek
 headers and status lines and, importantly, omits the ASCII chunk ids from the
-prompt text: on Qwen3.6 those bracketed ``grpar-…``/``epar-…`` strings prime
+prompt text: on the lab Qwen models those bracketed ``grpar-…``/``epar-…`` strings prime
 Latin-script bleed.  The ids remain in the structured retrieval trace.
 """
 

@@ -40,6 +40,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -53,10 +54,36 @@ SERVER_NAME = "talos-operator"
 DEFAULT_HTTP_PORT = 8765
 STUDIO_PORT = 7860
 STUDIO_BASE_URL = f"http://127.0.0.1:{STUDIO_PORT}"
-LAB_ENDPOINTS: Tuple[Dict[str, Any], ...] = (
-    {"name": "gemma", "host": "139.91.183.23", "port": 1234},
-    {"name": "qwen", "host": "139.91.183.23", "port": 12345},
-)
+
+
+def _load_lab_endpoints() -> Tuple[Dict[str, Any], ...]:
+    """Lab endpoints from the engine's model-profile registry.
+
+    The registry (``engines/Digital_Humanities/src/llm_profiles.py``) is the
+    single place model endpoints are defined; loading it by path avoids
+    binding the engine package just to report health.
+    """
+    profile_path = (Path(__file__).resolve().parent.parent
+                    / "engines" / "Digital_Humanities" / "src"
+                    / "llm_profiles.py")
+    try:
+        spec = importlib.util.spec_from_file_location(
+            "talos_llm_profiles", profile_path)
+        if spec is None or spec.loader is None:
+            return ()
+        module = importlib.util.module_from_spec(spec)
+        # Python 3.10 dataclasses resolve annotations through sys.modules.
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+    except Exception:  # noqa: BLE001 — health degrades, server still serves
+        return ()
+    return tuple(
+        {"name": profile.name, "url": profile.base_url}
+        for profile in module.lab_deployment_profiles()
+    )
+
+
+LAB_ENDPOINTS: Tuple[Dict[str, Any], ...] = _load_lab_endpoints()
 
 AUDIT_LOG_NAME = "operator_audit.jsonl"
 MAX_READ_LINES = 2000
@@ -181,6 +208,14 @@ def _is_skipped(path: Path) -> bool:
     except ValueError:
         parts = path.parts
     return any(part in SKIP_DIRS for part in parts)
+
+
+def _url_host_port(url: str) -> Tuple[str, int]:
+    """The host and TCP port a lab endpoint URL connects to."""
+    parts = urllib.parse.urlsplit(url)
+    host = parts.hostname or ""
+    port = parts.port or (443 if parts.scheme == "https" else 80)
+    return host, int(port)
 
 
 def _probe_tcp(host: str, port: int,
@@ -1681,29 +1716,33 @@ def create_or_select_researcher_workspace(
 @mcp.resource(
     "talos://status/health",
     name="talos-status-health",
-    description=("Studio port, lab vLLM endpoints, and active .env settings. "
+    description=("Studio port, lab LLM endpoints, and active .env settings. "
                  "Secret values are reported only as set/unset."),
     mime_type="application/yaml",
 )
 def health_resource() -> str:
     """Report studio, lab endpoint, and .env health as YAML."""
-    with ThreadPoolExecutor(max_workers=1 + len(LAB_ENDPOINTS)) as pool:
+    targets = [
+        (endpoint, *_url_host_port(endpoint["url"]))
+        for endpoint in LAB_ENDPOINTS
+    ]
+    with ThreadPoolExecutor(max_workers=1 + len(targets)) as pool:
         studio_future = pool.submit(
             _probe_tcp, "127.0.0.1", STUDIO_PORT, 0.6)
         endpoint_futures = [
-            (endpoint,
-             pool.submit(_probe_tcp, endpoint["host"], endpoint["port"], 0.8))
-            for endpoint in LAB_ENDPOINTS
+            (endpoint, host, port,
+             pool.submit(_probe_tcp, host, port, 0.8))
+            for endpoint, host, port in targets
         ]
         studio_probe = studio_future.result()
         endpoints = []
-        for endpoint, future in endpoint_futures:
+        for endpoint, host, port, future in endpoint_futures:
             probe = future.result()
             endpoints.append({
                 "name": endpoint["name"],
-                "host": endpoint["host"],
-                "port": endpoint["port"],
-                "url": f"http://{endpoint['host']}:{endpoint['port']}/v1",
+                "host": host,
+                "port": port,
+                "url": endpoint["url"],
                 **probe,
             })
 

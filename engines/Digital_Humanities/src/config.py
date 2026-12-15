@@ -12,80 +12,25 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# ── Inference profiles: the one table to edit for a new model ────────────
-# A *profile* is a named (endpoint, default model, key family) triple.  Every
-# inference surface resolves through ``src.llm.resolve_llm_target``, which
-# reads the profile selected by ``LLM_PROFILE``.  Adding a model is one entry
-# here; switching is one environment variable:
-#
-#     LLM_PROFILE=qwen        # default: the lab's Qwen 3.6 server
-#     LLM_PROFILE=gemma       # lab Gemma 4 benchmark profile
-#     LLM_PROFILE=deepseek    # public DeepSeek API (legacy)
-#     LLM_PROFILE=hf          # Hugging Face serverless
-#
-# ``LLM_BASE_URL`` / ``LLM_MODEL`` / ``LLM_API_KEY`` remain individual
-# overrides on top of the selected profile, so an ad-hoc endpoint needs no
-# table entry either.
-
-LAB_LLM_BASE_URL = "http://139.91.183.23:12345/v1"
-LAB_LLM_MODEL = "QuantTrio/Qwen3.6-35B-A3B-AWQ"
-LAB_GEMMA_BASE_URL = "http://139.91.183.23:1234/v1"
-LAB_GEMMA_MODEL = "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic"
-HF_LLM_BASE_URL = "https://api-inference.huggingface.co/v1"
-HF_LLM_MODEL = "Qwen/Qwen2.5-72B-Instruct"
-DEEPSEEK_LLM_BASE_URL = "https://api.deepseek.com"
-DEEPSEEK_LLM_MODEL = "deepseek-chat"
-
-
-@dataclass(frozen=True)
-class LLMProfile:
-    """One named inference target.
-
-    ``provider`` is the credential *family*, not the vendor: ``"deepseek"``
-    means any OpenAI-compatible endpoint keyed by ``LLM_API_KEY`` (or the
-    legacy ``DEEPSEEK_KEY`` when the endpoint is the DeepSeek API itself),
-    while ``"hf"`` means Hugging Face keyed by ``HF_TOKEN``.
-    """
-
-    name: str
-    provider: str
-    base_url: str
-    model: str
-    key_name: str
-    label: str
-    #: True when the served chat template understands
-    #: ``chat_template_kwargs.enable_thinking`` (Qwen 3.x).  The resolution
-    #: seam then sends ``LLM_THINKING`` (default off) with every request.
-    supports_thinking: bool = False
-
-
-LLM_PROFILES: dict[str, LLMProfile] = {
-    "qwen": LLMProfile(
-        name="qwen", provider="deepseek",
-        base_url=LAB_LLM_BASE_URL, model=LAB_LLM_MODEL,
-        key_name="LLM_API_KEY", label="Lab Qwen 3.6 (default)",
-        supports_thinking=True),
-    "gemma": LLMProfile(
-        name="gemma", provider="deepseek",
-        base_url=LAB_GEMMA_BASE_URL, model=LAB_GEMMA_MODEL,
-        key_name="LLM_API_KEY", label="Lab Gemma 4 (benchmark)"),
-    "deepseek": LLMProfile(
-        name="deepseek", provider="deepseek",
-        base_url=DEEPSEEK_LLM_BASE_URL, model=DEEPSEEK_LLM_MODEL,
-        key_name="DEEPSEEK_KEY", label="DeepSeek public API (legacy)"),
-    "hf": LLMProfile(
-        name="hf", provider="hf",
-        base_url=HF_LLM_BASE_URL, model=HF_LLM_MODEL,
-        key_name="HF_TOKEN", label="Hugging Face serverless"),
-}
-
-DEFAULT_LLM_PROFILE = "qwen"
-
-
-def get_llm_profile(name: str | None = None) -> LLMProfile:
-    """The profile named *name*, or the default profile when unknown."""
-    key = (name or DEFAULT_LLM_PROFILE).strip().lower()
-    return LLM_PROFILES.get(key, LLM_PROFILES[DEFAULT_LLM_PROFILE])
+# The model registry lives in its own module so changing models is one edit
+# there; these re-exports keep the historic ``from src.config import ...`` API.
+from .llm_profiles import (
+    DEFAULT_LLM_PROFILE,
+    DEEPSEEK_LLM_BASE_URL,
+    DEEPSEEK_LLM_MODEL,
+    HF_LLM_BASE_URL,
+    HF_LLM_MODEL,
+    LAB_GEMMA_BASE_URL,
+    LAB_GEMMA_MODEL,
+    LAB_LLM_BASE_URL,
+    LAB_LLM_MODEL,
+    LLM_PROFILES,
+    LLMProfile,
+    get_llm_profile,
+    is_switchable_default_model,
+    lab_deployment_profiles,
+    uses_greek_repetition_penalty,
+)
 
 
 def _initial_profile() -> LLMProfile:
@@ -110,19 +55,6 @@ def default_llm_model(provider: str | None = None) -> str:
     if (provider or os.getenv("LLM_PROVIDER", "")).strip().lower() == "hf":
         return get_llm_profile("hf").model
     return _initial_profile().model
-
-
-#: Ids that name a profile default rather than a deployment choice.  When the
-#: active provider changes (for example to ``hf``), one of these must be
-#: remapped to that provider's default instead of being sent to an endpoint
-#: that cannot serve it.
-_SWITCHABLE_DEFAULT_MODELS = frozenset(
-    profile.model for profile in LLM_PROFILES.values())
-
-
-def is_switchable_default_model(model: str | None) -> bool:
-    """True when *model* is a profile default, not an explicit model choice."""
-    return (model or "").strip() in _SWITCHABLE_DEFAULT_MODELS
 
 
 def _env_flag(name: str, default: bool = False) -> bool:
@@ -236,7 +168,7 @@ class Config:
     llm_model_explicit: bool = field(
         default_factory=lambda: bool(os.getenv("LLM_MODEL", "").strip())
     )
-    #: Whether a thinking-capable model (Qwen 3.x) should emit its
+    #: Whether a thinking-capable model (Qwen 3.x/4) should emit its
     #: chain-of-thought.  Off by default: the studio streams answers and
     #: JSON observers, and hidden reasoning would otherwise consume the
     #: caller's token budget before the reply begins.

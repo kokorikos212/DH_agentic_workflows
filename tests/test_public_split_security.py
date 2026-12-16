@@ -232,7 +232,10 @@ def test_public_mode_disables_host_routes_and_open_registration(
 
     # Non-host user-scoped and shared routes keep working in public mode.
     assert CLIENT.get("/api/agent/tools", headers=headers).status_code == 200
-    assert CLIENT.get("/api/health").status_code == 200
+    health = CLIENT.get("/api/health")
+    assert health.status_code == 200
+    assert health.json()["public_mode"] is True
+    assert health.json()["registration_allowed"] is False
 
 
 # ── Path containment and cross-user isolation ──────────────────────────────

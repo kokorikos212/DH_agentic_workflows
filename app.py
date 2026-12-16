@@ -152,7 +152,7 @@ except Exception as _exc:  # noqa: BLE001 — a missing .env is not fatal
 # (setdefault).
 _EXPORTED_ENV_PREFIXES = (
     "TALOS_RAG_", "TALOS_PREWARM_EMBEDDINGS", "TALOS_WHISPER_",
-    "TALOS_PROMPT_LANGUAGE",
+    "TALOS_PROMPT_LANGUAGE", "TALOS_NDJSON_HEARTBEAT_SECONDS",
     "TALOS_PUBLIC_MODE", "TALOS_CORS_ORIGINS", "TALOS_SESSION_SECRET",
     "TALOS_ALLOW_REGISTRATION", "TALOS_SESSION_TTL_SECONDS")
 
@@ -453,6 +453,7 @@ auth_router.migrate_legacy_key_names()
 def api_health():
     return {"ok": True,
             "backends": ["digital-humanities", "yt-media-pipeline"],
+            "public_mode": is_public_mode(),
             "registration_allowed": allow_registration(),
             "time": time.time()}
 

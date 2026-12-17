@@ -6866,6 +6866,14 @@ export default function App() {
             agentAction={workflowAgentAction}
             studioHandoff={studioHandoff}
             onExperimentContextChange={setAgentExperimentContext}
+            onOpenVerseConfig={() => {
+              setIsVerseFullscreen(false);
+              setActiveScreen(1);
+              setTimeout(() => {
+                document.getElementById('screen-1-verse-safe-container')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }, 50);
+            }}
           />
         )}
       </main>

@@ -39,15 +39,14 @@ def _vault(user_id: str, project_id: str) -> Path:
 def _report_rows(user_id: str, project_id: str,
                  limit: int) -> List[Dict[str, Any]]:
     """Branching report summaries, newest first, without reading branches."""
-    from src.config import resolve_project_dir
+    from ..vault.repository import resolve_reports_base
 
-    project = resolve_project_dir(user_id, project_id).resolve()
-    root = project / "EXPERIMENTS" / "branching"
+    base, root = resolve_reports_base(user_id, project_id)
     if not root.is_dir():
         return []
     rows: List[Dict[str, Any]] = []
     for path in sorted(root.glob("*/report.json")):
-        row: Dict[str, Any] = {"path": path.relative_to(project).as_posix()}
+        row: Dict[str, Any] = {"path": path.relative_to(base).as_posix()}
         try:
             report = json.loads(path.read_text(encoding="utf-8"))
             if not isinstance(report, dict):

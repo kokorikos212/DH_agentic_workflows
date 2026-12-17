@@ -172,20 +172,13 @@ def resolve_persona_folder(user_id: str, project_id: str,
                            folder: str = "") -> Path:
     """Resolve the folder that holds persona notes for one project.
 
-    Empty *folder* preserves the historic ``Verse/02.research_vault``
-    default. A non-empty value is a project-sandbox-relative directory;
-    absolute paths, ``..`` segments and symlinks escaping the project are
-    refused by :func:`resolve_sandbox_path`.
+    Delegates to :func:`resolve_verse_root`: ``verse:<path>`` selects a safe
+    folder, other non-empty values stay project-relative, and an empty value
+    uses the configured active repository or the legacy project vault.
     """
-    from src.config import resolve_project_dir
-    from ..ingestion.service import resolve_sandbox_path
+    from .repository import resolve_verse_root
 
-    raw = str(folder or "").strip()
-    if not raw:
-        return (resolve_project_dir(user_id, project_id)
-                / "Verse" / "02.research_vault")
-    _root, target = resolve_sandbox_path(user_id, project_id, raw)
-    return target
+    return resolve_verse_root(user_id, project_id, folder)
 
 
 def load_agents(vault_path: Path,
@@ -332,7 +325,7 @@ def ensure_binding_note(
     it. The note is idempotent: an existing binding with the same id is
     returned untouched, a same-name note for a different agent is refused.
     """
-    from src.config import resolve_project_dir  # Digital_Humanities
+    from .repository import resolve_verse_root
 
     try:
         validated = validate_agent_id(agent_id)
@@ -340,8 +333,10 @@ def ensure_binding_note(
     except AgentIdError as exc:
         raise AgentPromptError(str(exc)) from exc
 
-    vault = (resolve_project_dir(user_id, project_id)
-             / "Verse" / "02.research_vault")
+    try:
+        vault = resolve_verse_root(user_id, project_id)
+    except ValueError as exc:
+        raise AgentPromptError(str(exc)) from exc
     if not vault.is_dir():
         raise AgentPromptError(f"Vault path '{vault}' not found.")
 

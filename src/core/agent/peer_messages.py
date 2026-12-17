@@ -176,10 +176,12 @@ def load_visible_agents(user_id: str, project_id: str) -> List[VaultAgent]:
     Raises :class:`PeerMessageError` when the project has no vault; the tool
     layer turns that into an error result instead of a failed turn.
     """
-    from src.config import resolve_project_dir  # Digital_Humanities
+    from ..vault.repository import resolve_verse_root
 
-    vault = (resolve_project_dir(user_id, project_id)
-             / "Verse" / "02.research_vault")
+    try:
+        vault = resolve_verse_root(user_id, project_id)
+    except ValueError as exc:
+        raise PeerMessageError(str(exc)) from exc
     if not vault.is_dir():
         raise PeerMessageError(f"Vault path '{vault}' not found.")
     return load_agents(vault, user_id=user_id)

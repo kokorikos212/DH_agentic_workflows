@@ -74,10 +74,9 @@ class DialogueTurn:
 
 
 def _vault_path(user_id: str, project_id: str) -> Path:
-    from src.config import resolve_project_dir  # Digital_Humanities
+    from ..vault.repository import resolve_verse_root
 
-    return (resolve_project_dir(user_id, project_id)
-            / "Verse" / "02.research_vault")
+    return resolve_verse_root(user_id, project_id)
 
 
 def _find_scheme_note(vault_path: Path, name: str) -> Path:

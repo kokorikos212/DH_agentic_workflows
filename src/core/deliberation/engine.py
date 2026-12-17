@@ -249,12 +249,12 @@ def _prepare_run(
     max_chars_value = _validate_max_chars(max_chars)
     options_value = _resolve_options(options)
 
-    # Function-local: the vendored Digital_Humanities package owns ``src`` on
-    # the path only after the host application binds the engine roots.
-    from src.config import resolve_project_dir  # Digital_Humanities
+    from ..vault.repository import resolve_verse_root
 
-    project_dir = resolve_project_dir(user_id, project_id)
-    raw_vault = project_dir / "Verse" / "02.research_vault"
+    try:
+        raw_vault = resolve_verse_root(user_id, project_id)
+    except ValueError as exc:
+        raise DeliberationError(str(exc)) from exc
     if not raw_vault.is_dir():
         raise DeliberationError(f"Vault path '{raw_vault}' not found.")
     vault_root = raw_vault.resolve()

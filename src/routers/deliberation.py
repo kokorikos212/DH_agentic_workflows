@@ -435,10 +435,9 @@ def _project_vault(user_id: str, project_id: str) -> Path:
     The refusal names the project, not its absolute path: an error string is
     part of the response body, and the browser never needs a filesystem path.
     """
-    from src.config import resolve_project_dir  # Digital_Humanities
+    from ..core.vault.repository import resolve_verse_root
 
-    vault_root = (resolve_project_dir(user_id, project_id)
-                  / "Verse" / "02.research_vault")
+    vault_root = resolve_verse_root(user_id, project_id)
     if not vault_root.is_dir():
         raise ValueError("the project has no research vault")
     return vault_root.resolve()

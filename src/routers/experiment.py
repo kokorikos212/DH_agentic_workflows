@@ -1378,13 +1378,14 @@ def api_experiment_reports(user_id: str = "", project_id: str = "",
     user_id = session_user
     if not str(user_id).strip() or not str(project_id).strip():
         return _error_response("user_id and project_id are required")
+    from ..core.vault.repository import resolve_reports_base
+
     try:
-        project = _project_dir(user_id, project_id).resolve()
+        base, root = resolve_reports_base(user_id, project_id)
+        root_resolved = root.resolve()
     except (OSError, ValueError) as exc:
         return _error_response(str(exc))
 
-    root = project / "EXPERIMENTS" / "branching"
-    root_resolved = root.resolve()
     rows: List[Dict[str, Any]] = []
     if root.is_dir():
         for path in sorted(root.glob("*/report.json")):
@@ -1395,7 +1396,7 @@ def api_experiment_reports(user_id: str = "", project_id: str = "",
             if (not resolved.is_relative_to(root_resolved)
                     or not resolved.is_file()):
                 continue
-            rows.append(_report_row(resolved, project))
+            rows.append(_report_row(resolved, base))
     rows.sort(key=lambda row: (row["generated_at"], row["run_id"]),
               reverse=True)
     return JSONResponse({"ok": True, "reports": rows}, headers=_NO_STORE)
@@ -1409,16 +1410,18 @@ def api_experiment_report(user_id: str = "", project_id: str = "",
     user_id = session_user
     if not str(user_id).strip() or not str(project_id).strip():
         return _error_response("user_id and project_id are required")
+    from ..core.vault.repository import resolve_reports_base
+
     try:
-        project = _project_dir(user_id, project_id).resolve()
-        report_file = resolve_report_path(project, path)
+        base, _root = resolve_reports_base(user_id, project_id)
+        report_file = resolve_report_path(base, path)
         report = json.loads(report_file.read_text(encoding="utf-8"))
         if not isinstance(report, dict):
             raise ExperimentError(f"Report '{path}' is not a JSON object.")
     except (ExperimentError, OSError, ValueError) as exc:
         return _error_response(str(exc))
     return JSONResponse(
-        {"ok": True, "path": report_file.relative_to(project).as_posix(),
+        {"ok": True, "path": report_file.relative_to(base).as_posix(),
          "report": report},
         headers=_NO_STORE)
 

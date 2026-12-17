@@ -318,12 +318,15 @@ def api_workflow_graph(user_id: str = "researcher_alpha",
     ``scale_free`` or ``modular``); the preview carries the demo defaults the
     setup form prefills.
     """
-    from src.config import resolve_project_dir  # Digital_Humanities
+    from ..core.vault.repository import resolve_verse_root
+    from ..core.ingestion.service import SandboxPathError
 
     user_id = session_user
-    project_root = resolve_project_dir(user_id, project_id)
-    vault_path = project_root / "Verse" / "02.research_vault"
     selected_folder = str(folder or "").strip()
+    try:
+        vault_path = resolve_verse_root(user_id, project_id)
+    except (SandboxPathError, ValueError, OSError) as exc:
+        return {"ok": False, "error": str(exc)}
 
     if experiment.strip():
         if not vault_path.is_dir():
@@ -352,7 +355,6 @@ def api_workflow_graph(user_id: str = "researcher_alpha",
         except (NetworkExperimentError, OSError, ValueError) as exc:
             return {"ok": False, "error": str(exc)}
 
-    from ..core.ingestion.service import SandboxPathError
     from ..core.vault.agents import resolve_persona_folder
 
     try:
@@ -531,12 +533,14 @@ def api_obsidian_canvas(response: Response,
     The response is uncached: an Obsidian user can save a canvas while the
     Studio is open, and the next view switch must see the new layout.
     """
-    from src.config import resolve_project_dir  # Digital_Humanities
+    from ..core.vault.repository import resolve_verse_root
 
     user_id = session_user
     response.headers["Cache-Control"] = "no-store"
-    vault_path = (resolve_project_dir(user_id, project_id)
-                  / "Verse" / "02.research_vault")
+    try:
+        vault_path = resolve_verse_root(user_id, project_id)
+    except (ValueError, OSError) as exc:
+        return {"ok": False, "error": str(exc)}
     if not vault_path.is_dir():
         return {"ok": False, "error": f"Vault path '{vault_path}' not found."}
 
@@ -1009,7 +1013,7 @@ def api_save_canvas_schema(response: Response,
     them are written, and the file is a marked draft so it is safe to
     overwrite.  A user-authored schema with the same name is never clobbered.
     """
-    from src.config import resolve_project_dir  # Digital_Humanities
+    from ..core.vault.repository import resolve_verse_root
 
     response.headers["Cache-Control"] = "no-store"
     user_id = session_user
@@ -1022,8 +1026,10 @@ def api_save_canvas_schema(response: Response,
     if not isinstance(raw_edges, list):
         return {"ok": False, "error": "edges must be a list."}
 
-    vault_path = (resolve_project_dir(user_id, project_id)
-                  / "Verse" / "02.research_vault")
+    try:
+        vault_path = resolve_verse_root(user_id, project_id)
+    except (ValueError, OSError) as exc:
+        return {"ok": False, "error": str(exc)}
     if not vault_path.is_dir():
         return {"ok": False, "error": f"Vault path '{vault_path}' not found."}
     try:
@@ -1056,7 +1062,7 @@ def api_save_experiment_schema(response: Response,
     be replaced after confirmation; a hand-authored canvas with the same name
     is never overwritten.
     """
-    from src.config import resolve_project_dir  # Digital_Humanities
+    from ..core.vault.repository import resolve_verse_root
 
     response.headers["Cache-Control"] = "no-store"
     user_id = session_user
@@ -1068,8 +1074,10 @@ def api_save_experiment_schema(response: Response,
         return {"ok": False,
                 "error": "user_id, project_id and draft are required."}
 
-    vault_path = (resolve_project_dir(user_id, project_id)
-                  / "Verse" / "02.research_vault")
+    try:
+        vault_path = resolve_verse_root(user_id, project_id)
+    except (ValueError, OSError) as exc:
+        return {"ok": False, "error": str(exc)}
     if not vault_path.is_dir():
         return {"ok": False, "error": f"Vault path '{vault_path}' not found."}
 
@@ -1095,7 +1103,7 @@ def api_auto_save_experiment_schema(response: Response,
     cannot yet be saved (an agent is not connected, or a hand-authored file
     owns the name) leaves the author something to inspect and fix.
     """
-    from src.config import resolve_project_dir  # Digital_Humanities
+    from ..core.vault.repository import resolve_verse_root
 
     response.headers["Cache-Control"] = "no-store"
     user_id = session_user
@@ -1109,8 +1117,10 @@ def api_auto_save_experiment_schema(response: Response,
     if not isinstance(raw_edges, list):
         return {"ok": False, "error": "edges must be a list."}
 
-    vault_path = (resolve_project_dir(user_id, project_id)
-                  / "Verse" / "02.research_vault")
+    try:
+        vault_path = resolve_verse_root(user_id, project_id)
+    except (ValueError, OSError) as exc:
+        return {"ok": False, "error": str(exc)}
     if not vault_path.is_dir():
         return {"ok": False, "error": f"Vault path '{vault_path}' not found."}
 

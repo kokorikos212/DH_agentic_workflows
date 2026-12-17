@@ -304,10 +304,9 @@ class ExperimentSchemaDetailTool(BaseAgentTool):
     args_schema = ExperimentSchemaDetailInput
 
     def run(self, user: str, project: str, schema_path: str) -> str:
-        from src.config import resolve_project_dir
+        from ...vault.repository import resolve_verse_root
 
-        vault = (resolve_project_dir(user, project)
-                 / "Verse" / "02.research_vault")
+        vault = resolve_verse_root(user, project)
         try:
             plan = load_schema(vault, schema_path, user_id=user)
             cast = derive_cast(plan)
@@ -403,10 +402,9 @@ class ExperimentAgentSearchTool(BaseAgentTool):
 
     def run(self, user: str, project: str, query: str = "",
             limit: int = 12) -> str:
-        from src.config import resolve_project_dir
+        from ...vault.repository import resolve_verse_root
 
-        vault = (resolve_project_dir(user, project)
-                 / "Verse" / "02.research_vault")
+        vault = resolve_verse_root(user, project)
         try:
             agents = load_agents(vault, user_id=user)
         except Exception as exc:  # noqa: BLE001 — report, never hide the error
@@ -601,7 +599,7 @@ class OpenViewTool(BaseAgentTool):
             experiment_id: Optional[str] = None,
             canvas: Optional[str] = None,
             tab: Optional[str] = None) -> str:
-        from src.config import resolve_project_dir
+        from ...vault.repository import resolve_verse_root
 
         if kind == "screen":
             if screen not in (1, 2, 3, 4):
@@ -611,8 +609,10 @@ class OpenViewTool(BaseAgentTool):
                           "ui_action": {"kind": "screen", "screen": screen},
                           "message": f"Open screen {screen}."})
 
-        vault = (resolve_project_dir(user, project)
-                 / "Verse" / "02.research_vault")
+        try:
+            vault = resolve_verse_root(user, project)
+        except ValueError as exc:
+            return _json({"ok": False, "error": str(exc)})
         if kind == "network_experiment":
             rows = list_network_experiments(vault)
             if not any(row["experiment_id"] == experiment_id for row in rows):

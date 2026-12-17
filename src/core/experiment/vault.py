@@ -56,10 +56,9 @@ def _relative(path: Path, vault: Path) -> str:
 
 
 def _vault_root(user_id: str, project_id: str) -> Path:
-    from src.config import resolve_project_dir  # Digital_Humanities
+    from ..vault.repository import resolve_verse_root
 
-    return (resolve_project_dir(user_id, project_id)
-            / "Verse" / "02.research_vault")
+    return resolve_verse_root(user_id, project_id)
 
 
 def vault_root(user_id: str, project_id: str) -> Path:

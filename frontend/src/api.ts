@@ -199,6 +199,47 @@ export interface PersonaFolderListResponse {
   error?: string;
 }
 
+/** One repository folder inside the user's Verse safe. */
+export interface VerseRepositorySummary {
+  path: string;
+  label: string;
+  persona_count: number;
+  is_active: boolean;
+}
+
+export interface VerseInfoResponse {
+  ok: boolean;
+  name?: string;
+  rel_path?: string;
+  used_bytes?: number;
+  quota_bytes?: number;
+  active_repository?: string | null;
+  repositories?: VerseRepositorySummary[];
+  error?: string;
+}
+
+export interface VerseUploadResponse {
+  ok: boolean;
+  uploaded?: number;
+  bytes?: number;
+  used_bytes?: number;
+  quota_bytes?: number;
+  detected_repository?: string | null;
+  repositories?: VerseRepositorySummary[];
+  conflicts?: string[];
+  error?: string;
+}
+
+export interface VerseMutationResponse {
+  ok: boolean;
+  active_repository?: string | null;
+  repositories?: VerseRepositorySummary[];
+  rel_path?: string;
+  deleted?: string;
+  cleared_repository?: boolean;
+  error?: string;
+}
+
 /** One native Obsidian ``.canvas`` file in a project's research vault. */
 export interface ObsidianCanvasSummary {
   name: string;
@@ -4191,6 +4232,68 @@ export const api = {
       `/api/user/files/download?user_id=${encodeURIComponent(userId)}` +
         `&rel_path=${encodeURIComponent(relPath)}`
     ),
+
+  /** State, quota and repositories of the signed-in user's Verse safe. */
+  verseInfo: async (signal?: AbortSignal) => {
+    const res = await apiFetch(
+      '/api/user/verse', signal ? { signal } : undefined);
+    if (!res.ok) {
+      throw new Error(`API ${res.status} on /api/user/verse`);
+    }
+    return (await res.json()) as VerseInfoResponse;
+  },
+
+  /** Upload files/folders into the Verse safe preserving relative paths. */
+  uploadVerse: async (
+    files: File[],
+    paths: string[],
+    options: { destination?: string; overwrite?: boolean } = {},
+    signal?: AbortSignal,
+  ): Promise<VerseUploadResponse> => {
+    const form = new FormData();
+    files.forEach((file, index) => {
+      form.append('files', file, file.name);
+      form.append('paths', paths[index] ?? file.name);
+    });
+    if (options.destination) form.append('destination', options.destination);
+    if (options.overwrite !== undefined) {
+      form.append('overwrite', options.overwrite ? 'true' : 'false');
+    }
+    const res = await apiFetch('/api/user/verse/upload', {
+      method: 'POST',
+      body: form,
+      timeoutMs: 0,
+      ...(signal ? { signal } : {}),
+    });
+    let payload: VerseUploadResponse;
+    try {
+      payload = (await res.json()) as VerseUploadResponse;
+    } catch {
+      return {
+        ok: false,
+        error: `API ${res.status} on /api/user/verse/upload`,
+      };
+    }
+    if (!res.ok && payload.ok !== false) {
+      return {
+        ok: false,
+        error: `API ${res.status} on /api/user/verse/upload`,
+      };
+    }
+    return payload;
+  },
+
+  /** Set (or clear with null) the active agents repository inside the safe. */
+  setVerseRepository: (repository: string | null) =>
+    post<VerseMutationResponse>('/api/user/verse/repository', { repository }),
+
+  /** Create a folder inside the Verse safe. */
+  makeVerseDir: (relPath: string) =>
+    post<VerseMutationResponse>('/api/user/verse/mkdir', { rel_path: relPath }),
+
+  /** Delete a file or folder inside the Verse safe. */
+  deleteVerseEntry: (relPath: string) =>
+    post<VerseMutationResponse>('/api/user/verse/delete', { rel_path: relPath }),
 
   /** Corpus-wide parliamentary search (Phase 1 backend endpoint). */
   searchSpeeches: (request: CorpusSearchRequest) =>

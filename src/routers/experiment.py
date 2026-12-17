@@ -87,16 +87,19 @@ _NO_STORE = {"Cache-Control": "no-store"}
 _REQUEST_FIELDS = frozenset({
     "user_id", "project_id", "scenario", "schema", "max_chars",
     "deep_thought", "reasoning_depth", "thinking_tier",
-    "allow_system1_fatigue", "measure_attitudes", "attitude_axes"})
+    "allow_system1_fatigue", "measure_attitudes", "attitude_axes",
+    "folder"})
 _SCENARIO_FIELDS = frozenset({
-    "user_id", "project_id", "topic", "schema", "cast", "max_chars"})
-_BIND_FIELDS = frozenset({"user_id", "project_id", "agent_id", "schema"})
+    "user_id", "project_id", "topic", "schema", "cast", "max_chars",
+    "folder"})
+_BIND_FIELDS = frozenset({
+    "user_id", "project_id", "agent_id", "schema", "folder"})
 _NETWORK_FIELDS = frozenset({
     "user_id", "project_id", "topology", "num_agents", "seed", "rounds",
     "send_prob", "spy_degree", "seed_passage", "canary_phrase",
     "experiment_id", "k", "rewire_prob", "m_edges", "num_clusters",
     "intra_cluster_prob", "inter_cluster_prob", "antipodal_seeding",
-    "source_seed_ids", "target_seed_ids", "target_seed_passage",
+    "source_seed_ids", "target_seed_ids", "target_seed_passage", "folder",
 })
 _NETWORK_LIVE_FIELDS = _NETWORK_FIELDS | {
     "scheme", "max_chars", "max_output_tokens", "apopsis_live",
@@ -111,10 +114,19 @@ _NETWORK_LIVE_MAX_TOKENS = 8192
 _NETWORK_LIVE_MIN_TOKENS = 32
 
 
-def _vault(user_id: str, project_id: str) -> Tuple[Optional[Path], str]:
-    vault = vault_root(user_id, project_id)
+def _folder_of(payload: Dict[str, Any]) -> str:
+    return str(payload.get("folder") or payload.get("persona_folder") or "").strip()
+
+
+def _vault(user_id: str, project_id: str,
+           folder: str = "") -> Tuple[Optional[Path], str]:
+    try:
+        vault = vault_root(user_id, project_id, folder)
+    except (OSError, ValueError) as exc:
+        return None, str(exc)
     if not vault.is_dir():
-        return None, f"Vault path '{vault}' not found."
+        label = "Persona folder" if str(folder or "").strip() else "Vault path"
+        return None, f"{label} '{vault}' not found."
     return vault, ""
 
 
@@ -248,6 +260,7 @@ def _parse_request(payload: Any) -> Tuple[Dict[str, Any], str]:
             payload.get("allow_system1_fatigue", False)),
         "measure_attitudes": measure_attitudes,
         "attitude_axes": attitude_axes,
+        "folder": _folder_of(payload),
     }, ""
 
 
@@ -352,7 +365,7 @@ async def api_create_network_experiment(
     project_id = str(payload.get("project_id") or "").strip()
     if not user_id or not project_id:
         return _error_response("user_id and project_id are required")
-    vault, error = _vault(user_id, project_id)
+    vault, error = _vault(user_id, project_id, _folder_of(payload))
     if vault is None:
         return _error_response(error)
 
@@ -481,7 +494,8 @@ def _live_network_request(
     project_id = str(payload.get("project_id") or "").strip()
     if not user_id or not project_id:
         return None, "user_id and project_id are required"
-    vault, error = _vault(user_id, project_id)
+    folder = _folder_of(payload)
+    vault, error = _vault(user_id, project_id, folder)
     if vault is None:
         return None, error
 
@@ -633,6 +647,7 @@ def _live_network_request(
     return {
         "user_id": user_id,
         "project_id": project_id,
+        "folder": folder,
         "vault": vault,
         "topology": topology,
         "num_agents": num_agents,
@@ -964,15 +979,17 @@ def _parse_scenario_request(payload: Any) -> Tuple[Dict[str, Any], str]:
         "schema": schema,
         "cast": cast,
         "max_chars": max_chars,
+        "folder": _folder_of(payload),
     }, ""
 
 
 @router.get("/api/discourse/experiments/options")
 def api_experiment_options(user_id: str = "", project_id: str = "",
+                           folder: str = "",
                            session_user: str = Depends(current_user)):
     """Scenarios, schema canvases, small-world runs and castable agents."""
     user_id = session_user
-    vault, error = _vault(user_id, project_id)
+    vault, error = _vault(user_id, project_id, folder)
     if vault is None:
         return _error_response(error)
     schemas = [canvas for canvas in list_canvases(vault)
@@ -992,7 +1009,7 @@ def api_experiment_options(user_id: str = "", project_id: str = "",
 
 @router.get("/api/discourse/experiments/schema")
 def api_experiment_schema(user_id: str = "", project_id: str = "",
-                          schema: str = "",
+                          schema: str = "", folder: str = "",
                           session_user: str = Depends(current_user)):
     """The cast and pass chain of one schema canvas, without a scenario.
 
@@ -1001,7 +1018,7 @@ def api_experiment_schema(user_id: str = "", project_id: str = "",
     preview: it never needs a topic note and never calls a model.
     """
     user_id = session_user
-    vault, error = _vault(user_id, project_id)
+    vault, error = _vault(user_id, project_id, folder)
     if vault is None:
         return _error_response(error)
     if not str(schema or "").strip():
@@ -1037,10 +1054,11 @@ def api_experiment_schema(user_id: str = "", project_id: str = "",
 
 @router.get("/api/discourse/experiments/topologies")
 def api_topology_demos(user_id: str = "", project_id: str = "",
+                       folder: str = "",
                        session_user: str = Depends(current_user)):
     """The four demonstration topologies and their default scenarios."""
     user_id = session_user
-    vault, error = _vault(user_id, project_id)
+    vault, error = _vault(user_id, project_id, folder)
     if vault is None:
         return _error_response(error)
     return JSONResponse(
@@ -1050,10 +1068,11 @@ def api_topology_demos(user_id: str = "", project_id: str = "",
 
 @router.get("/api/discourse/experiments/networks")
 def api_network_experiments(user_id: str = "", project_id: str = "",
+                            folder: str = "",
                             session_user: str = Depends(current_user)):
     """The vault's small-world runs, newest first, for the setup table."""
     user_id = session_user
-    vault, error = _vault(user_id, project_id)
+    vault, error = _vault(user_id, project_id, folder)
     if vault is None:
         return _error_response(error)
     return JSONResponse(
@@ -1082,7 +1101,8 @@ async def api_create_experiment_scenario(
     if error:
         return _error_response(error)
 
-    vault, vault_error = _vault(fields["user_id"], fields["project_id"])
+    vault, vault_error = _vault(
+        fields["user_id"], fields["project_id"], fields.get("folder", ""))
     if vault is None:
         return _error_response(vault_error)
 
@@ -1094,6 +1114,7 @@ async def api_create_experiment_scenario(
             schema=fields["schema"],
             cast=fields["cast"],
             max_chars=fields["max_chars"],
+            folder=fields.get("folder", ""),
         )
     except (ExperimentError, AgentPromptError, CanvasParseError,
             FileNotFoundError, OSError, ValueError) as exc:
@@ -1127,13 +1148,15 @@ async def api_bind_experiment_agent(
     if not agent_id:
         return _error_response("agent_id is required")
 
-    vault, vault_error = _vault(user_id, project_id)
+    folder = _folder_of(payload)
+    vault, vault_error = _vault(user_id, project_id, folder)
     if vault is None:
         return _error_response(vault_error)
     try:
         targets = schema_note_targets(vault, schema) if schema else {}
         path = ensure_binding_note(user_id, project_id, agent_id,
-                                   note_path=targets.get(agent_id))
+                                   note_path=targets.get(agent_id),
+                                   folder=folder)
         relative = path.resolve().relative_to(vault.resolve()).as_posix()
     except (AgentPromptError, OSError, ValueError) as exc:
         return _error_response(str(exc))
@@ -1143,13 +1166,14 @@ async def api_bind_experiment_agent(
 @router.get("/api/discourse/experiments/preview")
 def api_experiment_preview(user_id: str = "", project_id: str = "",
                            scenario: str = "", schema: str = "",
-                           max_chars: int = 0,
+                           max_chars: int = 0, folder: str = "",
                            session_user: str = Depends(current_user)):
     """Validate the pair and describe the chain without calling a model."""
     user_id = session_user
     result = preview_experiment(
         user_id=user_id, project_id=project_id, scenario=scenario,
-        schema=schema, max_chars=None if max_chars <= 0 else max_chars)
+        schema=schema, max_chars=None if max_chars <= 0 else max_chars,
+        folder=folder)
     return JSONResponse(result, headers=_NO_STORE)
 
 
@@ -1170,12 +1194,14 @@ async def api_experiment_overview(
         return _error_response(error)
 
     try:
-        vault, vault_error = _vault(fields["user_id"], fields["project_id"])
+        vault, vault_error = _vault(
+            fields["user_id"], fields["project_id"], fields.get("folder", ""))
         if vault is None:
             raise ExperimentError(vault_error)
         plan = prepare_plan(fields["user_id"], fields["project_id"],
                             fields["scenario"], fields["schema"],
-                            fields["max_chars"])
+                            fields["max_chars"],
+                            folder=fields.get("folder", ""))
         path = write_overview(vault, plan)
     except (ExperimentError, CanvasParseError, FileNotFoundError, OSError,
             ValueError) as exc:
@@ -1222,6 +1248,7 @@ async def api_run_experiment(
                     scenario=fields["scenario"],
                     schema=fields["schema"],
                     max_chars=fields["max_chars"],
+                    folder=fields.get("folder", ""),
                     run_id=run_id,
                     control=control,
                     active=ACTIVE,
@@ -1248,10 +1275,11 @@ def api_cancel_experiment(run_id: str, request: Request,
 
 @router.get("/api/discourse/experiments/logs")
 def api_experiment_logs(user_id: str = "", project_id: str = "",
+                        folder: str = "",
                         session_user: str = Depends(current_user)):
     """Every experiment log, newest run first."""
     user_id = session_user
-    vault, error = _vault(user_id, project_id)
+    vault, error = _vault(user_id, project_id, folder)
     if vault is None:
         return _error_response(error)
     return JSONResponse(
@@ -1261,11 +1289,11 @@ def api_experiment_logs(user_id: str = "", project_id: str = "",
 
 @router.get("/api/discourse/experiments/log")
 def api_experiment_log(user_id: str = "", project_id: str = "",
-                       path: str = "",
+                       path: str = "", folder: str = "",
                        session_user: str = Depends(current_user)):
     """One log's raw Markdown plus its parsed runs."""
     user_id = session_user
-    vault, error = _vault(user_id, project_id)
+    vault, error = _vault(user_id, project_id, folder)
     if vault is None:
         return _error_response(error)
     try:

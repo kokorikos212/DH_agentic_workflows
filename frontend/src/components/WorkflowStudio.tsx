@@ -225,41 +225,115 @@ function PersonaFolderPicker({
   id: string;
   compact?: boolean;
 }) {
+  const customValue = '__custom_folder__';
   const selected = value || defaultValue;
+  const [customOpen, setCustomOpen] = useState(false);
+  const [customPath, setCustomPath] = useState(value || '');
+  const [customError, setCustomError] = useState('');
+
+  const applyCustom = () => {
+    const cleaned = customPath.trim().replace(/\\/g, '/');
+    if (!cleaned) {
+      setCustomError('Enter a project-relative folder.');
+      return;
+    }
+    setCustomError('');
+    setCustomOpen(false);
+    onChange(cleaned);
+  };
+
   return (
-    <label
-      className={`flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 ${
-        compact ? 'px-2 py-1' : 'px-2 py-1.5'
-      }`}
-    >
-      <FolderTree className={`${compact ? 'h-3 w-3' : 'h-3.5 w-3.5'} text-fuchsia-400`} />
-      <span className="text-[9px] uppercase tracking-wider text-slate-500 font-mono">
-        Personas
-      </span>
-      <select
-        id={id}
-        value={selected}
-        onChange={event => onChange(event.target.value)}
-        title="Choose the folder containing persona notes"
-        aria-label="Persona folder"
-        className="max-w-[260px] rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-[10px] text-slate-200"
+    <div className="flex flex-wrap items-center gap-1.5">
+      <label
+        className={`flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 ${
+          compact ? 'px-2 py-1' : 'px-2 py-1.5'
+        }`}
       >
-        {folders.length === 0 && (
-          <option value={selected}>{selected}</option>
-        )}
-        {folders.map(item => (
-          <option key={item.folder} value={item.folder}>
-            {item.folder} · {item.persona_count}{' '}
-            persona{item.persona_count === 1 ? '' : 's'}
-          </option>
-        ))}
-        {value
-          && !folders.some(item => item.folder === value)
-          && (
-            <option value={value}>{value}</option>
+        <FolderTree className={`${compact ? 'h-3 w-3' : 'h-3.5 w-3.5'} text-fuchsia-400`} />
+        <span className="text-[9px] uppercase tracking-wider text-slate-500 font-mono">
+          Personas
+        </span>
+        <select
+          id={id}
+          value={customOpen ? customValue : selected}
+          onChange={event => {
+            if (event.target.value === customValue) {
+              setCustomPath(value || '');
+              setCustomError('');
+              setCustomOpen(true);
+            } else {
+              setCustomOpen(false);
+              setCustomError('');
+              onChange(event.target.value);
+            }
+          }}
+          title="Choose the folder containing persona notes"
+          aria-label="Persona folder"
+          className="max-w-[260px] rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-[10px] text-slate-200"
+        >
+          {folders.length === 0 && (
+            <option value={selected}>{selected}</option>
           )}
-      </select>
-    </label>
+          {folders.map(item => (
+            <option key={item.folder} value={item.folder}>
+              {item.folder} · {item.persona_count}{' '}
+              persona{item.persona_count === 1 ? '' : 's'}
+            </option>
+          ))}
+          {value
+            && !folders.some(item => item.folder === value)
+            && (
+              <option value={value}>{value}</option>
+            )}
+          <option value={customValue}>Custom folder…</option>
+        </select>
+      </label>
+      {customOpen && (
+        <div className="flex items-center gap-1 rounded-lg border border-fuchsia-500/40 bg-slate-950 px-1.5 py-1">
+          <input
+            id={`${id}-custom`}
+            type="text"
+            value={customPath}
+            onChange={event => setCustomPath(event.target.value)}
+            onKeyDown={event => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                applyCustom();
+              } else if (event.key === 'Escape') {
+                setCustomOpen(false);
+                setCustomError('');
+              }
+            }}
+            placeholder="relative/folder"
+            aria-label="Custom persona folder (project-relative)"
+            className="w-40 rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-[10px] text-slate-200 placeholder:text-slate-600"
+          />
+          <button
+            type="button"
+            id={`${id}-apply`}
+            onClick={applyCustom}
+            className="rounded border border-fuchsia-500/50 bg-fuchsia-600/20 px-1.5 py-1 text-[10px] font-semibold text-fuchsia-200 hover:bg-fuchsia-600/35 cursor-pointer"
+          >
+            Use
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setCustomOpen(false);
+              setCustomError('');
+            }}
+            aria-label="Cancel custom folder"
+            title="Cancel custom folder"
+            className="px-1 text-[12px] text-slate-400 hover:text-white cursor-pointer"
+          >
+            ×
+          </button>
+        </div>
+      )}
+      {customError && (
+        <span className="text-[10px] text-amber-300">{customError}</span>
+      )}
+    </div>
   );
 }
 
@@ -439,7 +513,8 @@ export default function WorkflowStudio({
     }
     let cancelled = false;
     setNetworkSpyPrompt(null);
-    api.getAgentNote(user, project, SPY_AGENT_ID)
+    api.getAgentNote(
+      user, project, SPY_AGENT_ID, personaFolderRef.current || undefined)
       .then(note => {
         if (cancelled) return;
         if (!note.ok) {
@@ -497,7 +572,9 @@ export default function WorkflowStudio({
         || left.folder.localeCompare(right.folder)
       ))[0];
       let next = '';
-      if (stored && available.has(stored)) {
+      if (stored && (available.has(stored) || stored !== defaultFolder)) {
+        // Keep an explicit custom folder even when discovery did not list it;
+        // if it is wrong, the error panel and picker let the user fix it.
         next = stored;
       } else if (defaultEntry && defaultEntry.persona_count > 0) {
         next = defaultEntry.folder;
@@ -612,7 +689,8 @@ export default function WorkflowStudio({
     setCanvasError(null);
     setSpatialCanvas(null);
     try {
-      const list = await api.obsidianCanvases(user, project);
+      const list = await api.obsidianCanvases(
+        user, project, personaFolderRef.current || undefined);
       if (requestId !== canvasRequestIdRef.current) return;
       if (!list.ok) {
         throw new Error(list.error || 'The canvas folder could not be read.');
@@ -689,7 +767,8 @@ export default function WorkflowStudio({
       // parser message with an absolute path; prefer the summary.
       if (chosen.error) throw new Error(chosen.error);
 
-      const layout = await api.obsidianCanvas(user, project, chosen.path);
+      const layout = await api.obsidianCanvas(
+        user, project, chosen.path, personaFolderRef.current || undefined);
       if (requestId !== canvasRequestIdRef.current) return;
       if (!layout.ok) {
         throw new Error(layout.error || 'The canvas layout could not be read.');
@@ -739,7 +818,8 @@ export default function WorkflowStudio({
       return;
     }
     try {
-      const response = await api.listNetworkExperiments(user, project);
+      const response = await api.listNetworkExperiments(
+        user, project, personaFolderRef.current || undefined);
       setNetworkExperiments(response.ok ? response.networks ?? [] : []);
     } catch {
       setNetworkExperiments([]);
@@ -752,7 +832,8 @@ export default function WorkflowStudio({
       return;
     }
     try {
-      const response = await api.listTopologyDemos(user, project);
+      const response = await api.listTopologyDemos(
+        user, project, personaFolderRef.current || undefined);
       setTopologyDemos(response.ok ? response.topologies ?? [] : []);
     } catch {
       setTopologyDemos([]);
@@ -966,11 +1047,25 @@ export default function WorkflowStudio({
     setView('prompt');
     setChats({});
     setCanvasView('rdf');
+    setCanvases([]);
+    setCanvasPath('');
+    setSpatialCanvas(null);
+    setCanvasError(null);
+    setSpatialSelectionMode(false);
+    setSpatialSelected([]);
+    setSpatialFocusedId(null);
+    setOpenWorkspaces([]);
+    setExpandedCells([]);
+    setWorkspaceAgentId(null);
     setDiffusionNotice(null);
     setDiffusionError(null);
     setError(null);
     void load();
-  }, [load, project, user]);
+    void loadSpatialCanvas();
+    void loadNetworkExperiments();
+    void loadTopologyDemos();
+  }, [load, loadSpatialCanvas, loadNetworkExperiments, loadTopologyDemos,
+      project, user]);
 
   // A new view or a different agent always starts expanded: a minimized
   // window must not strand the next note behind the rail.
@@ -1246,7 +1341,8 @@ export default function WorkflowStudio({
     const task = async (): Promise<string | undefined> => {
       if (isGeneratedArtifactCanvas(sourceCanvas)) {
         const draft = await api.saveCanvasSchema(
-          user, project, sourceCanvas, allEdges);
+          user, project, sourceCanvas, allEdges,
+          personaFolderRef.current || undefined);
         if (latest() && draft.ok && draft.path) {
           setDraftSchemaPath(previous => (
             { ...previous, [sourceCanvas]: draft.path! }
@@ -1259,7 +1355,8 @@ export default function WorkflowStudio({
       const savedName = schemaNameFromPath(
         savedSchemaPathRef.current[sourceCanvas] || '');
       const result = await api.autoSaveCanvasSchema(
-        user, project, sourceCanvas, allEdges, savedName);
+        user, project, sourceCanvas, allEdges, savedName,
+        personaFolderRef.current || undefined);
       // A manual Save bumps the sequence; a stale queued write must not put
       // its own path/counts back on screen.
       if (!latest()) return undefined;
@@ -1428,7 +1525,8 @@ export default function WorkflowStudio({
       ?? Promise.resolve<string | undefined>(undefined);
     const task = async (): Promise<string> => {
       const materialized = await api.saveCanvasSchema(
-        user, project, canvasPath, spatialEdges);
+        user, project, canvasPath, spatialEdges,
+        personaFolderRef.current || undefined);
       if (!materialized.ok || !materialized.path) {
         throw new Error(
           materialized.error || 'the temporary schema was not written');
@@ -1438,12 +1536,14 @@ export default function WorkflowStudio({
         { ...previousDrafts, [canvasPath]: draftPath }
       ));
       let result = await api.saveExperimentSchema(
-        user, project, draftPath, name, false);
+        user, project, draftPath, name, false,
+        personaFolderRef.current || undefined);
       if (!result.ok && /confirm overwrite/i.test(result.error || '')
           && window.confirm(
             `Replace the existing generated schema "${name}"?`)) {
         result = await api.saveExperimentSchema(
-          user, project, draftPath, name, true);
+          user, project, draftPath, name, true,
+          personaFolderRef.current || undefined);
       }
       if (!result.ok || !result.path) {
         throw new Error(result.error || 'the schema was not saved');
@@ -2737,6 +2837,7 @@ export default function WorkflowStudio({
         open={experimentOpen}
         user={user}
         project={project}
+        personaFolder={personaFolder || undefined}
         onClose={() => setExperimentOpen(false)}
         onLog={onLog}
         topologyDefaults={networkGraphMeta?.defaults ?? null}

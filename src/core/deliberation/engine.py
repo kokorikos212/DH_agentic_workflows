@@ -158,6 +158,7 @@ def preview_deliberation(
     scheme: str = "",
     max_chars: int = DEFAULT_MAX_CHARS,
     options: Optional[DeliberationOptions] = None,
+    folder: str = "",
 ) -> Dict[str, Any]:
     """Return the roster and turn plan a run would use, without writing.
 
@@ -174,6 +175,7 @@ def preview_deliberation(
         options=options,
         require_topic=False,
         build_clients=False,
+        folder=folder,
     )
     roster: RosterResolution = prepared["roster"]
     parsed: DeliberationScheme = prepared["scheme"]
@@ -236,6 +238,7 @@ def _prepare_run(
     require_topic: bool = True,
     build_clients: bool = True,
     client: Optional["openai.OpenAI"] = None,
+    folder: str = "",
 ) -> Dict[str, Any]:
     """Validate one deliberation request and resolve its roster.
 
@@ -251,12 +254,15 @@ def _prepare_run(
 
     # Function-local: the vendored Digital_Humanities package owns ``src`` on
     # the path only after the host application binds the engine roots.
-    from src.config import resolve_project_dir  # Digital_Humanities
+    from ..vault.agents import resolve_persona_folder
 
-    project_dir = resolve_project_dir(user_id, project_id)
-    raw_vault = project_dir / "Verse" / "02.research_vault"
+    try:
+        raw_vault = resolve_persona_folder(user_id, project_id, folder)
+    except (OSError, ValueError) as exc:
+        raise DeliberationError(str(exc)) from exc
     if not raw_vault.is_dir():
-        raise DeliberationError(f"Vault path '{raw_vault}' not found.")
+        label = "Persona folder" if str(folder or "").strip() else "Vault path"
+        raise DeliberationError(f"{label} '{raw_vault}' not found.")
     vault_root = raw_vault.resolve()
 
     scheme_path = _resolve_scheme_path(vault_root, scheme)
@@ -438,6 +444,7 @@ def run_deliberation(
     clock: Optional[Callable[[], float]] = None,
     control: Optional[RunControl] = None,
     live_apopsis: Optional[Any] = None,
+    folder: str = "",
 ) -> Iterator[Dict[str, Any]]:
     """Run one deliberation, yielding the §11.1 event dictionaries.
 
@@ -465,6 +472,7 @@ def run_deliberation(
             max_chars=max_chars,
             options=options,
             client=client,
+            folder=folder,
         )
         if model_override is not None:
             prepared = _apply_model_override(

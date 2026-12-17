@@ -15,14 +15,49 @@ always remains usable.  The response records which engine actually ran.
 from __future__ import annotations
 
 import logging
+import time
+import uuid
 from dataclasses import dataclass
 from typing import Any, Dict, Optional, Tuple
 
+from ..telemetry import log_pipeline
 from .builder import build_discourse_graph
 from .triage import DiscourseGenre, coerce_genre, detect_discourse_genre
 from .visualizer import build_embedded_graph_html
 
 logger = logging.getLogger("talos.core.discourse_graph.plurals_integration")
+
+
+def _graph_reason_code(exc: BaseException) -> str:
+    code = str(getattr(exc, "reason_code", "") or "")
+    if code and code != "graph_creation_error":
+        return code
+    text = str(exc or "").lower()
+    if "timeout" in text or "timed out" in text:
+        return "timeout"
+    if ("context" in text or "token limit" in text
+            or "too many tokens" in text):
+        return "context_overflow"
+    if ("preflight" in text or "not configured" in text
+            or "not advertised" in text or "no " in text and "configured" in text):
+        return "backend_unavailable"
+    if "parseable json" in text:
+        return "parse_error"
+    return code or "graph_creation_error"
+
+
+def _route_event(event: str, audit_id: str,
+                 data: Optional[Dict[str, Any]] = None,
+                 *, level: str = "info") -> None:
+    """Emit one Screen 3 route/fallback audit row to the telemetry dock."""
+
+    payload: Dict[str, Any] = {"audit_id": audit_id}
+    if data:
+        payload.update(data)
+    try:
+        log_pipeline(event, payload, level=level)
+    except Exception:  # noqa: BLE001 - telemetry must not break synthesis
+        logger.debug("plurals integration telemetry emit failed", exc_info=True)
 
 
 @dataclass
@@ -107,26 +142,66 @@ def build_screen_graph(
     requested_model: str = "",
     backend: Any = None,
     backend_info: Optional[Dict[str, Any]] = None,
+    metadata: Optional[Dict[str, Any]] = None,
+    audit_id: Optional[str] = None,
 ) -> ScreenGraphResult:
     """Build a Screen 3 graph through Plurals, or fall back to the old path."""
 
+    started = time.perf_counter()
+    audit_id = audit_id or f"pg_{uuid.uuid4().hex[:12]}"
     requested_engine = (engine or "plurals").strip().lower()
     resolved_genre = coerce_genre(genre) or detect_discourse_genre(text)
+    _route_event("plurals_graph_route", audit_id, {
+        "requested_engine": requested_engine,
+        "resolved_genre": resolved_genre.value,
+        "genre_was_explicit": coerce_genre(genre) is not None,
+        "text_chars": len(text) if isinstance(text, str) else 0,
+        "has_metadata": bool(metadata),
+        "metadata_keys": sorted(str(key) for key in (metadata or {}).keys()),
+        "requested_model": requested_model or "",
+        "injected_backend": backend is not None,
+        "user_id_present": bool(user_id),
+        "project_id_present": bool(project_id),
+    })
     if requested_engine not in {"plurals", "legacy"}:
+        _route_event("plurals_graph_screen_failed", audit_id, {
+            "phase": "route",
+            "error_type": "ValueError",
+            "error": (
+                f"unknown synthesis engine {engine!r}; "
+                "expected 'plurals' or 'legacy'"),
+        }, level="error")
         raise ValueError(
             f"unknown synthesis engine {engine!r}; expected 'plurals' or 'legacy'")
 
-    if (requested_engine == "legacy"
-            or resolved_genre is not DiscourseGenre.MULTI_SPEAKER_DELIBERATION):
+    plurals_genres = (
+        DiscourseGenre.MULTI_SPEAKER_DELIBERATION,
+        DiscourseGenre.SINGLE_POSITION_STATEMENT,
+    )
+    if requested_engine == "legacy" or resolved_genre not in plurals_genres:
+        reason = ("legacy_requested" if requested_engine == "legacy"
+                  else "genre_not_supported_by_plurals")
+        _route_event("plurals_graph_route_legacy", audit_id, {
+            "reason": reason,
+            "resolved_genre": resolved_genre.value,
+        })
         ttl, html, note = build_discourse_graph(
             text, user_id, project_id, genre=resolved_genre)
         info: Dict[str, Any] = {"genre": resolved_genre.value}
         if requested_engine == "plurals":
             info["reason"] = "plurals_supports_deliberation_only"
             note = (
-                "Plurals agents currently support multi-speaker deliberation; "
-                "used the existing synthesis pipeline for "
-                f"{resolved_genre.value}. " + note).strip()
+                "Plurals agents support multi-speaker deliberation and "
+                "single-speaker statements; used the existing synthesis "
+                f"pipeline for {resolved_genre.value}. " + note).strip()
+        _route_event("plurals_graph_screen_complete", audit_id, {
+            "engine": "legacy",
+            "reason": reason,
+            "resolved_genre": resolved_genre.value,
+            "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
+            "ttl_chars": len(ttl),
+            "html_chars": len(html),
+        })
         return ScreenGraphResult(
             ttl=ttl, html=html, note=note, engine="legacy", engine_info=info)
 
@@ -135,11 +210,37 @@ def build_screen_graph(
     info = dict(backend_info or {})
     try:
         if backend is None:
-            backend, resolved_info = resolve_plurals_backend(
-                user_id=user_id, requested_model=requested_model)
+            backend_started = time.perf_counter()
+            try:
+                backend, resolved_info = resolve_plurals_backend(
+                    user_id=user_id, requested_model=requested_model)
+            except Exception as exc:
+                _route_event("plurals_graph_backend_failed", audit_id, {
+                    "profile": "",
+                    "requested_model": requested_model or "",
+                    "elapsed_ms": round(
+                        (time.perf_counter() - backend_started) * 1000, 1),
+                    "error_type": type(exc).__name__,
+                    "error": str(exc),
+                }, level="error")
+                raise
             info.update(resolved_info)
+            _route_event("plurals_graph_backend_ready", audit_id, {
+                "profile": resolved_info.get("profile", ""),
+                "provider": resolved_info.get("provider", ""),
+                "model": resolved_info.get("model", ""),
+                "elapsed_ms": round(
+                    (time.perf_counter() - backend_started) * 1000, 1),
+            })
         else:
             info.setdefault("model", str(getattr(backend, "model", "") or ""))
+            _route_event("plurals_graph_backend_ready", audit_id, {
+                "profile": info.get("profile", ""),
+                "provider": info.get("provider", ""),
+                "model": info.get("model", ""),
+                "injected_backend": True,
+                "backend_type": type(backend).__name__,
+            })
         model_id = str(info.get("model") or getattr(backend, "model", ""))
         result = create_graph_from_text(
             text,
@@ -147,6 +248,8 @@ def build_screen_graph(
             backend=backend,
             seed=DEFAULT_SEED,
             max_attempts=2,
+            metadata=metadata,
+            audit_id=audit_id,
         )
         html = build_embedded_graph_html(result.ttl)
         agents = [agent.role for agent in result.agents]
@@ -157,7 +260,27 @@ def build_screen_graph(
                 item.get("id") for item in result.report.get("invariants", [])
                 if item.get("passed")
             ],
+            "annotation_audit": result.report.get("annotation_audit"),
+            "chunking": result.report.get("chunking"),
+            "claim_extension": result.report.get("claim_extension"),
             "fallback": False,
+        })
+        _route_event("plurals_graph_screen_complete", audit_id, {
+            "engine": "plurals",
+            "model": model_id,
+            "resolved_genre": resolved_genre.value,
+            "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
+            "triples": info["triples"],
+            "agents": agents,
+            "failed_invariants": [
+                item.get("id")
+                for item in result.report.get("invariants", [])
+                if not item.get("passed")
+            ],
+            "annotation_audit_ok": bool(
+                (result.report.get("annotation_audit") or {}).get("ok")),
+            "ttl_chars": len(result.ttl),
+            "html_chars": len(html),
         })
         return ScreenGraphResult(
             ttl=result.ttl,
@@ -168,15 +291,48 @@ def build_screen_graph(
         )
     except Exception as exc:  # noqa: BLE001 - fallback is the screen contract
         reason = f"{type(exc).__name__}: {exc}"
-        logger.warning("[plurals] falling back to legacy synthesis: %s", reason)
+        reason_code = _graph_reason_code(exc)
+        chunk_index = getattr(exc, "chunk_index", None)
+        logger.warning("[plurals] falling back to legacy synthesis [%s]: %s",
+                       reason_code, reason)
         info["fallback"] = True
         info["fallback_reason"] = reason
+        info["fallback_reason_code"] = reason_code
+        if chunk_index is not None:
+            info["fallback_chunk_index"] = chunk_index
+        _route_event("plurals_graph_fallback", audit_id, {
+            "model": str(info.get("model", "")),
+            "profile": str(info.get("profile", "")),
+            "resolved_genre": resolved_genre.value,
+            "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
+            "error_type": type(exc).__name__,
+            "reason_code": reason_code,
+            **({"chunk_index": chunk_index}
+               if chunk_index is not None else {}),
+            "error": reason,
+            "action": "fallback_to_legacy_synthesis",
+        }, level="warn")
 
+    legacy_started = time.perf_counter()
     ttl, html, legacy_note = build_discourse_graph(
         text, user_id, project_id, genre=resolved_genre)
+    reason_code = str(info.get("fallback_reason_code") or "graph_creation_error")
     fallback_note = (
-        f"Plurals graph creation failed ({info['fallback_reason']}); "
-        "fell back to the existing synthesis pipeline. " + legacy_note).strip()
+        f"Plurals graph creation failed [{reason_code}] "
+        f"({info['fallback_reason']}); fell back to the existing synthesis "
+        "pipeline. " + legacy_note).strip()
+    _route_event("plurals_graph_screen_complete", audit_id, {
+        "engine": "legacy_fallback",
+        "model": str(info.get("model", "")),
+        "resolved_genre": resolved_genre.value,
+        "fallback_reason": info["fallback_reason"],
+        "fallback_reason_code": reason_code,
+        "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
+        "legacy_elapsed_ms": round(
+            (time.perf_counter() - legacy_started) * 1000, 1),
+        "ttl_chars": len(ttl),
+        "html_chars": len(html),
+    }, level="warn")
     return ScreenGraphResult(
         ttl=ttl,
         html=html,

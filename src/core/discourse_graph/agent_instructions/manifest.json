@@ -2,14 +2,14 @@
   "schema": "talos-plurals-graph-instructions-v1",
   "title": "Talos plurals discourse-graph instruction artifacts",
   "shared_contract": "ontology.md",
-  "pipeline": "Multi-speaker deliberation: IssueBrief -> ClaimBundle -> RelationPlan -> deterministic RDF writer and invariant verifier",
+  "pipeline": "Adaptive chunked multi-speaker deliberation and single-speaker policy-speech annotation: IssueBrief -> ClaimBundle (with continuation extension) -> RelationPlan -> deterministic RDF writer + invariant/annotation audit",
   "roles": {
     "issue_architect": {
       "label": "Ontology Architect",
       "file": "issue_architect.md",
       "stage": 1,
       "temperature": 0.1,
-      "max_tokens": 1200,
+      "max_tokens": 1400,
       "output": "IssueBrief"
     },
     "claim_extractor": {
@@ -17,7 +17,7 @@
       "file": "claim_extractor.md",
       "stage": 2,
       "temperature": 0.1,
-      "max_tokens": 1800,
+      "max_tokens": 2400,
       "output": "ClaimBundle"
     },
     "relation_mapper": {
@@ -25,7 +25,7 @@
       "file": "relation_mapper.md",
       "stage": 3,
       "temperature": 0.1,
-      "max_tokens": 1200,
+      "max_tokens": 1400,
       "output": "RelationPlan"
     }
   }

@@ -340,10 +340,12 @@ def _turns_payload(plan: ExperimentPlan) -> List[Dict[str, Any]]:
 
 def preview_experiment(*, user_id: str, project_id: str, scenario: str,
                        schema: str = "",
-                       max_chars: Optional[int] = None) -> Dict[str, Any]:
+                       max_chars: Optional[int] = None,
+                       folder: str = "") -> Dict[str, Any]:
     """Validate the inputs and describe the chain without calling a model."""
     try:
-        plan = prepare_plan(user_id, project_id, scenario, schema, max_chars)
+        plan = prepare_plan(user_id, project_id, scenario, schema, max_chars,
+                            folder=folder)
     except (ExperimentError, CanvasParseError, FileNotFoundError, OSError,
             ValueError) as exc:
         return {"ok": False, "error": str(exc)}
@@ -647,6 +649,7 @@ def _write_attitude_artifacts(
 
 def run_experiment(*, user_id: str, project_id: str, scenario: str,
                    schema: str = "", max_chars: Optional[int] = None,
+                   folder: str = "",
                    run_id: str, control: ExperimentControl,
                    active: Optional[ActiveExperiments] = None,
                    clock=None,
@@ -664,9 +667,10 @@ def run_experiment(*, user_id: str, project_id: str, scenario: str,
     config = experiment_config or ExperimentConfig()
 
     try:
-        plan = prepare_plan(user_id, project_id, scenario, schema, max_chars)
+        plan = prepare_plan(user_id, project_id, scenario, schema, max_chars,
+                            folder=folder)
         clients = _resolve_clients(user_id, plan)
-        vault = vault_root(user_id, project_id)
+        vault = vault_root(user_id, project_id, folder)
         overview_file = write_overview(vault, plan)
         log_file = log_path(vault, plan.scenario, plan.schema, run_id)
         # One language for the lap's scaffolding. The RAG wrapper detects per

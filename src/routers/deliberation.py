@@ -78,7 +78,7 @@ REGISTRY = RunRegistry(limit=8)
 _REQUEST_FIELDS = frozenset({
     "user_id", "project_id", "topic", "scheme", "max_chars",
     "observer_roster", "on_disconnect", "token_accounting",
-    "memory_enabled", "apopsis_live",
+    "memory_enabled", "apopsis_live", "folder",
 })
 
 _NDJSON_HEADERS = {
@@ -106,6 +106,7 @@ class _RunRequest:
     scheme: str
     max_chars: int
     options: DeliberationOptions
+    folder: str = ""
 
 
 class _RunBridge:
@@ -227,6 +228,7 @@ def _validated_run_fields(
         "scheme": scheme,
         "max_chars": max_chars,
         "options": options,
+        "folder": str(payload.get("folder") or payload.get("persona_folder") or "").strip(),
     }
 
 
@@ -294,6 +296,7 @@ def _run_worker(
             options=parsed.options,
             control=reservation.control,
             live_apopsis=live,
+            folder=parsed.folder,
         )
         for event in events:
             if not isinstance(event, dict):
@@ -429,16 +432,19 @@ async def api_run_deliberation(request: Request,
 
 # ── workspace reads: preview and the private log ───────────────────────────
 
-def _project_vault(user_id: str, project_id: str) -> Path:
-    """Return one project's resolved research vault.
+def _project_vault(user_id: str, project_id: str,
+                   folder: str = "") -> Path:
+    """Return one project's resolved research vault (or selected persona folder).
 
     The refusal names the project, not its absolute path: an error string is
     part of the response body, and the browser never needs a filesystem path.
     """
-    from src.config import resolve_project_dir  # Digital_Humanities
+    from ..core.vault.agents import resolve_persona_folder
 
-    vault_root = (resolve_project_dir(user_id, project_id)
-                  / "Verse" / "02.research_vault")
+    try:
+        vault_root = resolve_persona_folder(user_id, project_id, folder)
+    except (OSError, ValueError) as exc:
+        raise ValueError("the project has no research vault") from exc
     if not vault_root.is_dir():
         raise ValueError("the project has no research vault")
     return vault_root.resolve()
@@ -511,6 +517,7 @@ async def api_deliberation_preview(
             scheme=fields["scheme"],
             max_chars=fields["max_chars"],
             options=fields["options"],
+            folder=fields.get("folder", ""),
         )
     except DeliberationError as exc:
         return {"ok": False, "error": str(exc)}
@@ -523,6 +530,7 @@ def api_personal_log(
     project_id: str = "",
     run_dir: str = "",
     agent_id: str = "",
+    folder: str = "",
     session_user: str = Depends(current_user),
 ) -> JSONResponse:
     """Read one agent's private log for a completed or running run."""
@@ -559,7 +567,7 @@ def api_personal_log(
         }, headers=headers)
 
     try:
-        vault_root = _project_vault(user_id, project_id)
+        vault_root = _project_vault(user_id, project_id, folder)
     except ValueError as exc:
         return _fail(str(exc))
 
@@ -656,6 +664,7 @@ def api_deliberation_runs(
     user_id: str = "",
     project_id: str = "",
     agent_id: str = "",
+    folder: str = "",
     session_user: str = Depends(current_user),
 ) -> JSONResponse:
     """List the runs whose roster includes *agent_id*, newest first.
@@ -683,7 +692,7 @@ def api_deliberation_runs(
         return _fail("agent_id must be a non-empty string")
 
     try:
-        vault_root = _project_vault(user_id, project_id)
+        vault_root = _project_vault(user_id, project_id, folder)
     except ValueError as exc:
         return _fail(str(exc))
 
@@ -737,6 +746,7 @@ def api_deliberation_runs(
 def api_deliberation_debate_runs(
     user_id: str = "",
     project_id: str = "",
+    folder: str = "",
     session_user: str = Depends(current_user),
 ) -> JSONResponse:
     """Every saved deliberation run in the project, newest first.
@@ -757,7 +767,7 @@ def api_deliberation_debate_runs(
     if not project_id:
         return _fail("project_id must be a non-empty string")
     try:
-        vault_root = _project_vault(user_id, project_id)
+        vault_root = _project_vault(user_id, project_id, folder)
         runs = list_debate_runs(vault_root)
     except (OSError, ValueError) as exc:
         return _fail(str(exc))
@@ -769,6 +779,7 @@ def api_deliberation_debate_run(
     user_id: str = "",
     project_id: str = "",
     run_dir: str = "",
+    folder: str = "",
     session_user: str = Depends(current_user),
 ) -> JSONResponse:
     """One saved run in the experiment-log detail shape.
@@ -792,11 +803,11 @@ def api_deliberation_debate_run(
     if not isinstance(run_dir, str) or not run_dir.strip():
         return _fail("run_dir must be a non-empty string")
     try:
-        vault_root = _project_vault(user_id, project_id)
-        folder = _resolve_run_folder(vault_root, run_dir)
-        if folder.parent.name != "runs":
+        vault_root = _project_vault(user_id, project_id, folder)
+        run_folder = _resolve_run_folder(vault_root, run_dir)
+        if run_folder.parent.name != "runs":
             raise ValueError("run folder is not under a runs directory")
-        payload = read_debate_run(vault_root, folder, user_id=user_id)
+        payload = read_debate_run(vault_root, run_folder, user_id=user_id)
     except (OSError, ValueError) as exc:
         return _fail(str(exc))
     return JSONResponse(payload, headers=headers)

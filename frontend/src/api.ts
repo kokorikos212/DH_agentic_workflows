@@ -6,7 +6,8 @@ export interface GraphNodeData {
   id: string;
   label: string;
   type: 'ibis:Issue' | 'ibis:Position' | 'schema:Person' | 'schema:Organization'
-    | 'prov:Activity' | 'skos:Concept';
+    | 'prov:Activity' | 'skos:Concept' | 'ex:SpeechAct' | 'ex:Evidence'
+    | 'ex:PolicyInstrument' | 'ex:Resource';
   speaker?: string;
   claimText?: string;
   timestamp?: string;
@@ -1770,13 +1771,15 @@ export async function readDeliberationManifest(
   userId: string,
   projectId: string,
   runDir: string,
+  personaFolder?: string,
 ): Promise<DeliberationManifestRead> {
+  const vault = personaFolder || 'Verse/02.research_vault';
   let response: ReadFileResponse;
   try {
     response = await api.readFile(
       userId,
       projectId,
-      `Verse/02.research_vault/${runDir.replace(/^\/+/, '')}/run.json`,
+      `${vault}/${runDir.replace(/^\/+/, '')}/run.json`,
     );
   } catch (error) {
     return {
@@ -1982,6 +1985,7 @@ export async function readDeliberationApopsis(
   userId: string,
   projectId: string,
   runDir: string,
+  personaFolder?: string,
 ): Promise<DeliberationApopsisRead> {
   if (!userId || !projectId || !runDir) {
     return {
@@ -1989,7 +1993,8 @@ export async function readDeliberationApopsis(
       error: 'user, project and run directory are required',
     };
   }
-  const base = `Verse/02.research_vault/${runDir.replace(/^\/+/, '')}`;
+  const vault = personaFolder || 'Verse/02.research_vault';
+  const base = `${vault}/${runDir.replace(/^\/+/, '')}`;
   const read = async (name: string): Promise<ReadFileResponse> => {
     try {
       return await api.readFile(userId, projectId, `${base}/${name}`);
@@ -3450,11 +3455,16 @@ export const api = {
    *  The picker sends each entry's vault-relative `path` back to
    *  {@link obsidianCanvas}. A malformed canvas is one entry carrying an
    *  `error`, not a failed listing. */
-  obsidianCanvases: async (userId: string, projectId: string) => {
+  obsidianCanvases: async (
+    userId: string,
+    projectId: string,
+    personaFolder?: string
+  ) => {
     const query = new URLSearchParams({
       user_id: userId,
       project_id: projectId,
     });
+    if (personaFolder) query.set('folder', personaFolder);
     const res = await apiFetch(`/api/discourse/obsidian-canvas?${query}`);
     if (!res.ok) {
       throw new Error(`API ${res.status} on /api/discourse/obsidian-canvas`);
@@ -3466,13 +3476,15 @@ export const api = {
   obsidianCanvas: async (
     userId: string,
     projectId: string,
-    canvas: string
+    canvas: string,
+    personaFolder?: string
   ) => {
     const query = new URLSearchParams({
       user_id: userId,
       project_id: projectId,
       canvas,
     });
+    if (personaFolder) query.set('folder', personaFolder);
     const res = await apiFetch(`/api/discourse/obsidian-canvas?${query}`);
     if (!res.ok) {
       throw new Error(`API ${res.status} on /api/discourse/obsidian-canvas`);
@@ -3489,13 +3501,15 @@ export const api = {
     userId: string,
     projectId: string,
     canvas: string,
-    edges: ObsidianCanvasEdge[]
+    edges: ObsidianCanvasEdge[],
+    personaFolder?: string
   ) =>
     post<CanvasSchemaResponse>('/api/discourse/canvas-schema', {
       user_id: userId,
       project_id: projectId,
       canvas,
       edges,
+      ...(personaFolder ? { folder: personaFolder } : {}),
     }),
 
   /** Save a drawn topology as an experiment schema in one request.
@@ -3511,7 +3525,8 @@ export const api = {
     projectId: string,
     canvas: string,
     edges: ObsidianCanvasEdge[],
-    name = ''
+    name = '',
+    personaFolder?: string
   ) =>
     post<CanvasSchemaAutoResponse>('/api/discourse/canvas-schema/auto', {
       user_id: userId,
@@ -3519,6 +3534,7 @@ export const api = {
       canvas,
       edges,
       ...(name ? { name } : {}),
+      ...(personaFolder ? { folder: personaFolder } : {}),
     }),
 
   /** Promote a temporary draft to a durable experiment schema.
@@ -3533,7 +3549,8 @@ export const api = {
     projectId: string,
     draft: string,
     name: string,
-    overwrite = false
+    overwrite = false,
+    personaFolder?: string
   ) =>
     post<CanvasSchemaSaveResponse>('/api/discourse/canvas-schema/save', {
       user_id: userId,
@@ -3541,6 +3558,7 @@ export const api = {
       draft,
       name,
       overwrite,
+      ...(personaFolder ? { folder: personaFolder } : {}),
     }),
 
   /** Persist an edited persona prompt into the agent's Markdown note.
@@ -3693,10 +3711,16 @@ export const api = {
     projectId: string,
     request: DeliberationRequest,
     handlers: DeliberationHandlers,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    personaFolder?: string
   ): Promise<DeliberationFinal> =>
     streamDeliberation(
-      { user_id: userId, project_id: projectId, ...request },
+      {
+        user_id: userId,
+        project_id: projectId,
+        ...request,
+        ...(personaFolder ? { folder: personaFolder } : {}),
+      },
       handlers,
       signal
     ),
@@ -3722,11 +3746,13 @@ export const api = {
     projectId: string,
     request: DeliberationRequest,
     signal?: AbortSignal,
+    personaFolder?: string,
   ) =>
     post<DeliberationPreview>('/api/discourse/deliberation/preview', {
       user_id: userId,
       project_id: projectId,
       ...request,
+      ...(personaFolder ? { folder: personaFolder } : {}),
     }, signal),
 
   /** Read one persona note: metadata plus the editable system prompt. */
@@ -3773,13 +3799,15 @@ export const api = {
   listDeliberationRuns: async (
     userId: string,
     projectId: string,
-    agentId: string
+    agentId: string,
+    personaFolder?: string
   ) => {
     const query = new URLSearchParams({
       user_id: userId,
       project_id: projectId,
       agent_id: agentId,
     });
+    if (personaFolder) query.set('folder', personaFolder);
     const res = await apiFetch(`/api/discourse/deliberation/runs?${query}`);
     if (!res.ok) {
       throw new Error(`API ${res.status} on /api/discourse/deliberation/runs`);
@@ -3793,12 +3821,14 @@ export const api = {
    * `listDeliberationRuns` it is not scoped to one observer. */
   listDeliberationDebateRuns: async (
     userId: string,
-    projectId: string
+    projectId: string,
+    personaFolder?: string
   ) => {
     const query = new URLSearchParams({
       user_id: userId,
       project_id: projectId,
     });
+    if (personaFolder) query.set('folder', personaFolder);
     const res = await apiFetch(
       `/api/discourse/deliberation/debate-runs?${query}`);
     if (!res.ok) {
@@ -3815,13 +3845,15 @@ export const api = {
   getDeliberationDebateRun: async (
     userId: string,
     projectId: string,
-    runDir: string
+    runDir: string,
+    personaFolder?: string
   ) => {
     const query = new URLSearchParams({
       user_id: userId,
       project_id: projectId,
       run_dir: runDir,
     });
+    if (personaFolder) query.set('folder', personaFolder);
     const res = await apiFetch(
       `/api/discourse/deliberation/debate-run?${query}`);
     if (!res.ok) {
@@ -3840,7 +3872,8 @@ export const api = {
     userId: string,
     projectId: string,
     runDir: string,
-    agentId: string
+    agentId: string,
+    personaFolder?: string
   ) => {
     const query = new URLSearchParams({
       user_id: userId,
@@ -3848,6 +3881,7 @@ export const api = {
       run_dir: runDir,
       agent_id: agentId,
     });
+    if (personaFolder) query.set('folder', personaFolder);
     const res = await apiFetch(
       `/api/discourse/deliberation/personal-log?${query}`
     );
@@ -4438,11 +4472,18 @@ export const api = {
     userId: string,
     projectId: string,
     signal?: AbortSignal,
-  ) =>
-    apiFetch(
-      `/api/discourse/experiments/options?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}`,
+    personaFolder?: string,
+  ) => {
+    const query = new URLSearchParams({
+      user_id: userId,
+      project_id: projectId,
+    });
+    if (personaFolder) query.set('folder', personaFolder);
+    return apiFetch(
+      `/api/discourse/experiments/options?${query}`,
       signal ? { signal } : undefined,
-    ).then(r => r.json()) as Promise<ExperimentOptionsResponse>,
+    ).then(r => r.json()) as Promise<ExperimentOptionsResponse>;
+  },
 
   /** The cast and pass chain of one schema canvas, without a scenario. */
   getExperimentSchema: (
@@ -4450,16 +4491,28 @@ export const api = {
     projectId: string,
     schema: string,
     signal?: AbortSignal,
-  ) =>
-    apiFetch(
-      `/api/discourse/experiments/schema?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}&schema=${encodeURIComponent(schema)}`,
+    personaFolder?: string,
+  ) => {
+    const query = new URLSearchParams({
+      user_id: userId,
+      project_id: projectId,
+      schema,
+    });
+    if (personaFolder) query.set('folder', personaFolder);
+    return apiFetch(
+      `/api/discourse/experiments/schema?${query}`,
       signal ? { signal } : undefined,
-    ).then(r => r.json()) as Promise<ExperimentSchemaDetailResponse>,
+    ).then(r => r.json()) as Promise<ExperimentSchemaDetailResponse>;
+  },
 
   /** List the vault's small-world runs, newest first. */
-  listNetworkExperiments: (userId: string, projectId: string) =>
+  listNetworkExperiments: (
+    userId: string,
+    projectId: string,
+    personaFolder?: string,
+  ) =>
     apiFetch(
-      `/api/discourse/experiments/networks?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}`
+      `/api/discourse/experiments/networks?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}${personaFolder ? `&folder=${encodeURIComponent(personaFolder)}` : ''}`
     ).then(r => r.json()) as Promise<{
     ok: boolean;
     error?: string;
@@ -4467,9 +4520,13 @@ export const api = {
   }>,
 
   /** List the four demonstration topologies and their default scenarios. */
-  listTopologyDemos: (userId: string, projectId: string) =>
+  listTopologyDemos: (
+    userId: string,
+    projectId: string,
+    personaFolder?: string,
+  ) =>
     apiFetch(
-      `/api/discourse/experiments/topologies?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}`
+      `/api/discourse/experiments/topologies?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}${personaFolder ? `&folder=${encodeURIComponent(personaFolder)}` : ''}`
     ).then(r => r.json()) as Promise<{
     ok: boolean;
     error?: string;
@@ -4480,11 +4537,17 @@ export const api = {
   createNetworkExperiment: (
     userId: string,
     projectId: string,
-    request: CreateNetworkExperimentRequest
+    request: CreateNetworkExperimentRequest,
+    personaFolder?: string
   ) =>
     post<CreateNetworkExperimentResponse>(
       '/api/discourse/experiments/network',
-      { user_id: userId, project_id: projectId, ...request }
+      {
+        user_id: userId,
+        project_id: projectId,
+        ...request,
+        ...(personaFolder ? { folder: personaFolder } : {}),
+      }
     ),
 
   /** Start a live diffusion and read real passages plus live Apopsis. */
@@ -4493,10 +4556,16 @@ export const api = {
     projectId: string,
     request: NetworkDiffusionRequest,
     handlers: NetworkDiffusionHandlers,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    personaFolder?: string
   ): Promise<NetworkDiffusionFinal> =>
     streamNetworkDiffusion(
-      { user_id: userId, project_id: projectId, ...request },
+      {
+        user_id: userId,
+        project_id: projectId,
+        ...request,
+        ...(personaFolder ? { folder: personaFolder } : {}),
+      },
       handlers,
       signal
     ),
@@ -4507,9 +4576,10 @@ export const api = {
     projectId: string,
     request: { scenario: string; schema?: string; max_chars?: number },
     signal?: AbortSignal,
+    personaFolder?: string,
   ) =>
     apiFetch(
-      `/api/discourse/experiments/preview?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}&scenario=${encodeURIComponent(request.scenario)}&schema=${encodeURIComponent(request.schema ?? '')}&max_chars=${request.max_chars ?? 0}`,
+      `/api/discourse/experiments/preview?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}&scenario=${encodeURIComponent(request.scenario)}&schema=${encodeURIComponent(request.schema ?? '')}&max_chars=${request.max_chars ?? 0}${personaFolder ? `&folder=${encodeURIComponent(personaFolder)}` : ''}`,
       signal ? { signal } : undefined,
     ).then(r => r.json()) as Promise<ExperimentPreview>,
 
@@ -4517,11 +4587,17 @@ export const api = {
   createExperimentOverview: (
     userId: string,
     projectId: string,
-    request: { scenario: string; schema?: string; max_chars?: number }
+    request: { scenario: string; schema?: string; max_chars?: number },
+    personaFolder?: string
   ) =>
     post<{ ok: boolean; error?: string; path?: string }>(
       '/api/discourse/experiments/overview',
-      { user_id: userId, project_id: projectId, ...request }
+      {
+        user_id: userId,
+        project_id: projectId,
+        ...request,
+        ...(personaFolder ? { folder: personaFolder } : {}),
+      }
     ),
 
   /** Write an ad-hoc scenario note from topic, cast and schema. */
@@ -4533,11 +4609,17 @@ export const api = {
       schema: string;
       cast: string[];
       max_chars?: number;
-    }
+    },
+    personaFolder?: string
   ) =>
     post<{ ok: boolean; error?: string; path?: string }>(
       '/api/discourse/experiments/scenario',
-      { user_id: userId, project_id: projectId, ...request }
+      {
+        user_id: userId,
+        project_id: projectId,
+        ...request,
+        ...(personaFolder ? { folder: personaFolder } : {}),
+      }
     ),
 
   /** Write the vault binding note for one library-only agent. */
@@ -4545,7 +4627,8 @@ export const api = {
     userId: string,
     projectId: string,
     agentId: string,
-    schema?: string
+    schema?: string,
+    personaFolder?: string
   ) =>
     post<{ ok: boolean; error?: string; path?: string }>(
       '/api/discourse/experiments/agents/bind',
@@ -4554,6 +4637,7 @@ export const api = {
         project_id: projectId,
         agent_id: agentId,
         ...(schema ? { schema } : {}),
+        ...(personaFolder ? { folder: personaFolder } : {}),
       }
     ),
 
@@ -4573,10 +4657,16 @@ export const api = {
       attitude_axes?: ExperimentLikertAxis[];
     },
     handlers: ExperimentHandlers = {},
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    personaFolder?: string
   ): Promise<ExperimentFinal> =>
     streamExperiment(
-      { user_id: userId, project_id: projectId, ...request },
+      {
+        user_id: userId,
+        project_id: projectId,
+        ...request,
+        ...(personaFolder ? { folder: personaFolder } : {}),
+      },
       handlers,
       signal
     ),
@@ -4589,9 +4679,13 @@ export const api = {
     ),
 
   /** Every experiment log, newest run first. */
-  listExperimentLogs: (userId: string, projectId: string) =>
+  listExperimentLogs: (
+    userId: string,
+    projectId: string,
+    personaFolder?: string,
+  ) =>
     apiFetch(
-      `/api/discourse/experiments/logs?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}`
+      `/api/discourse/experiments/logs?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}${personaFolder ? `&folder=${encodeURIComponent(personaFolder)}` : ''}`
     ).then(r => r.json()) as Promise<{
     ok: boolean;
     error?: string;
@@ -4599,9 +4693,14 @@ export const api = {
   }>,
 
   /** One experiment log's raw Markdown plus its parsed runs. */
-  getExperimentLog: (userId: string, projectId: string, path: string) =>
+  getExperimentLog: (
+    userId: string,
+    projectId: string,
+    path: string,
+    personaFolder?: string,
+  ) =>
     apiFetch(
-      `/api/discourse/experiments/log?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}&path=${encodeURIComponent(path)}`
+      `/api/discourse/experiments/log?user_id=${encodeURIComponent(userId)}&project_id=${encodeURIComponent(projectId)}&path=${encodeURIComponent(path)}${personaFolder ? `&folder=${encodeURIComponent(personaFolder)}` : ''}`
     ).then(r => r.json()) as Promise<ExperimentLogDetail>,
 
   /** Every branching report under this project, newest first. */

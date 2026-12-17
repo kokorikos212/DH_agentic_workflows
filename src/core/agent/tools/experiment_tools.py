@@ -25,7 +25,11 @@ from ...experiment.runner import preview_experiment
 from ...experiment.service import create_experiment_scenario
 from ...experiment.types import ExperimentError
 from ...experiment.vault import derive_cast, load_schema
-from ...vault.agents import load_agents, resolve_agent_note
+from ...vault.agents import (
+    load_agents,
+    resolve_agent_note,
+    resolve_persona_folder,
+)
 from ...vault.prompt_writer import find_agent_note
 from ...vault.canvas_parser import (
     CanvasParseError,
@@ -304,10 +308,7 @@ class ExperimentSchemaDetailTool(BaseAgentTool):
     args_schema = ExperimentSchemaDetailInput
 
     def run(self, user: str, project: str, schema_path: str) -> str:
-        from src.config import resolve_project_dir
-
-        vault = (resolve_project_dir(user, project)
-                 / "Verse" / "02.research_vault")
+        vault = resolve_persona_folder(user, project)
         try:
             plan = load_schema(vault, schema_path, user_id=user)
             cast = derive_cast(plan)
@@ -403,10 +404,7 @@ class ExperimentAgentSearchTool(BaseAgentTool):
 
     def run(self, user: str, project: str, query: str = "",
             limit: int = 12) -> str:
-        from src.config import resolve_project_dir
-
-        vault = (resolve_project_dir(user, project)
-                 / "Verse" / "02.research_vault")
+        vault = resolve_persona_folder(user, project)
         try:
             agents = load_agents(vault, user_id=user)
         except Exception as exc:  # noqa: BLE001 — report, never hide the error
@@ -611,8 +609,7 @@ class OpenViewTool(BaseAgentTool):
                           "ui_action": {"kind": "screen", "screen": screen},
                           "message": f"Open screen {screen}."})
 
-        vault = (resolve_project_dir(user, project)
-                 / "Verse" / "02.research_vault")
+        vault = resolve_persona_folder(user, project)
         if kind == "network_experiment":
             rows = list_network_experiments(vault)
             if not any(row["experiment_id"] == experiment_id for row in rows):

@@ -135,18 +135,18 @@ WHERE {
     }
     OPTIONAL {
         SELECT ?claim
-               (COUNT(?evidence) AS ?rawEvidenceCount)
+               (COUNT(DISTINCT ?ev) AS ?rawEvidenceCount)
                (SUM(?evidenceWeight) AS ?rawEvidenceWeight)
         WHERE {
             {
-                SELECT ?claim ?evidence
+                SELECT ?claim ?ev
                        (MAX(COALESCE(xsd:float(?ew), 0.0)) AS ?evidenceWeight)
                 WHERE {
-                    ?claim (schema:isBasedOn|schema:mentions) ?evidence .
-                    ?evidence ex:justificationWeight ?ew .
-                    FILTER NOT EXISTS { ?evidence a ibis:Position }
+                    ?claim (schema:isBasedOn|schema:mentions) ?ev .
+                    ?ev ex:justificationWeight ?ew .
+                    FILTER NOT EXISTS { ?ev a ibis:Position }
                 }
-                GROUP BY ?claim ?evidence
+                GROUP BY ?claim ?ev
             }
         }
         GROUP BY ?claim

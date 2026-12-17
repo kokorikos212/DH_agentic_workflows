@@ -125,6 +125,7 @@ export default function AgentWorkspace({
           <AgentPrivateLogView
             user={user}
             project={project}
+            personaFolder={personaFolder}
             agentId={agent.id}
             agentLabel={agent.label}
             domSuffix={suffix}

@@ -38,6 +38,7 @@ interface Props {
   open: boolean;
   user: string;
   project: string;
+  personaFolder?: string;
   onClose: () => void;
   onLog?: (message: string, level?: 'info' | 'warn') => void;
   /** Load one small-world run into the parent's RDF Topology view. */
@@ -93,6 +94,7 @@ export default function ExperimentConsole({
   open,
   user,
   project,
+  personaFolder,
   onClose,
   onLog,
   onOpenNetworkRdf,
@@ -217,7 +219,7 @@ export default function ExperimentConsole({
     const stop = () => controller.abort();
     window.addEventListener(SESSION_ENDED_EVENT, stop);
     api
-      .getExperimentOptions(user, project, controller.signal)
+      .getExperimentOptions(user, project, controller.signal, personaFolder)
       .then(response => {
         if (cancelled || controller.signal.aborted) return;
         if (!response.ok) {
@@ -241,7 +243,7 @@ export default function ExperimentConsole({
     // The selection setters are intentionally not dependencies; only a new
     // open or a new launch schema should reset the pickers.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, user, project, initialSchemaPath]);
+  }, [open, user, project, personaFolder, initialSchemaPath]);
 
   /** Re-read scenarios/schemas, e.g. after the platform agent wrote a
    *  scenario note while this console was open. */
@@ -250,7 +252,8 @@ export default function ExperimentConsole({
     setIsRefreshingOptions(true);
     setOptionsError(null);
     try {
-      const response = await api.getExperimentOptions(user, project);
+      const response = await api.getExperimentOptions(
+        user, project, undefined, personaFolder);
       if (!response.ok) {
         setOptionsError(
           response.error ?? 'Could not read the experiment options.'
@@ -285,7 +288,8 @@ export default function ExperimentConsole({
     const stop = () => controller.abort();
     window.addEventListener(SESSION_ENDED_EVENT, stop);
     api
-      .getExperimentSchema(user, project, schemaPath, controller.signal)
+      .getExperimentSchema(
+        user, project, schemaPath, controller.signal, personaFolder)
       .then(response => {
         if (cancelled || controller.signal.aborted) return;
         if (!response.ok) {
@@ -312,7 +316,7 @@ export default function ExperimentConsole({
       window.removeEventListener(SESSION_ENDED_EVENT, stop);
       controller.abort();
     };
-  }, [open, user, project, schemaPath]);
+  }, [open, user, project, personaFolder, schemaPath]);
 
   // A topology chosen in the RDF view supplies the relevant default scenario
   // for the one-lap form too, not only for the topology form.
@@ -352,7 +356,7 @@ export default function ExperimentConsole({
           scenario: scenarioPath,
           schema: schemaPath,
           max_chars: maxChars,
-        }, controller.signal)
+        }, controller.signal, personaFolder)
         .then(result => {
           if (seq !== previewSeqRef.current || controller.signal.aborted) return;
           setPreview(result);
@@ -374,7 +378,7 @@ export default function ExperimentConsole({
       window.clearTimeout(handle);
       controller.abort();
     };
-  }, [open, user, project, scenarioPath, schemaPath, maxChars]);
+  }, [open, user, project, personaFolder, scenarioPath, schemaPath, maxChars]);
 
   // The derived overview is stale as soon as any of its inputs change.
   useEffect(() => {
@@ -412,7 +416,7 @@ export default function ExperimentConsole({
         scenario: scenarioPath,
         schema: schemaPath,
         max_chars: maxChars,
-      });
+      }, personaFolder);
       if (result.ok && result.path) {
         setOverviewPath(result.path);
         onLog?.(`Overview canvas: ${result.path}`);
@@ -434,7 +438,8 @@ export default function ExperimentConsole({
     request: CreateScenarioRequest
   ): Promise<ScenarioResult> => {
     try {
-      const result = await api.createExperimentScenario(user, project, request);
+      const result = await api.createExperimentScenario(
+        user, project, request, personaFolder);
       if (!result.ok || !result.path) {
         return {
           ok: false,
@@ -472,7 +477,8 @@ export default function ExperimentConsole({
         user,
         project,
         agentId,
-        schema
+        schema,
+        personaFolder
       );
       if (!result.ok || !result.path) {
         const message = result.error ?? 'Could not write the binding note.';
@@ -500,7 +506,8 @@ export default function ExperimentConsole({
     request: CreateNetworkExperimentRequest
   ): Promise<ScenarioResult & { experiment_id?: string }> => {
     try {
-      const result = await api.createNetworkExperiment(user, project, request);
+      const result = await api.createNetworkExperiment(
+        user, project, request, personaFolder);
       if (!result.ok || !result.experiment_id) {
         const message = result.error ?? 'Could not create the topology run.';
         onLog?.(`Topology run failed: ${message}`, 'warn');
@@ -616,7 +623,8 @@ export default function ExperimentConsole({
             }
           },
         },
-        controller.signal
+        controller.signal,
+        personaFolder
       )
       .catch((exc: unknown) => {
         if (controller.signal.aborted) {
@@ -683,8 +691,9 @@ export default function ExperimentConsole({
    *  `/api/files/reveal` bridge; a headless host reports why it could not. */
   const revealVaultFolder = async (folder: 'Schemas' | 'Senarios') => {
     try {
+      const vault = personaFolder || 'Verse/02.research_vault';
       const result = await api.revealFile(
-        user, project, `Verse/02.research_vault/EXPERIMENTS/${folder}`);
+        user, project, `${vault}/EXPERIMENTS/${folder}`);
       if (!result.ok) {
         onLog?.(
           `Could not open the ${folder} folder: `
@@ -845,6 +854,7 @@ export default function ExperimentConsole({
                 <DeliberationMonitor
                   user={user}
                   project={project}
+                  personaFolder={personaFolder}
                   onLog={onLog}
                   diffusion={diffusion}
                   onDiffusionFinal={onDiffusionFinal}
@@ -921,6 +931,7 @@ export default function ExperimentConsole({
               <ExperimentLogBrowser
                 user={user}
                 project={project}
+                personaFolder={personaFolder}
                 refreshSeq={logsRefreshSeq}
               />
             </div>

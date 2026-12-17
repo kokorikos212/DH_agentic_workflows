@@ -92,6 +92,12 @@ TALOS_TYPE_COLORS: Dict[str, str] = {
     "http://www.w3.org/ns/prov#Activity": "#0EA5E9",
     "Activity": "#0EA5E9",
 
+    # Evidence, Speech Acts & Policy Instruments
+    "ex:SpeechAct": "#38BDF8",
+    "ex:Evidence": "#6366F1",
+    "ex:PolicyInstrument": "#F472B6",
+    "ex:Resource": "#94A3B8",
+
     # Collective Actors
     "schema:Organization": "#14B8A6",
     "https://schema.org/Organization": "#14B8A6",

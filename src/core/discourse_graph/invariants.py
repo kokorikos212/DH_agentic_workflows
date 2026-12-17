@@ -411,15 +411,31 @@ def audit_turn_coverage(graph: Graph, corpus_text: str) -> Dict[str, Any]:
         number for number, act in mapped_all.items()
         if list(graph.triples((act, EX.phatic, None)))
     }
+
+    def _act_has_position(act) -> bool:
+        if list(graph.objects(act, IBIS.asserts)):
+            return True
+        return any(
+            list(graph.objects(child, IBIS.asserts))
+            for child in graph.objects(act, EX.hasPart)
+        )
+
+    def _act_asserts(act) -> int:
+        direct = len(list(graph.objects(act, IBIS.asserts)))
+        if direct:
+            return direct
+        return sum(len(list(graph.objects(child, IBIS.asserts)))
+                   for child in graph.objects(act, EX.hasPart))
+
     positionable = [turn.number for turn in turns
                     if turn.number in mapped_all and turn.number not in phatic]
     with_position = [
         number for number in positionable
-        if list(graph.objects(mapped_all[number], IBIS.asserts))
+        if _act_has_position(mapped_all[number])
     ]
     bundled = sorted(
         number for number, act in mapped_all.items()
-        if len(list(graph.objects(act, IBIS.asserts))) > 1
+        if _act_asserts(act) > 1
     )
 
     positions = (

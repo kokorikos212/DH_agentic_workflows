@@ -246,9 +246,58 @@ def get_backend() -> BaseBackend:
     return _ACTIVE_BACKEND
 
 
+_COMPLETION_STATE = threading.local()
+
+
+def _record_completion_meta(meta: Optional[Dict[str, Any]]) -> None:
+    _COMPLETION_STATE.last = dict(meta) if meta else None
+
+
+def clear_last_completion() -> None:
+    """Forget the completion metadata recorded by the previous call."""
+
+    _COMPLETION_STATE.last = None
+
+
+def take_last_completion() -> Optional[Dict[str, Any]]:
+    """Return and clear metadata for the most recent in-process completion.
+
+    Plurals' ``Agent`` returns only the response string (and swallows backend
+    errors into ``None``).  The shim keeps ``finish_reason``, token usage and
+    the last backend error here so the graph pipeline can distinguish a
+    truncated response, a timeout, and a parse failure in its audit logs.
+    """
+
+    meta = getattr(_COMPLETION_STATE, "last", None)
+    _COMPLETION_STATE.last = None
+    return dict(meta) if meta else None
+
+
 def _dispatch_completion(model: str = "", messages=None, **kwargs):
     backend = get_backend()
-    result = backend.complete(model=model, messages=messages, **kwargs)
+    clear_last_completion()
+    try:
+        result = backend.complete(model=model, messages=messages, **kwargs)
+    except Exception as exc:
+        _record_completion_meta({
+            "backend": type(backend).__name__,
+            "model": str(model or getattr(backend, "model", "")),
+            "error_type": type(exc).__name__,
+            "error": str(exc),
+            "finish_reason": None,
+            "usage": {},
+        })
+        raise
+    _record_completion_meta({
+        "backend": type(backend).__name__,
+        "model": str(model or getattr(backend, "model", "")),
+        "content_chars": len(result.content or ""),
+        "finish_reason": result.finish_reason,
+        "usage": dict(result.usage or {}),
+        "call_id": result.call_id,
+        "error_type": "",
+        "error": "",
+    })
     return SimpleNamespace(
         choices=[SimpleNamespace(
             message=SimpleNamespace(content=result.content),
@@ -328,7 +377,9 @@ __all__ = [
     "CompletionResult",
     "OpenAICompatibleBackend",
     "activate_backend",
+    "clear_last_completion",
     "get_backend",
     "install_plurals_shim",
     "strip_think_blocks",
+    "take_last_completion",
 ]

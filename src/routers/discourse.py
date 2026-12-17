@@ -5,6 +5,8 @@ import logging
 import os
 import re
 import tempfile
+import time
+import uuid
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -33,6 +35,7 @@ from ..core.discourse_graph import (
 )
 from ..core.discourse_graph.plurals_integration import build_screen_graph
 from ..core.streaming import ndjson_response
+from ..core.telemetry import log_pipeline
 from ..core.access import (
     authorize_owner,
     current_user,
@@ -114,47 +117,100 @@ def api_triage(payload: Dict[str, Any] = Body(...),
     return {"ok": True, "genre": detect_discourse_genre(text).value}
 
 
+def _synthesize_log(event: str, audit_id: str,
+                    data: Optional[Dict[str, Any]] = None,
+                    *, level: str = "info") -> None:
+    """Emit one Screen 3 synthesis audit row to the telemetry log dock."""
+
+    row: Dict[str, Any] = {"audit_id": audit_id}
+    if data:
+        row.update(data)
+    try:
+        log_pipeline(event, row, level=level)
+    except Exception:  # noqa: BLE001 - telemetry must not break synthesis
+        logger.debug("synthesis telemetry emit failed", exc_info=True)
+
+
 @router.post("/api/synthesize_graph")
 def api_synthesize(payload: Dict[str, Any] = Body(...),
                    session_user: str = Depends(current_user)):
+    started = time.perf_counter()
+    audit_id = f"pg_{uuid.uuid4().hex[:12]}"
     raw_genre = payload.get("genre")
     genre = coerce_genre(raw_genre)
-    if raw_genre is not None and genre is None:
-        return {"ok": False,
-                "error": f"Unknown genre: {raw_genre!r}. Expected one of "
-                         "resolution, deliberation, statement."}
     text = payload.get("text", "")
-    if genre is None:
-        genre = detect_discourse_genre(text)
     raw_engine = payload.get("engine") or "legacy"
     engine = str(raw_engine).strip().lower()
+    project_id = str(payload.get("project_id", "assembly_deliberation"))
+    metadata = (payload.get("metadata")
+                if isinstance(payload.get("metadata"), dict) else None)
+    _synthesize_log("plurals_graph_screen_request", audit_id, {
+        "engine": engine,
+        "raw_engine": str(raw_engine),
+        "requested_genre": str(raw_genre) if raw_genre is not None else "",
+        "detected_genre": (genre.value if genre is not None
+                           else detect_discourse_genre(text).value),
+        "text_chars": len(text) if isinstance(text, str) else 0,
+        "has_metadata": bool(metadata),
+        "metadata_keys": sorted(str(key) for key in (metadata or {}).keys()),
+        "requested_model": str(payload.get("model") or ""),
+        "user_id": session_user,
+        "project_id": project_id,
+    })
+    if raw_genre is not None and genre is None:
+        error = (f"Unknown genre: {raw_genre!r}. Expected one of "
+                 "resolution, deliberation, statement.")
+        _synthesize_log("plurals_graph_screen_failed", audit_id, {
+            "phase": "genre_validation",
+            "error_type": "ValueError",
+            "error": error,
+            "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
+        }, level="warn")
+        return {"ok": False, "error": error}
+    if genre is None:
+        genre = detect_discourse_genre(text)
     if engine not in {"legacy", "plurals"}:
-        return {"ok": False,
-                "error": f"Unknown synthesis engine: {raw_engine!r}. "
-                         "Expected 'plurals' or 'legacy'."}
-    if engine == "plurals":
+        error = (f"Unknown synthesis engine: {raw_engine!r}. "
+                 "Expected 'plurals' or 'legacy'.")
+        _synthesize_log("plurals_graph_screen_failed", audit_id, {
+            "phase": "engine_validation",
+            "error_type": "ValueError",
+            "error": error,
+            "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
+        }, level="warn")
+        return {"ok": False, "error": error}
+    try:
         result = build_screen_graph(
             text,
             session_user,
-            payload.get("project_id", "assembly_deliberation"),
+            project_id,
             genre=genre,
-            engine="plurals",
+            engine=engine,
             requested_model=str(payload.get("model") or ""),
+            metadata=metadata,
+            audit_id=audit_id,
         )
-        ttl, html_doc, note = result.ttl, result.html, result.note
-        engine_used, engine_info = result.engine, result.engine_info
-    else:
-        ttl, html_doc, note = build_discourse_graph(
-            text,
-            session_user,
-            payload.get("project_id", "assembly_deliberation"),
-            genre=genre,
-        )
-        engine_used, engine_info = "legacy", {"genre": genre.value}
+    except Exception as exc:
+        _synthesize_log("plurals_graph_screen_failed", audit_id, {
+            "phase": "synthesis",
+            "engine": engine,
+            "detected_genre": genre.value,
+            "error_type": type(exc).__name__,
+            "error": str(exc),
+            "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
+        }, level="error")
+        raise
+    ttl, html_doc, note = result.ttl, result.html, result.note
+    engine_used, engine_info = result.engine, result.engine_info
     try:
         graph_json = ttl_to_graph_json(ttl)
-    except Exception:
+    except Exception as exc:
         graph_json = {"nodes": [], "edges": []}
+        _synthesize_log("plurals_graph_render_failed", audit_id, {
+            "engine": engine_used,
+            "error_type": type(exc).__name__,
+            "error": str(exc),
+        }, level="warn")
     return {"ok": bool(ttl), "ttl": ttl, "html": html_doc, "note": note,
             "genre": genre.value, "engine": engine_used,
             "engine_info": engine_info,
@@ -319,23 +375,29 @@ def api_workflow_graph(user_id: str = "researcher_alpha",
     setup form prefills.
     """
     from src.config import resolve_project_dir  # Digital_Humanities
+    from ..core.ingestion.service import SandboxPathError
+    from ..core.vault.agents import resolve_persona_folder
 
     user_id = session_user
     project_root = resolve_project_dir(user_id, project_id)
-    vault_path = project_root / "Verse" / "02.research_vault"
     selected_folder = str(folder or "").strip()
 
+    try:
+        graph_root = resolve_persona_folder(
+            user_id, project_id, selected_folder)
+    except (SandboxPathError, ValueError, OSError) as exc:
+        return {"ok": False, "error": str(exc)}
+    if not graph_root.is_dir():
+        label = "Persona folder" if selected_folder else "Vault path"
+        return {"ok": False, "error": f"{label} '{graph_root}' not found."}
+
     if experiment.strip():
-        if not vault_path.is_dir():
-            return {"ok": False, "error": f"Vault path '{vault_path}' not found."}
         try:
-            return load_network_graph(vault_path, experiment)
+            return load_network_graph(graph_root, experiment)
         except (NetworkExperimentError, OSError, ValueError) as exc:
             return {"ok": False, "error": str(exc)}
 
     if topology.strip():
-        if not vault_path.is_dir():
-            return {"ok": False, "error": f"Vault path '{vault_path}' not found."}
         try:
             library = None
             try:
@@ -347,22 +409,10 @@ def api_workflow_graph(user_id: str = "researcher_alpha",
             except Exception:  # noqa: BLE001 — fall back to the full roster
                 eligible = None
             return demo_graph_payload(
-                vault_path, topology, library_dir=library,
+                graph_root, topology, library_dir=library,
                 eligible_agent_ids=eligible)
         except (NetworkExperimentError, OSError, ValueError) as exc:
             return {"ok": False, "error": str(exc)}
-
-    from ..core.ingestion.service import SandboxPathError
-    from ..core.vault.agents import resolve_persona_folder
-
-    try:
-        graph_root = resolve_persona_folder(
-            user_id, project_id, selected_folder)
-    except (SandboxPathError, ValueError, OSError) as exc:
-        return {"ok": False, "error": str(exc)}
-    if not graph_root.is_dir():
-        label = "Persona folder" if selected_folder else "Vault path"
-        return {"ok": False, "error": f"{label} '{graph_root}' not found."}
 
     graph = ObsidianWorkflowParser(graph_root).parse_workflow_graph()
 
@@ -394,98 +444,24 @@ def api_workflow_graph(user_id: str = "researcher_alpha",
     # Deterministic payloads keep the canvas and the tests stable across runs.
     nodes.sort(key=lambda node: node["id"])
     edges.sort(key=lambda edge: (edge["from"], edge["to"]))
+    try:
+        used_folder = graph_root.resolve().relative_to(
+            project_root.resolve()).as_posix()
+    except (OSError, ValueError):
+        used_folder = selected_folder or "Verse/02.research_vault"
     return {
         "ok": True,
         "nodes": nodes,
         "edges": edges,
-        "folder": selected_folder or "Verse/02.research_vault",
+        "folder": used_folder,
     }
-
-
-def _persona_note_type_is_workflow(path: Path) -> bool:
-    """Cheap frontmatter check for ``type: agent-workflow-node``."""
-    try:
-        with path.open("r", encoding="utf-8", errors="replace") as handle:
-            head = handle.read(65536)
-    except OSError:
-        return False
-    if not head.lstrip().startswith("---"):
-        return False
-    lines = head.splitlines()
-    for line in lines[1:]:
-        stripped = line.strip()
-        if stripped in ("---", "..."):
-            break
-        if re.match(
-                r"^type\s*:\s*['\"]?agent-workflow-node['\"]?\s*$", stripped):
-            return True
-    return False
 
 
 def _discover_persona_folders(project_root: Path) -> List[Dict[str, Any]]:
     """Project-relative folders that directly contain persona notes."""
-    from collections import Counter
+    from ..core.vault.agents import discover_persona_folders
 
-    counts: Counter[str] = Counter()
-    skip_names = {
-        ".git", ".obsidian", "node_modules", "venv", "__pycache__", "rag",
-        "downloads", "sources",
-    }
-    skip_prefixes = (
-        "EXPERIMENTS/Networks", "EXPERIMENTS/Logs", "EXPERIMENTS/Overviews",
-    )
-    for current, dirs, files in os.walk(project_root):
-        rel_dir = Path(current).relative_to(project_root)
-        rel_posix = "" if rel_dir.as_posix() == "." else rel_dir.as_posix()
-        kept = []
-        for name in sorted(dirs):
-            if name.startswith(".") or name in skip_names:
-                continue
-            if "backup" in name.casefold():
-                continue
-            child = f"{rel_posix}/{name}" if rel_posix else name
-            if any(child == prefix or child.startswith(prefix + "/")
-                   for prefix in skip_prefixes):
-                continue
-            kept.append(name)
-        dirs[:] = kept
-        for entry in sorted(files):
-            if not entry.lower().endswith(".md"):
-                continue
-            path = Path(current) / entry
-            if path.is_symlink():
-                continue
-            if _persona_note_type_is_workflow(path):
-                counts[rel_posix or "."] += 1
-
-    vault_rel = "Verse/02.research_vault"
-    entries: List[Dict[str, Any]] = []
-    seen = set()
-    if (project_root / vault_rel).is_dir():
-        vault_total = sum(
-            count for folder, count in counts.items()
-            if folder == vault_rel or folder.startswith(vault_rel + "/")
-        )
-        entries.append({
-            "folder": vault_rel,
-            "label": vault_rel,
-            "persona_count": vault_total,
-            "is_default": True,
-        })
-        seen.add(vault_rel)
-    for folder, count in sorted(
-            counts.items(), key=lambda item: (-item[1], item[0])):
-        if folder in seen:
-            continue
-        if folder == ".":
-            continue
-        entries.append({
-            "folder": folder,
-            "label": folder,
-            "persona_count": count,
-            "is_default": False,
-        })
-    return entries[:60]
+    return discover_persona_folders(project_root)
 
 
 @router.get("/api/discourse/persona-folders")
@@ -527,31 +503,33 @@ def api_obsidian_canvas(response: Response,
                         user_id: str = "researcher_alpha",
                         project_id: str = "assembly_deliberation",
                         canvas: str = "",
+                        folder: str = "",
+                        persona_folder: str = "",
                         session_user: str = Depends(current_user)):
-    """List the vault's ``.canvas`` layouts, or serve one spatial payload.
+    """List the chosen persona folder's ``.canvas`` layouts, or serve one.
 
     Without ``canvas`` the response is a picker: name, vault-relative path
-    and node/edge counts for every canvas under
-    ``<project>/Verse/02.research_vault``. A malformed canvas is one entry
-    carrying ``error`` instead of failing the whole listing.
+    and node/edge counts for every canvas under the selected persona folder
+    (empty selects the legacy vault or the richest discovered folder). A
+    malformed canvas is one entry carrying ``error`` instead of failing the
+    whole listing.
 
     With ``canvas`` the response is the parsed layout: positions, groups,
     edges, and — for file nodes whose note is typed ``agent-workflow-node`` —
-    the same persona metadata the RDF workflow view exposes. A missing vault,
-    an unknown canvas, invalid JSON and a path outside the vault are reported
-    as ``ok: false`` rather than raised as 500s.
+    the same persona metadata the RDF workflow view exposes. A missing
+    folder, an unknown canvas, invalid JSON and a path outside the folder
+    are reported as ``ok: false`` rather than raised as 500s.
 
     The response is uncached: an Obsidian user can save a canvas while the
     Studio is open, and the next view switch must see the new layout.
     """
-    from src.config import resolve_project_dir  # Digital_Humanities
-
     user_id = session_user
     response.headers["Cache-Control"] = "no-store"
-    vault_path = (resolve_project_dir(user_id, project_id)
-                  / "Verse" / "02.research_vault")
-    if not vault_path.is_dir():
-        return {"ok": False, "error": f"Vault path '{vault_path}' not found."}
+    requested_folder = str(folder or persona_folder or "").strip()
+    vault_path, folder_error = _resolved_persona_folder(
+        user_id, project_id, requested_folder)
+    if vault_path is None:
+        return {"ok": False, "error": folder_error}
 
     if not canvas.strip():
         # Generated network-run canvases are all called Network.canvas. They
@@ -1035,10 +1013,12 @@ def api_save_canvas_schema(response: Response,
     if not isinstance(raw_edges, list):
         return {"ok": False, "error": "edges must be a list."}
 
-    vault_path = (resolve_project_dir(user_id, project_id)
-                  / "Verse" / "02.research_vault")
-    if not vault_path.is_dir():
-        return {"ok": False, "error": f"Vault path '{vault_path}' not found."}
+    requested_folder = str(
+        payload.get("persona_folder") or payload.get("folder") or "").strip()
+    vault_path, folder_error = _resolved_persona_folder(
+        user_id, project_id, requested_folder)
+    if vault_path is None:
+        return {"ok": False, "error": folder_error}
     try:
         source_path = resolve_canvas_file(vault_path, canvas)
         parsed = ObsidianCanvasParser(source_path, vault_path).parse_canvas()
@@ -1081,10 +1061,12 @@ def api_save_experiment_schema(response: Response,
         return {"ok": False,
                 "error": "user_id, project_id and draft are required."}
 
-    vault_path = (resolve_project_dir(user_id, project_id)
-                  / "Verse" / "02.research_vault")
-    if not vault_path.is_dir():
-        return {"ok": False, "error": f"Vault path '{vault_path}' not found."}
+    requested_folder = str(
+        payload.get("persona_folder") or payload.get("folder") or "").strip()
+    vault_path, folder_error = _resolved_persona_folder(
+        user_id, project_id, requested_folder)
+    if vault_path is None:
+        return {"ok": False, "error": folder_error}
 
     try:
         draft_path, document, marker = _read_draft(vault_path, draft_ref)
@@ -1122,10 +1104,12 @@ def api_auto_save_experiment_schema(response: Response,
     if not isinstance(raw_edges, list):
         return {"ok": False, "error": "edges must be a list."}
 
-    vault_path = (resolve_project_dir(user_id, project_id)
-                  / "Verse" / "02.research_vault")
-    if not vault_path.is_dir():
-        return {"ok": False, "error": f"Vault path '{vault_path}' not found."}
+    requested_folder = str(
+        payload.get("persona_folder") or payload.get("folder") or "").strip()
+    vault_path, folder_error = _resolved_persona_folder(
+        user_id, project_id, requested_folder)
+    if vault_path is None:
+        return {"ok": False, "error": folder_error}
 
     draft_target: Optional[Path] = None
     try:

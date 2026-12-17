@@ -57,6 +57,7 @@ export interface DiffusionLaunch {
 export interface DeliberationMonitorProps {
   user: string;
   project: string;
+  personaFolder?: string;
   onRunStarted?: (canvasPath: string, runId: string) => void;
   onLog?: (message: string, level?: 'info' | 'warn') => void;
   /** When set, the panel runs a live network diffusion instead of a scheme. */
@@ -86,6 +87,7 @@ const FIELD_LABEL =
 export default function DeliberationMonitor({
   user,
   project,
+  personaFolder,
   onRunStarted,
   onLog,
   diffusion,
@@ -227,7 +229,7 @@ export default function DeliberationMonitor({
         token_accounting: tokenAccounting,
         memory_enabled: memoryEnabled,
         apopsis_live: liveEnabled,
-      }, controller.signal).then(result => {
+      }, controller.signal, personaFolder).then(result => {
         if (cancelled || controller.signal.aborted) return;
         if (result.ok) {
           setPreview(result);
@@ -251,14 +253,15 @@ export default function DeliberationMonitor({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [user, project, topic, scheme, maxChars, observerRoster, onDisconnect,
-      tokenAccounting, memoryEnabled, liveEnabled, diffusion]);
+  }, [user, project, personaFolder, topic, scheme, maxChars, observerRoster,
+      onDisconnect, tokenAccounting, memoryEnabled, liveEnabled, diffusion]);
 
   const requestManifest = (runDir: string) => {
     if (diffusionModeRef.current) return;
     if (!user || !project || !runDir) return;
     manifestQueueRef.current = manifestQueueRef.current.then(async () => {
-      const result = await readDeliberationManifest(user, project, runDir);
+      const result = await readDeliberationManifest(
+        user, project, runDir, personaFolder);
       // Ownership, not just ordering: a read from the previous run that was
       // still in flight when this one started must never set this run's
       // provenance. `begin` nulls the ref before the new start arrives.
@@ -284,8 +287,9 @@ export default function DeliberationMonitor({
   const revealFolder = async (folder: 'Schemas' | 'Senarios') => {
     if (!user || !project) return;
     try {
+      const vault = personaFolder || 'Verse/02.research_vault';
       const result = await api.revealFile(
-        user, project, `Verse/02.research_vault/EXPERIMENTS/${folder}`);
+        user, project, `${vault}/EXPERIMENTS/${folder}`);
       if (!result.ok) {
         onLog?.(
           `Could not open the ${folder} folder: `
@@ -304,7 +308,8 @@ export default function DeliberationMonitor({
     if (diffusionModeRef.current) return;
     if (!user || !project || !runDir) return;
     apopsisQueueRef.current = apopsisQueueRef.current.then(async () => {
-      const result = await readDeliberationApopsis(user, project, runDir);
+      const result = await readDeliberationApopsis(
+        user, project, runDir, personaFolder);
       if (startRef.current?.run_dir !== runDir) return;
       setApopsis(result);
     });
@@ -374,7 +379,7 @@ export default function DeliberationMonitor({
             event.ok ? 'info' : 'warn');
           if (abortRef.current === controller) abortRef.current = null;
         },
-      }, controller.signal);
+      }, controller.signal, personaFolder);
     } catch (error) {
       if (abortRef.current === controller) abortRef.current = null;
       setStatus(previous => (
@@ -527,7 +532,7 @@ export default function DeliberationMonitor({
             event.ok ? 'info' : 'warn');
           if (abortRef.current === controller) abortRef.current = null;
         },
-      }, controller.signal);
+      }, controller.signal, personaFolder);
     } catch (error) {
       if (abortRef.current === controller) abortRef.current = null;
       setDiffusionPhase(null);
@@ -1477,6 +1482,7 @@ export default function DeliberationMonitor({
                   <DeliberationApopsisPanel
                     user={user}
                     project={project}
+                    personaFolder={personaFolder}
                     runDir={start.run_dir}
                     turns={turns}
                     read={apopsis}

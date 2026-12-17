@@ -56,6 +56,7 @@ from .ontology import (
     EVIDENCE_CLASS,
     EVIDENCE_GROUNDING_PREDICATE,
     EX,
+    HAS_PART,
     IBIS,
     ORGANIZATION_CLASS,
     POSITIVE_RELATIONAL_PREDICATES,
@@ -539,11 +540,17 @@ def restore_speech_acts(graph: Graph, source_text: str) -> List[str]:
         return []
     positions_in_graph = position_nodes(graph)
     acts = sorted(graph.subjects(RDF.type, SPEECH_ACT_CLASS), key=str)
+    child_acts = {
+        child for act in acts for child in graph.objects(act, HAS_PART)
+    }
     mapped = map_acts_to_turns(graph, turns, acts)
     # A corpus with N turns has N utterances. An act beyond that count is
     # over-generation: it double-counts floor time and can duplicate a
     # claim. The Position survives through its asserting Person.
-    surplus = [act for act in acts if act not in set(mapped.values())]
+    # Sub-claim SpeechActs (`ex:Claim_<n>_<k>`) are parts of their parent
+    # turn, not surplus utterances; never delete them here.
+    mapped_acts = set(mapped.values()) | child_acts
+    surplus = [act for act in acts if act not in mapped_acts]
     for act in surplus:
         remove_node(graph, act)
     claimed: set = set()
@@ -565,6 +572,23 @@ def restore_speech_acts(graph: Graph, source_text: str) -> List[str]:
             if person is not None and not list(
                     graph.triples((act, SPEAKER_PREDICATE, None))):
                 graph.add((act, SPEAKER_PREDICATE, person))
+            continue
+
+        if act is not None and list(graph.objects(act, HAS_PART)):
+            # A decomposed turn keeps its sub-claim SpeechActs: the parent
+            # deliberately carries no ibis:asserts. Record their Positions as
+            # claimed so no other turn claims them, then leave the structure
+            # intact.
+            if person is not None and not list(
+                    graph.triples((act, SPEAKER_PREDICATE, None))):
+                graph.add((act, SPEAKER_PREDICATE, person))
+            for child in graph.objects(act, HAS_PART):
+                for position in graph.objects(child, IBIS.asserts):
+                    if position in positions_in_graph:
+                        claimed.add(position)
+                if person is not None and not list(
+                        graph.triples((child, SPEAKER_PREDICATE, None))):
+                    graph.add((child, SPEAKER_PREDICATE, person))
             continue
 
         current = {position for position in (

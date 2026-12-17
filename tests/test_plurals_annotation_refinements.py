@@ -326,6 +326,22 @@ def test_metadata_speaker_addressee_and_refined_graph_from_kosioni_speech():
     assert verify_invariants(result.ttl)["ok"] is True
 
 
+def test_screen3_integration_accepts_single_speaker_statement(monkeypatch):
+    from talos_src.core.discourse_graph import plurals_integration as pi
+
+    monkeypatch.setattr(pi, "build_embedded_graph_html", lambda ttl: "<html/>")
+    result = pi.build_screen_graph(
+        TEXT, "screen3-user", "screen3-project",
+        genre="statement", engine="plurals",
+        backend=ScriptedBackend(),
+        backend_info={"model": "scripted-annotation-model"},
+        metadata=METADATA,
+    )
+    assert result.engine == "plurals"
+    assert result.engine_info["annotation_audit"]["ok"] is True
+    assert result.html == "<html/>"
+
+
 def test_is_based_on_audit_rejects_positions_linked_to_concepts():
     bad_ttl = """@prefix ex: <http://example.org/ontology/> .
 @prefix ibis: <http://purl.org/ibis#> .

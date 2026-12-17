@@ -219,21 +219,33 @@ def normalize_namespace(uri: URIRef) -> Optional[URIRef]:
 
 
 def node_type(graph: Graph, uri: URIRef) -> str:
-    """Classify a node into the studio's six canvas vocabulary terms.
+    """Classify a node by its exact primary ``rdf:type``.
 
-    Order matters: ``ibis:Issue`` is checked before the Position test because
-    an Issue also carries ``aif:I-node`` in some graphs, and misclassifying it
-    would colour the debate's root question as a claim.
+    Order matters for dual-typed nodes: an Issue also carrying ``aif:I-node``
+    is an Issue, a Position carrying ``aif:I-node`` is a Position, and a
+    reified ``ex:SpeechAct`` carrying ``prov:Activity`` is a SpeechAct.
+    ``ex:Evidence`` must not fall through to ``skos:Concept``; unknown
+    instance nodes get ``ex:Resource`` instead of being mislabelled as
+    thematic hubs.  This same classifier feeds the canvas and the metadata /
+    VoID class inventory, so the badges reconcile with ``NODES |V|``.
     """
     types = set(graph.objects(uri, RDF.type))
     if IBIS.Issue in types:
         return "ibis:Issue"
     if IBIS.Position in types or AIF["I-node"] in types:
         return "ibis:Position"
+    if EX.SpeechAct in types:
+        return "ex:SpeechAct"
+    if EVIDENCE_CLASS in types or EX.Evidence in types:
+        return "ex:Evidence"
+    if POLICY_INSTRUMENT_CLASS in types or EX.PolicyInstrument in types:
+        return "ex:PolicyInstrument"
     if SCHEMA.Organization in types:
         return "schema:Organization"
     if SCHEMA.Person in types:
         return "schema:Person"
     if PROV.Activity in types:
         return "prov:Activity"
-    return "skos:Concept"
+    if CONCEPT_CLASS in types or SKOS.Concept in types:
+        return "skos:Concept"
+    return "ex:Resource"

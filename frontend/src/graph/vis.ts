@@ -5,7 +5,7 @@
 export interface GraphNodeData {
   id: string;
   label: string;
-  type: 'ibis:Issue' | 'ibis:Position' | 'schema:Person' | 'schema:Organization' | 'prov:Activity' | 'skos:Concept' | 'talos:AgentNode';
+  type: 'ibis:Issue' | 'ibis:Position' | 'schema:Person' | 'schema:Organization' | 'prov:Activity' | 'skos:Concept' | 'ex:SpeechAct' | 'ex:Evidence' | 'ex:PolicyInstrument' | 'ex:Resource' | 'talos:AgentNode';
   speaker?: string;
   claimText?: string;
   timestamp?: string;
@@ -44,6 +44,10 @@ export const TYPE_COLOR_MAP: Record<string, string> = {
   'schema:Organization': '#14B8A6',
   'prov:Activity': '#0EA5E9',
   'skos:Concept': '#8B5CF6',
+  'ex:SpeechAct': '#38BDF8',
+  'ex:Evidence': '#6366F1',
+  'ex:PolicyInstrument': '#F472B6',
+  'ex:Resource': '#94A3B8',
   // Obsidian workflow-vault agent nodes.
   'talos:AgentNode': '#A855F7'
 };

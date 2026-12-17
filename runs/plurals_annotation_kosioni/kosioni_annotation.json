@@ -1,0 +1,370 @@
+{
+  "schema": "talos-plurals-graph-result-v1",
+  "ttl": "@prefix aif: <http://www.arg.tech/aif#> .\n@prefix ex: <http://example.org/ontology/> .\n@prefix ibis: <http://purl.org/ibis#> .\n@prefix nif: <http://persistence.uni-leipzig.org/nlp2rdf/ontologies/nif-core#> .\n@prefix prov: <http://www.w3.org/ns/prov#> .\n@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n@prefix schema: <https://schema.org/> .\n@prefix skos: <http://www.w3.org/2004/02/skos/core#> .\n@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .\n\nex:Turn_1 a ex:SpeechAct,\n        prov:Activity ;\n    rdfs:label \"Turn 1 Speech Act\" ;\n    ex:durationSeconds \"99.2\"^^xsd:float ;\n    ex:hasPart ex:Claim_1_1,\n        ex:Claim_1_2,\n        ex:Claim_1_3,\n        ex:Claim_1_4,\n        ex:Claim_1_5,\n        ex:Claim_1_6,\n        ex:Claim_1_7 ;\n    schema:speaker ex:Person_KyriakosMitsotakis .\n\nex:Claim_1_1 a ex:SpeechAct,\n        prov:Activity ;\n    rdfs:label \"Claim 1.1 Speech Act\" ;\n    ibis:asserts ex:Pos_InflationTopConcern ;\n    schema:speaker ex:Person_KyriakosMitsotakis .\n\nex:Claim_1_2 a ex:SpeechAct,\n        prov:Activity ;\n    rdfs:label \"Claim 1.2 Speech Act\" ;\n    ibis:asserts ex:Pos_FifthLowestInflation ;\n    schema:speaker ex:Person_KyriakosMitsotakis .\n\nex:Claim_1_3 a ex:SpeechAct,\n        prov:Activity ;\n    rdfs:label \"Claim 1.3 Speech Act\" ;\n    ibis:asserts ex:Pos_PriceTransparencyBasket ;\n    schema:speaker ex:Person_KyriakosMitsotakis .\n\nex:Claim_1_4 a ex:SpeechAct,\n        prov:Activity ;\n    rdfs:label \"Claim 1.4 Speech Act\" ;\n    ibis:asserts ex:Pos_MarketPassSupport ;\n    schema:speaker ex:Person_KyriakosMitsotakis .\n\nex:Claim_1_5 a ex:SpeechAct,\n        prov:Activity ;\n    rdfs:label \"Claim 1.5 Speech Act\" ;\n    ibis:asserts ex:Pos_MinimumWage950 ;\n    schema:speaker ex:Person_KyriakosMitsotakis .\n\nex:Claim_1_6 a ex:SpeechAct,\n        prov:Activity ;\n    rdfs:label \"Claim 1.6 Speech Act\" ;\n    ibis:asserts ex:Pos_PermanentWageIncreases ;\n    schema:speaker ex:Person_KyriakosMitsotakis .\n\nex:Claim_1_7 a ex:SpeechAct,\n        prov:Activity ;\n    rdfs:label \"Claim 1.7 Speech Act\" ;\n    ibis:asserts ex:Pos_InvestmentEmploymentPath ;\n    schema:speaker ex:Person_KyriakosMitsotakis .\n\nex:Concept_EmploymentInvestment a skos:Concept ;\n    rdfs:label \"Employment and Investment\" .\n\nex:Concept_HouseholdSupport a skos:Concept ;\n    rdfs:label \"Household Support\" .\n\nex:Concept_PriceTransparency a skos:Concept ;\n    rdfs:label \"Price Transparency\" .\n\nex:Evidence_AvgWage1500 a ex:Evidence ;\n    rdfs:label \"Average wage 1500 euro target\" ;\n    nif:anchorOf \"ο μέσος μισθός να πάει στα 1.500 ευρώ\" ;\n    aif:supports ex:Pos_MinimumWage950 ;\n    rdfs:comment \"average wage target: 1.500 ευρώ\" .\n\nex:Evidence_FifthLowestInflation a ex:Evidence ;\n    rdfs:label \"Fifth lowest inflation ranking\" ;\n    nif:anchorOf \"έχουμε τον πέμπτο χαμηλότερο πληθωρισμό στην Ευρώπη\" ;\n    aif:supports ex:Pos_FifthLowestInflation ;\n    rdfs:comment \"πέμπτο χαμηλότερο πληθωρισμό στην Ευρώπη\" .\n\nex:Evidence_HouseholdBasket a ex:Evidence ;\n    rdfs:label \"Household basket price transparency\" ;\n    nif:anchorOf \"Αυτό υπηρετεί το «καλάθι του νοικοκυριού» και περισσότερος ανταγωνισμός\" ;\n    aif:supports ex:Pos_PriceTransparencyBasket ;\n    rdfs:comment \"καλάθι του νοικοκυριού and increased competition for price comparison\" .\n\nex:Evidence_MarketPass10Percent a ex:Evidence ;\n    rdfs:label \"Market Pass 10% mechanism\" ;\n    nif:anchorOf \"το Market Pass είναι ένας δοκιμασμένος μηχανισμός ο οποίος στηρίζει τα νοικοκυριά με ένα ποσό της τάξης του 10% ως ποσοστό των μηνιαίων δαπανών τους\" ;\n    aif:supports ex:Pos_MarketPassSupport ;\n    rdfs:comment \"10% of monthly expenditure as support amount\" .\n\nex:Evidence_MinWage950 a ex:Evidence ;\n    rdfs:label \"Minimum wage 950 euro target\" ;\n    nif:anchorOf \"Ο κατώτατος μισθός να πάει στα 950 ευρώ\" ;\n    aif:supports ex:Pos_MinimumWage950 ;\n    rdfs:comment \"minimum wage target: 950 ευρώ\" .\n\nex:Evidence_RefineryWindfallTax a ex:Evidence ;\n    rdfs:label \"Refinery windfall tax funding\" ;\n    nif:anchorOf \"ένα ποσό το οποίο προήλθε από την φορολόγηση των υπερκερδών των διυλιστηρίων\" ;\n    aif:supports ex:Pos_MarketPassSupport ;\n    rdfs:comment \"funded by taxation of refinery windfall profits\" .\n\nex:Instrument_HouseholdBasket a ex:PolicyInstrument ;\n    rdfs:label \"Household Basket\" ;\n    rdfs:comment \"καλάθι του νοικοκυριού\" .\n\nex:Instrument_MarketPass a ex:PolicyInstrument ;\n    rdfs:label \"Market Pass\" ;\n    rdfs:comment \"δοκιμασμένος μηχανισμός ο οποίος στηρίζει τα νοικοκυριά με ένα ποσό της τάξης του 10% ως ποσοστό των μηνιαίων δαπανών τους\" .\n\nex:Person_SiaKosioni a schema:Person ;\n    rdfs:label \"Σία Κοσιώνη\" .\n\nex:Pos_InflationTopConcern a ibis:Position,\n        aif:I-node ;\n    rdfs:label \"Inflation as top societal concern\" ;\n    ex:justificationWeight \"0.55\"^^xsd:float ;\n    ibis:respondsTo ex:Issue_FoodInflationCostOfLiving ;\n    aif:claimText \"το πρόβλημα του πληθωρισμού είναι παγκόσμιο, είναι το μεγαλύτερο ζήτημα το οποίο αντιμετωπίζει σήμερα η ελληνική κοινωνία. Γνωρίζω πολύ καλά ότι υπάρχουν πολλά νοικοκυριά τα οποία πιέζονται, κυρίως από τις αυξημένες τιμές των τροφίμων.\" ;\n    skos:related ex:Concept_FoodPrices,\n        ex:Concept_Inflation .\n\nex:Pos_InvestmentEmploymentPath a ibis:Position,\n        aif:I-node ;\n    rdfs:label \"Investment and employment as pathway\" ;\n    ex:justificationWeight \"0.6\"^^xsd:float ;\n    ibis:respondsTo ex:Issue_FoodInflationCostOfLiving ;\n    aif:claimText \"Αυτό μπορούμε να το πετύχουμε με περισσότερες επενδύσεις, με αποκλιμάκωση της ανεργίας, με δημιουργία καλύτερων θέσεων απασχόλησης\" ;\n    skos:related ex:Concept_EmploymentInvestment,\n        ex:Concept_WageIncreases .\n\nex:Pos_PermanentWageIncreases a ibis:Position,\n        aif:I-node ;\n    rdfs:label \"Permanent wage increases commitment\" ;\n    ex:justificationWeight \"0.7\"^^xsd:float ;\n    ibis:respondsTo ex:Issue_FoodInflationCostOfLiving ;\n    aif:claimText \"αυτές οι αυξήσεις είναι μόνιμες. Ο πληθωρισμός θα πέσει, αλλά οι αυξήσεις θα είναι μαζί μας για πάντα.\" ;\n    skos:related ex:Concept_Inflation,\n        ex:Concept_WageIncreases .\n\nex:Concept_FoodPrices a skos:Concept ;\n    rdfs:label \"Food Prices\" .\n\nex:Concept_Inflation a skos:Concept ;\n    rdfs:label \"Inflation\" .\n\nex:Concept_WageIncreases a skos:Concept ;\n    rdfs:label \"Wage Increases\" .\n\nex:Pos_FifthLowestInflation a ibis:Position,\n        aif:I-node ;\n    rdfs:label \"Fifth lowest inflation in Europe\" ;\n    ex:justificationWeight \"0.6\"^^xsd:float ;\n    ex:targetValue \"πέμπτο χαμηλότερο πληθωρισμό στην Ευρώπη\" ;\n    ibis:respondsTo ex:Issue_FoodInflationCostOfLiving ;\n    aif:claimText \"Σωστά επισημάνατε ότι ο πληθωρισμός πέφτει πια και στη χώρα μας, έχουμε τον πέμπτο χαμηλότερο πληθωρισμό στην Ευρώπη. Όμως τα τρόφιμα, οι τιμές ακόμα παραμένουν υψηλές.\" ;\n    skos:related ex:Concept_FoodPrices,\n        ex:Concept_Inflation ;\n    schema:isBasedOn ex:Evidence_FifthLowestInflation .\n\nex:Pos_PriceTransparencyBasket a ibis:Position,\n        aif:I-node ;\n    rdfs:label \"Price transparency via household basket\" ;\n    ex:justificationWeight \"0.65\"^^xsd:float ;\n    ibis:respondsTo ex:Issue_FoodInflationCostOfLiving ;\n    aif:claimText \"Πρώτον, μεγαλύτερη διαφάνεια στις τιμές. Αυτό υπηρετεί το «καλάθι του νοικοκυριού» και περισσότερος ανταγωνισμός, ώστε να μπορούν οι πολίτες και οι καταναλωτές να συγκρίνουν πιο εύκολα κυρίως τις τιμές στο σούπερ μάρκετ.\" ;\n    skos:related ex:Concept_FoodPrices,\n        ex:Concept_PriceTransparency ;\n    schema:isBasedOn ex:Evidence_HouseholdBasket ;\n    schema:mentions ex:Instrument_HouseholdBasket .\n\nex:Pos_MarketPassSupport a ibis:Position,\n        aif:I-node ;\n    rdfs:label \"Market Pass emergency household support\" ;\n    ex:fundingSource \"φορολόγηση των υπερκερδών των διυλιστηρίων\" ;\n    ex:justificationWeight \"0.75\"^^xsd:float ;\n    ex:targetValue \"10%\" ;\n    ibis:respondsTo ex:Issue_FoodInflationCostOfLiving ;\n    aif:claimText \"Θυμίζω ότι το Market Pass είναι ένας δοκιμασμένος μηχανισμός ο οποίος στηρίζει τα νοικοκυριά με ένα ποσό της τάξης του 10% ως ποσοστό των μηνιαίων δαπανών τους. Είναι μια σημαντική στήριξη, μάλιστα ένα ποσό το οποίο προήλθε από την φορολόγηση των υπερκερδών των διυλιστηρίων\" ;\n    skos:related ex:Concept_HouseholdSupport ;\n    schema:isBasedOn ex:Evidence_MarketPass10Percent,\n        ex:Evidence_RefineryWindfallTax ;\n    schema:mentions ex:Instrument_MarketPass .\n\nex:Pos_MinimumWage950 a ibis:Position,\n        aif:I-node ;\n    rdfs:label \"Minimum wage to 950 euros\" ;\n    ex:justificationWeight \"0.8\"^^xsd:float ;\n    ex:targetValue \"1.500 ευρώ\",\n        \"950 ευρώ\" ;\n    ibis:respondsTo ex:Issue_FoodInflationCostOfLiving ;\n    aif:claimText \"Ο κατώτατος μισθός να πάει στα 950 ευρώ και ο μέσος μισθός να πάει στα 1.500 ευρώ.\" ;\n    skos:related ex:Concept_WageIncreases ;\n    schema:isBasedOn ex:Evidence_AvgWage1500,\n        ex:Evidence_MinWage950 .\n\nex:Issue_FoodInflationCostOfLiving a ibis:Issue ;\n    rdfs:label \"Food Inflation and Cost of Living\" .\n\nex:Person_KyriakosMitsotakis a schema:Person ;\n    rdfs:label \"Κυριάκος Μητσοτάκης\" ;\n    ex:addressedTo ex:Person_SiaKosioni ;\n    ibis:asserts ex:Pos_FifthLowestInflation,\n        ex:Pos_InflationTopConcern,\n        ex:Pos_InvestmentEmploymentPath,\n        ex:Pos_MarketPassSupport,\n        ex:Pos_MinimumWage950,\n        ex:Pos_PermanentWageIncreases,\n        ex:Pos_PriceTransparencyBasket .",
+  "report": {
+    "ok": true,
+    "triples": 176,
+    "invariants": [
+      {
+        "id": "I",
+        "name": "Single-component connectivity",
+        "passed": true,
+        "detail": "1 component over 41 nodes",
+        "violations": []
+      },
+      {
+        "id": "II",
+        "name": "Phatic noise purge",
+        "passed": true,
+        "detail": "no phatic nodes",
+        "violations": []
+      },
+      {
+        "id": "III",
+        "name": "Directed rebuttals",
+        "passed": true,
+        "detail": "0 directed rebuttal(s)",
+        "violations": []
+      },
+      {
+        "id": "IV",
+        "name": "Concise labels (3–7 words)",
+        "passed": true,
+        "detail": "32 label(s) within bounds",
+        "violations": []
+      },
+      {
+        "id": "V",
+        "name": "Canonical URI normalization",
+        "passed": true,
+        "detail": "all IRIs canonical",
+        "violations": []
+      },
+      {
+        "id": "VII",
+        "name": "Node completeness",
+        "passed": true,
+        "detail": "21 referenced node(s) complete",
+        "violations": []
+      }
+    ],
+    "failed": [],
+    "annotation_audit": {
+      "ok": true,
+      "connectivity": {
+        "passed": true,
+        "isolated_nodes": [],
+        "detail": "1 component over 41 nodes"
+      },
+      "is_based_on": {
+        "passed": true,
+        "triples": 6,
+        "violations": []
+      },
+      "numeric_target_recall": {
+        "source_tokens": [
+          "950 ευρώ",
+          "1.500 ευρώ",
+          "10%",
+          "πέμπτο χαμηλότερο"
+        ],
+        "matched_tokens": [
+          "950 ευρώ",
+          "1.500 ευρώ",
+          "10%",
+          "πέμπτο χαμηλότερο"
+        ],
+        "unmatched_tokens": [],
+        "evidence_node_count": 6,
+        "warning": false
+      },
+      "conflict_hygiene": {
+        "applicable": true,
+        "rebuts": 0,
+        "conflicts": 0,
+        "passed": true
+      },
+      "speech_act_assertions": {
+        "bundled_speech_acts": [],
+        "passed": true
+      },
+      "warnings": []
+    }
+  },
+  "notes": [],
+  "issue_brief": {
+    "genre": "statement",
+    "root_issue": {
+      "id": "Issue_FoodInflationCostOfLiving",
+      "label": "Food Inflation and Cost of Living",
+      "question_text": "food_inflation_and_cost_of_living"
+    },
+    "actors": [
+      {
+        "id": "Person_KyriakosMitsotakis",
+        "label": "Κυριάκος Μητσοτάκης"
+      }
+    ],
+    "addressees": [
+      {
+        "id": "Person_SiaKosioni",
+        "label": "Σία Κοσιώνη",
+        "addressee_of": "Person_KyriakosMitsotakis"
+      }
+    ],
+    "concepts": [
+      {
+        "id": "Concept_Inflation",
+        "label": "Inflation"
+      },
+      {
+        "id": "Concept_FoodPrices",
+        "label": "Food Prices"
+      },
+      {
+        "id": "Concept_HouseholdSupport",
+        "label": "Household Support"
+      },
+      {
+        "id": "Concept_WageIncreases",
+        "label": "Wage Increases"
+      },
+      {
+        "id": "Concept_PriceTransparency",
+        "label": "Price Transparency"
+      },
+      {
+        "id": "Concept_EmploymentInvestment",
+        "label": "Employment and Investment"
+      }
+    ]
+  },
+  "claims": {
+    "claims": [
+      {
+        "turn": 1,
+        "actor_id": "Person_KyriakosMitsotakis",
+        "position_id": "Pos_InflationTopConcern",
+        "label": "Inflation as top societal concern",
+        "claim_text": "το πρόβλημα του πληθωρισμού είναι παγκόσμιο, είναι το μεγαλύτερο ζήτημα το οποίο αντιμετωπίζει σήμερα η ελληνική κοινωνία. Γνωρίζω πολύ καλά ότι υπάρχουν πολλά νοικοκυριά τα οποία πιέζονται, κυρίως από τις αυξημένες τιμές των τροφίμων.",
+        "justification_weight": 0.55,
+        "concept_ids": [
+          "Concept_Inflation",
+          "Concept_FoodPrices"
+        ],
+        "evidence": [],
+        "policy_instruments": [],
+        "target_values": [],
+        "funding_sources": []
+      },
+      {
+        "turn": 1,
+        "actor_id": "Person_KyriakosMitsotakis",
+        "position_id": "Pos_FifthLowestInflation",
+        "label": "Fifth lowest inflation in Europe",
+        "claim_text": "Σωστά επισημάνατε ότι ο πληθωρισμός πέφτει πια και στη χώρα μας, έχουμε τον πέμπτο χαμηλότερο πληθωρισμό στην Ευρώπη. Όμως τα τρόφιμα, οι τιμές ακόμα παραμένουν υψηλές.",
+        "justification_weight": 0.6,
+        "concept_ids": [
+          "Concept_Inflation",
+          "Concept_FoodPrices"
+        ],
+        "evidence": [
+          {
+            "id": "Evidence_FifthLowestInflation",
+            "label": "Fifth lowest inflation ranking",
+            "anchor_text": "έχουμε τον πέμπτο χαμηλότερο πληθωρισμό στην Ευρώπη",
+            "comment": "πέμπτο χαμηλότερο πληθωρισμό στην Ευρώπη"
+          }
+        ],
+        "policy_instruments": [],
+        "target_values": [
+          "πέμπτο χαμηλότερο πληθωρισμό στην Ευρώπη"
+        ],
+        "funding_sources": []
+      },
+      {
+        "turn": 1,
+        "actor_id": "Person_KyriakosMitsotakis",
+        "position_id": "Pos_PriceTransparencyBasket",
+        "label": "Price transparency via household basket",
+        "claim_text": "Πρώτον, μεγαλύτερη διαφάνεια στις τιμές. Αυτό υπηρετεί το «καλάθι του νοικοκυριού» και περισσότερος ανταγωνισμός, ώστε να μπορούν οι πολίτες και οι καταναλωτές να συγκρίνουν πιο εύκολα κυρίως τις τιμές στο σούπερ μάρκετ.",
+        "justification_weight": 0.65,
+        "concept_ids": [
+          "Concept_PriceTransparency",
+          "Concept_FoodPrices"
+        ],
+        "evidence": [
+          {
+            "id": "Evidence_HouseholdBasket",
+            "label": "Household basket price transparency",
+            "anchor_text": "Αυτό υπηρετεί το «καλάθι του νοικοκυριού» και περισσότερος ανταγωνισμός",
+            "comment": "καλάθι του νοικοκυριού and increased competition for price comparison"
+          }
+        ],
+        "policy_instruments": [
+          {
+            "id": "Instrument_HouseholdBasket",
+            "label": "Household Basket",
+            "mechanism_text": "καλάθι του νοικοκυριού"
+          }
+        ],
+        "target_values": [],
+        "funding_sources": []
+      },
+      {
+        "turn": 1,
+        "actor_id": "Person_KyriakosMitsotakis",
+        "position_id": "Pos_MarketPassSupport",
+        "label": "Market Pass emergency household support",
+        "claim_text": "Θυμίζω ότι το Market Pass είναι ένας δοκιμασμένος μηχανισμός ο οποίος στηρίζει τα νοικοκυριά με ένα ποσό της τάξης του 10% ως ποσοστό των μηνιαίων δαπανών τους. Είναι μια σημαντική στήριξη, μάλιστα ένα ποσό το οποίο προήλθε από την φορολόγηση των υπερκερδών των διυλιστηρίων",
+        "justification_weight": 0.75,
+        "concept_ids": [
+          "Concept_HouseholdSupport"
+        ],
+        "evidence": [
+          {
+            "id": "Evidence_MarketPass10Percent",
+            "label": "Market Pass 10% mechanism",
+            "anchor_text": "το Market Pass είναι ένας δοκιμασμένος μηχανισμός ο οποίος στηρίζει τα νοικοκυριά με ένα ποσό της τάξης του 10% ως ποσοστό των μηνιαίων δαπανών τους",
+            "comment": "10% of monthly expenditure as support amount"
+          },
+          {
+            "id": "Evidence_RefineryWindfallTax",
+            "label": "Refinery windfall tax funding",
+            "anchor_text": "ένα ποσό το οποίο προήλθε από την φορολόγηση των υπερκερδών των διυλιστηρίων",
+            "comment": "funded by taxation of refinery windfall profits"
+          }
+        ],
+        "policy_instruments": [
+          {
+            "id": "Instrument_MarketPass",
+            "label": "Market Pass",
+            "mechanism_text": "δοκιμασμένος μηχανισμός ο οποίος στηρίζει τα νοικοκυριά με ένα ποσό της τάξης του 10% ως ποσοστό των μηνιαίων δαπανών τους"
+          }
+        ],
+        "target_values": [
+          "10%"
+        ],
+        "funding_sources": [
+          "φορολόγηση των υπερκερδών των διυλιστηρίων"
+        ]
+      },
+      {
+        "turn": 1,
+        "actor_id": "Person_KyriakosMitsotakis",
+        "position_id": "Pos_MinimumWage950",
+        "label": "Minimum wage to 950 euros",
+        "claim_text": "Ο κατώτατος μισθός να πάει στα 950 ευρώ και ο μέσος μισθός να πάει στα 1.500 ευρώ.",
+        "justification_weight": 0.8,
+        "concept_ids": [
+          "Concept_WageIncreases"
+        ],
+        "evidence": [
+          {
+            "id": "Evidence_MinWage950",
+            "label": "Minimum wage 950 euro target",
+            "anchor_text": "Ο κατώτατος μισθός να πάει στα 950 ευρώ",
+            "comment": "minimum wage target: 950 ευρώ"
+          },
+          {
+            "id": "Evidence_AvgWage1500",
+            "label": "Average wage 1500 euro target",
+            "anchor_text": "ο μέσος μισθός να πάει στα 1.500 ευρώ",
+            "comment": "average wage target: 1.500 ευρώ"
+          }
+        ],
+        "policy_instruments": [],
+        "target_values": [
+          "950 ευρώ",
+          "1.500 ευρώ"
+        ],
+        "funding_sources": []
+      },
+      {
+        "turn": 1,
+        "actor_id": "Person_KyriakosMitsotakis",
+        "position_id": "Pos_PermanentWageIncreases",
+        "label": "Permanent wage increases commitment",
+        "claim_text": "αυτές οι αυξήσεις είναι μόνιμες. Ο πληθωρισμός θα πέσει, αλλά οι αυξήσεις θα είναι μαζί μας για πάντα.",
+        "justification_weight": 0.7,
+        "concept_ids": [
+          "Concept_WageIncreases",
+          "Concept_Inflation"
+        ],
+        "evidence": [],
+        "policy_instruments": [],
+        "target_values": [],
+        "funding_sources": []
+      },
+      {
+        "turn": 1,
+        "actor_id": "Person_KyriakosMitsotakis",
+        "position_id": "Pos_InvestmentEmploymentPath",
+        "label": "Investment and employment as pathway",
+        "claim_text": "Αυτό μπορούμε να το πετύχουμε με περισσότερες επενδύσεις, με αποκλιμάκωση της ανεργίας, με δημιουργία καλύτερων θέσεων απασχόλησης",
+        "justification_weight": 0.6,
+        "concept_ids": [
+          "Concept_EmploymentInvestment",
+          "Concept_WageIncreases"
+        ],
+        "evidence": [],
+        "policy_instruments": [],
+        "target_values": [],
+        "funding_sources": []
+      }
+    ]
+  },
+  "relations": {
+    "relations": []
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "speaker": "Κυριάκος Μητσοτάκης",
+      "text": "Κυρία Κοσιώνη, το πρόβλημα του πληθωρισμού είναι παγκόσμιο, είναι το μεγαλύτερο ζήτημα το οποίο αντιμετωπίζει σήμερα η ελληνική κοινωνία. Γνωρίζω πολύ καλά ότι υπάρχουν πολλά νοικοκυριά τα οποία πιέζονται, κυρίως από τις αυξημένες τιμές των τροφίμων. Σωστά επισημάνατε ότι ο πληθωρισμός πέφτει πια και στη χώρα μας, έχουμε τον πέμπτο χαμηλότερο πληθωρισμό στην Ευρώπη. Όμως τα τρόφιμα, οι τιμές ακόμα παραμένουν υψηλές. Τρεις τρόποι παρέμβασης τους οποίους εμείς υιοθετήσαμε αυτά τα χρόνια και τους οποίους προτιθέμεθα να συνεχίσουμε. Πρώτον, μεγαλύτερη διαφάνεια στις τιμές. Αυτό υπηρετεί το «καλάθι του νοικοκυριού» και περισσότερος ανταγωνισμός, ώστε να μπορούν οι πολίτες και οι καταναλωτές να συγκρίνουν πιο εύκολα κυρίως τις τιμές στο σούπερ μάρκετ. Δεύτερον, έκτακτη στήριξη των νοικοκυριών που δοκιμάζονται. Θυμίζω ότι το Market Pass είναι ένας δοκιμασμένος μηχανισμός ο οποίος στηρίζει τα νοικοκυριά με ένα ποσό της τάξης του 10% ως ποσοστό των μηνιαίων δαπανών τους. Είναι μια σημαντική στήριξη, μάλιστα ένα ποσό το οποίο προήλθε από την φορολόγηση των υπερκερδών των διυλιστηρίων, αλλά το σημαντικότερο: μόνιμες αυξήσεις στους μισθούς και στο διαθέσιμο εισόδημα, συνέχιση της πολιτικής μείωσης των φόρων και το σημαντικότερο, αύξηση των μισθών είναι η κεντρική μου δέσμευση για την δεύτερη τετραετία. Ο κατώτατος μισθός να πάει στα 950 ευρώ και ο μέσος μισθός να πάει στα 1.500 ευρώ. Αυτό μπορούμε να το πετύχουμε με περισσότερες επενδύσεις, με αποκλιμάκωση της ανεργίας, με δημιουργία καλύτερων θέσεων απασχόλησης και τονίζω ότι αυτές οι αυξήσεις είναι μόνιμες. Ο πληθωρισμός θα πέσει, αλλά οι αυξήσεις θα είναι μαζί μας για πάντα."
+    }
+  ],
+  "agents": [
+    {
+      "role": "issue_architect",
+      "label": "Ontology Architect",
+      "model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+      "persona": "Your age is 69. Your education is 4-year degree. Your gender is woman. Your race is white. Politically, you identify as a(n) independent. Your ideology is liberal. Regarding children, you do not have children under 18 living in your household. Your employment status is part-time. Your geographic region is the south. You live in a suburban area. You live in the state of florida.",
+      "instruction_file": "issue_architect.md",
+      "instruction_sha256": "2b6a4476d4acf8c57496d59b5f42df1c021a9dc31549694925aecc9df63d4d5f",
+      "attempts": 1,
+      "response_chars": 720,
+      "final_response": "{\"genre\":\"statement\",\"root_issue\":{\"id\":\"Issue_FoodInflationCostOfLiving\",\"label\":\"Food Inflation and Cost of Living\",\"question_text\":\"food_inflation_and_cost_of_living\"},\"actors\":[{\"id\":\"Person_KyriakosMitsotakis\",\"label\":\"Κυριάκος Μητσοτάκης\"}],\"addressees\":[{\"id\":\"Person_SiaKosioni\",\"label\":\"Σία Κοσιώνη\",\"addressee_of\":\"Person_KyriakosMitsotakis\"}],\"concepts\":[{\"id\":\"Concept_Inflation\",\"label\":\"Inflation\"},{\"id\":\"Concept_FoodPrices\",\"label\":\"Food Prices\"},{\"id\":\"Concept_HouseholdSupport\",\"label\":\"Household Support\"},{\"id\":\"Concept_WageIncreases\",\"label\":\"Wage Increases\"},{\"id\":\"Concept_PriceTransparency\",\"label\":\"Price Transparency\"},{\"id\":\"Concept_EmploymentInvestment\",\"label\":\"Employment and Investment\"}]}"
+    },
+    {
+      "role": "claim_extractor",
+      "label": "Claim Extractor",
+      "model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+      "persona": "Your age is 29. Your education is 2-year degree. Your gender is woman. Your race is white. Politically, you identify as a(n) republican. Your ideology is moderate. Regarding children, you do have children under 18 living in your household. Your employment status is full-time. Your geographic region is the west. You live in a suburban area. You live in the state of california.",
+      "instruction_file": "claim_extractor.md",
+      "instruction_sha256": "2ba575d0fe5167b6cf3cb8bd2623773ed930344e8844cafd8f33d86faf1e6060",
+      "attempts": 1,
+      "response_chars": 5138,
+      "final_response": "{\"claims\":[{\"turn\":1,\"actor_id\":\"Person_KyriakosMitsotakis\",\"position_id\":\"Pos_InflationTopConcern\",\"label\":\"Inflation as top societal concern\",\"claim_text\":\"το πρόβλημα του πληθωρισμού είναι παγκόσμιο, είναι το μεγαλύτερο ζήτημα το οποίο αντιμετωπίζει σήμερα η ελληνική κοινωνία. Γνωρίζω πολύ καλά ότι υπάρχουν πολλά νοικοκυριά τα οποία πιέζονται, κυρίως από τις αυξημένες τιμές των τροφίμων.\",\"justification_weight\":0.55,\"concept_ids\":[\"Concept_Inflation\",\"Concept_FoodPrices\"],\"target_values\":[],\"funding_sources\":[],\"evidence\":[],\"policy_instruments\":[]},{\"turn\":1,\"actor_id\":\"Person_KyriakosMitsotakis\",\"position_id\":\"Pos_FifthLowestInflation\",\"label\":\"Fifth lowest inflation in Europe\",\"claim_text\":\"Σωστά επισημάνατε ότι ο πληθωρισμός πέφτει πια και στη χώρα μας, έχουμε τον πέμπτο χαμηλότερο πληθωρισμό στην Ευρώπη. Όμως τα τρόφιμα, οι τιμές ακόμα παραμένουν υψηλές.\",\"justification_weight\":0.6,\"concept_ids\":[\"Concept_Inflation\",\"Concept_FoodPrices\"],\"target_values\":[\"πέμπτο χαμηλότερο πληθωρισμό στην Ευρώπη\"],\"funding_sources\":[],\"evidence\":[{\"id\":\"Evidence_FifthLowestInflation\",\"label\":\"Fifth lowest inflation ranking\",\"anchor_text\":\"έχουμε τον πέμπτο χαμηλότερο πληθωρισμό στην Ευρώπη\",\"comment\":\"πέμπτο χαμηλότερο πληθωρισμό στην Ευρώπη\"}],\"policy_instruments\":[]},{\"turn\":1,\"actor_id\":\"Person_KyriakosMitsotakis\",\"position_id\":\"Pos_PriceTransparencyBasket\",\"label\":\"Price transparency via household basket\",\"claim_text\":\"Πρώτον, μεγαλύτερη διαφάνεια στις τιμές. Αυτό υπηρετεί το «καλάθι του νοικοκυριού» και περισσότερος ανταγωνισμός, ώστε να μπορούν οι πολίτες και οι καταναλωτές να συγκρίνουν πιο εύκολα κυρίως τις τιμές στο σούπερ μάρκετ.\",\"justification_weight\":0.65,\"concept_ids\":[\"Concept_PriceTransparency\",\"Concept_FoodPrices\"],\"target_values\":[],\"funding_sources\":[],\"evidence\":[{\"id\":\"Evidence_HouseholdBasket\",\"label\":\"Household basket price transparency\",\"anchor_text\":\"Αυτό υπηρετεί το «καλάθι του νοικοκυριού» και περισσότερος ανταγωνισμός\",\"comment\":\"καλάθι του νοικοκυριού and increased competition for price comparison\"}],\"policy_instruments\":[{\"id\":\"Instrument_HouseholdBasket\",\"label\":\"Household Basket\",\"mechanism_text\":\"καλάθι του νοικοκυριού\"}]},{\"turn\":1,\"actor_id\":\"Person_KyriakosMitsotakis\",\"position_id\":\"Pos_MarketPassSupport\",\"label\":\"Market Pass emergency household support\",\"claim_text\":\"Θυμίζω ότι το Market Pass είναι ένας δοκιμασμένος μηχανισμός ο οποίος στηρίζει τα νοικοκυριά με ένα ποσό της τάξης του 10% ως ποσοστό των μηνιαίων δαπανών τους. Είναι μια σημαντική στήριξη, μάλιστα ένα ποσό το οποίο προήλθε από την φορολόγηση των υπερκερδών των διυλιστηρίων\",\"justification_weight\":0.75,\"concept_ids\":[\"Concept_HouseholdSupport\"],\"target_values\":[\"10%\"],\"funding_sources\":[\"φορολόγηση των υπερκερδών των διυλιστηρίων\"],\"evidence\":[{\"id\":\"Evidence_MarketPass10Percent\",\"label\":\"Market Pass 10% mechanism\",\"anchor_text\":\"το Market Pass είναι ένας δοκιμασμένος μηχανισμός ο οποίος στηρίζει τα νοικοκυριά με ένα ποσό της τάξης του 10% ως ποσοστό των μηνιαίων δαπανών τους\",\"comment\":\"10% of monthly expenditure as support amount\"},{\"id\":\"Evidence_RefineryWindfallTax\",\"label\":\"Refinery windfall tax funding\",\"anchor_text\":\"ένα ποσό το οποίο προήλθε από την φορολόγηση των υπερκερδών των διυλιστηρίων\",\"comment\":\"funded by taxation of refinery windfall profits\"}],\"policy_instruments\":[{\"id\":\"Instrument_MarketPass\",\"label\":\"Market Pass\",\"mechanism_text\":\"δοκιμασμένος μηχανισμός ο οποίος στηρίζει τα νοικοκυριά με ένα ποσό της τάξης του 10% ως ποσοστό των μηνιαίων δαπανών τους\"}]},{\"turn\":1,\"actor_id\":\"Person_KyriakosMitsotakis\",\"position_id\":\"Pos_MinimumWage950\",\"label\":\"Minimum wage to 950 euros\",\"claim_text\":\"Ο κατώτατος μισθός να πάει στα 950 ευρώ και ο μέσος μισθός να πάει στα 1.500 ευρώ.\",\"justification_weight\":0.8,\"concept_ids\":[\"Concept_WageIncreases\"],\"target_values\":[\"950 ευρώ\",\"1.500 ευρώ\"],\"funding_sources\":[],\"evidence\":[{\"id\":\"Evidence_MinWage950\",\"label\":\"Minimum wage 950 euro target\",\"anchor_text\":\"Ο κατώτατος μισθός να πάει στα 950 ευρώ\",\"comment\":\"minimum wage target: 950 ευρώ\"},{\"id\":\"Evidence_AvgWage1500\",\"label\":\"Average wage 1500 euro target\",\"anchor_text\":\"ο μέσος μισθός να πάει στα 1.500 ευρώ\",\"comment\":\"average wage target: 1.500 ευρώ\"}],\"policy_instruments\":[]},{\"turn\":1,\"actor_id\":\"Person_KyriakosMitsotakis\",\"position_id\":\"Pos_PermanentWageIncreases\",\"label\":\"Permanent wage increases commitment\",\"claim_text\":\"αυτές οι αυξήσεις είναι μόνιμες. Ο πληθωρισμός θα πέσει, αλλά οι αυξήσεις θα είναι μαζί μας για πάντα.\",\"justification_weight\":0.7,\"concept_ids\":[\"Concept_WageIncreases\",\"Concept_Inflation\"],\"target_values\":[],\"funding_sources\":[],\"evidence\":[],\"policy_instruments\":[]},{\"turn\":1,\"actor_id\":\"Person_KyriakosMitsotakis\",\"position_id\":\"Pos_InvestmentEmploymentPath\",\"label\":\"Investment and employment as pathway\",\"claim_text\":\"Αυτό μπορούμε να το πετύχουμε με περισσότερες επενδύσεις, με αποκλιμάκωση της ανεργίας, με δημιουργία καλύτερων θέσεων απασχόλησης\",\"justification_weight\":0.6,\"concept_ids\":[\"Concept_EmploymentInvestment\",\"Concept_WageIncreases\"],\"target_values\":[],\"funding_sources\":[],\"evidence\":[],\"policy_instruments\":[]}]}"
+    },
+    {
+      "role": "relation_mapper",
+      "label": "Relation Mapper",
+      "model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+      "persona": "Your age is 31. Your education is 4-year degree. Your gender is woman. Your race is black. Politically, you identify as a(n) democrat. Your ideology is liberal. Regarding children, you do not have children under 18 living in your household. Your employment status is full-time. Your geographic region is the south. You live in a smaller city. You live in the state of texas.",
+      "instruction_file": "relation_mapper.md",
+      "instruction_sha256": "48096a616ecb7643e0ff945d3d7fb30e4114cbada7f9db6b30cd2d210ec339fd",
+      "attempts": 1,
+      "response_chars": 16,
+      "final_response": "{\"relations\":[]}"
+    }
+  ],
+  "used_concept_ids": [
+    "Concept_Inflation",
+    "Concept_FoodPrices",
+    "Concept_PriceTransparency",
+    "Concept_HouseholdSupport",
+    "Concept_WageIncreases",
+    "Concept_EmploymentInvestment"
+  ]
+}

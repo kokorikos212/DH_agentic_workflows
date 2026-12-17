@@ -14,6 +14,7 @@ import { formatApopsisMean } from './apopsisFormat';
 interface Props {
   user: string;
   project: string;
+  personaFolder?: string;
   refreshSeq: number;
 }
 
@@ -46,6 +47,7 @@ function viewLabel(view: LogView): string {
 export default function ExperimentLogBrowser({
   user,
   project,
+  personaFolder,
   refreshSeq,
 }: Props) {
   const [logs, setLogs] = useState<ExperimentLogSummary[]>([]);
@@ -79,7 +81,8 @@ export default function ExperimentLogBrowser({
     setIsLoading(true);
     setError(null);
     try {
-      const response = await api.listExperimentLogs(user, project);
+      const response = await api.listExperimentLogs(
+        user, project, personaFolder);
       if (!response.ok) {
         setError(response.error ?? 'Could not read the experiment logs.');
         setLogs([]);
@@ -92,13 +95,14 @@ export default function ExperimentLogBrowser({
     } finally {
       setIsLoading(false);
     }
-  }, [user, project]);
+  }, [user, project, personaFolder]);
 
   const loadDebates = useCallback(async () => {
     setIsLoadingDebates(true);
     setDebatesError(null);
     try {
-      const response = await api.listDeliberationDebateRuns(user, project);
+      const response = await api.listDeliberationDebateRuns(
+        user, project, personaFolder);
       if (!response.ok) {
         setDebatesError(
           response.error ?? 'Could not read the saved deliberation runs.');
@@ -112,7 +116,7 @@ export default function ExperimentLogBrowser({
     } finally {
       setIsLoadingDebates(false);
     }
-  }, [user, project]);
+  }, [user, project, personaFolder]);
 
   useEffect(() => {
     if (source === 'logs') void load();
@@ -134,7 +138,8 @@ export default function ExperimentLogBrowser({
     setDetailError(null);
     setView('raw');
     try {
-      const response = await api.getExperimentLog(user, project, path);
+      const response = await api.getExperimentLog(
+        user, project, path, personaFolder);
       if (!response.ok) {
         setDetailError(response.error ?? 'Could not read this log.');
         return;
@@ -153,7 +158,7 @@ export default function ExperimentLogBrowser({
     setView('raw');
     try {
       const response = await api.getDeliberationDebateRun(
-        user, project, runDir);
+        user, project, runDir, personaFolder);
       if (!response.ok) {
         setDetailError(response.error ?? 'Could not read this saved run.');
         return;

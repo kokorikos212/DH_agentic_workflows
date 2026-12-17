@@ -1,0 +1,217 @@
+@prefix aif: <http://www.arg.tech/aif#> .
+@prefix ex: <http://example.org/ontology/> .
+@prefix ibis: <http://purl.org/ibis#> .
+@prefix nif: <http://persistence.uni-leipzig.org/nlp2rdf/ontologies/nif-core#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix schema: <https://schema.org/> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+ex:Turn_1 a ex:SpeechAct,
+        prov:Activity ;
+    rdfs:label "Turn 1 Speech Act" ;
+    ex:durationSeconds "99.2"^^xsd:float ;
+    ex:hasPart ex:Claim_1_1,
+        ex:Claim_1_2,
+        ex:Claim_1_3,
+        ex:Claim_1_4,
+        ex:Claim_1_5,
+        ex:Claim_1_6,
+        ex:Claim_1_7 ;
+    schema:speaker ex:Person_KyriakosMitsotakis .
+
+ex:Claim_1_1 a ex:SpeechAct,
+        prov:Activity ;
+    rdfs:label "Claim 1.1 Speech Act" ;
+    ibis:asserts ex:Pos_InflationTopConcern ;
+    schema:speaker ex:Person_KyriakosMitsotakis .
+
+ex:Claim_1_2 a ex:SpeechAct,
+        prov:Activity ;
+    rdfs:label "Claim 1.2 Speech Act" ;
+    ibis:asserts ex:Pos_FifthLowestInflation ;
+    schema:speaker ex:Person_KyriakosMitsotakis .
+
+ex:Claim_1_3 a ex:SpeechAct,
+        prov:Activity ;
+    rdfs:label "Claim 1.3 Speech Act" ;
+    ibis:asserts ex:Pos_PriceTransparencyBasket ;
+    schema:speaker ex:Person_KyriakosMitsotakis .
+
+ex:Claim_1_4 a ex:SpeechAct,
+        prov:Activity ;
+    rdfs:label "Claim 1.4 Speech Act" ;
+    ibis:asserts ex:Pos_MarketPassSupport ;
+    schema:speaker ex:Person_KyriakosMitsotakis .
+
+ex:Claim_1_5 a ex:SpeechAct,
+        prov:Activity ;
+    rdfs:label "Claim 1.5 Speech Act" ;
+    ibis:asserts ex:Pos_MinimumWage950 ;
+    schema:speaker ex:Person_KyriakosMitsotakis .
+
+ex:Claim_1_6 a ex:SpeechAct,
+        prov:Activity ;
+    rdfs:label "Claim 1.6 Speech Act" ;
+    ibis:asserts ex:Pos_PermanentWageIncreases ;
+    schema:speaker ex:Person_KyriakosMitsotakis .
+
+ex:Claim_1_7 a ex:SpeechAct,
+        prov:Activity ;
+    rdfs:label "Claim 1.7 Speech Act" ;
+    ibis:asserts ex:Pos_InvestmentEmploymentPath ;
+    schema:speaker ex:Person_KyriakosMitsotakis .
+
+ex:Concept_EmploymentInvestment a skos:Concept ;
+    rdfs:label "Employment and Investment" .
+
+ex:Concept_HouseholdSupport a skos:Concept ;
+    rdfs:label "Household Support" .
+
+ex:Concept_PriceTransparency a skos:Concept ;
+    rdfs:label "Price Transparency" .
+
+ex:Evidence_AvgWage1500 a ex:Evidence ;
+    rdfs:label "Average wage 1500 euro target" ;
+    nif:anchorOf "ο μέσος μισθός να πάει στα 1.500 ευρώ" ;
+    aif:supports ex:Pos_MinimumWage950 ;
+    rdfs:comment "average wage target: 1.500 ευρώ" .
+
+ex:Evidence_FifthLowestInflation a ex:Evidence ;
+    rdfs:label "Fifth lowest inflation ranking" ;
+    nif:anchorOf "έχουμε τον πέμπτο χαμηλότερο πληθωρισμό στην Ευρώπη" ;
+    aif:supports ex:Pos_FifthLowestInflation ;
+    rdfs:comment "πέμπτο χαμηλότερο πληθωρισμό στην Ευρώπη" .
+
+ex:Evidence_HouseholdBasket a ex:Evidence ;
+    rdfs:label "Household basket price transparency" ;
+    nif:anchorOf "Αυτό υπηρετεί το «καλάθι του νοικοκυριού» και περισσότερος ανταγωνισμός" ;
+    aif:supports ex:Pos_PriceTransparencyBasket ;
+    rdfs:comment "καλάθι του νοικοκυριού and increased competition for price comparison" .
+
+ex:Evidence_MarketPass10Percent a ex:Evidence ;
+    rdfs:label "Market Pass 10% mechanism" ;
+    nif:anchorOf "το Market Pass είναι ένας δοκιμασμένος μηχανισμός ο οποίος στηρίζει τα νοικοκυριά με ένα ποσό της τάξης του 10% ως ποσοστό των μηνιαίων δαπανών τους" ;
+    aif:supports ex:Pos_MarketPassSupport ;
+    rdfs:comment "10% of monthly expenditure as support amount" .
+
+ex:Evidence_MinWage950 a ex:Evidence ;
+    rdfs:label "Minimum wage 950 euro target" ;
+    nif:anchorOf "Ο κατώτατος μισθός να πάει στα 950 ευρώ" ;
+    aif:supports ex:Pos_MinimumWage950 ;
+    rdfs:comment "minimum wage target: 950 ευρώ" .
+
+ex:Evidence_RefineryWindfallTax a ex:Evidence ;
+    rdfs:label "Refinery windfall tax funding" ;
+    nif:anchorOf "ένα ποσό το οποίο προήλθε από την φορολόγηση των υπερκερδών των διυλιστηρίων" ;
+    aif:supports ex:Pos_MarketPassSupport ;
+    rdfs:comment "funded by taxation of refinery windfall profits" .
+
+ex:Instrument_HouseholdBasket a ex:PolicyInstrument ;
+    rdfs:label "Household Basket" ;
+    rdfs:comment "καλάθι του νοικοκυριού" .
+
+ex:Instrument_MarketPass a ex:PolicyInstrument ;
+    rdfs:label "Market Pass" ;
+    rdfs:comment "δοκιμασμένος μηχανισμός ο οποίος στηρίζει τα νοικοκυριά με ένα ποσό της τάξης του 10% ως ποσοστό των μηνιαίων δαπανών τους" .
+
+ex:Person_SiaKosioni a schema:Person ;
+    rdfs:label "Σία Κοσιώνη" .
+
+ex:Pos_InflationTopConcern a ibis:Position,
+        aif:I-node ;
+    rdfs:label "Inflation as top societal concern" ;
+    ex:justificationWeight "0.55"^^xsd:float ;
+    ibis:respondsTo ex:Issue_FoodInflationCostOfLiving ;
+    aif:claimText "το πρόβλημα του πληθωρισμού είναι παγκόσμιο, είναι το μεγαλύτερο ζήτημα το οποίο αντιμετωπίζει σήμερα η ελληνική κοινωνία. Γνωρίζω πολύ καλά ότι υπάρχουν πολλά νοικοκυριά τα οποία πιέζονται, κυρίως από τις αυξημένες τιμές των τροφίμων." ;
+    skos:related ex:Concept_FoodPrices,
+        ex:Concept_Inflation .
+
+ex:Pos_InvestmentEmploymentPath a ibis:Position,
+        aif:I-node ;
+    rdfs:label "Investment and employment as pathway" ;
+    ex:justificationWeight "0.6"^^xsd:float ;
+    ibis:respondsTo ex:Issue_FoodInflationCostOfLiving ;
+    aif:claimText "Αυτό μπορούμε να το πετύχουμε με περισσότερες επενδύσεις, με αποκλιμάκωση της ανεργίας, με δημιουργία καλύτερων θέσεων απασχόλησης" ;
+    skos:related ex:Concept_EmploymentInvestment,
+        ex:Concept_WageIncreases .
+
+ex:Pos_PermanentWageIncreases a ibis:Position,
+        aif:I-node ;
+    rdfs:label "Permanent wage increases commitment" ;
+    ex:justificationWeight "0.7"^^xsd:float ;
+    ibis:respondsTo ex:Issue_FoodInflationCostOfLiving ;
+    aif:claimText "αυτές οι αυξήσεις είναι μόνιμες. Ο πληθωρισμός θα πέσει, αλλά οι αυξήσεις θα είναι μαζί μας για πάντα." ;
+    skos:related ex:Concept_Inflation,
+        ex:Concept_WageIncreases .
+
+ex:Concept_FoodPrices a skos:Concept ;
+    rdfs:label "Food Prices" .
+
+ex:Concept_Inflation a skos:Concept ;
+    rdfs:label "Inflation" .
+
+ex:Concept_WageIncreases a skos:Concept ;
+    rdfs:label "Wage Increases" .
+
+ex:Pos_FifthLowestInflation a ibis:Position,
+        aif:I-node ;
+    rdfs:label "Fifth lowest inflation in Europe" ;
+    ex:justificationWeight "0.6"^^xsd:float ;
+    ex:targetValue "πέμπτο χαμηλότερο πληθωρισμό στην Ευρώπη" ;
+    ibis:respondsTo ex:Issue_FoodInflationCostOfLiving ;
+    aif:claimText "Σωστά επισημάνατε ότι ο πληθωρισμός πέφτει πια και στη χώρα μας, έχουμε τον πέμπτο χαμηλότερο πληθωρισμό στην Ευρώπη. Όμως τα τρόφιμα, οι τιμές ακόμα παραμένουν υψηλές." ;
+    skos:related ex:Concept_FoodPrices,
+        ex:Concept_Inflation ;
+    schema:isBasedOn ex:Evidence_FifthLowestInflation .
+
+ex:Pos_PriceTransparencyBasket a ibis:Position,
+        aif:I-node ;
+    rdfs:label "Price transparency via household basket" ;
+    ex:justificationWeight "0.65"^^xsd:float ;
+    ibis:respondsTo ex:Issue_FoodInflationCostOfLiving ;
+    aif:claimText "Πρώτον, μεγαλύτερη διαφάνεια στις τιμές. Αυτό υπηρετεί το «καλάθι του νοικοκυριού» και περισσότερος ανταγωνισμός, ώστε να μπορούν οι πολίτες και οι καταναλωτές να συγκρίνουν πιο εύκολα κυρίως τις τιμές στο σούπερ μάρκετ." ;
+    skos:related ex:Concept_FoodPrices,
+        ex:Concept_PriceTransparency ;
+    schema:isBasedOn ex:Evidence_HouseholdBasket ;
+    schema:mentions ex:Instrument_HouseholdBasket .
+
+ex:Pos_MarketPassSupport a ibis:Position,
+        aif:I-node ;
+    rdfs:label "Market Pass emergency household support" ;
+    ex:fundingSource "φορολόγηση των υπερκερδών των διυλιστηρίων" ;
+    ex:justificationWeight "0.75"^^xsd:float ;
+    ex:targetValue "10%" ;
+    ibis:respondsTo ex:Issue_FoodInflationCostOfLiving ;
+    aif:claimText "Θυμίζω ότι το Market Pass είναι ένας δοκιμασμένος μηχανισμός ο οποίος στηρίζει τα νοικοκυριά με ένα ποσό της τάξης του 10% ως ποσοστό των μηνιαίων δαπανών τους. Είναι μια σημαντική στήριξη, μάλιστα ένα ποσό το οποίο προήλθε από την φορολόγηση των υπερκερδών των διυλιστηρίων" ;
+    skos:related ex:Concept_HouseholdSupport ;
+    schema:isBasedOn ex:Evidence_MarketPass10Percent,
+        ex:Evidence_RefineryWindfallTax ;
+    schema:mentions ex:Instrument_MarketPass .
+
+ex:Pos_MinimumWage950 a ibis:Position,
+        aif:I-node ;
+    rdfs:label "Minimum wage to 950 euros" ;
+    ex:justificationWeight "0.8"^^xsd:float ;
+    ex:targetValue "1.500 ευρώ",
+        "950 ευρώ" ;
+    ibis:respondsTo ex:Issue_FoodInflationCostOfLiving ;
+    aif:claimText "Ο κατώτατος μισθός να πάει στα 950 ευρώ και ο μέσος μισθός να πάει στα 1.500 ευρώ." ;
+    skos:related ex:Concept_WageIncreases ;
+    schema:isBasedOn ex:Evidence_AvgWage1500,
+        ex:Evidence_MinWage950 .
+
+ex:Issue_FoodInflationCostOfLiving a ibis:Issue ;
+    rdfs:label "Food Inflation and Cost of Living" .
+
+ex:Person_KyriakosMitsotakis a schema:Person ;
+    rdfs:label "Κυριάκος Μητσοτάκης" ;
+    ex:addressedTo ex:Person_SiaKosioni ;
+    ibis:asserts ex:Pos_FifthLowestInflation,
+        ex:Pos_InflationTopConcern,
+        ex:Pos_InvestmentEmploymentPath,
+        ex:Pos_MarketPassSupport,
+        ex:Pos_MinimumWage950,
+        ex:Pos_PermanentWageIncreases,
+        ex:Pos_PriceTransparencyBasket .

@@ -8,14 +8,14 @@ supports, endorses, or reframes another Position.
 
 ## Inputs
 
-The user task gives you:
+The user task gives you only a compact structured index (not the raw corpus
+or predecessor reasoning):
 
-1. the raw corpus;
-2. the authoritative METADATA block when supplied;
-3. the validated IssueBrief JSON;
-4. the validated ClaimBundle JSON (including each claim's turn, speaker, label,
-   verbatim claim text, evidence, target values and instruments);
-5. the shared ontology contract.
+1. the compact IssueBrief index (root Issue, actor ids/labels, concepts);
+2. the compact Position index (`position_id`, turn, actor, label, verbatim
+   claim text, evidence anchor labels, targets/instruments);
+3. the authoritative METADATA block when supplied;
+4. the shared ontology contract.
 
 ## Output
 

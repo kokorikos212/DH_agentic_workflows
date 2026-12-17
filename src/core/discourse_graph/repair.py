@@ -244,6 +244,31 @@ def repair_evidence_direction(graph: Graph) -> List[str]:
     return notes
 
 
+def repair_is_based_on_hygiene(graph: Graph) -> List[str]:
+    """Drop ``schema:isBasedOn`` edges outside Position -> Evidence.
+
+    Models drift by emitting ``schema:isBasedOn`` from a Position to a
+    ``skos:Concept`` or an ``ex:SpeechAct``, or between sub-claims.  The
+    predicate is reserved for grounding a Position in an ``ex:Evidence``
+    node; invalid edges are removed rather than left to inflate predicate
+    counts and ``J_c`` justification joins.
+    """
+    positions = position_nodes(graph)
+    evidence = set(graph.subjects(RDF.type, EVIDENCE_CLASS))
+    removed = 0
+    for subject, predicate, obj in list(
+            graph.triples((None, SCHEMA.isBasedOn, None))):
+        if subject in positions and obj in evidence:
+            continue
+        graph.remove((subject, predicate, obj))
+        removed += 1
+    if not removed:
+        return []
+    return ["Post-processing: removed "
+            f"{removed} schema:isBasedOn edge(s) outside "
+            "Position -> ex:Evidence."]
+
+
 def repair_intra_source_rebuttals(graph: Graph,
                                   genre: DiscourseGenre) -> List[str]:
     """Neutralise opposition inside a document that cannot express it.
@@ -318,6 +343,7 @@ def sanitize_graph(graph: Graph,
     notes: List[str] = []
     if source_text:
         notes.extend(prune_ungrounded_evidence(graph, source_text))
+    notes.extend(repair_is_based_on_hygiene(graph))
     notes.extend(repair_evidence_direction(graph))
     notes.extend(repair_intra_source_rebuttals(graph, genre))
     notes.extend(drop_contradicted_rebuttals(graph))

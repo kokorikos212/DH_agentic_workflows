@@ -7,6 +7,8 @@ the canvas and in a conversation.
 
 from __future__ import annotations
 
+import os
+import re
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -147,24 +149,153 @@ def load_agent(vault_path: Path, agent_id: str) -> Optional[VaultAgent]:
     return _build_agent(graph, agent_id)
 
 
+def _persona_note_type_is_workflow(path: Path) -> bool:
+    """Cheap frontmatter check for ``type: agent-workflow-node``."""
+    try:
+        with path.open("r", encoding="utf-8", errors="replace") as handle:
+            head = handle.read(65536)
+    except OSError:
+        return False
+    if not head.lstrip().startswith("---"):
+        return False
+    for line in head.splitlines()[1:]:
+        stripped = line.strip()
+        if stripped in ("---", "..."):
+            break
+        if re.match(
+                r"^type\s*:\s*['\"]?agent-workflow-node['\"]?\s*$", stripped):
+            return True
+    return False
+
+
+def discover_persona_folders(project_root: Path) -> List[Dict[str, Any]]:
+    """Project-relative folders that directly contain persona notes."""
+    project_root = Path(project_root)
+    counts: Counter[str] = Counter()
+    skip_names = {
+        ".git", ".obsidian", "node_modules", "venv", "__pycache__", "rag",
+        "downloads", "sources",
+    }
+    skip_prefixes = (
+        "EXPERIMENTS/Networks", "EXPERIMENTS/Logs", "EXPERIMENTS/Overviews",
+    )
+    for current, dirs, files in os.walk(project_root):
+        rel_dir = Path(current).relative_to(project_root)
+        rel_posix = "" if rel_dir.as_posix() == "." else rel_dir.as_posix()
+        kept = []
+        for name in sorted(dirs):
+            if name.startswith(".") or name in skip_names:
+                continue
+            if "backup" in name.casefold():
+                continue
+            child = f"{rel_posix}/{name}" if rel_posix else name
+            if any(child == prefix or child.startswith(prefix + "/")
+                   for prefix in skip_prefixes):
+                continue
+            kept.append(name)
+        dirs[:] = kept
+        for entry in sorted(files):
+            if not entry.lower().endswith(".md"):
+                continue
+            path = Path(current) / entry
+            if path.is_symlink():
+                continue
+            if _persona_note_type_is_workflow(path):
+                counts[rel_posix or "."] += 1
+
+    vault_rel = "Verse/02.research_vault"
+    entries: List[Dict[str, Any]] = []
+    seen = set()
+    if (project_root / vault_rel).is_dir():
+        vault_total = sum(
+            count for folder, count in counts.items()
+            if folder == vault_rel or folder.startswith(vault_rel + "/")
+        )
+        entries.append({
+            "folder": vault_rel,
+            "label": vault_rel,
+            "persona_count": vault_total,
+            "is_default": True,
+        })
+        seen.add(vault_rel)
+    for folder, count in sorted(
+            counts.items(), key=lambda item: (-item[1], item[0])):
+        if folder in seen or folder == ".":
+            continue
+        entries.append({
+            "folder": folder,
+            "label": folder,
+            "persona_count": count,
+            "is_default": False,
+        })
+    return entries[:60]
+
+
 def resolve_persona_folder(user_id: str, project_id: str,
                            folder: str = "") -> Path:
     """Resolve the folder that holds persona notes for one project.
 
-    Empty *folder* preserves the historic ``Verse/02.research_vault``
-    default. A non-empty value is a project-sandbox-relative directory;
-    absolute paths, ``..`` segments and symlinks escaping the project are
-    refused by :func:`resolve_sandbox_path`.
+    Empty *folder* prefers the historic ``Verse/02.research_vault`` when it
+    exists and is not empty (or when no other folder has personas), and
+    otherwise falls back to the richest discovered persona folder. A
+    non-empty value is a project-sandbox-relative directory; absolute paths,
+    ``..`` segments and symlinks escaping the project are refused by
+    :func:`resolve_sandbox_path`.
     """
     from src.config import resolve_project_dir
     from ..ingestion.service import resolve_sandbox_path
 
+    project_root = Path(resolve_project_dir(user_id, project_id))
     raw = str(folder or "").strip()
-    if not raw:
-        return (resolve_project_dir(user_id, project_id)
-                / "Verse" / "02.research_vault")
-    _root, target = resolve_sandbox_path(user_id, project_id, raw)
-    return target
+    if raw:
+        _root, target = resolve_sandbox_path(user_id, project_id, raw)
+        return target
+
+    legacy = project_root / "Verse" / "02.research_vault"
+
+    def _has_notes(folder: Path) -> bool:
+        try:
+            if not folder.is_dir():
+                return False
+            next(folder.rglob("*.md"))
+            return True
+        except (OSError, StopIteration):
+            return False
+
+    # Preserve the historic vault whenever it actually holds notes. Empty or
+    # absent legacy vaults fall through to the conventional modern locations
+    # before paying for a full project scan.
+    if _has_notes(legacy):
+        return legacy
+
+    def _has_persona_notes(folder: Path) -> bool:
+        try:
+            if not folder.is_dir():
+                return False
+            for path in sorted(folder.iterdir()):
+                if (path.is_file() and not path.is_symlink()
+                        and path.suffix.lower() == ".md"
+                        and _persona_note_type_is_workflow(path)):
+                    return True
+        except OSError:
+            return False
+        return False
+
+    conventional = (
+        project_root / "data" / "personas",
+        project_root / "personas",
+        project_root / "Verse" / "personas",
+    )
+    for candidate in conventional:
+        if _has_persona_notes(candidate):
+            return candidate
+    folders = [
+        row for row in discover_persona_folders(project_root)
+        if int(row.get("persona_count") or 0) > 0
+    ]
+    if folders:
+        return project_root / str(folders[0]["folder"])
+    return legacy
 
 
 def load_agents(vault_path: Path,
@@ -303,6 +434,7 @@ def ensure_binding_note(
     agent_id: str,
     *,
     note_path: Optional[Path] = None,
+    folder: str = "",
 ) -> Path:
     """Point a project at one canonical agent record.
 
@@ -319,10 +451,13 @@ def ensure_binding_note(
     except AgentIdError as exc:
         raise AgentPromptError(str(exc)) from exc
 
-    vault = (resolve_project_dir(user_id, project_id)
-             / "Verse" / "02.research_vault")
+    try:
+        vault = resolve_persona_folder(user_id, project_id, folder)
+    except (OSError, ValueError) as exc:
+        raise AgentPromptError(str(exc)) from exc
     if not vault.is_dir():
-        raise AgentPromptError(f"Vault path '{vault}' not found.")
+        label = "Persona folder" if str(folder or "").strip() else "Vault path"
+        raise AgentPromptError(f"{label} '{vault}' not found.")
 
     canonical_note = library / validated / "agent.md"
     if not canonical_note.is_file():

@@ -60,6 +60,7 @@ function stanceLabel(stance: string): string {
 export interface AgentPrivateLogViewProps {
   user: string;
   project: string;
+  personaFolder?: string;
   agentId: string;
   agentLabel: string;
   /** Stable suffix for ids; every workspace stays mounted. */
@@ -78,6 +79,7 @@ export interface AgentPrivateLogViewProps {
 export default function AgentPrivateLogView({
   user,
   project,
+  personaFolder,
   agentId,
   agentLabel,
   domSuffix,
@@ -115,7 +117,7 @@ export default function AgentPrivateLogView({
     let cancelled = false;
     setRunsLoading(true);
     setRunsError(null);
-    api.listDeliberationRuns(user, project, agentId)
+    api.listDeliberationRuns(user, project, agentId, personaFolder)
       .then(res => {
         if (cancelled) return;
         if (!res.ok) {
@@ -143,7 +145,7 @@ export default function AgentPrivateLogView({
     return () => {
       cancelled = true;
     };
-  }, [agentId, onLog, project, user, refreshSeq, localRefresh]);
+  }, [agentId, onLog, personaFolder, project, user, refreshSeq, localRefresh]);
 
   useEffect(() => {
     if (!runDir || !user || !project || !agentId) {
@@ -154,7 +156,7 @@ export default function AgentPrivateLogView({
     let cancelled = false;
     setLogLoading(true);
     setLogError(null);
-    api.getPersonalLog(user, project, runDir, agentId)
+    api.getPersonalLog(user, project, runDir, agentId, personaFolder)
       .then(res => {
         if (cancelled) return;
         if (!res.ok) {
@@ -175,7 +177,7 @@ export default function AgentPrivateLogView({
     return () => {
       cancelled = true;
     };
-  }, [agentId, onLog, project, runDir, user]);
+  }, [agentId, onLog, personaFolder, project, runDir, user]);
 
   const entries = useMemo(
     () => (log?.entries ?? []).filter(entry => filters[entry.stance] !== false),

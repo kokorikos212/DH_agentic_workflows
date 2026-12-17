@@ -292,11 +292,16 @@ function escapeHtml(str: string): string {
 // ── Canonical SPARQL Benchmark Presets Registry ──────────────────────────────
 export const PRESET_SPARQL_QUERIES: Record<string, string> = {
   'Graph Metadata & VoID Stats': `PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX aif: <http://www.arg.tech/aif#>
+PREFIX prov: <http://www.w3.org/ns/prov#>
 PREFIX void: <http://rdfs.org/ns/void#>
 
-SELECT ?rdfType (COUNT(?entity) AS ?instanceCount)
+SELECT ?rdfType (COUNT(DISTINCT ?entity) AS ?instanceCount)
 WHERE {
   ?entity a ?rdfType .
+  # Auxiliary supertypes would double-count dual-typed nodes; the primary
+  # class (ibis:Position / ex:SpeechAct) carries the node identity.
+  FILTER(?rdfType NOT IN (aif:I-node, prov:Activity))
 }
 GROUP BY ?rdfType
 ORDER BY DESC(?instanceCount)`,
@@ -574,7 +579,7 @@ Delegate Sarah: Without physical attendance, deliberative consensus building wil
       { source: 'ex:Claim_DeliberationLoss', target: 'ex:Claim_TurnoutIncrease', label: 'ibis:rebuts', type: 'ibis:rebuts' },
       { source: 'ex:Dr_Aris', target: 'ex:Claim_TurnoutIncrease', label: 'ibis:asserts', type: 'ibis:asserts' },
       { source: 'ex:Delegate_Sarah', target: 'ex:Claim_DeliberationLoss', label: 'ibis:asserts', type: 'ibis:asserts' },
-      { source: 'ex:Claim_TurnoutIncrease', target: 'ex:Concept_CryptoAnonymity', label: 'schema:isBasedOn', type: 'schema:isBasedOn' }
+      { source: 'ex:Claim_TurnoutIncrease', target: 'ex:Concept_CryptoAnonymity', label: 'schema:about', type: 'schema:about' }
     ],
     ttl: `@prefix ex: <http://example.org/ontology/> .
 @prefix ibis: <http://purl.org/ibis#> .
@@ -3601,12 +3606,25 @@ export default function App() {
   const metadataIssueCount = displayGraph.nodes.filter(n => n.type === 'ibis:Issue').length;
   const metadataPositionCount = displayGraph.nodes.filter(n => n.type === 'ibis:Position').length;
   const metadataPersonCount = displayGraph.nodes.filter(n => n.type === 'schema:Person').length;
+  const metadataOrganizationCount = displayGraph.nodes.filter(n => n.type === 'schema:Organization').length;
   const metadataConceptCount = displayGraph.nodes.filter(n => n.type === 'skos:Concept').length;
+  const metadataSpeechActCount = displayGraph.nodes.filter(n => n.type === 'ex:SpeechAct').length;
+  const metadataEvidenceCount = displayGraph.nodes.filter(n => n.type === 'ex:Evidence').length;
+  const metadataPolicyInstrumentCount = displayGraph.nodes.filter(n => n.type === 'ex:PolicyInstrument').length;
+  const metadataActivityCount = displayGraph.nodes.filter(n => n.type === 'prov:Activity').length;
+  const metadataResourceCount = displayGraph.nodes.filter(n => n.type === 'ex:Resource').length;
+  const metadataPartitionedClassTotal = metadataIssueCount + metadataPositionCount
+    + metadataPersonCount + metadataOrganizationCount + metadataConceptCount
+    + metadataSpeechActCount + metadataEvidenceCount + metadataPolicyInstrumentCount
+    + metadataActivityCount + metadataResourceCount;
+  const metadataOtherClassCount = Math.max(0, metadataNodeCount - metadataPartitionedClassTotal);
 
   const metadataRebutsCount = displayGraph.edges.filter(e => e.type === 'ibis:rebuts' || e.type === 'aif:conflicts').length;
   const metadataRespondsCount = displayGraph.edges.filter(e => e.type === 'ibis:respondsTo').length;
   const metadataAssertsCount = displayGraph.edges.filter(e => e.type === 'ibis:asserts').length;
-  const metadataOtherEdgesCount = displayGraph.edges.filter(e => e.type !== 'ibis:rebuts' && e.type !== 'aif:conflicts' && e.type !== 'ibis:respondsTo' && e.type !== 'ibis:asserts').length;
+  const metadataIsBasedOnCount = displayGraph.edges.filter(e => e.type === 'schema:isBasedOn' || e.label === 'schema:isBasedOn').length;
+  const metadataPayloadBytes = new TextEncoder().encode(activeTtl).length;
+  const metadataPayloadLines = activeTtl ? activeTtl.split('\n').length : 0;
 
   const metadataEstimatedTriples = displayGraph.nodes.reduce((acc, n) => {
     let count = 2; // rdf:type + rdfs:label
@@ -6347,11 +6365,53 @@ export default function App() {
                                 <span>schema:Person</span>
                                 <strong className="font-bold">({metadataPersonCount})</strong>
                               </span>
+                              {metadataOrganizationCount > 0 && (
+                                <span className="bg-teal-950/60 border border-teal-800/70 text-teal-300 px-1.5 py-0.5 rounded flex items-center gap-1">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-teal-400"></span>
+                                  <span>schema:Organization</span>
+                                  <strong className="font-bold">({metadataOrganizationCount})</strong>
+                                </span>
+                              )}
                               {metadataConceptCount > 0 && (
                                 <span className="bg-purple-950/60 border border-purple-800/70 text-purple-300 px-1.5 py-0.5 rounded flex items-center gap-1">
                                   <span className="w-1.5 h-1.5 rounded-full bg-purple-400"></span>
                                   <span>skos:Concept</span>
                                   <strong className="font-bold">({metadataConceptCount})</strong>
+                                </span>
+                              )}
+                              {metadataSpeechActCount > 0 && (
+                                <span className="bg-cyan-950/60 border border-cyan-800/70 text-cyan-300 px-1.5 py-0.5 rounded flex items-center gap-1">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-400"></span>
+                                  <span>ex:SpeechAct</span>
+                                  <strong className="font-bold">({metadataSpeechActCount})</strong>
+                                </span>
+                              )}
+                              {metadataEvidenceCount > 0 && (
+                                <span className="bg-indigo-950/60 border border-indigo-800/70 text-indigo-300 px-1.5 py-0.5 rounded flex items-center gap-1">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-indigo-400"></span>
+                                  <span>ex:Evidence</span>
+                                  <strong className="font-bold">({metadataEvidenceCount})</strong>
+                                </span>
+                              )}
+                              {metadataPolicyInstrumentCount > 0 && (
+                                <span className="bg-pink-950/60 border border-pink-800/70 text-pink-300 px-1.5 py-0.5 rounded flex items-center gap-1">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-pink-400"></span>
+                                  <span>ex:PolicyInstrument</span>
+                                  <strong className="font-bold">({metadataPolicyInstrumentCount})</strong>
+                                </span>
+                              )}
+                              {metadataActivityCount > 0 && (
+                                <span className="bg-sky-950/60 border border-sky-800/70 text-sky-300 px-1.5 py-0.5 rounded flex items-center gap-1">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-sky-400"></span>
+                                  <span>prov:Activity</span>
+                                  <strong className="font-bold">({metadataActivityCount})</strong>
+                                </span>
+                              )}
+                              {(metadataResourceCount + metadataOtherClassCount) > 0 && (
+                                <span className="bg-slate-900 border border-slate-700 text-slate-300 px-1.5 py-0.5 rounded flex items-center gap-1">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+                                  <span>ex:Resource</span>
+                                  <strong className="font-bold">({metadataResourceCount + metadataOtherClassCount})</strong>
                                 </span>
                               )}
                             </div>
@@ -6372,9 +6432,9 @@ export default function App() {
                               <span className="bg-cyan-950/40 border border-cyan-900/60 text-cyan-300 px-1.5 py-0.5 rounded">
                                 ibis:asserts: <strong>{metadataAssertsCount}</strong>
                               </span>
-                              {metadataOtherEdgesCount > 0 && (
+                              {metadataIsBasedOnCount > 0 && (
                                 <span className="bg-indigo-950/40 border border-indigo-900/60 text-indigo-300 px-1.5 py-0.5 rounded">
-                                  schema:isBasedOn: <strong>{metadataOtherEdgesCount}</strong>
+                                  schema:isBasedOn: <strong>{metadataIsBasedOnCount}</strong>
                                 </span>
                               )}
                             </div>
@@ -6388,7 +6448,7 @@ export default function App() {
                             </div>
                             <div className="flex justify-between">
                               <span>Graph Payload Footprint:</span>
-                              <span className="text-slate-200">{currentCase.ttl.length} bytes ({currentCase.ttl.split('\n').length} lines)</span>
+                              <span className="text-slate-200">{metadataPayloadBytes} bytes ({metadataPayloadLines} lines)</span>
                             </div>
                             <div className="flex justify-between">
                               <span>Bound Ontologies:</span>

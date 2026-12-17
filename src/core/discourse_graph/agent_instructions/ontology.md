@@ -35,16 +35,27 @@ writer.
   root issue.
 - `ibis:Position` — one speaker's claim, commitment, or argument.  Also type it
   `aif:I-node`.
-- `skos:Concept` — a topic a claim is about.  Concepts must be grounded in the
-  transcript and linked to at least one Position.
+- `skos:Concept` — a thematic topic hub a claim is about.  Concepts must be
+  grounded in the transcript and linked to Positions with `skos:related`.
+  For a multi-turn debate extract **3–5 distinct thematic hubs** (at least 3
+  when there are four or more substantive turns) — for example distinct
+  fiscal, social, legal, or procedural themes — not a single generic topic.
+  Each hub should bridge **multiple `ibis:Position` nodes**, ideally from
+  different speakers; do not collapse the debate onto one generic topic
+  attached only to the root Issue.
 - `schema:Person` — a speaker who makes a substantive claim, or an addressee
   explicitly named in the text (never conflate the two).
 - `ex:SpeechAct` — one utterance or one sub-claim act; also type it
   `prov:Activity`.
-- `ex:Evidence` — a document, audit, metric, comparison, or named mechanism
-  grounded in the transcript.  Every Evidence node carries a verbatim
-  `nif:anchorOf` quote and a concise label.  Do not invent evidence or
-  placeholders.
+- `ex:Evidence` — a document, statute/article/charter, audit, directive,
+  survey, report, metric, numeric comparison, or named mechanism grounded in
+  the transcript.  Every Evidence node carries a verbatim `nif:anchorOf`
+  quote and a concise label.  Explicitly scan every substantive turn for
+  named statutes (`Article 14`), charters, audits, directives, surveys, and
+  numeric targets; instantiate a distinct `ex:Evidence` node for each and
+  link the asserting `ibis:Position` with `schema:isBasedOn`.  Never leave a
+  statutory or empirical citation only inside `aif:claimText` prose.  Do not
+  invent evidence or placeholders.
 - `ex:PolicyInstrument` — a named supporting policy mechanism (for example a
   household basket, tax-reduction policy, subsidy programme, or investment
   programme).  It carries a concise label and, when helpful, an exact
@@ -92,11 +103,11 @@ Do not invent local classes such as `ex:Argument` or `ex:Claim`.  A claim is an
    `schema:mentions`.  Preserve the exact instrument phrase in `rdfs:comment`
    or in the node's `rdfs:label` when concise.
 4. **Strict `schema:isBasedOn` hygiene.**  `schema:isBasedOn` is allowed ONLY
-   from `ibis:Position` to `ex:Evidence` (optionally `ex:SpeechAct` to
-   `ex:Evidence`).  It is FORBIDDEN for Position → skos:Concept (use
-   `skos:related` or `schema:about`), Position → ibis:Issue (use
-   `ibis:respondsTo`), and Position → ex:SpeechAct/Turn (use `ibis:asserts`
-   from the act to the Position).
+   from `ibis:Position` to `ex:Evidence` (never from an `ex:SpeechAct`, and
+   never duplicated on sub-claims).  It is FORBIDDEN for Position →
+   skos:Concept (use `skos:related` or `schema:about`), Position →
+   ibis:Issue (use `ibis:respondsTo`), and Position → ex:SpeechAct/Turn (use
+   `ibis:asserts` from the act to the Position).
 5. **Concise labels.**  Prefer 3–5 words for Issue/Position labels, keeping
    exact figures and mechanism strings in `rdfs:comment`, `ex:targetValue`,
    `ex:fundingSource`, or `nif:anchorOf` rather than stuffing them into labels.
@@ -118,6 +129,11 @@ Do not invent local classes such as `ex:Argument` or `ex:Claim`.  A claim is an
 - `ibis:asserts` — SpeechAct → its single corresponding Position; a Person may
   assert the Positions it puts forward.  A parent `ex:Turn_<n>` that has been
   decomposed into sub-claims must NOT carry `ibis:asserts`.
+- `schema:about` — non-argumentative attachment from a SpeechAct that has no
+  `ibis:asserts` edge (a purely procedural or phatic `ex:Turn_<n>`) to the
+  root `ibis:Issue` (or `prov:wasAssociatedWith` in the same direction).  This
+  keeps every procedural SpeechAct in the connected component without
+  creating a Position.
 - `schema:speaker` — SpeechAct → the Person who spoke.
 - `ex:hasPart` — parent turn SpeechAct (`ex:Turn_<n>`) → sub-claim SpeechAct
   (`ex:Claim_<n>_<k>`).
@@ -129,8 +145,7 @@ Do not invent local classes such as `ex:Argument` or `ex:Claim`.  A claim is an
 - `schema:mentions` — Position → `ex:PolicyInstrument` (and optionally Person →
   named addressee when `ex:addressedTo` is not appropriate).
 - `ex:addressedTo` — speaker Person → addressee Person.
-- `schema:isBasedOn` — Position (or optionally SpeechAct) → `ex:Evidence`
-  ONLY.
+- `schema:isBasedOn` — `ibis:Position` → `ex:Evidence` ONLY.
 - `nif:anchorOf` — Evidence → the verbatim cited passage.
 - `ex:targetValue` / `ex:fundingSource` — Position → literal string.
 
@@ -159,7 +174,13 @@ Do not invent local classes such as `ex:Argument` or `ex:Claim`.  A claim is an
   asserts exactly one Position, and the parent carries no `ibis:asserts`.
 - Do not merge two speakers or two turns into one Position; do not stop before
   the final turn.
-- A purely phatic or administrative utterance never becomes a Position.
+- Every detected speaking turn is represented by an `ex:SpeechAct`
+  (`ex:Turn_<n>` with `schema:speaker` when the speaker is known and
+  `ex:durationSeconds`).  A purely phatic, administrative, or procedural
+  utterance never becomes a Position; mark its SpeechAct `ex:phatic true`,
+  omit `ibis:asserts`, and attach it to the root `ibis:Issue` via
+  `schema:about`.  This keeps Invariant I at 100% connectivity and
+  Invariant II free of phatic Positions.
 - Do not invent a speaker, official, organization, or opinion not present in
   the corpus.
 
@@ -192,9 +213,11 @@ IV. Labels obey the 3–7 word (summary nodes) and 1–7 word (other nodes) boun
 V. Every IRI is in a canonical namespace with a non-empty local name and no
 whitespace.
 
-VI. Every substantive turn is represented by a SpeechAct whose sub-claims
-assert exactly one Position each; every Position is asserted by a Person and
-has `ibis:respondsTo`.
+VI. Every detected turn is represented by a SpeechAct; every substantive turn
+has a SpeechAct whose sub-claims assert exactly one Position each (or one
+assertion for a single-claim turn); purely phatic/procedural turns keep an
+assertion-free SpeechAct marked `ex:phatic true` attached to the root Issue;
+every Position is asserted by a Person and has `ibis:respondsTo`.
 
 VII. Every node named by a structural predicate is complete: typed, labelled,
 and carrying literal `aif:claimText` (Positions) or `nif:anchorOf` (Evidence).

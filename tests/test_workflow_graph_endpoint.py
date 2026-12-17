@@ -5,6 +5,7 @@ and writes a real vault beneath it, so path resolution, markdown parsing and
 payload shaping all run through production code. No parser doubles.
 """
 
+import json
 import sys
 from pathlib import Path
 
@@ -328,3 +329,52 @@ def test_agent_note_reads_and_saves_in_the_selected_persona_folder(
     assert saved["note_path"] == "analyst.md"
     assert "Updated prompt in the selected folder." in (
         personas / "analyst.md").read_text(encoding="utf-8")
+
+
+def test_workflow_graph_auto_detects_a_modern_persona_folder(project_vault):
+    project_root = _project_root(project_vault)
+    _write(project_root / "data" / "personas", "analyst.md", ANALYST_NOTE)
+
+    payload = _get()
+
+    assert payload["ok"] is True
+    assert payload["folder"] == "data/personas"
+    assert [node["id"] for node in payload["nodes"]] == ["analyst_agent_01"]
+
+
+def test_obsidian_canvas_uses_the_selected_persona_folder(project_vault):
+    personas = _project_root(project_vault) / "data" / "personas"
+    _write(personas, "analyst.md", ANALYST_NOTE)
+    _write(personas, "layout.canvas", json.dumps({
+        "nodes": [{
+            "id": "n1", "type": "file", "file": "analyst.md",
+            "x": 0, "y": 0, "width": 300, "height": 200,
+        }],
+        "edges": [],
+    }))
+
+    response = CLIENT.get("/api/discourse/obsidian-canvas", params={
+        "user_id": "alice", "project_id": "thesis",
+        "folder": "data/personas"})
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["ok"] is True
+    assert [row["path"] for row in payload["canvases"]] == ["layout.canvas"]
+
+
+def test_experiment_endpoints_honor_the_selected_persona_folder(project_vault):
+    project_root = _project_root(project_vault)
+    _write(project_root / "data" / "personas", "analyst.md", ANALYST_NOTE)
+
+    missing = CLIENT.get("/api/discourse/experiments/networks", params={
+        "user_id": "alice", "project_id": "thesis",
+        "folder": "data/missing"}).json()
+    assert missing["ok"] is False
+    assert "Persona folder" in missing["error"]
+
+    selected = CLIENT.get("/api/discourse/experiments/networks", params={
+        "user_id": "alice", "project_id": "thesis",
+        "folder": "data/personas"}).json()
+    assert selected["ok"] is True
+    assert selected["networks"] == []

@@ -55,16 +55,15 @@ def _relative(path: Path, vault: Path) -> str:
     return path.resolve().relative_to(vault.resolve()).as_posix()
 
 
-def _vault_root(user_id: str, project_id: str) -> Path:
-    from src.config import resolve_project_dir  # Digital_Humanities
+def _vault_root(user_id: str, project_id: str, folder: str = "") -> Path:
+    from ..vault.agents import resolve_persona_folder
 
-    return (resolve_project_dir(user_id, project_id)
-            / "Verse" / "02.research_vault")
+    return resolve_persona_folder(user_id, project_id, folder)
 
 
-def vault_root(user_id: str, project_id: str) -> Path:
+def vault_root(user_id: str, project_id: str, folder: str = "") -> Path:
     """The project's research vault, resolved the same way every caller does."""
-    return _vault_root(user_id, project_id)
+    return _vault_root(user_id, project_id, folder)
 
 
 def _existing_scenario_dirs(vault: Path) -> List[Path]:
@@ -666,9 +665,10 @@ def build_plan(scenario: Scenario, schema: SchemaPlan,
 
 def prepare_plan(user_id: str, project_id: str, scenario: str,
                  schema: str = "",
-                 max_chars: Optional[int] = None) -> ExperimentPlan:
+                 max_chars: Optional[int] = None,
+                 folder: str = "") -> ExperimentPlan:
     """Resolve the project vault, load both independent inputs, and plan one lap."""
-    vault = _vault_root(user_id, project_id)
+    vault = _vault_root(user_id, project_id, folder)
     if not vault.is_dir():
         raise ExperimentError(f"Vault path '{vault}' not found.")
     loaded = load_scenario(vault, scenario)

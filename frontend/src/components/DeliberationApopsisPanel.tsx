@@ -28,6 +28,7 @@ import { APOPSIS_PANEL_CSS } from './apopsisUi';
 export interface DeliberationApopsisPanelProps {
   user: string;
   project: string;
+  personaFolder?: string;
   runDir: string;
   /** The committed turns, so scores join by `turn_index` and label the chart. */
   turns: DeliberationTurnRecord[];
@@ -127,15 +128,18 @@ function Kpi({
 function ArtifactLinks({
   user,
   project,
+  personaFolder,
   runDir,
   artifacts,
 }: {
   user: string;
   project: string;
+  personaFolder?: string;
   runDir: string;
   artifacts: DeliberationApopsisArtifacts;
 }) {
-  const base = `Verse/02.research_vault/${runDir.replace(/^\/+/, '')}`;
+  const vault = personaFolder || 'Verse/02.research_vault';
+  const base = `${vault}/${runDir.replace(/^\/+/, '')}`;
   return (
     <div
       id="apopsis-artifacts"
@@ -198,6 +202,7 @@ function ArtifactLinks({
 export default function DeliberationApopsisPanel({
   user,
   project,
+  personaFolder,
   runDir,
   turns,
   read,
@@ -585,6 +590,7 @@ export default function DeliberationApopsisPanel({
         <ArtifactLinks
           user={user}
           project={project}
+          personaFolder={personaFolder}
           runDir={runDir}
           artifacts={artifacts}
         />

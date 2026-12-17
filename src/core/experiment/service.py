@@ -30,6 +30,7 @@ def create_experiment_scenario(
     schema: str,
     cast: Optional[Sequence[str]] = None,
     max_chars: int = DEFAULT_STATEMENT_CHARS,
+    folder: str = "",
 ) -> Dict[str, Any]:
     """Create or reuse the ad-hoc scenario note for a schema.
 
@@ -39,7 +40,7 @@ def create_experiment_scenario(
     cannot run.  Library-only agents get their binding note written where
     the canvas points before the note is created.
     """
-    vault = vault_root(user_id, project_id)
+    vault = vault_root(user_id, project_id, folder)
     if not vault.is_dir():
         raise ExperimentError(f"Vault path '{vault}' not found.")
 
@@ -66,7 +67,8 @@ def create_experiment_scenario(
                         "canvas node at the note")
                 continue
             ensure_binding_note(
-                user_id, project_id, agent_id, note_path=target)
+                user_id, project_id, agent_id, note_path=target,
+                folder=folder)
 
     plan = load_schema(vault, schema, user_id=user_id)
     schema_cast = [agent.agent_id for agent in derive_cast(plan)]

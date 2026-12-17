@@ -60,8 +60,9 @@ class LLMProfile:
     key_name: str
     label: str
     #: True when the served chat template understands
-    #: ``chat_template_kwargs.enable_thinking`` (Qwen 3.x/4).  The resolution
-    #: seam then sends ``LLM_THINKING`` (default off) with every request.
+    #: ``chat_template_kwargs.enable_thinking`` (Qwen 3.x/4, Gemma 4).  The
+    #: resolution seam then sends ``LLM_THINKING`` (default on) with every
+    #: request; an endpoint that rejects the field falls back once without it.
     supports_thinking: bool = False
     #: True when the deployment accepts OpenAI tool calling (``tools``).
     supports_tool_calling: bool = True
@@ -91,6 +92,7 @@ LLM_PROFILES: dict[str, LLMProfile] = {
         name="gemma", provider="deepseek",
         base_url=LAB_GEMMA_BASE_URL, model=LAB_GEMMA_MODEL,
         key_name="LLM_API_KEY", label="Lab Gemma 4 (benchmark)",
+        supports_thinking=True,
         lab_deployment=True),
     "deepseek": LLMProfile(
         name="deepseek", provider="deepseek",

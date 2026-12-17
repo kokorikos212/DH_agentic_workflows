@@ -423,8 +423,13 @@ def run_dialogue_experiment(plan: DialoguePlan, *,
             kwargs["temperature"] = agent.temperature
 
         try:
-            response = client.chat.completions.create(**kwargs)
-            text = (response.choices[0].message.content or "").strip()
+            from .deepthought import create_completion, extract_message_reasoning
+
+            response = create_completion(client, kwargs)
+            message = response.choices[0].message
+            visible, _reasoning = extract_message_reasoning(
+                message, getattr(message, "content", None))
+            text = (visible or "").strip()
         except Exception as exc:  # noqa: BLE001 — name the turn, then stop
             write_run_artifacts(plan, records)
             raise DialogueExperimentError(

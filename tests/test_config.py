@@ -71,7 +71,8 @@ class TestConfig:
     def test_default_values(self, monkeypatch):
         """Sanity-check default settings."""
         for name in ("LLM_PROVIDER", "LLM_BASE_URL", "LLM_MODEL",
-                     "LLM_API_KEY", "DEEPSEEK_KEY"):
+                     "LLM_API_KEY", "DEEPSEEK_KEY", "LLM_THINKING",
+                     "LLM_DEEPTHOUGHT_ENABLED"):
             monkeypatch.delenv(name, raising=False)
         cfg = Config()
         assert cfg.llm_profile == "qwen"
@@ -79,6 +80,18 @@ class TestConfig:
         assert cfg.max_iterations == 30
         assert cfg.spacy_model == "en_core_web_sm"
         assert cfg.deepseek_key == ""
+        # Deep thinking is enabled by default on the configured endpoint(s)
+        # and for every chat surface; each can still be switched off.
+        assert cfg.llm_thinking is True
+        assert cfg.llm_deepthought_enabled is True
+
+    def test_deep_thinking_defaults_can_be_disabled_in_the_environment(
+            self, monkeypatch):
+        monkeypatch.setenv("LLM_THINKING", "0")
+        monkeypatch.setenv("LLM_DEEPTHOUGHT_ENABLED", "0")
+        cfg = Config()
+        assert cfg.llm_thinking is False
+        assert cfg.llm_deepthought_enabled is False
 
     def test_ensure_output_dirs_creates_directories(self):
         """ensure_output_dirs should create all output subdirectories."""

@@ -171,6 +171,53 @@ def classify_thinking_tier(user_message: str,
     return _tier_payload(STANDARD_TIER, reason="policy-question", words=words)
 
 
+def resolve_thinking_policy(
+    message: str,
+    *,
+    deep_thought: Optional[bool] = None,
+    thinking_tier: Optional[str] = None,
+    reasoning_depth: Optional[str] = None,
+    is_experiment: bool = False,
+    promote_trivial: bool = False,
+) -> tuple[DeepThoughtConfig, bool]:
+    """Resolve one turn's DeepThought policy from the shared request fields.
+
+    Every chat surface (persona chat, the studio agent, peer messages) reads
+    ``deep_thought`` / ``thinking_tier`` / ``reasoning_depth`` the same way:
+    the adaptive classifier picks the smallest sufficient tier, and an
+    explicit tier (or the legacy depth aliases) forces one.  A toggle-off
+    turn is Tier 0.  ``promote_trivial`` keeps the general workspace agent
+    thinking on short but substantive commands (only flow-control turns such
+    as "continue" stay trivial).
+
+    Returns ``(policy, use_deep)``.
+    """
+    deployed = DeepThoughtConfig.from_env(enabled=None, depth=reasoning_depth)
+    use_deep = deployed.enabled if deep_thought is None else bool(deep_thought)
+    if not use_deep:
+        tier: Dict[str, Any] = dict(TRIVIAL_TIER)
+    else:
+        tier = classify_thinking_tier(message, is_experiment=is_experiment)
+        if (promote_trivial and tier.get("tier") == "trivial"
+                and tier.get("reason") != "flow-control"):
+            tier = dict(STANDARD_TIER)
+        choice = str(thinking_tier or "").strip().lower()
+        if choice == "trivial":
+            tier = dict(TRIVIAL_TIER)
+        elif choice == "standard":
+            tier = dict(STANDARD_TIER)
+        elif choice == "deliberative":
+            tier = dict(DELIBERATIVE_TIER)
+        elif not choice:
+            depth = str(reasoning_depth or "").strip().lower()
+            if depth == "standard":
+                tier = dict(STANDARD_TIER)
+            elif depth == "exhaustive":
+                tier = dict(DELIBERATIVE_TIER)
+            # "deep" and auto deliberately keep the classifier's choice.
+    return DeepThoughtConfig.from_tier(tier), use_deep
+
+
 class StyleVector(BaseModel):
     """Six orthogonal 1-5 style axes, as approved in the mining protocol."""
 

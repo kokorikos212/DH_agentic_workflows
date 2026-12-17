@@ -2,18 +2,34 @@
 
 ## Request contract
 
-`POST /api/discourse/canvas-agent-chat` accepts three optional fields:
+`POST /api/discourse/canvas-agent-chat`, `POST /api/agent`,
+`POST /api/agent/stream` (the Talos general agent and its sub-agents) and
+`POST /api/sparql/assistant` all accept the same three optional fields:
 
 | field | values | meaning |
 |---|---|---|
 | `deep_thought` | boolean | run the slow System-2 protocol for this turn |
 | `thinking_tier` | `auto` \| `trivial` \| `standard` \| `deliberative` | force a tier; `auto` uses the adaptive classifier |
 | `reasoning_depth` | `standard` \| `deep` \| `exhaustive` | legacy alias: standard/exhaustive force a tier; deep means auto |
-| `session_id` | string | groups successive browser turns into one saved conversation |
 
-The Studio chat toggle sends `deep_thought: true` by default and lets the
-researcher switch the depth. An API client that omits the field keeps the
-historical prompt unless `LLM_DEEPTHOUGHT_ENABLED=true` is set in `.env`.
+`session_id` groups successive browser turns into one saved conversation on
+the canvas chat endpoint.
+
+Deep thinking is **on by default** for every chat surface — the configured
+LLM endpoints (Qwen 4, Gemma 4) send `enable_thinking=true` and the agent,
+persona, peer and SPARQL chats apply the slow System-2 protocol. Passing
+`deep_thought: false` turns it off for one turn; `LLM_DEEPTHOUGHT_ENABLED=0`
+(or `LLM_THINKING=0`) in the environment/`.env` turns it off deployment-wide.
+The general agent keeps thinking on short substantive commands and only
+downshifts flow-control turns ("continue", "thanks") to trivial; its system
+prompt uses the tool-oriented agent protocol (`surface="agent"`). Its final
+envelope carries the aggregated `deep_thought` trace, and the Studio renders
+a deep-thinking toggle and status badge in the Talos Agentic Terminal corner.
+
+The Studio chat toggle lets the researcher switch the depth per chat. The
+old `Powered by …` placeholder in the Talos agent message footer is gone; the
+same corner now shows the deep-thinking status and tier, and the header
+carries a compact `Deep thinking` on/off toggle.
 
 `POST /api/discourse/experiments/run` and `/experiments/network/run` accept
 the same fields plus `allow_system1_fatigue`. Deliberation defaults to

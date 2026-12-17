@@ -255,6 +255,14 @@ _ACTIVE_BACKEND: Optional["BaseBackend"] = None
 def set_backend(backend: "BaseBackend") -> None:
     global _ACTIVE_BACKEND
     _ACTIVE_BACKEND = backend
+    # Other modules (e.g. the discourse-graph pipeline) may have installed
+    # their own in-process LiteLLM shim after this module was imported.  Rebind
+    # Plurals' module-level completion hooks so each run reaches its own backend.
+    for module_name in ("plurals.agent", "plurals.interview"):
+        loaded = sys.modules.get(module_name)
+        if loaded is not None:
+            setattr(loaded, "completion", _dispatch_completion)
+            setattr(loaded, "litellm", _LITELLM_SHIM)
 
 
 def get_backend() -> "BaseBackend":

@@ -11,6 +11,7 @@ import CanvasAgentChatOverlay, {
 export interface AgentWorkspaceProps {
   user: string;
   project: string;
+  personaFolder?: string;
   agent: GraphNodeData;
   /** The visible tab. Every opened workspace stays mounted; inactive ones are
    *  hidden but their chat keeps streaming and their dashboard state holds. */
@@ -45,6 +46,7 @@ export interface AgentWorkspaceProps {
 export default function AgentWorkspace({
   user,
   project,
+  personaFolder,
   agent,
   active,
   messages,
@@ -112,6 +114,7 @@ export default function AgentWorkspace({
             user={user}
             project={project}
             agentId={agent.id}
+            personaFolder={personaFolder}
             domSuffix={suffix}
             onSaved={note => onSavedPrompt(agent.id, note)}
             onLog={onLog}
@@ -138,6 +141,7 @@ export default function AgentWorkspace({
             embedded
             user={user}
             project={project}
+            personaFolder={personaFolder}
             agent={agent}
             messages={messages}
             onMessages={onMessages}

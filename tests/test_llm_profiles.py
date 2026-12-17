@@ -38,7 +38,7 @@ def settings(monkeypatch, tmp_path):
     monkeypatch.setattr(dh_config, "llm_api_key", "lab-key")
     monkeypatch.setattr(dh_config, "llm_api_key_source", "LLM_API_KEY")
     monkeypatch.setattr(dh_config, "hf_token", "")
-    monkeypatch.setattr(dh_config, "llm_thinking", False)
+    monkeypatch.setattr(dh_config, "llm_thinking", True)
     monkeypatch.setenv("LLM_PROVIDER", "deepseek")
     for name in ("LLM_PROFILE", "LLM_API_KEY", "DEEPSEEK_KEY", "HF_TOKEN",
                  "LLM_THINKING"):
@@ -249,33 +249,33 @@ def _capturing_openai(monkeypatch):
     return captured
 
 
-def test_thinking_is_disabled_by_default_on_the_qwen_profile(
+def test_thinking_is_enabled_by_default_on_the_configured_endpoint(
         settings, monkeypatch):
-    """Qwen reasoning is opt-in, so small max_tokens budgets are usable."""
+    """Deep thinking is on for the configured lab endpoint(s) by default."""
     from src.llm import build_chat_client, resolve_llm_target
 
     captured = _capturing_openai(monkeypatch)
     target = resolve_llm_target("alice")
 
     assert target.request_defaults["extra_body"]["chat_template_kwargs"][
-        "enable_thinking"] is False
+        "enable_thinking"] is True
 
     build_chat_client(target).chat.completions.create(
         model=target.model, messages=[])
     assert captured["extra_body"]["chat_template_kwargs"][
-        "enable_thinking"] is False
+        "enable_thinking"] is True
 
 
-def test_llm_thinking_enables_chain_of_thought(settings):
+def test_llm_thinking_can_disable_chain_of_thought(settings):
     from src.llm import resolve_llm_target
 
-    settings.llm_thinking = True
+    settings.llm_thinking = False
 
     assert resolve_llm_target("alice").request_defaults["extra_body"][
-        "chat_template_kwargs"]["enable_thinking"] is True
+        "chat_template_kwargs"]["enable_thinking"] is False
 
 
-def test_a_caller_can_override_a_profile_request_default(
+def test_a_caller_can_override_an_enabled_profile_request_default(
         settings, monkeypatch):
     from src.llm import build_chat_client, resolve_llm_target
 
@@ -284,10 +284,43 @@ def test_a_caller_can_override_a_profile_request_default(
 
     build_chat_client(target).chat.completions.create(
         model=target.model, messages=[],
-        extra_body={"chat_template_kwargs": {"enable_thinking": True}})
+        extra_body={"chat_template_kwargs": {"enable_thinking": False}})
 
     assert captured["extra_body"]["chat_template_kwargs"][
+        "enable_thinking"] is False
+
+
+def test_a_provider_rejecting_thinking_fields_is_retried_without_them(
+        settings, monkeypatch):
+    """An endpoint without enable_thinking still answers after one retry."""
+    import types
+
+    from src.llm import build_chat_client, resolve_llm_target
+
+    calls = []
+
+    class _Completions:
+        def create(self, **kwargs):
+            calls.append(kwargs)
+            if len(calls) == 1:
+                raise RuntimeError(
+                    "400 Bad Request: unknown field chat_template_kwargs")
+            return "ok"
+
+    fake = types.SimpleNamespace(
+        chat=types.SimpleNamespace(completions=_Completions()))
+    monkeypatch.setattr("openai.OpenAI", lambda **kwargs: fake)
+
+    target = resolve_llm_target("alice")
+    result = build_chat_client(target).chat.completions.create(
+        model=target.model, messages=[],
+        reasoning_effort="high")
+
+    assert result == "ok"
+    assert calls[0]["extra_body"]["chat_template_kwargs"][
         "enable_thinking"] is True
+    assert "extra_body" not in calls[1]
+    assert "reasoning_effort" not in calls[1]
 
 
 def test_profiles_without_thinking_support_send_no_extra_body(settings):
@@ -310,7 +343,10 @@ def test_tool_surfaces_fall_back_to_a_tool_capable_profile(settings):
     assert target.profile == "gemma"
     assert target.base_url == LAB_GEMMA_BASE_URL
     assert target.model == LAB_GEMMA_MODEL
-    assert target.request_defaults == {}
+    # Gemma 4 is thinking-capable too, so tool surfaces (the general agent)
+    # keep chain-of-thought on the fallback profile.
+    assert target.request_defaults["extra_body"]["chat_template_kwargs"][
+        "enable_thinking"] is True
     # Ordinary (non-tool) inference still uses the default profile.
     assert resolve_llm_target("alice").profile == "qwen"
 

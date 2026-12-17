@@ -47,6 +47,19 @@ export interface SynthesizeResponse {
   note: string;
   /** The genre the backend actually synthesized with. */
   genre?: DiscourseGenre;
+  /** Which synthesis engine actually produced the graph. */
+  engine?: 'plurals' | 'legacy' | 'legacy_fallback';
+  engine_info?: {
+    profile?: string;
+    provider?: string;
+    model?: string;
+    agents?: string[];
+    triples?: number;
+    invariants?: string[];
+    fallback?: boolean;
+    fallback_reason?: string;
+    reason?: string;
+  };
   nodes: GraphNodeData[];
   edges: GraphEdgeData[];
   health: HealthReport;
@@ -81,6 +94,8 @@ export interface SparqlAssistantResponse {
   model?: string;
   provider?: string;
   graph?: { loaded: boolean; triples: number; error?: string };
+  /** The turn's slow-System-2 private trace, when DeepThought ran. */
+  deep_thought?: DeepThoughtTrace;
 }
 
 /** One agent node parsed from the Obsidian workflow vault. */
@@ -164,6 +179,23 @@ export interface WorkflowGraphResponse {
   nodes: WorkflowGraphNode[];
   edges: WorkflowGraphEdge[];
   network?: ExperimentNetworkGraphMeta;
+  /** Persona folder the graph was read from. */
+  folder?: string;
+  error?: string;
+}
+
+/** One project-relative folder that contains persona notes. */
+export interface PersonaFolderSummary {
+  folder: string;
+  label: string;
+  persona_count: number;
+  is_default?: boolean;
+}
+
+export interface PersonaFolderListResponse {
+  ok: boolean;
+  folders: PersonaFolderSummary[];
+  default_folder: string;
   error?: string;
 }
 
@@ -777,6 +809,12 @@ export interface AgentRequestContext {
   selected_agent_ids?: string[];
   /** Entity type filter currently applied in the workbench. */
   entity_type_filter?: string;
+  /** Run the slow System-2 DeepThought protocol for this turn (default on). */
+  deep_thought?: boolean;
+  /** Force a thinking ceiling; auto uses the adaptive classifier. */
+  thinking_tier?: 'auto' | 'trivial' | 'standard' | 'deliberative';
+  /** Legacy depth alias: standard/exhaustive force a tier; deep is adaptive. */
+  reasoning_depth?: 'standard' | 'deep' | 'exhaustive';
 }
 
 /** A navigation request emitted by the agent's open_view tool. The backend
@@ -837,6 +875,8 @@ export interface AgentResponse {
   ui_actions?: AgentUiAction[];
   /** Evidence check for claims made in the final reply. */
   grounding?: AgentGrounding;
+  /** The turn's slow-System-2 private trace, when DeepThought ran. */
+  deep_thought?: DeepThoughtTrace;
 }
 
 /** One artifact a run produced in the caller's project sandbox. */
@@ -2072,6 +2112,7 @@ export interface AgentNoteSaveRequest {
   model?: string;
   temperature?: number;
   stage?: string;
+  persona_folder?: string;
 }
 
 /** One run folder whose roster includes this agent (workspace discovery). */
@@ -2250,6 +2291,12 @@ function agentPayload(
       ? { selected_agent_ids: context.selected_agent_ids } : {}),
     ...(context?.entity_type_filter
       ? { entity_type_filter: context.entity_type_filter } : {}),
+    ...(context?.deep_thought !== undefined
+      ? { deep_thought: context.deep_thought } : {}),
+    ...(context?.thinking_tier
+      ? { thinking_tier: context.thinking_tier } : {}),
+    ...(context?.reasoning_depth
+      ? { reasoning_depth: context.reasoning_depth } : {}),
   };
 }
 
@@ -3308,11 +3355,13 @@ export interface SavedConversationRecord {
 
 export const api = {
   synthesize: (text: string, userId: string, projectId: string,
-               genre?: DiscourseGenre) =>
+               genre?: DiscourseGenre,
+               engine: 'plurals' | 'legacy' = 'plurals') =>
     post<SynthesizeResponse>('/api/synthesize_graph', {
       text,
       user_id: userId,
       project_id: projectId,
+      engine,
       // Omit the key entirely in auto mode: the backend detects the genre
       // from the corpus it actually receives.
       ...(genre ? { genre } : {}),
@@ -3332,7 +3381,8 @@ export const api = {
     userId: string,
     projectId: string,
     experiment?: string,
-    topology?: string
+    topology?: string,
+    folder?: string
   ) => {
     const query = new URLSearchParams({
       user_id: userId,
@@ -3340,11 +3390,31 @@ export const api = {
     });
     if (experiment) query.set('experiment', experiment);
     if (topology) query.set('topology', topology);
+    if (folder) query.set('folder', folder);
     const res = await apiFetch(`/api/discourse/workflow-graph?${query}`);
     if (!res.ok) {
       throw new Error(`API ${res.status} on /api/discourse/workflow-graph`);
     }
     return (await res.json()) as WorkflowGraphResponse;
+  },
+
+  /** Candidate folders that contain persona notes for this project. */
+  personaFolders: async (
+    userId: string,
+    projectId: string,
+    signal?: AbortSignal
+  ) => {
+    const query = new URLSearchParams({
+      user_id: userId,
+      project_id: projectId,
+    });
+    const res = await apiFetch(`/api/discourse/persona-folders?${query}`, {
+      signal,
+    });
+    if (!res.ok) {
+      throw new Error(`API ${res.status} on /api/discourse/persona-folders`);
+    }
+    return (await res.json()) as PersonaFolderListResponse;
   },
 
   /** List the project's native Obsidian ``.canvas`` layouts.
@@ -3454,13 +3524,15 @@ export const api = {
     userId: string,
     projectId: string,
     agentId: string,
-    prompt: string
+    prompt: string,
+    personaFolder?: string
   ) =>
     post<SaveAgentPromptResponse>('/api/discourse/agent-prompt', {
       user_id: userId,
       project_id: projectId,
       agent_id: agentId,
       prompt,
+      ...(personaFolder ? { persona_folder: personaFolder } : {}),
     }),
 
   /** Hold a conversation with one vault agent.
@@ -3482,6 +3554,7 @@ export const api = {
       thinkingTier?: 'auto' | 'trivial' | 'standard' | 'deliberative';
       sessionId?: string;
       title?: string;
+      personaFolder?: string;
     } = {}
   ): Promise<CanvasChatFinal> =>
     streamCanvasChat(
@@ -3502,6 +3575,9 @@ export const api = {
           : {}),
         ...(options.sessionId ? { session_id: options.sessionId } : {}),
         ...(options.title ? { title: options.title } : {}),
+        ...(options.personaFolder
+          ? { persona_folder: options.personaFolder }
+          : {}),
       },
       handlers,
       signal
@@ -3629,13 +3705,15 @@ export const api = {
   getAgentNote: async (
     userId: string,
     projectId: string,
-    agentId: string
+    agentId: string,
+    personaFolder?: string
   ) => {
     const query = new URLSearchParams({
       user_id: userId,
       project_id: projectId,
       agent_id: agentId,
     });
+    if (personaFolder) query.set('persona_folder', personaFolder);
     const res = await apiFetch(`/api/discourse/agent-note?${query}`);
     if (!res.ok) {
       throw new Error(`API ${res.status} on /api/discourse/agent-note`);

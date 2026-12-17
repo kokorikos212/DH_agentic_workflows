@@ -1,6 +1,8 @@
 node_modules/
 build/
 dist/
+dist-local/
+.talos-*.pid
 coverage/
 .DS_Store
 *.log

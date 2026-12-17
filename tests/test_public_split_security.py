@@ -636,7 +636,10 @@ def test_public_mode_startup_gate_and_static_docs():
     env = dict(os.environ)
     env["TALOS_PROJECT_ROOT"] = str(PROJECT_ROOT)
     env["TALOS_PUBLIC_MODE"] = "true"
-    env.pop("TALOS_SESSION_SECRET", None)
+    # An explicit empty value keeps app.py's setdefault from importing a
+    # developer .env secret; the startup gate must reject it just like an
+    # unset variable.
+    env["TALOS_SESSION_SECRET"] = ""
     failed = subprocess.run(
         [sys.executable, "-c", "import app"],
         cwd=str(PROJECT_ROOT), env=env, capture_output=True, text=True,

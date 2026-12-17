@@ -38,6 +38,7 @@ import {
   type ObsidianCanvasNode,
   type ObsidianCanvasResponse,
   type ObsidianCanvasSummary,
+  type PersonaFolderSummary,
   type StudioHandoff,
   type TopologyDemoSummary,
 } from '../api';
@@ -209,6 +210,59 @@ function NoteTemplate({ onCopy, copied }: { onCopy: () => void; copied: boolean 
   );
 }
 
+function PersonaFolderPicker({
+  folders,
+  value,
+  defaultValue,
+  onChange,
+  id,
+  compact = false,
+}: {
+  folders: PersonaFolderSummary[];
+  value: string;
+  defaultValue: string;
+  onChange: (folder: string) => void;
+  id: string;
+  compact?: boolean;
+}) {
+  const selected = value || defaultValue;
+  return (
+    <label
+      className={`flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 ${
+        compact ? 'px-2 py-1' : 'px-2 py-1.5'
+      }`}
+    >
+      <FolderTree className={`${compact ? 'h-3 w-3' : 'h-3.5 w-3.5'} text-fuchsia-400`} />
+      <span className="text-[9px] uppercase tracking-wider text-slate-500 font-mono">
+        Personas
+      </span>
+      <select
+        id={id}
+        value={selected}
+        onChange={event => onChange(event.target.value)}
+        title="Choose the folder containing persona notes"
+        aria-label="Persona folder"
+        className="max-w-[260px] rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-[10px] text-slate-200"
+      >
+        {folders.length === 0 && (
+          <option value={selected}>{selected}</option>
+        )}
+        {folders.map(item => (
+          <option key={item.folder} value={item.folder}>
+            {item.folder} · {item.persona_count}{' '}
+            persona{item.persona_count === 1 ? '' : 's'}
+          </option>
+        ))}
+        {value
+          && !folders.some(item => item.folder === value)
+          && (
+            <option value={value}>{value}</option>
+          )}
+      </select>
+    </label>
+  );
+}
+
 export default function WorkflowStudio({
   user,
   project,
@@ -256,6 +310,13 @@ export default function WorkflowStudio({
   }, [studioHandoff?.generated_at]);
   const networkExperimentRef = useRef('');
   const topologyRef = useRef('');
+  const personaFolderRef = useRef('');
+  const personaFolderRequestRef = useRef(0);
+  const [personaFolder, setPersonaFolder] = useState('');
+  const [personaFolders, setPersonaFolders] =
+    useState<PersonaFolderSummary[]>([]);
+  const [defaultPersonaFolder, setDefaultPersonaFolder] =
+    useState('Verse/02.research_vault');
   const isNetworkGraph = Boolean(networkExperimentId || selectedTopology);
   const isSpySelected = isNetworkGraph && (
     selected?.id === SPY_AGENT_ID || selected?.pipeline === 'network_control'
@@ -401,6 +462,67 @@ export default function WorkflowStudio({
     };
   }, [isSpySelected, user, project]);
 
+  /** Discover project folders containing persona notes and choose one. */
+  const loadPersonaFolders = useCallback(async (): Promise<string> => {
+    if (!user || !project) return '';
+    const requestId = ++personaFolderRequestRef.current;
+    const fallback = 'Verse/02.research_vault';
+    try {
+      const response = await api.personaFolders(user, project);
+      if (requestId !== personaFolderRequestRef.current) {
+        return personaFolderRef.current;
+      }
+      if (!response.ok) {
+        setPersonaFolders([]);
+        setDefaultPersonaFolder(fallback);
+        personaFolderRef.current = fallback;
+        setPersonaFolder(fallback);
+        return fallback;
+      }
+      const folders = response.folders ?? [];
+      const defaultFolder = response.default_folder || fallback;
+      setPersonaFolders(folders);
+      setDefaultPersonaFolder(defaultFolder);
+      let stored = '';
+      try {
+        stored = localStorage.getItem(
+          `talos.personaFolder.${user}.${project}`) || '';
+      } catch {
+        stored = '';
+      }
+      const available = new Set(folders.map(row => row.folder));
+      const defaultEntry = folders.find(row => row.folder === defaultFolder);
+      const best = [...folders].sort((left, right) => (
+        right.persona_count - left.persona_count
+        || left.folder.localeCompare(right.folder)
+      ))[0];
+      let next = '';
+      if (stored && available.has(stored)) {
+        next = stored;
+      } else if (defaultEntry && defaultEntry.persona_count > 0) {
+        next = defaultEntry.folder;
+      } else if (best && best.persona_count > 0) {
+        next = best.folder;
+      } else if (defaultEntry) {
+        next = defaultEntry.folder;
+      } else {
+        next = best?.folder || defaultFolder;
+      }
+      personaFolderRef.current = next;
+      setPersonaFolder(next);
+      return next;
+    } catch {
+      if (requestId !== personaFolderRequestRef.current) {
+        return personaFolderRef.current;
+      }
+      setPersonaFolders([]);
+      setDefaultPersonaFolder(fallback);
+      personaFolderRef.current = fallback;
+      setPersonaFolder(fallback);
+      return fallback;
+    }
+  }, [user, project]);
+
   const load = useCallback(async () => {
     if (!user || !project) {
       setError('Choose a user and project before loading the workflow vault.');
@@ -415,7 +537,8 @@ export default function WorkflowStudio({
       const res = await api.workflowGraph(
         user, project,
         experimentId || undefined,
-        topology || undefined);
+        topology || undefined,
+        personaFolderRef.current || undefined);
       if (requestId !== requestIdRef.current) return;
       if (!res.ok) {
         throw new Error(res.error || 'The workflow vault could not be read.');
@@ -804,11 +927,45 @@ export default function WorkflowStudio({
     setDiffusionNotice(null);
     setDiffusionError(null);
     setExperimentTabRequest(null);
-    void load();
+    setPersonaFolders([]);
+    setPersonaFolder('');
+    personaFolderRef.current = '';
+    personaFolderRequestRef.current += 1;
+    void loadPersonaFolders().then(() => {
+      void load();
+    });
     void loadSpatialCanvas();
     void loadNetworkExperiments();
     void loadTopologyDemos();
-  }, [load, loadSpatialCanvas, loadNetworkExperiments, loadTopologyDemos]);
+  }, [
+    load, loadPersonaFolders, loadSpatialCanvas, loadNetworkExperiments,
+    loadTopologyDemos,
+  ]);
+
+  const choosePersonaFolder = useCallback((folder: string) => {
+    setPersonaFolder(folder);
+    personaFolderRef.current = folder;
+    try {
+      localStorage.setItem(
+        `talos.personaFolder.${user}.${project}`, folder);
+    } catch {
+      /* storage may be unavailable; the selection still applies */
+    }
+    networkExperimentRef.current = '';
+    topologyRef.current = '';
+    setNetworkExperimentId('');
+    setSelectedTopology('');
+    setNetworkGraphMeta(null);
+    setGraph(null);
+    setSelected(null);
+    setView('prompt');
+    setChats({});
+    setCanvasView('rdf');
+    setDiffusionNotice(null);
+    setDiffusionError(null);
+    setError(null);
+    void load();
+  }, [load, project, user]);
 
   // A new view or a different agent always starts expanded: a minimized
   // window must not strand the next note behind the rail.
@@ -1041,7 +1198,9 @@ export default function WorkflowStudio({
     agentId: string,
     prompt: string,
   ) => {
-    const res = await api.saveAgentPrompt(user, project, agentId, prompt);
+    const res = await api.saveAgentPrompt(
+      user, project, agentId, prompt,
+      personaFolderRef.current || undefined);
     if (!res.ok) {
       throw new Error(res.error || 'The prompt could not be saved.');
     }
@@ -1715,7 +1874,7 @@ export default function WorkflowStudio({
               setPrivateRefreshSeq(seq => seq + 1);
             }}
             disabled={isBusy}
-            title="Re-read the project's Verse/02.research_vault folder and canvases"
+            title="Re-read the selected persona folder and canvases"
             className="flex w-full items-center justify-center gap-2 rounded-lg bg-fuchsia-600 px-3.5 py-2.5 text-xs font-semibold text-white shadow-lg shadow-fuchsia-600/20 transition-all hover:bg-fuchsia-500 active:scale-95 disabled:opacity-60 sm:w-auto cursor-pointer"
           >
             <RefreshCw className={`w-4 h-4 ${isBusy ? 'animate-spin' : ''}`} />
@@ -1764,10 +1923,21 @@ export default function WorkflowStudio({
             <h2 className="text-base font-semibold">Vault unavailable</h2>
           </div>
           <p className="text-sm text-slate-300">{error}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-slate-400">Choose a persona folder:</span>
+            <PersonaFolderPicker
+              folders={personaFolders}
+              value={personaFolder}
+              defaultValue={defaultPersonaFolder}
+              onChange={choosePersonaFolder}
+              id="workflow-error-persona-folder"
+              compact
+            />
+          </div>
           <div className="rounded-lg bg-slate-950 border border-slate-800 p-3">
             <p className="text-[11px] uppercase tracking-wider text-slate-500 font-mono">Expected location</p>
             <code className="text-xs text-slate-300 font-mono break-all">
-              {project}/Verse/02.research_vault/
+              {project}/{personaFolder || defaultPersonaFolder}/
             </code>
           </div>
           <NoteTemplate onCopy={copyTemplate} copied={copied} />
@@ -1784,6 +1954,17 @@ export default function WorkflowStudio({
             No notes are typed <code className="text-fuchsia-300 font-mono">agent-workflow-node</code> yet.
             Add one Markdown note per agent; the next reload will draw the pipeline.
           </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-slate-400">Choose another persona folder:</span>
+            <PersonaFolderPicker
+              folders={personaFolders}
+              value={personaFolder}
+              defaultValue={defaultPersonaFolder}
+              onChange={choosePersonaFolder}
+              id="workflow-empty-persona-folder"
+              compact
+            />
+          </div>
           <NoteTemplate onCopy={copyTemplate} copied={copied} />
         </div>
       )}
@@ -1821,7 +2002,7 @@ export default function WorkflowStudio({
                   ? (networkGraphMeta?.final_coverage == null
                     ? '—'
                     : `${(networkGraphMeta.final_coverage * 100).toFixed(1)}%`)
-                  : 'Verse/02.research_vault')}
+                  : (personaFolder || defaultPersonaFolder))}
             />
           </div>
 
@@ -1958,6 +2139,7 @@ export default function WorkflowStudio({
                 selected={selectedForInspector}
                 user={user}
                 project={project}
+                personaFolder={personaFolder || undefined}
                 view={view}
                 messages={selected ? chats[selected.id] ?? [] : []}
                 onMessages={updater => {
@@ -1984,7 +2166,21 @@ export default function WorkflowStudio({
                 onToggleMinimize={() =>
                   setIsChatMinimized(previous => !previous)}
                 className="w-full min-h-[420px] xl:min-h-0 xl:h-[var(--stage-height)] xl:w-[var(--inspector-width)] xl:shrink-0"
-              />
+              >
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500">
+                    Chat agents
+                  </span>
+                  <PersonaFolderPicker
+                    folders={personaFolders}
+                    value={personaFolder}
+                    defaultValue={defaultPersonaFolder}
+                    onChange={choosePersonaFolder}
+                    id="workflow-rdf-persona-folder"
+                    compact
+                  />
+                </div>
+              </WorkflowAgentInspector>
             </div>
 
             {/* Both panes share a height; this grip resizes them together. */}
@@ -2023,6 +2219,14 @@ export default function WorkflowStudio({
                 openIds={openWorkspaces}
                 onSelect={selectAgentWorkspace}
               >
+                <PersonaFolderPicker
+                  folders={personaFolders}
+                  value={personaFolder}
+                  defaultValue={defaultPersonaFolder}
+                  onChange={choosePersonaFolder}
+                  id="workflow-spatial-persona-folder"
+                  compact
+                />
                 <SpatialBroadcastControls
                   canRecord={openWorkspaces.length > 0}
                   onBroadcast={broadcastToOpenWorkspaces}
@@ -2049,6 +2253,7 @@ export default function WorkflowStudio({
                           key={agentId}
                           user={user}
                           project={project}
+                          personaFolder={personaFolder || undefined}
                           agent={agent}
                           active={agentId === workspaceAgentId}
                           messages={chats[agentId] ?? []}
@@ -2361,6 +2566,7 @@ export default function WorkflowStudio({
                                   embedded
                                   user={user}
                                   project={project}
+                                  personaFolder={personaFolder || undefined}
                                   agent={agent}
                                   messages={chats[agent.id] ?? []}
                                   onMessages={updater => setChats(
@@ -2410,7 +2616,7 @@ export default function WorkflowStudio({
                           <p className="text-sm text-slate-400">No Obsidian canvas layouts yet.</p>
                           <p className="max-w-[360px] text-xs text-slate-600">
                             Save a <code className="font-mono text-fuchsia-300">.canvas</code> file under{' '}
-                            <code className="font-mono text-slate-400">Verse/02.research_vault</code>{' '}
+                            <code className="font-mono text-slate-400">{personaFolder || defaultPersonaFolder}</code>{' '}
                             — Obsidian writes one when you save a canvas — then reload the vault.
                           </p>
                         </div>
@@ -2423,6 +2629,7 @@ export default function WorkflowStudio({
                         selected={spatialFocusedAgent}
                         user={user}
                         project={project}
+                        personaFolder={personaFolder || undefined}
                         view="prompt"
                         messages={spatialFocusedAgent
                           ? chats[spatialFocusedAgent.id] ?? []

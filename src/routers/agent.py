@@ -21,6 +21,14 @@ from ..core.access import authorize_owner, current_user
 from ..core.agent import artifacts as agent_artifacts
 from ..core.agent import runs as agent_runs
 from ..core.agent.context import reset_agent_context, set_agent_context
+from ..core.agent.deepthought import (
+    DeepThoughtConfig,
+    ThinkTagFilter,
+    apply_protocol,
+    combine_reasoning,
+    create_completion,
+    deepthought_event,
+)
 from ..core.agent.grounding import ToolRecord, verify_agent_reply
 from ..core.agent.registry import TOOL_REGISTRY
 from ..core.agent.sandbox_write import build_write_file
@@ -55,6 +63,11 @@ _AGENT_SYSTEM_PROMPT_LOCK = threading.Lock()
 #: cleanup task inventory, inspect, dry-run, confirm and verify without the
 #: loop stopping mid-plan. It is intentionally double the previous budget.
 MAX_TOOL_ITERATIONS = 16
+
+#: Visible-answer room reserved on top of the thinking ceiling for the agent.
+#: An agent turn can emit a long reply or a large tool-call argument, so the
+#: 450-token one-shot chat reserve is too tight for the general agent.
+AGENT_ANSWER_RESERVE_TOKENS = 2048
 
 #: Conversation carry-over is deliberately tiny. A long transcript plus the
 #: full tool manifest can exhaust the model's 24,576-token window before the
@@ -455,6 +468,30 @@ class _StreamedMessage:
         return message
 
 
+def _agent_thinking_kwargs(policy: DeepThoughtConfig) -> Dict[str, Any]:
+    """Per-call request fields for the agent's DeepThought policy.
+
+    A disabled/trivial policy still sends ``enable_thinking: false`` so the
+    configured endpoint's default-on thinking cannot leak into it.  When
+    thinking is active the visible answer reserves a larger budget than a
+    one-shot chat turn, because a tool call can carry long arguments.
+    """
+    kwargs: Dict[str, Any] = {
+        "extra_body": {
+            "chat_template_kwargs": {
+                "enable_thinking": bool(policy.enabled),
+            },
+        },
+    }
+    if policy.enabled:
+        if policy.reasoning_effort:
+            kwargs["reasoning_effort"] = policy.reasoning_effort
+        kwargs["max_tokens"] = max(
+            int(policy.max_tokens),
+            int(policy.thinking_budget) + AGENT_ANSWER_RESERVE_TOKENS)
+    return kwargs
+
+
 def _stream_completion(client: Any, kwargs: Dict[str, Any],
                        pause_event: Optional[threading.Event],
                        ) -> _StreamedMessage:
@@ -464,10 +501,17 @@ def _stream_completion(client: Any, kwargs: Dict[str, Any],
     pause event is checked between chunks, and raising closes the HTTP
     response, so a completion that is still generating stops immediately
     instead of being drained to its last token first.
+
+    The private reasoning trace is captured separately (``reasoning_content``
+    / ``reasoning`` plus inline ``<think>`` blocks) so it never leaks into a
+    reply, a tool argument or the conversation history.  ``create_completion``
+    gives one graceful retry without the optional reasoning fields when an
+    endpoint's chat template does not understand them.
     """
-    stream = client.chat.completions.create(**kwargs, stream=True)
+    stream = create_completion(client, {**kwargs, "stream": True})
     content: List[str] = []
     reasoning: List[str] = []
+    think_filter = ThinkTagFilter()
     fragments: Dict[int, Dict[str, str]] = {}
     try:
         for chunk in stream:
@@ -481,13 +525,15 @@ def _stream_completion(client: Any, kwargs: Dict[str, Any],
                 continue
             text = getattr(delta, "content", None)
             if text:
-                content.append(text)
+                visible = think_filter.feed(str(text))
+                if visible:
+                    content.append(visible)
             # DeepSeek names the chain-of-thought ``reasoning_content``;
             # vLLM serves Qwen 3.x/4 under ``reasoning``.  Read both.
             thought = (getattr(delta, "reasoning_content", None)
                        or getattr(delta, "reasoning", None))
             if thought:
-                reasoning.append(thought)
+                reasoning.append(str(thought))
             for fragment in getattr(delta, "tool_calls", None) or []:
                 index = getattr(fragment, "index", 0) or 0
                 slot = fragments.setdefault(
@@ -504,6 +550,9 @@ def _stream_completion(client: Any, kwargs: Dict[str, Any],
                 if arguments:
                     slot["arguments"] += arguments
     finally:
+        tail = think_filter.flush()
+        if tail:
+            content.append(tail)
         # Closing the SDK stream closes the underlying HTTP response, which
         # is what tells the provider to stop generating.
         stream.close()
@@ -515,7 +564,9 @@ def _stream_completion(client: Any, kwargs: Dict[str, Any],
                               fragments[i]["arguments"] or "{}")
             for i in sorted(fragments)
         ],
-        reasoning_content="".join(reasoning) or None,
+        reasoning_content=(
+            combine_reasoning("".join(reasoning), think_filter.reasoning)
+            or None),
     )
 
 
@@ -656,6 +707,9 @@ def _run_agent(payload: Dict[str, Any],
     from src.pipeline import _build_tool_map  # Digital_Humanities
     from src.tools import ALL_TOOL_DEFINITIONS, filter_tool_definitions  # DH
 
+    from ..core.agent.language import resolve_prompt_language
+    from ..core.agent.persona_prompt_compiler import resolve_thinking_policy
+
     if resume is not None:
         # The checkpoint owns the original request (message, user, corpus…).
         payload = dict(resume.payload)
@@ -663,6 +717,26 @@ def _run_agent(payload: Dict[str, Any],
     message = payload.get("message", "").strip()
     if not message:
         return {"ok": False, "error": "Empty message."}
+
+    # DeepThought is on by default for every chat surface; a request can
+    # still pass ``deep_thought: false`` or choose a tier explicitly.  The
+    # general agent keeps thinking on short substantive commands (only
+    # flow-control turns such as "continue" downshift to trivial).
+    raw_deep_thought = payload.get("deep_thought")
+    deep_thought = (raw_deep_thought
+                    if isinstance(raw_deep_thought, bool) else None)
+    thinking_tier = (str(payload.get("thinking_tier") or "").strip().lower()
+                     or None)
+    reasoning_depth = (
+        str(payload.get("reasoning_depth") or "").strip().lower() or None)
+    policy, _use_deep = resolve_thinking_policy(
+        message,
+        deep_thought=deep_thought,
+        thinking_tier=thinking_tier,
+        reasoning_depth=reasoning_depth,
+        promote_trivial=True,
+    )
+    prompt_language = resolve_prompt_language(message)
     subagent_id = str(payload.get("subagent") or "").strip()
     if subagent_id and not is_known_subagent(subagent_id):
         return {
@@ -750,6 +824,10 @@ def _run_agent(payload: Dict[str, Any],
         #: timings. The SPA shows it in a collapsed telemetry panel.
         telemetry: List[Dict[str, Any]] = (
             list(resume.telemetry) if resume is not None else [])
+        #: Private reasoning traces from every model call in this run; they
+        #: are aggregated into the final ``deep_thought`` envelope and never
+        #: enter the visible reply or the tool conversation.
+        reasoning_parts: List[str] = []
         saved_messages = (
             list(resume.messages)
             if resume is not None and resume.messages is not None else None)
@@ -857,6 +935,10 @@ def _run_agent(payload: Dict[str, Any],
                     "Supplied by the Studio. Treat these as the user's "
                     "current selections; verify paths with experiment tools "
                     "before writing:\n" + "\n".join(ui_context))
+            if policy.enabled:
+                system_text = apply_protocol(
+                    system_text, language=prompt_language, config=policy,
+                    surface="agent")
             messages = [{"role": "system", "content": system_text}]
             for item in history[-HISTORY_MESSAGES:]:
                 role = item.get("role")
@@ -872,6 +954,9 @@ def _run_agent(payload: Dict[str, Any],
                 "provider": provider,
                 "profile": target.profile,
                 "base_url": target.base_url,
+                "deep_thought": bool(policy.enabled),
+                "thinking_tier": policy.tier,
+                "thinking_budget": int(policy.thinking_budget),
             })
 
         def execute_tool(tool_call: _StreamedToolCall,
@@ -1018,6 +1103,16 @@ def _run_agent(payload: Dict[str, Any],
                 ui_context=allowed_context,
             )
 
+        def deep_thought_envelope() -> Dict[str, Any]:
+            """The turn's aggregated private reasoning trace.
+
+            Always present so the client can show the actual on/off state and
+            tier (including a per-turn flow-control downshift).
+            """
+            reasoning_text = "\n\n".join(dict.fromkeys(
+                part.strip() for part in reasoning_parts if part.strip()))
+            return deepthought_event(policy, reasoning_text)
+
         # The model had already requested these calls before the pause; they
         # belong to the interrupted step, so finish the batch before asking
         # the model for anything new.
@@ -1044,6 +1139,7 @@ def _run_agent(payload: Dict[str, Any],
                 "messages": messages,
                 "tools": tool_defs,
                 "tool_choice": "auto",
+                **_agent_thinking_kwargs(policy),
             }
             try:
                 _llm_t0 = time.monotonic()
@@ -1107,8 +1203,12 @@ def _run_agent(payload: Dict[str, Any],
             reasoning = (getattr(response_message, "reasoning_content", None)
                          or getattr(response_message, "reasoning", None))
             if reasoning:
+                if str(reasoning).strip():
+                    reasoning_parts.append(str(reasoning))
                 collector.emit(TelemetryType.THOUGHT, "Model reasoning",
-                               {"text": reasoning})
+                               {"text": reasoning,
+                                "iteration": _iteration,
+                                "thinking_tier": policy.tier})
             if response_message.content and tool_calls:
                 collector.emit(TelemetryType.THOUGHT, "Model plan",
                                {"text": response_message.content})
@@ -1130,12 +1230,16 @@ def _run_agent(payload: Dict[str, Any],
                 })
                 collector.finish("completed")
                 reply_text = response_message.content or ""
-                return _result(
-                    collector, ok=True,
-                    reply=reply_text,
-                    tool_calls=tool_log, telemetry=telemetry,
-                    ui_actions=ui_actions,
-                    grounding=ground(reply_text))
+                payload_out: Dict[str, Any] = {
+                    "ok": True,
+                    "reply": reply_text,
+                    "tool_calls": tool_log,
+                    "telemetry": telemetry,
+                    "ui_actions": ui_actions,
+                    "grounding": ground(reply_text),
+                    "deep_thought": deep_thought_envelope(),
+                }
+                return _result(collector, **payload_out)
             messages.append(response_message.to_message())
             for call_index, tool_call in enumerate(tool_calls):
                 # A pause that arrived while the previous tool was running
@@ -1164,12 +1268,16 @@ def _run_agent(payload: Dict[str, Any],
             "so this answer may be incomplete. For a composer "
             "catalogue, ask me to prepare the collection — that "
             "does the research and matching in one step.)")
-        return _result(
-            collector, ok=True,
-            reply=limit_reply,
-            tool_calls=tool_log, telemetry=telemetry,
-            ui_actions=ui_actions,
-            grounding=ground(limit_reply))
+        limit_payload: Dict[str, Any] = {
+            "ok": True,
+            "reply": limit_reply,
+            "tool_calls": tool_log,
+            "telemetry": telemetry,
+            "ui_actions": ui_actions,
+            "grounding": ground(limit_reply),
+            "deep_thought": deep_thought_envelope(),
+        }
+        return _result(collector, **limit_payload)
     finally:
         unbind_collector(telemetry_token)
         reset_agent_context(context_token)

@@ -1483,11 +1483,21 @@ def _call_timing(
 
 
 def _content_of(response: Any) -> str:
+    """Visible reply text, with any private reasoning trace stripped."""
     try:
-        content = response.choices[0].message.content
+        message = response.choices[0].message
+        content = message.content
     except (AttributeError, IndexError, KeyError, TypeError):
         return ""
-    return content if isinstance(content, str) else ""
+    if not isinstance(content, str):
+        return ""
+    try:
+        from ..agent.deepthought import extract_message_reasoning
+
+        visible, _reasoning = extract_message_reasoning(message, content)
+        return visible
+    except Exception:  # noqa: BLE001 — never fail a turn on trace stripping
+        return content
 
 
 def _usage_of(response: Any) -> Tuple[

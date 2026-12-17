@@ -9,6 +9,7 @@ export interface WorkflowAgentInspectorProps {
   selected: GraphNodeData | null;
   user: string;
   project: string;
+  personaFolder?: string;
   view: 'prompt' | 'chat';
   messages: CanvasChatMessage[];
   onMessages: (
@@ -41,6 +42,7 @@ export default function WorkflowAgentInspector({
   selected,
   user,
   project,
+  personaFolder,
   view,
   messages,
   onMessages,
@@ -81,6 +83,7 @@ export default function WorkflowAgentInspector({
             key={selected.id}
             user={user}
             project={project}
+            personaFolder={personaFolder}
             agent={selected}
             messages={messages}
             onMessages={onMessages}

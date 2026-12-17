@@ -125,6 +125,8 @@ def repair_ttl(ttl_text: str, user_id: str) -> str:
                 {"role": "user", "content": ttl_text[:6000]},
             ],
             response_format={"type": "json_object"},
+            # Structured JSON repair stays deterministic and fast.
+            extra_body={"chat_template_kwargs": {"enable_thinking": False}},
         )
         content = response.choices[0].message.content or ""
         parsed = json.loads(content)

@@ -202,14 +202,18 @@ def _completion(text):
 
 def _post(user_message="Who are you?",
           agent_id="nd_party_agent", history=None, **extra):
-    response = CLIENT.post(URL, json={
+    # These tests pin the base persona prompt and peer plumbing; deep
+    # thinking is covered by the DeepThought suites and is opt-in here.
+    payload = {
         "user_id": "alice",
         "project_id": "thesis",
         "agent_id": agent_id,
         "user_message": user_message,
         "history": history or [],
-        **extra,
-    })
+        "deep_thought": False,
+    }
+    payload.update(extra)
+    response = CLIENT.post(URL, json=payload)
     assert response.status_code == 200
     return [json.loads(line) for line in response.text.splitlines() if line.strip()]
 
@@ -962,3 +966,37 @@ def test_tool_rounds_are_capped_and_the_last_call_cannot_ask_again(
     assert all("tools" in request for request in main_requests[:4])
     assert "tools" not in main_requests[-1]
     assert _final(lines)["reply"] == "Final answer."
+
+
+# ── Selected persona folder outside the legacy vault ───────────────────────
+
+def test_chat_reads_personas_from_the_selected_folder(fake_llm, project_root):
+    personas = (project_root / "data" / "users" / "alice" / "projects"
+                / "thesis" / "data" / "personas")
+    personas.mkdir(parents=True)
+    _write(personas, "modern_agent.md", _note(
+        "modern_agent", "Modern Persona", "You are a modern folder persona.",
+        model="modern-model", temperature="0.4"))
+    fake = fake_llm([_stream_text(["Modern reply."])])
+
+    lines = _post(
+        agent_id="modern_agent", user_message="Who are you?",
+        persona_folder="data/personas")
+
+    final = _final(lines)
+    assert final["ok"] is True
+    assert final["reply"] == "Modern reply."
+    request = fake.requests[0]
+    assert request["model"] == "modern-model"
+    assert request["messages"][0]["content"] == (
+        _expected_system("You are a modern folder persona."))
+
+
+def test_chat_reports_a_missing_selected_persona_folder(project_root):
+    lines = _post(
+        agent_id="modern_agent", user_message="Who are you?",
+        persona_folder="data/missing")
+
+    final = _final(lines)
+    assert final["ok"] is False
+    assert "Persona folder" in final["error"]

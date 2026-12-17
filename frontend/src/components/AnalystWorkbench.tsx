@@ -394,6 +394,7 @@ export default function AnalystWorkbench({
   const [messages, setMessages] = useState<AnalystMessage[]>([]);
   const [chatInput, setChatInput] = useState('');
   const [isChatBusy, setIsChatBusy] = useState(false);
+  const [deepThought, setDeepThought] = useState(true);
   const [agentMode, setAgentMode] = useState<AgentMode>('analyst');
   const [events, setEvents] = useState<AgentTelemetryEvent[]>([]);
   const [runStatus, setRunStatus] = useState<'idle' | 'running' | 'done' | 'error'>('idle');
@@ -952,6 +953,7 @@ export default function AnalystWorkbench({
           ...(mode === 'analyst' ? { subagent: 'gini_chat_analyst' } : {}),
           active_speeches: scopeSpeechIds,
           active_agent_ids: agentIds,
+          deep_thought: deepThought,
         },
         {
           onStart: start => setCellId(start.cell_id),
@@ -1131,6 +1133,22 @@ export default function AnalystWorkbench({
           <span className="hidden rounded-full border border-slate-700 bg-slate-950 px-2 py-0.5 text-[9px] font-mono text-slate-400 md:inline">
             Session: Main Session
           </span>
+          <button
+            type="button"
+            onClick={() => setDeepThought(previous => !previous)}
+            aria-pressed={deepThought}
+            title={deepThought
+              ? 'Deep thinking is on (slow System 2) — click to switch Gini to fast replies'
+              : 'Deep thinking is off — click to enable slow System 2 reasoning'}
+            className={`hidden items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-mono sm:inline-flex ${
+              deepThought
+                ? 'border-violet-500/40 bg-violet-500/10 text-violet-200 hover:bg-violet-500/20'
+                : 'border-slate-700 bg-slate-950 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Brain className="h-2.5 w-2.5" />
+            {deepThought ? 'Deep thinking' : 'Deep off'}
+          </button>
           {bundle && (
             <span className="hidden rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[9px] font-mono text-emerald-200 lg:inline">
               {bundle.speech_count} speeches · {speakerCount} agents

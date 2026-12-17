@@ -873,14 +873,19 @@ def _statement_rules(graph: Graph) -> List[str]:
             "counter-claims.")
 
     persons = sorted(set(graph.subjects(RDF.type, SCHEMA.Person)), key=str)
-    if len(persons) > 1:
+    # An explicitly addressed host/journalist is a distinct Person node, not
+    # an extra synthetic speaker.  Keep every Person named as an addressee
+    # when collapsing the statement to its one author.
+    addressees = set(graph.objects(None, EX.addressedTo))
+    speakers = [person for person in persons if person not in addressees]
+    if len(speakers) > 1:
         positions = position_nodes(graph)
 
         def asserted(person: URIRef) -> int:
             return sum(1 for obj in graph.objects(person, IBIS.asserts)
                        if obj in positions)
 
-        ranked = sorted(persons, key=lambda person: (-asserted(person), str(person)))
+        ranked = sorted(speakers, key=lambda person: (-asserted(person), str(person)))
         for person in ranked[1:]:
             remove_node(graph, person)
         notes.append(

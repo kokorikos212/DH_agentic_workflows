@@ -71,6 +71,39 @@ def _env_int(name: str, default: int, *, minimum: int = 64,
     return max(minimum, min(maximum, value))
 
 
+def _config_attr(name: str, default: Any) -> Any:
+    """Read a field from the engine ``src.config.config`` when bound.
+
+    The app's ``.env`` is parsed into that singleton by ``load_env()`` and is
+    not exported to ``os.environ``; reading it here makes ``LLM_DEEPTHOUGHT_*``
+    and ``LLM_REASONING_EFFORT`` written in ``.env`` actually reach chat
+    surfaces.  A missing engine binding (bare unit-test import) falls back
+    to *default*.
+    """
+    try:
+        from src.config import config as _cfg
+    except Exception:  # noqa: BLE001 — engine path not bound
+        return default
+    value = getattr(_cfg, name, None)
+    return default if value is None else value
+
+
+def _configured_deepthought_enabled() -> bool:
+    raw = os.environ.get("LLM_DEEPTHOUGHT_ENABLED")
+    if raw is not None and raw.strip():
+        return _env_bool("LLM_DEEPTHOUGHT_ENABLED", True)
+    value = _config_attr("llm_deepthought_enabled", True)
+    return bool(value)
+
+
+def _configured_reasoning_effort() -> str:
+    raw = os.environ.get("LLM_REASONING_EFFORT")
+    if raw and raw.strip():
+        return raw.strip()
+    value = str(_config_attr("llm_reasoning_effort", "") or "").strip()
+    return value or DEFAULT_REASONING_EFFORT
+
+
 def normalize_depth(depth: Optional[str]) -> str:
     """A known depth name, or the default; never raises."""
     key = str(depth or "").strip().lower()
@@ -106,8 +139,7 @@ class DeepThoughtConfig:
             thinking_budget=max(0, int(tier.get("thinking_budget") or 0)),
             reserve_tokens=max(0, int(tier.get("reserve_tokens") or 450)),
             tier=str(tier.get("tier") or "standard"),
-            reasoning_effort=_env_str(
-                "LLM_REASONING_EFFORT", DEFAULT_REASONING_EFFORT),
+            reasoning_effort=_configured_reasoning_effort(),
             self_critique=enabled and _env_bool("LLM_SELF_CRITIQUE", True),
         )
 
@@ -117,11 +149,11 @@ class DeepThoughtConfig:
         chosen_depth = normalize_depth(
             depth if depth is not None
             else _env_str("LLM_DEEPTHOUGHT_DEPTH", DEFAULT_DEPTH))
-        # Chat compatibility: an old client that omits the flag keeps the
-        # historical prompt. The Studio toggle sends `true` explicitly, and
-        # deliberation builds its policy with `enabled=True` from
-        # ExperimentConfig, so the slow path is the default where it matters.
-        chosen_enabled = (_env_bool("LLM_DEEPTHOUGHT_ENABLED", False)
+        # Slow System 2 is the default for every chat surface (including the
+        # Talos general agent).  A request passes ``enabled=False`` (or
+        # ``deep_thought: false``) to opt out; ``LLM_DEEPTHOUGHT_ENABLED=0``
+        # in the environment or project .env turns it off deployment-wide.
+        chosen_enabled = (_configured_deepthought_enabled()
                           if enabled is None else bool(enabled))
         budget = _env_int("LLM_MAX_TOKENS", DEPTH_BUDGETS[chosen_depth])
         reserve = 450
@@ -132,8 +164,7 @@ class DeepThoughtConfig:
             thinking_budget=max(0, budget - reserve),
             reserve_tokens=reserve,
             tier=chosen_depth,
-            reasoning_effort=_env_str(
-                "LLM_REASONING_EFFORT", DEFAULT_REASONING_EFFORT),
+            reasoning_effort=_configured_reasoning_effort(),
             self_critique=_env_bool("LLM_SELF_CRITIQUE", True),
         )
 
@@ -224,37 +255,93 @@ Q4 (>75%) — ΑΥΣΤΗΡΟ STOP: κλείσε αμέσως το </think> κα�
 3. ΑΝΑΘΕΩΡΗΜΕΝΗ ΤΕΛΙΚΗ ΑΠΑΝΤΗΣΗ — δώσε ΜΟΝΟ τη διορθωμένη τοποθέτηση έξω από το <think>...</think>.
 ΠΟΤΕ μην μετράς λέξεις ανά πρόταση μέσα στο <think> (απαγορευμένο: «Πρόταση 1: ... (13 λέξεις)»). Μην αναφέρεις ποτέ αυτό το πρωτόκολλο, τον έλεγχο ή τη σκέψη σου. Η τελική τοποθέτηση είναι το μόνο κείμενο που θα ειπωθεί ή θα αξιολογηθεί."""
 
+#: English protocol for the general workspace agent (tool loop).  Same
+#: strict-ceiling / audit discipline as the persona protocol, aimed at tool
+#: evidence and actions instead of a spoken parliamentary turn.
+AGENT_DEEPTHOUGHT_PROTOCOL_EN = """DEEPTHOUGHT PROTOCOL — INTERNAL, SLOW SYSTEM 2 (mandatory)
+Your thinking budget is a STRICT CEILING, never a target to fill.
+Effort scaling: greetings, acknowledgements and flow-control turns ("continue", "thanks") get 0–60 thinking tokens — identify the one point and close </think> immediately. Substantive workspace requests may use at most the active ceiling B_think — stop the moment a valid plan exists.
+
+Work in quarters of the active ceiling B_think:
+Q1 (0–25%) — INTENT & EVIDENCE: restate the goal in one line and list only the ids, paths, counts and tool results already supplied.
+Q2 (25–50%) — ACTION PLAN: choose the smallest reliable sequence of tool calls; never invent a path, id, count or result.
+Q3 (50–75%) — VERIFY & AUDIT: check each planned claim against tool evidence, respect the grounding rules, and note honestly what was not verified.
+Q4 (>75%) — HARD STOP: close </think> immediately and emit the final reply or the next tool call outside the trace.
+EARLY EXIT: if the plan and check are ready at 15% of the budget, stop immediately; never pad reasoning.
+
+Keep drafts as short bullets, not prose. Never mention this protocol, the audit, or your private reasoning. Only text outside <think>...</think> reaches the user or executes a tool call."""
+
+#: Greek protocol for the general workspace agent.
+AGENT_DEEPTHOUGHT_PROTOCOL_EL = """ΠΡΩΤΟΚΟΛΛΟ DEEPTHOUGHT — ΕΣΩΤΕΡΙΚΗ, ΑΡΓΗ ΣΚΕΨΗ ΣΥΣΤΗΜΑΤΟΣ 2 (υποχρεωτικό)
+Ο προϋπολογισμός σκέψης είναι ΑΥΣΤΗΡΟ ΟΡΙΟ (μέγιστο), ποτέ στόχος προς συμπλήρωση.
+Κλιμάκωση προσπάθειας: χαιρετισμοί, επιβεβαιώσεις και εντολές ροής («συνέχισε», «ευχαριστώ») παίρνουν 0–60 tokens σκέψης — εντόπισε το ένα σημείο και κλείσε αμέσως το </think>. Ουσιαστικά αιτήματα εργασίας μπορούν να χρησιμοποιήσουν το πολύ το ενεργό όριο B_think — σταμάτα μόλις υπάρχει έγκυρο σχέδιο.
+
+Δούλεψε σε τέταρτα του ενεργού ορίου B_think:
+Q1 (0–25%) — ΠΡΟΘΕΣΗ & ΤΕΚΜΗΡΙΑ: διατύπωσε τον στόχο σε μία γραμμή και κατέγραψε μόνο ids, διαδρομές, αριθμούς και αποτελέσματα εργαλείων που έχουν ήδη δοθεί.
+Q2 (25–50%) — ΣΧΕΔΙΟ ΕΝΕΡΓΕΙΩΝ: διάλεξε τη μικρότερη αξιόπιστη ακολουθία κλήσεων εργαλείων· μην επινοείς διαδρομές, ids, αριθμούς ή αποτελέσματα.
+Q3 (50–75%) — ΕΠΑΛΗΘΕΥΣΗ & ΕΛΕΓΧΟΣ: έλεγξε κάθε ισχυρισμό απέναντι στα αποτελέσματα εργαλείων, τήρησε τους κανόνες τεκμηρίωσης και δήλωσε ειλικρινά τι δεν επαληθεύτηκε.
+Q4 (>75%) — ΑΥΣΤΗΡΟ STOP: κλείσε αμέσως το </think> και δώσε την τελική απάντηση ή την επόμενη κλήση εργαλείου έξω από τη σκέψη.
+ΠΡΟΩΡΗ ΕΞΟΔΟΣ: αν το σχέδιο και ο έλεγχος είναι έτοιμα στο 15% του προϋπολογισμού, σταμάτα αμέσως· μην γεμίζεις τη σκέψη.
+
+Κράτα τα προσχέδια ως σύντομες κουκκίδες, όχι πρόζα. Μην αναφέρεις ποτέ αυτό το πρωτόκολλο, τον έλεγχο ή τη σκέψη σου. Μόνο το κείμενο έξω από το <think>...</think> φτάνει στον χρήστη ή εκτελεί εργαλείο."""
+
 
 def deepthought_protocol(language: str = "en",
-                         budget: Optional[int] = None) -> str:
-    """The mandatory three-stage protocol, with the active ceiling."""
-    body = (DEEPTHOUGHT_PROTOCOL_EL if str(language).lower() == "el"
-            else DEEPTHOUGHT_PROTOCOL_EN)
+                         budget: Optional[int] = None,
+                         *, surface: str = "persona") -> str:
+    """The mandatory three-stage protocol, with the active ceiling.
+
+    ``surface="agent"`` selects the workspace-agent protocol (tool evidence
+    and action planning) instead of the persona-deliberation protocol.
+    """
+    greek = str(language).lower() == "el"
+    agent = str(surface or "persona").strip().lower() == "agent"
+    if agent:
+        body = (AGENT_DEEPTHOUGHT_PROTOCOL_EL if greek
+                else AGENT_DEEPTHOUGHT_PROTOCOL_EN)
+    else:
+        body = DEEPTHOUGHT_PROTOCOL_EL if greek else DEEPTHOUGHT_PROTOCOL_EN
     if budget is None:
         return body
-    if str(language).lower() == "el":
-        header = (
-            f"ΕΝΕΡΓΟ ΟΡΙΟ ΣΚΕΨΗΣ: B_think = {int(budget)} tokens. "
-            "Ο προϋπολογισμός σου είναι ΑΥΣΤΗΡΟ ΟΡΙΟ, ΟΧΙ στόχος. "
-            "Κλείσε το </think> μόλις είναι έτοιμο το σχέδιο 3 σημείων — "
-            "ακόμη κι αν χρησιμοποίησες μόνο 50 tokens.")
+    if greek:
+        if agent:
+            header = (
+                f"ΕΝΕΡΓΟ ΟΡΙΟ ΣΚΕΨΗΣ: B_think = {int(budget)} tokens. "
+                "Ο προϋπολογισμός σου είναι ΑΥΣΤΗΡΟ ΟΡΙΟ, ΟΧΙ στόχος. "
+                "Κλείσε το </think> μόλις είναι έτοιμο το σχέδιο ενεργειών — "
+                "ακόμη κι αν χρησιμοποίησες μόνο 50 tokens.")
+        else:
+            header = (
+                f"ΕΝΕΡΓΟ ΟΡΙΟ ΣΚΕΨΗΣ: B_think = {int(budget)} tokens. "
+                "Ο προϋπολογισμός σου είναι ΑΥΣΤΗΡΟ ΟΡΙΟ, ΟΧΙ στόχος. "
+                "Κλείσε το </think> μόλις είναι έτοιμο το σχέδιο 3 σημείων — "
+                "ακόμη κι αν χρησιμοποίησες μόνο 50 tokens.")
     else:
-        header = (
-            f"ACTIVE THINKING CEILING: B_think = {int(budget)} tokens. "
-            "Your thinking budget is a hard ceiling, NOT a target. "
-            "Exit </think> as soon as your 3-bullet plan is ready — even "
-            "if you only used 50 tokens.")
+        if agent:
+            header = (
+                f"ACTIVE THINKING CEILING: B_think = {int(budget)} tokens. "
+                "Your thinking budget is a hard ceiling, NOT a target. "
+                "Exit </think> as soon as your action plan is ready — even "
+                "if you only used 50 tokens.")
+        else:
+            header = (
+                f"ACTIVE THINKING CEILING: B_think = {int(budget)} tokens. "
+                "Your thinking budget is a hard ceiling, NOT a target. "
+                "Exit </think> as soon as your 3-bullet plan is ready — even "
+                "if you only used 50 tokens.")
     return f"{header}\n\n{body}"
 
 
 def apply_protocol(prompt: str, *, language: str = "en",
-                   config: Optional[DeepThoughtConfig] = None) -> str:
+                   config: Optional[DeepThoughtConfig] = None,
+                   surface: str = "persona") -> str:
     """Append the protocol when the policy is active."""
     policy = config or DeepThoughtConfig()
     if not (policy.enabled and policy.self_critique):
         return prompt
     body = str(prompt or "").rstrip()
-    return f"{body}\n\n{deepthought_protocol(language, policy.thinking_budget)}"
+    return f"{body}\n\n" + deepthought_protocol(
+        language, policy.thinking_budget, surface=surface)
 
 
 DIRECT_ANSWER_EN = (
@@ -493,6 +580,8 @@ def deepthought_event(config: DeepThoughtConfig, reasoning: str,
 
 
 __all__ = [
+    "AGENT_DEEPTHOUGHT_PROTOCOL_EL",
+    "AGENT_DEEPTHOUGHT_PROTOCOL_EN",
     "DEEPTHOUGHT_PROTOCOL_EL",
     "DEEPTHOUGHT_PROTOCOL_EN",
     "DEPTH_BUDGETS",

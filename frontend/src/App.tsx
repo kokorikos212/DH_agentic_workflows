@@ -76,6 +76,7 @@ import {
   AgentToolCallResult,
   AgentUiAction,
   ChannelJobResult,
+  DeepThoughtTrace,
   DiscourseGenre,
   HealthReport,
   IngestResponse,
@@ -95,6 +96,7 @@ import {
   hasActiveSession,
 } from './apiConfig';
 import LoggingPage from './components/LoggingPage';
+import DeepThoughtTraceCell from './components/DeepThoughtTraceCell';
 import IngestionSearchTabs from './components/IngestionSearchTabs';
 import TelemetryWorkbench from './components/TelemetryWorkbench';
 import WorkflowStudio from './components/WorkflowStudio';
@@ -190,6 +192,10 @@ interface AgentMessage {
   apiKeyUsed?: string;
   providerUsed?: string;
   grounding?: AgentGrounding;
+  /** The slow-System-2 trace when DeepThought ran for this turn. */
+  deepThought?: DeepThoughtTrace;
+  /** Whether deep thinking was requested for this turn (while streaming). */
+  deepThinking?: boolean;
 }
 
 interface WorkbenchAgentContext {
@@ -1207,6 +1213,9 @@ export default function App() {
     EMPTY_WORKBENCH_CONTEXT);
   const [studioHandoff, setStudioHandoff] = useState<StudioHandoff | null>(null);
   const [agentInput, setAgentInput] = useState<string>('');
+  // Slow System 2 (DeepThought) is on by default for the Talos general
+  // agent; the corner toggle switches this chat between deep and fast turns.
+  const [deepThinking, setDeepThinking] = useState<boolean>(true);
   const [isAgentThinking, setIsAgentThinking] = useState<boolean>(false);
   // The red button's intermediate state: the pause reached the server and the
   // loop is finishing the step already in flight.
@@ -1559,7 +1568,8 @@ export default function App() {
       cellStatus: 'running',
       taskDescription: trimmed,
       apiKeyUsed: activeKeyFormatted,
-      providerUsed: llmProvider
+      providerUsed: llmProvider,
+      deepThinking,
     };
 
     setAgentMessages(prev => [...prev, userMsg, runningMsg]);
@@ -1607,6 +1617,7 @@ export default function App() {
           active_speech_id: workbenchContext.active_speech_id,
           selected_agent_ids: workbenchContext.selected_agent_ids,
           entity_type_filter: workbenchContext.entity_type_filter,
+          deep_thought: deepThinking,
         },
         {
           onStart: start => {
@@ -1650,6 +1661,8 @@ export default function App() {
         filesTotal: res.files_total ?? res.files?.length ?? 0,
         filesTruncated: res.files_truncated ?? false,
         grounding: res.grounding,
+        deepThought: res.deep_thought,
+        deepThinking: res.deep_thought?.enabled ?? deepThinking,
         ...(finalEvents ? { events: finalEvents } : {}),
       });
       applyAgentUiActions(res.ui_actions);
@@ -1802,6 +1815,12 @@ export default function App() {
           ? 'paused'
           : !res.ok || res.status === 'failed' ? 'failed' : 'completed',
         totalDurationMs: res.total_duration_ms,
+        ...(res.deep_thought
+          ? {
+              deepThought: res.deep_thought,
+              deepThinking: res.deep_thought.enabled,
+            }
+          : {}),
         events: allEvents,
         files: mergedFiles,
         filesTotal: Math.max(mergedFiles.length, mergedTotal),
@@ -2282,6 +2301,10 @@ export default function App() {
   const [isLoadingWorkflow, setIsLoadingWorkflow] = useState(false);
   const [graphSaved, setGraphSaved] = useState(false);
   const [health, setHealth] = useState<HealthReport | null>(null);
+  const [synthesisEngine, setSynthesisEngine] = useState<
+    'plurals' | 'legacy' | 'legacy_fallback' | ''
+  >('');
+  const [synthesisModel, setSynthesisModel] = useState<string>('');
   const displayGraph = liveGraph || { nodes: currentCase.nodes, edges: currentCase.edges };
 
   // Map the backend's Name/Type/Size/Relative Path table rows into the UI's
@@ -3389,7 +3412,7 @@ export default function App() {
       return;
     }
     setIsSynthesizing(true);
-    addLog(`Running Knowledge Graph Synthesis via Digital_Humanities pipeline (Invariants I–V enforced)...`);
+    addLog(`Running Knowledge Graph Synthesis via Plurals multi-agent pipeline (automatic legacy fallback)...`);
     try {
       const res = await api.synthesize(
         corpus,
@@ -3404,12 +3427,19 @@ export default function App() {
       setLiveGraph({ nodes: res.nodes, edges: res.edges });
       setActiveTtl(res.ttl);
       setHealth(res.health);
+      setSynthesisEngine(res.engine || 'legacy');
+      setSynthesisModel(res.engine_info?.model || '');
       setSelectedNode(res.nodes[1] || res.nodes[0] || null);
       // Make sure the split layout is active so the fresh graph is visible
       // in the Talos RDF viewport (not hidden behind inspector-max).
       setStudioLayoutMode('split');
       setSparqlResults([{ Result: 'Graph synthesized — run a SPARQL query against the live TTL.' }]);
-      addLog(`Synthesis complete: ${res.nodes.length} nodes, ${res.edges.length} edges (100% connected canvas). ${res.note}`);
+      const engineLabel = res.engine === 'plurals'
+        ? 'Plurals multi-agent'
+        : res.engine === 'legacy_fallback'
+          ? 'legacy fallback'
+          : 'legacy pipeline';
+      addLog(`Synthesis complete via ${engineLabel}: ${res.nodes.length} nodes, ${res.edges.length} edges (100% connected canvas). ${res.note}`);
     } catch (err) {
       addLog(`Synthesis failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
@@ -5505,6 +5535,34 @@ export default function App() {
                   <span className="text-[11px] text-slate-400 block uppercase font-mono tracking-wider">Ontology Invariants</span>
                   <span className={`text-xs font-bold ${invariantOk ? 'text-emerald-400' : 'text-amber-400'}`}>{invariantLabel}</span>
                 </div>
+                <div className="border-l border-slate-800 pl-3 max-w-[240px]">
+                  <span className="text-[11px] text-slate-400 block uppercase font-mono tracking-wider">Graph Engine</span>
+                  <span
+                    className={`text-xs font-bold ${
+                      synthesisEngine === 'plurals'
+                        ? 'text-fuchsia-300'
+                        : synthesisEngine === 'legacy_fallback'
+                          ? 'text-amber-400'
+                          : 'text-slate-300'
+                    }`}
+                    title={synthesisModel || 'Resolves the active lab model profile'}
+                  >
+                    {isSynthesizing
+                      ? 'Plurals running…'
+                      : synthesisEngine === 'plurals'
+                        ? 'Plurals multi-agent'
+                        : synthesisEngine === 'legacy_fallback'
+                          ? 'Legacy fallback'
+                          : synthesisEngine === 'legacy'
+                            ? 'Legacy pipeline'
+                            : 'Plurals (auto-fallback)'}
+                  </span>
+                  {synthesisModel && (
+                    <span className="block truncate text-[10px] font-mono text-slate-500" title={synthesisModel}>
+                      {synthesisModel}
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="flex w-full flex-wrap items-center gap-2 [&_button]:min-h-11 sm:w-auto lg:[&_button]:min-h-0">
@@ -6965,6 +7023,26 @@ export default function App() {
                 {llmProvider.split(' ')[0]}
               </span>
 
+              <button
+                id="btn-agent-deep-thinking"
+                type="button"
+                onClick={() => setDeepThinking(value => !value)}
+                aria-pressed={deepThinking}
+                title={deepThinking
+                  ? 'Deep thinking is on (slow System 2) — click to switch this chat to fast replies'
+                  : 'Deep thinking is off — click to enable slow System 2 reasoning'}
+                className={`flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[10px] font-semibold transition-colors ${
+                  deepThinking
+                    ? 'border-violet-500/60 bg-violet-500/15 text-violet-200 hover:bg-violet-500/25'
+                    : 'border-slate-700 bg-slate-800/80 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Brain className="h-3 w-3" />
+                <span className="hidden sm:inline">
+                  {deepThinking ? 'Deep thinking' : 'Deep off'}
+                </span>
+              </button>
+
               {isAgentThinking && (
                 <button
                   id="btn-agent-stop"
@@ -7259,11 +7337,37 @@ export default function App() {
                     <AgentTelemetryLog entries={msg.telemetry} />
                   )}
 
-                  {/* Footer Enclave Badge */}
+                  {/* The turn's private slow-System-2 trace (collapsed). */}
+                  {msg.deepThought && (
+                    <DeepThoughtTraceCell trace={msg.deepThought} compact />
+                  )}
+
+                  {/* Footer corner: deep-thinking status replaces the old
+                      provider placeholder and keeps the row compact. */}
                   {msg.apiKeyUsed && msg.role === 'agent' && (
-                    <div className="mt-2.5 pt-1.5 border-t border-slate-800 flex items-center justify-between text-[10px] text-slate-400">
-                      <span>Powered by {msg.providerUsed || llmProvider}</span>
-                      <span className="font-mono text-slate-400">Key: {msg.apiKeyUsed}</span>
+                    <div className="mt-2.5 pt-1.5 border-t border-slate-800 flex items-center justify-between gap-2 text-[10px] text-slate-400">
+                      <span
+                        className={`inline-flex min-w-0 items-center gap-1 ${
+                          (msg.deepThought?.enabled ?? msg.deepThinking ?? deepThinking)
+                            ? 'text-violet-300'
+                            : 'text-slate-500'
+                        }`}
+                        title="Slow System 2 (DeepThought) reasoning mode for this turn"
+                      >
+                        <Brain className="w-3 h-3 shrink-0" />
+                        <span className="truncate">
+                          {(msg.deepThought?.enabled ?? msg.deepThinking ?? deepThinking)
+                            ? 'Deep thinking'
+                            : 'Deep thinking off'}
+                        </span>
+                        {(msg.deepThought?.enabled ?? msg.deepThinking ?? deepThinking)
+                          && msg.deepThought?.tier && (
+                          <span className="font-mono text-violet-400/80">
+                            · {msg.deepThought.tier}
+                          </span>
+                        )}
+                      </span>
+                      <span className="shrink-0 font-mono text-slate-400">Key: {msg.apiKeyUsed}</span>
                     </div>
                   )}
                 </div>

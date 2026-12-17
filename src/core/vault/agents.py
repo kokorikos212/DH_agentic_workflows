@@ -147,6 +147,26 @@ def load_agent(vault_path: Path, agent_id: str) -> Optional[VaultAgent]:
     return _build_agent(graph, agent_id)
 
 
+def resolve_persona_folder(user_id: str, project_id: str,
+                           folder: str = "") -> Path:
+    """Resolve the folder that holds persona notes for one project.
+
+    Empty *folder* preserves the historic ``Verse/02.research_vault``
+    default. A non-empty value is a project-sandbox-relative directory;
+    absolute paths, ``..`` segments and symlinks escaping the project are
+    refused by :func:`resolve_sandbox_path`.
+    """
+    from src.config import resolve_project_dir
+    from ..ingestion.service import resolve_sandbox_path
+
+    raw = str(folder or "").strip()
+    if not raw:
+        return (resolve_project_dir(user_id, project_id)
+                / "Verse" / "02.research_vault")
+    _root, target = resolve_sandbox_path(user_id, project_id, raw)
+    return target
+
+
 def load_agents(vault_path: Path,
                 user_id: Optional[str] = None) -> List[VaultAgent]:
     """Return every persona visible from a project vault, sorted by label.

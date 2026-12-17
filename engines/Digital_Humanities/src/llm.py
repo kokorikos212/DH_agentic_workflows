@@ -161,10 +161,11 @@ def resolve_llm_target(user_id: str = "", requested_model: str = "",
 
     request_defaults: dict[str, Any] = {}
     if profile.supports_thinking:
-        # Qwen 3.x/4 puts its chain-of-thought in a separate ``reasoning``
-        # field that every caller in this codebase ignores, and it can
-        # exhaust a small ``max_tokens`` budget before the answer starts.
-        # Thinking is therefore opt-in (``LLM_THINKING=1``).
+        # The lab's Qwen 3.x/4 and Gemma 4 templates put their chain-of-
+        # thought in a separate ``reasoning_content`` field.  Deep thinking
+        # is on by default for the configured endpoint (``LLM_THINKING=1``);
+        # a caller that needs a small/utility JSON response overrides it per
+        # call, and a provider that rejects the field falls back once below.
         request_defaults["extra_body"] = {
             "chat_template_kwargs": {
                 "enable_thinking": bool(config.llm_thinking),
@@ -197,6 +198,41 @@ def _merge_request(defaults: Mapping[str, Any],
     return merged
 
 
+#: Substrings that mean a provider rejected an optional thinking field.
+_UNSUPPORTED_OPTION_HINTS = (
+    "extra_body", "chat_template_kwargs", "enable_thinking",
+    "reasoning_effort", "repetition_penalty", "unexpected keyword",
+    "unrecognized field", "unknown field", "extra fields not permitted",
+)
+
+
+def _is_unsupported_option_error(exc: BaseException) -> bool:
+    """True when *exc* looks like a rejected optional request field."""
+    message = str(exc).lower()
+    if not message or not any(hint in message
+                              for hint in _UNSUPPORTED_OPTION_HINTS):
+        return False
+    status = getattr(exc, "status_code", None)
+    if status in (401, 403, 404):
+        return False
+    return True
+
+
+def _strip_optional_options(kwargs: Mapping[str, Any]) -> dict[str, Any]:
+    """*kwargs* without the optional thinking/decoding fields."""
+    reduced = dict(kwargs)
+    reduced.pop("reasoning_effort", None)
+    extra = reduced.get("extra_body")
+    if isinstance(extra, Mapping):
+        extra_copy = dict(extra)
+        extra_copy.pop("chat_template_kwargs", None)
+        if extra_copy:
+            reduced["extra_body"] = extra_copy
+        else:
+            reduced.pop("extra_body", None)
+    return reduced
+
+
 class _CompletionsProxy:
     """``chat.completions`` with profile defaults applied to every create."""
 
@@ -205,7 +241,17 @@ class _CompletionsProxy:
         self._defaults = dict(defaults)
 
     def create(self, **kwargs: Any) -> Any:
-        return self._completions.create(**_merge_request(self._defaults, kwargs))
+        merged = _merge_request(self._defaults, kwargs)
+        try:
+            return self._completions.create(**merged)
+        except Exception as exc:  # noqa: BLE001 — re-raised unless it is a field
+            if not _is_unsupported_option_error(exc):
+                raise
+            # The endpoint does not understand an optional thinking field:
+            # retry once with neither the profile defaults nor the caller's
+            # optional fields, so a template quirk never breaks the call.
+            return self._completions.create(
+                **_strip_optional_options(kwargs))
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._completions, name)

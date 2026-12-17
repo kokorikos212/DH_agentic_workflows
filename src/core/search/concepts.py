@@ -183,6 +183,9 @@ def _llm_greek_terms(label: str, user_id: str = "") -> Tuple[str, ...]:
             ],
             temperature=0,
             max_tokens=180,
+            # A tiny JSON keyword list must not spend its budget on the
+            # endpoint's default-on chain-of-thought.
+            extra_body={"chat_template_kwargs": {"enable_thinking": False}},
         )
         content = completion.choices[0].message.content or ""
         start = content.find("[")

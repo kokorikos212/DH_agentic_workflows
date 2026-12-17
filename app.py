@@ -473,7 +473,16 @@ if not _PUBLIC_MODE:
 
 
 # ── 5. React SPA (dist/) at "/" ───────────────────────────────────────────────
-DIST_DIR = PROJECT_ROOT / "dist"
+# Local launchers may point at a separate same-origin build (for example
+# dist-local/) so the deployment build in dist/ stays untouched.
+_spa_dist = os.environ.get("TALOS_SPA_DIST", "").strip()
+DIST_DIR = (
+    Path(_spa_dist).expanduser()
+    if _spa_dist
+    else PROJECT_ROOT / "dist"
+)
+if not DIST_DIR.is_absolute():
+    DIST_DIR = (PROJECT_ROOT / DIST_DIR).resolve()
 
 if not _PUBLIC_MODE:
     if DIST_DIR.is_dir():

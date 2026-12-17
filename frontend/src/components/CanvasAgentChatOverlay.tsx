@@ -58,6 +58,8 @@ export interface AgentChatBroadcast {
 export interface CanvasAgentChatOverlayProps {
   user: string;
   project: string;
+  /** Project-relative persona folder for this chat; empty keeps the vault. */
+  personaFolder?: string;
   agent: GraphNodeData;
   /** This agent's own transcript. The parent stores one list per agent id,
    *  so switching nodes never mixes two personas' conversations. */
@@ -219,6 +221,7 @@ function buildTurnSources(
 export default function CanvasAgentChatOverlay({
   user,
   project,
+  personaFolder,
   agent,
   messages,
   onMessages,
@@ -527,6 +530,7 @@ export default function CanvasAgentChatOverlay({
           thinkingTier,
           sessionId,
           title: `${agent.label} chat`,
+          personaFolder: personaFolder || undefined,
         }
       );
 

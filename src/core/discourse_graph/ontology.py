@@ -149,6 +149,18 @@ EVIDENCE_CLASS = EX.Evidence
 SPEAKER_PREDICATE = SCHEMA.speaker
 CONCEPT_CLASS = SKOS.Concept
 
+#: Single-speaker / multi-claim annotation vocabulary.  These terms extend the
+#: core graph without changing the SPARQL presets: evidence remains grounded
+#: by ``schema:isBasedOn`` and ``nif:anchorOf``; the additions keep speaker
+#: identity, addressees, policy instruments, quantitative targets, funding
+#: sources and sub-claim speech acts queryable.
+POLICY_INSTRUMENT_CLASS = EX.PolicyInstrument
+ADDRESSED_TO = EX.addressedTo
+HAS_PART = EX.hasPart
+TARGET_VALUE = EX.targetValue
+FUNDING_SOURCE = EX.fundingSource
+IS_BASED_ON = SCHEMA.isBasedOn
+
 #: The properties a reified turn carries: who spoke, and for how long.
 SPEECH_ACT_PREDICATES = (SPEAKER_PREDICATE, DURATION_SECONDS)
 

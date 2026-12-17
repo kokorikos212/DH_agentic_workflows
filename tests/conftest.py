@@ -49,6 +49,14 @@ os.environ["TALOS_STANZA_ENABLED"] = "0"
 # Background embedding prewarm is on by default in production; keep the
 # offline suite from starting a model load when a test enters app startup.
 os.environ["TALOS_PREWARM_EMBEDDINGS"] = "0"
+# A workstation .env configured for the public deployment sets
+# TALOS_PUBLIC_MODE=true; app.py exports it with setdefault.  Pin the suite
+# to local mode before app import so legacy fixtures keep using the test
+# dependency override and do not inherit the deployment's auth/CORS posture.
+# Public-mode tests opt in explicitly with monkeypatch.setenv or a subprocess
+# environment.
+os.environ["TALOS_PUBLIC_MODE"] = "false"
+os.environ.pop("TALOS_ALLOW_REGISTRATION", None)
 for _p in (_DH_SRC, _YT_SRC):
     _s = str(_p)
     if _s not in sys.path:
@@ -209,6 +217,7 @@ def fake_ytdl(monkeypatch):
 
 _LEGACY_HTTP_TEST_FILES = frozenset({
     "test_adaptive_thinking_budget.py", "test_agent_artifacts.py",
+    "test_agent_deepthought.py",
     "test_agent_endpoint.py", "test_agent_memory_integration.py",
     "test_agent_note_api.py", "test_agent_pause.py",
     "test_agent_prompt_save.py", "test_agent_telemetry.py",

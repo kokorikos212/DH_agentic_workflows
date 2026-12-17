@@ -725,14 +725,53 @@ def _resolve_client(
     return built, target.model, target.provider
 
 
-def _chat(client, model: str, messages: List[Dict[str, str]]) -> str:
-    completion = client.chat.completions.create(
-        model=model,
-        messages=messages,
-        temperature=0,
-        max_tokens=1400,
+def _chat(client, model: str, messages: List[Dict[str, str]], *,
+          policy=None,
+          reasoning_out: Optional[List[str]] = None) -> str:
+    """One SPARQL-assistant completion with room for the thinking trace.
+
+    The endpoint enables chain-of-thought by default and this chat accepts
+    the same ``deep_thought`` / ``thinking_tier`` / ``reasoning_depth``
+    options as every other chat surface.  The visible query JSON/SPARQL is
+    extracted after stripping any inline ``<think>`` block, and the token
+    budget leaves room for the private trace so reasoning cannot starve the
+    query itself.
+    """
+    from .deepthought import (
+        DeepThoughtConfig,
+        create_completion,
+        extract_message_reasoning,
     )
-    content = (completion.choices[0].message.content or "").strip()
+
+    active_policy = policy or DeepThoughtConfig.from_env()
+    if active_policy.enabled:
+        max_tokens = max(
+            1400,
+            int(active_policy.max_tokens),
+            int(active_policy.thinking_budget) + 1024,
+        )
+    else:
+        max_tokens = 1400
+    kwargs: Dict[str, Any] = {
+        "model": model,
+        "messages": messages,
+        "temperature": 0,
+        "max_tokens": max_tokens,
+        "extra_body": {
+            "chat_template_kwargs": {
+                "enable_thinking": bool(active_policy.enabled),
+            },
+        },
+    }
+    if active_policy.enabled and active_policy.reasoning_effort:
+        kwargs["reasoning_effort"] = active_policy.reasoning_effort
+    completion = create_completion(client, kwargs)
+    message = completion.choices[0].message
+    content, reasoning = extract_message_reasoning(
+        message, getattr(message, "content", None))
+    if reasoning and reasoning_out is not None:
+        reasoning_out.append(reasoning)
+    content = (content or "").strip()
     if not content:
         raise RuntimeError("The model returned an empty response.")
     return content
@@ -796,8 +835,9 @@ def _result(
     model: str = "",
     provider: str = "",
     graph: Optional[Dict[str, Any]] = None,
+    deep_thought: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    return {
+    payload = {
         "ok": ok,
         "query": query,
         "explanation": explanation,
@@ -808,6 +848,9 @@ def _result(
         "provider": provider,
         "graph": graph or {"loaded": False, "triples": 0},
     }
+    if deep_thought is not None:
+        payload["deep_thought"] = deep_thought
+    return payload
 
 
 # ── Entry point ─────────────────────────────────────────────────────────────
@@ -822,6 +865,9 @@ def ask_sparql_assistant(
     client=None,
     model: Optional[str] = None,
     provider: Optional[str] = None,
+    deep_thought: Optional[bool] = None,
+    thinking_tier: Optional[str] = None,
+    reasoning_depth: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Turn one natural-language question into one loadable SPARQL query.
 
@@ -830,11 +876,19 @@ def ask_sparql_assistant(
     them and the function resolves the user's provider, key and base URL
     exactly as the main agent router does.
 
+    ``deep_thought`` / ``thinking_tier`` / ``reasoning_depth`` follow the
+    same slow-System-2 contract as the other chats (deep thinking is on by
+    default).
+
     Failure policy: one repair turn after an invalid query, then the closest
     worked example with ``fallback: True``. When no example matches and the
     model is unavailable, ``ok`` is False — an honest failure beats loading
     an unrelated query into the editor.
     """
+    from .deepthought import apply_protocol, deepthought_event
+    from .language import resolve_prompt_language
+    from .persona_prompt_compiler import resolve_thinking_policy
+
     question = (question or "").strip()
     ttl = ttl if isinstance(ttl, str) else ""
     if not isinstance(history, (list, tuple)):
@@ -847,6 +901,14 @@ def ask_sparql_assistant(
             graph=summary,
         )
 
+    policy, _use_deep = resolve_thinking_policy(
+        question,
+        deep_thought=deep_thought,
+        thinking_tier=thinking_tier,
+        reasoning_depth=reasoning_depth,
+    )
+    reasoning_parts: List[str] = []
+
     suggested = suggest_examples(question, limit=4)
     prompt_examples: List[SparqlExample] = []
     seen = set()
@@ -855,8 +917,16 @@ def ask_sparql_assistant(
             seen.add(example.id)
             prompt_examples.append(example)
 
+    system_prompt = _system_prompt(prompt_examples, summary)
+    if policy.enabled:
+        system_prompt = apply_protocol(
+            system_prompt,
+            language=resolve_prompt_language(question),
+            config=policy,
+            surface="agent",
+        )
     messages: List[Dict[str, str]] = [
-        {"role": "system", "content": _system_prompt(prompt_examples, summary)}
+        {"role": "system", "content": system_prompt}
     ]
     for item in (history or [])[-_MAX_HISTORY_TURNS:]:
         if not isinstance(item, dict):
@@ -880,7 +950,8 @@ def ask_sparql_assistant(
     try:
         active_client, model_name, provider_name = _resolve_client(
             user_id, client, model, provider)
-        raw = _chat(active_client, model_name, messages)
+        raw = _chat(active_client, model_name, messages,
+                    policy=policy, reasoning_out=reasoning_parts)
         query, explanation = _extract_payload(raw)
         query, last_error = _prepare(query)
 
@@ -889,11 +960,14 @@ def ask_sparql_assistant(
                 {"role": "assistant", "content": raw},
                 {"role": "user", "content": _repair_message(raw, last_error)},
             ]
-            raw = _chat(active_client, model_name, messages)
+            raw = _chat(active_client, model_name, messages,
+                        policy=policy, reasoning_out=reasoning_parts)
             query, explanation = _extract_payload(raw)
             query, last_error = _prepare(query)
 
         if not last_error:
+            reasoning_text = "\n\n".join(dict.fromkeys(
+                part.strip() for part in reasoning_parts if part.strip()))
             return _result(
                 True,
                 query=query,
@@ -904,6 +978,7 @@ def ask_sparql_assistant(
                 model=model_name,
                 provider=provider_name,
                 graph=summary,
+                deep_thought=deepthought_event(policy, reasoning_text),
             )
         failure = last_error
     except Exception as exc:  # network, auth, missing key, empty response

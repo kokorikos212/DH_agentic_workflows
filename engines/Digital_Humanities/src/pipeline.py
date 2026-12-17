@@ -134,6 +134,12 @@ def run_pipeline(
         # for many models — JSON output is enforced via the system prompt
         if provider != "hf":
             kwargs["response_format"] = {"type": "json_object"}
+        # Structured tool-and-JSON synthesis opts out of the endpoint's
+        # default-on chain-of-thought; hidden reasoning would contest the
+        # JSON budget and slow every pipeline iteration.
+        kwargs["extra_body"] = {
+            "chat_template_kwargs": {"enable_thinking": False},
+        }
 
         response = client.chat.completions.create(**kwargs)
 

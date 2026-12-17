@@ -432,6 +432,7 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
                                  rag_query: str = "",
                                  session_id: str = "",
                                  title: str = "",
+                                 persona_folder: str = "",
                                  ) -> Iterator[str]:
     """Yield one persona turn as NDJSON envelopes.
 
@@ -451,7 +452,6 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
     from src.config import resolve_project_dir
 
     from .deepthought import (
-        DeepThoughtConfig,
         ThinkTagFilter,
         apply_protocol,
         combine_reasoning,
@@ -463,20 +463,17 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
     )
     from .language import normalize_greek_loanwords, resolve_prompt_language
     from .persona_prompt_compiler import (
-        DELIBERATIVE_TIER,
         PARAMETRIC_REPETITION_PENALTY,
         PARAMETRIC_TEMPERATURE,
-        STANDARD_TIER,
-        TRIVIAL_TIER,
-        classify_thinking_tier,
         compile_or_legacy_prompt,
         estimate_cognitive_budget,
+        resolve_thinking_policy,
     )
     from ..rag.schemas import RetrievalContext
     from ..rag.service import search_memory
     from ..rag.settings import REASON_ERROR
     from ..rag.trace import trace_for
-    from ..vault.agents import load_agents
+    from ..vault.agents import load_agents, resolve_persona_folder
     from .peer_messages import (
         MAX_PEER_CALLS,
         PeerMessageError,
@@ -502,10 +499,15 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
         yield _error(agent_id, "A non-empty 'user_message' is required.")
         return
 
-    vault_path = (resolve_project_dir(user_id, project_id)
-                  / "Verse" / "02.research_vault")
+    try:
+        vault_path = resolve_persona_folder(
+            user_id, project_id, persona_folder)
+    except (ValueError, OSError) as exc:
+        yield _error(agent_id, str(exc))
+        return
     if not vault_path.is_dir():
-        yield _error(agent_id, f"Vault path '{vault_path}' not found.")
+        label = "Persona folder" if str(persona_folder or "").strip() else "Vault path"
+        yield _error(agent_id, f"{label} '{vault_path}' not found.")
         return
 
     # The vault parse answers who is speaking and whom they may message.
@@ -538,28 +540,12 @@ def stream_canvas_agent_response(*, user_id: str, project_id: str,
     # Slow System 2 is resolved per turn.  The adaptive classifier chooses
     # the smallest tier that can answer this prompt; an explicit tier (or
     # the legacy depth aliases) can force one.  A toggle-off turn is Tier 0.
-    deployed = DeepThoughtConfig.from_env(
-        enabled=None, depth=reasoning_depth)
-    use_deep = deployed.enabled if deep_thought is None else bool(deep_thought)
-    if not use_deep:
-        tier = dict(TRIVIAL_TIER)
-    else:
-        tier = classify_thinking_tier(message, is_experiment=False)
-        choice = str(thinking_tier or "").strip().lower()
-        if choice == "trivial":
-            tier = dict(TRIVIAL_TIER)
-        elif choice == "standard":
-            tier = dict(STANDARD_TIER)
-        elif choice == "deliberative":
-            tier = dict(DELIBERATIVE_TIER)
-        elif not choice:
-            depth = str(reasoning_depth or "").strip().lower()
-            if depth == "standard":
-                tier = dict(STANDARD_TIER)
-            elif depth == "exhaustive":
-                tier = dict(DELIBERATIVE_TIER)
-            # "deep" and auto deliberately keep the classifier's choice.
-    policy = DeepThoughtConfig.from_tier(tier)
+    policy, use_deep = resolve_thinking_policy(
+        message,
+        deep_thought=deep_thought,
+        thinking_tier=thinking_tier,
+        reasoning_depth=reasoning_depth,
+    )
     override = system_prompt_override.strip()
     parametric_prompt = False
     if override:

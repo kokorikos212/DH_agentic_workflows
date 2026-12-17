@@ -238,3 +238,93 @@ def test_pipeline_is_per_node_when_several_recipes_share_a_vault(project_vault):
         "deliberative_triangulation",
         "policy_brief",
     }
+
+
+# ── Project-relative persona folders (non-legacy project layouts) ──────────
+
+FOLDERS_URL = "/api/discourse/persona-folders"
+
+
+def _project_root(project_vault: Path) -> Path:
+    return project_vault.parents[1]
+
+
+def test_persona_folders_discovers_project_folders_with_persona_notes(
+        project_vault):
+    personas = _project_root(project_vault) / "data" / "personas"
+    _write(personas, "analyst.md", ANALYST_NOTE)
+    _write(project_vault, "vault_polisher.md", POLISHER_NOTE)
+    # A note outside any persona folder must not be counted as a persona.
+    _write(_project_root(project_vault) / "notes", "journal.md",
+           "Just a note without workflow frontmatter.")
+
+    response = CLIENT.get(
+        FOLDERS_URL, params={"user_id": "alice", "project_id": "thesis"})
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["ok"] is True
+    assert payload["default_folder"] == "Verse/02.research_vault"
+    by_folder = {row["folder"]: row for row in payload["folders"]}
+    assert by_folder["data/personas"]["persona_count"] == 1
+    assert by_folder["data/personas"]["is_default"] is False
+    assert by_folder["Verse/02.research_vault"]["persona_count"] == 1
+    assert by_folder["Verse/02.research_vault"]["is_default"] is True
+    assert "notes" not in by_folder
+
+
+def test_workflow_graph_reads_the_selected_persona_folder(project_vault):
+    project_root = _project_root(project_vault)
+    personas = project_root / "data" / "personas"
+    _write(personas, "analyst.md", ANALYST_NOTE)
+    _write(project_vault, "vault_only.md", POLISHER_NOTE)
+
+    response = CLIENT.get(URL, params={
+        "user_id": "alice", "project_id": "thesis",
+        "folder": "data/personas"})
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["ok"] is True
+    assert payload["folder"] == "data/personas"
+    assert [node["id"] for node in payload["nodes"]] == ["analyst_agent_01"]
+
+
+def test_workflow_graph_reports_missing_and_escaping_persona_folders(
+        project_vault):
+    missing = CLIENT.get(URL, params={
+        "user_id": "alice", "project_id": "thesis",
+        "folder": "data/does_not_exist"}).json()
+    assert missing["ok"] is False
+    assert "Persona folder" in missing["error"]
+
+    escaped = CLIENT.get(URL, params={
+        "user_id": "alice", "project_id": "thesis",
+        "folder": "../outside"}).json()
+    assert escaped["ok"] is False
+
+
+def test_agent_note_reads_and_saves_in_the_selected_persona_folder(
+        project_vault):
+    personas = _project_root(project_vault) / "data" / "personas"
+    _write(personas, "analyst.md", ANALYST_NOTE)
+    params = {
+        "user_id": "alice", "project_id": "thesis",
+        "agent_id": "analyst_agent_01",
+        "persona_folder": "data/personas",
+    }
+
+    read = CLIENT.get("/api/discourse/agent-note", params=params).json()
+    assert read["ok"] is True
+    assert read["system_prompt"].strip() == "Analyse the source documents."
+
+    saved = CLIENT.post("/api/discourse/agent-note", json={
+        **params,
+        "system_prompt": "Updated prompt in the selected folder.",
+        "model": "test-model",
+    }).json()
+    assert saved["ok"] is True
+    assert saved["agent_id"] == "analyst_agent_01"
+    assert saved["note_path"] == "analyst.md"
+    assert "Updated prompt in the selected folder." in (
+        personas / "analyst.md").read_text(encoding="utf-8")

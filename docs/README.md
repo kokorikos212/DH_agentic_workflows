@@ -114,10 +114,12 @@ export LLM_PROFILE=hf HF_TOKEN=hf_...
 
 Per-field `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY` overrides still work on
 top of any profile, so an ad-hoc endpoint needs no table entry. Profiles also
-carry request defaults: the Qwen profile sends
-`chat_template_kwargs.enable_thinking=false` (Qwen reasoning otherwise
-delays the streamed answer and can exhaust small `max_tokens` budgets before
-any content). Set `LLM_THINKING=1` to enable it.
+carry request defaults: the lab Qwen 4 and Gemma 4 profiles send
+`chat_template_kwargs.enable_thinking=true` (deep thinking on by default for
+the configured endpoint). Set `LLM_THINKING=0` to disable it globally; the
+small/structured JSON utility calls (query expansion, Turtle repair, pipeline
+synthesis, experience judge) opt out per request. An endpoint whose template
+rejects the optional thinking fields gets one automatic retry without them.
 
 `DEEPSEEK_KEY` remains a legacy alias for `LLM_API_KEY`, but it is only sent
 when the endpoint is the public DeepSeek API, so a key saved for that API

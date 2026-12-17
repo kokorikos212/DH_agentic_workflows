@@ -168,18 +168,20 @@ class Config:
     llm_model_explicit: bool = field(
         default_factory=lambda: bool(os.getenv("LLM_MODEL", "").strip())
     )
-    #: Whether a thinking-capable model (Qwen 3.x/4) should emit its
-    #: chain-of-thought.  Off by default: the studio streams answers and
-    #: JSON observers, and hidden reasoning would otherwise consume the
-    #: caller's token budget before the reply begins.
+    #: Whether a thinking-capable model (Qwen 3.x/4, Gemma 4) should emit
+    #: its chain-of-thought.  On by default for the configured API
+    #: endpoint(s) the Talos system uses; set ``LLM_THINKING=0`` to turn it
+    #: off.  Callers with a small token budget or a strict JSON/utility
+    #: response opt out per request (``enable_thinking: false``).
     llm_thinking: bool = field(
-        default_factory=lambda: _env_flag("LLM_THINKING", False)
+        default_factory=lambda: _env_flag("LLM_THINKING", True)
     )
     #: Slow System-2 DeepThought: allocate reasoning tokens and ask a
     #: thinking-capable endpoint to emit its private trace.  On by default
-    #: for deliberation; a request can still turn it off per turn.
+    #: for every chat surface; a request or ``LLM_DEEPTHOUGHT_ENABLED=0``
+    #: can still turn it off per turn.
     llm_deepthought_enabled: bool = field(
-        default_factory=lambda: _env_flag("LLM_DEEPTHOUGHT_ENABLED", False)
+        default_factory=lambda: _env_flag("LLM_DEEPTHOUGHT_ENABLED", True)
     )
     #: Provider output budget: enough for the trace plus the spoken answer.
     llm_max_tokens: int = field(
@@ -244,7 +246,8 @@ class Config:
         ``hf``), ``LLM_API_KEY`` (the generic key for the lab's
         OpenAI-compatible server), its legacy alias ``DEEPSEEK_KEY``, the
         per-field overrides ``LLM_BASE_URL`` / ``LLM_MODEL`` /
-        ``LLM_PROVIDER``, the ``LLM_THINKING`` toggle, ``HF_TOKEN``,
+        ``LLM_PROVIDER``, the ``LLM_THINKING`` and
+        ``LLM_DEEPTHOUGHT_ENABLED`` toggles (both on by default), ``HF_TOKEN``,
         ``GROQ_API_KEY``, ``OLLAMA_BASE_URL``, and ``BYTEZ_API_KEY``.
 
         Parameters

@@ -20,6 +20,8 @@ export interface AgentPromptEditorProps {
   user: string;
   project: string;
   agentId: string;
+  /** Project-relative folder holding the persona notes (empty = legacy vault). */
+  personaFolder?: string;
   /** Stable suffix for the dashboard's DOM ids; every workspace stays
    *  mounted, so a fixed id would be duplicated across agents. */
   domSuffix: string;
@@ -41,6 +43,7 @@ export default function AgentPromptEditor({
   user,
   project,
   agentId,
+  personaFolder,
   domSuffix,
   onSaved,
   onLog,
@@ -78,7 +81,8 @@ export default function AgentPromptEditor({
     setSaveError(null);
     setNotice(null);
     try {
-      const res = await api.getAgentNote(user, project, agentId);
+      const res = await api.getAgentNote(
+        user, project, agentId, personaFolder);
       if (!res.ok) {
         throw new Error(res.error || 'The persona note could not be read.');
       }
@@ -98,7 +102,7 @@ export default function AgentPromptEditor({
     } finally {
       setIsLoading(false);
     }
-  }, [agentId, project, user]);
+  }, [agentId, personaFolder, project, user]);
 
   useEffect(() => {
     void load();
@@ -131,6 +135,7 @@ export default function AgentPromptEditor({
       const res = await api.saveAgentNote(user, project, {
         agent_id: agentId,
         system_prompt: prompt,
+        ...(personaFolder ? { persona_folder: personaFolder } : {}),
         // Omitted metadata leaves the note's current value unchanged; the
         // editor only sends what the user actually filled in.
         ...(trimmedModel ? { model: trimmedModel } : {}),

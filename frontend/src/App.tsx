@@ -99,6 +99,7 @@ import LoggingPage from './components/LoggingPage';
 import DeepThoughtTraceCell from './components/DeepThoughtTraceCell';
 import IngestionSearchTabs from './components/IngestionSearchTabs';
 import TelemetryWorkbench from './components/TelemetryWorkbench';
+import UserDatabaseBrowser from './components/UserDatabaseBrowser';
 import WorkflowStudio from './components/WorkflowStudio';
 import {
   TYPE_COLOR_MAP,
@@ -960,6 +961,7 @@ function sparqlExampleChipLabel(example: SparqlAssistantExample): string {
 export default function App() {
   // Screen Router (1: Gateway/Vault, 2: Ingestion, 3: Graph Studio, 4: Workflow Studio)
   const [activeScreen, setActiveScreen] = useState<1 | 2 | 3 | 4>(3);
+  const [isVerseFullscreen, setIsVerseFullscreen] = useState<boolean>(false);
 
   // On phones the four-screen switcher is a horizontal strip; keep the active
   // tab in view when the screen changes from anywhere (nav, agent action).
@@ -2789,8 +2791,7 @@ export default function App() {
   // Telemetry Logs
   const [telemetryLogs, setTelemetryLogs] = useState<TelemetryEntry[]>([
     telemetryLine('Authentic Talos RDF Visualizer initialized (Vis.js engine online).'),
-    telemetryLine('In-memory rdflib SPARQL execution layer active.'),
-    telemetryLine('Namespace Color Tokens: ibis:Issue(#F59E0B), ibis:Position(#10B981), ibis:rebuts(#EF4444), skos:Concept(#8B5CF6), schema:Person(#0EA5E9), schema:Organization(#14B8A6), aif:supports/ibis:endorses(#10B981).')
+    telemetryLine('In-memory rdflib SPARQL execution layer active.')
   ]);
   // The global dock starts rolled up; the footer bar opens it on any screen.
   const [isTelemetryOpen, setIsTelemetryOpen] = useState<boolean>(false);
@@ -3651,8 +3652,7 @@ export default function App() {
     // user or pre-login activity are wiped before this session's first line.
     setTelemetryLogs([
       telemetryLine('Authentic Talos RDF Visualizer initialized (Vis.js engine online).'),
-      telemetryLine('In-memory rdflib SPARQL execution layer active.'),
-      telemetryLine('Namespace Color Tokens: ibis:Issue(#F59E0B), ibis:Position(#10B981), ibis:rebuts(#EF4444), skos:Concept(#8B5CF6), schema:Person(#0EA5E9), schema:Organization(#14B8A6), aif:supports/ibis:endorses(#10B981).')
+      telemetryLine('In-memory rdflib SPARQL execution layer active.')
     ]);
     addLog(`Session authenticated for user ${username}`);
     try {
@@ -5415,40 +5415,6 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Color Legend Standard */}
-                <div className="bg-slate-900 rounded-xl border border-slate-800 p-5 shadow-sm space-y-3">
-                  <h3 className="text-xs font-semibold text-slate-300 uppercase tracking-wider">Talos Namespace Color Tokens</h3>
-                  <div className="grid grid-cols-2 gap-2 text-xs font-mono">
-                    <div className="flex items-center gap-2 bg-slate-950 p-2 rounded border border-slate-800">
-                      <span className="w-3 h-3 rounded-full bg-[#F59E0B]"></span>
-                      <span className="text-slate-300">ibis:Issue (#F59E0B)</span>
-                    </div>
-                    <div className="flex items-center gap-2 bg-slate-950 p-2 rounded border border-slate-800">
-                      <span className="w-3 h-3 rounded-full bg-[#10B981]"></span>
-                      <span className="text-slate-300">ibis:Position (#10B981)</span>
-                    </div>
-                    <div className="flex items-center gap-2 bg-slate-950 p-2 rounded border border-slate-800">
-                      <span className="w-3 h-3 rounded-full bg-[#EF4444]"></span>
-                      <span className="text-slate-300">ibis:rebuts (#EF4444)</span>
-                    </div>
-                    <div className="flex items-center gap-2 bg-slate-950 p-2 rounded border border-slate-800">
-                      <span className="w-3 h-3 rounded-full bg-[#8B5CF6]"></span>
-                      <span className="text-slate-300">skos:Concept (#8B5CF6)</span>
-                    </div>
-                    <div className="flex items-center gap-2 bg-slate-950 p-2 rounded border border-slate-800 col-span-2">
-                      <span className="w-3 h-3 rounded-full bg-[#0EA5E9]"></span>
-                      <span className="text-slate-300">schema:Person / prov:Activity (#0EA5E9)</span>
-                    </div>
-                    <div className="flex items-center gap-2 bg-slate-950 p-2 rounded border border-slate-800">
-                      <span className="w-3 h-3 rounded-full bg-[#14B8A6]"></span>
-                      <span className="text-slate-300">schema:Organization (#14B8A6)</span>
-                    </div>
-                    <div className="flex items-center gap-2 bg-slate-950 p-2 rounded border border-slate-800">
-                      <span className="w-3 h-3 rounded-full bg-[#10B981]"></span>
-                      <span className="text-slate-300">aif:supports / ibis:endorses (#10B981)</span>
-                    </div>
-                  </div>
-                </div>
               </div>
 
               {/* Dragging Shield Overlay & Live Dimensions Badge */}
@@ -5470,6 +5436,23 @@ export default function App() {
                   <span>Height: {workspaceHeight}px</span>
                 </div>
               )}
+            </div>
+
+            {/* Screen 1: User Verse safe configuration and expanded account files table */}
+            <div
+              id="screen-1-verse-safe-container"
+              className={
+                isVerseFullscreen
+                  ? 'fixed inset-0 z-50 overflow-y-auto bg-slate-950/95 p-3 sm:p-5'
+                  : ''
+              }
+            >
+              <UserDatabaseBrowser
+                userId={currentUser}
+                manage
+                fullscreen={isVerseFullscreen}
+                onToggleFullscreen={() => setIsVerseFullscreen(value => !value)}
+              />
             </div>
           </div>
         )}

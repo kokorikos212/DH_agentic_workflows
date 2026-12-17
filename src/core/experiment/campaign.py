@@ -313,12 +313,40 @@ def _ignore_runs(directory: str, names: Sequence[str]) -> set[str]:
             if name == "runs" and (Path(directory) / name).is_dir()}
 
 
+def _active_repository_in_root(
+    project_root: Path, user_id: str,
+) -> Optional[str]:
+    """Read ``agents_repository`` from settings under *project_root*."""
+    settings = (Path(project_root) / "data" / "users" / user_id
+                / "settings.json")
+    if not settings.is_file():
+        return None
+    try:
+        data = json.loads(settings.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise CampaignError(f"settings.json is unreadable: {exc}") from exc
+    raw = data.get("agents_repository") if isinstance(data, dict) else None
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    repo = raw.strip()
+    candidate = Path(repo)
+    if (candidate.is_absolute() or "\\" in repo
+            or any(part == ".." for part in candidate.parts)):
+        raise CampaignError(
+            f"agents_repository must be safe-relative, got {repo!r}")
+    return candidate.as_posix()
+
+
 def _source_paths(
     project_root: Path, user_id: str, project_id: str,
 ) -> Tuple[Path, Path]:
     user_root = Path(project_root) / "data" / "users" / user_id
-    project = user_root / "projects" / project_id
-    vault = project / "Verse" / "02.research_vault"
+    repo = _active_repository_in_root(project_root, user_id)
+    if repo:
+        vault = user_root / f"{user_id}_Verse" / repo
+    else:
+        project = user_root / "projects" / project_id
+        vault = project / "Verse" / "02.research_vault"
     return vault, user_root / "agents"
 
 
@@ -329,15 +357,39 @@ def _copy_workspace(
         project_root, config.user_id, config.project_id)
     if not source_vault.is_dir():
         raise CampaignError(f"source vault not found: {source_vault}")
-    if output_dir.is_relative_to(source_vault):
+    active_repo = _active_repository_in_root(
+        project_root, config.user_id)
+    output_resolved = Path(output_dir).resolve()
+    if active_repo:
+        safe_root = (Path(project_root) / "data" / "users" / config.user_id
+                     / f"{config.user_id}_Verse")
+        try:
+            inside_safe = source_vault.resolve().is_relative_to(
+                safe_root.resolve())
+        except OSError:
+            inside_safe = False
+        if not inside_safe:
+            raise CampaignError("active Verse repository escapes the safe")
+        if output_resolved.is_relative_to(safe_root.resolve()):
+            raise CampaignError(
+                "output_dir must not be inside the Verse safe")
+    if output_resolved.is_relative_to(source_vault.resolve()):
         raise CampaignError("output_dir must not be inside the source vault")
 
     workspace = output_dir / "workspace"
     user_root = (workspace / "data" / "users" / config.user_id)
-    dest_vault = (user_root / "projects" / config.project_id
-                  / "Verse" / "02.research_vault")
+    if active_repo:
+        dest_vault = user_root / f"{config.user_id}_Verse" / active_repo
+    else:
+        dest_vault = (user_root / "projects" / config.project_id
+                      / "Verse" / "02.research_vault")
     dest_vault.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(source_vault, dest_vault, ignore=_ignore_runs)
+    if active_repo:
+        workspace_settings = user_root / "settings.json"
+        workspace_settings.parent.mkdir(parents=True, exist_ok=True)
+        workspace_settings.write_text(
+            json.dumps({"agents_repository": active_repo}), encoding="utf-8")
 
     dest_agents = user_root / "agents"
     if source_agents.is_dir():

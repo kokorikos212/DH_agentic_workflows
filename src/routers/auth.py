@@ -32,6 +32,10 @@ from ..core.ingestion.service import (
     safe_list_dir,
 )
 from ..core.system_open import open_folder
+from ..core.user_paths import (
+    PRIVATE_FILENAMES as _USER_DB_PRIVATE_NAMES,
+    contains_private_name as _contains_private_name,
+)
 
 logger = logging.getLogger("talos.routers.auth")
 
@@ -421,15 +425,6 @@ def api_download_zip(user_id: str = Query(""), project_id: str = Query(""),
 
 # ── User database explorer (read-only) ───────────────────────────────────────
 
-#: Files that carry credentials or account secrets. They are omitted from
-#: listings and refused by read/download anywhere below ``data/users/<user>``.
-_USER_DB_PRIVATE_NAMES = frozenset({
-    ".credentials.json", "credentials.json",
-    "settings.json", ".settings.json",
-    ".env", ".env.local", "keys.json", "auth.json", "secrets.json",
-    ".netrc", ".git-credentials", "id_rsa", "id_ed25519",
-})
-
 _USER_FILE_TEXT_SUFFIXES = frozenset({
     ".md", ".markdown", ".txt", ".text", ".json", ".jsonl", ".ndjson",
     ".csv", ".tsv", ".py", ".ts", ".tsx", ".js", ".jsx", ".css",
@@ -439,11 +434,6 @@ _USER_FILE_TEXT_SUFFIXES = frozenset({
 })
 
 _USER_FILE_PREVIEW_LIMIT = 2_000_000
-
-
-def _contains_private_name(parts: Any) -> bool:
-    return any(str(part).casefold() in _USER_DB_PRIVATE_NAMES
-               for part in parts)
 
 
 def _user_database_root(user_id: str) -> tuple[Path, str]:

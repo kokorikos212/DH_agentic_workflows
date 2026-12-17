@@ -7,6 +7,7 @@ the canvas and in a conversation.
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,6 +30,26 @@ from .parser import TALOS_WF, ObsidianWorkflowParser
 from .prompt_writer import AgentPromptError, find_agent_note, write_agent_note
 
 _AGENT_NODE_TYPE = "agent-workflow-node"
+_AGENT_NODE_LINE = re.compile(
+    r"^type\s*:\s*['\"]?agent-workflow-node['\"]?\s*$")
+
+
+def is_agent_workflow_note(path: Path) -> bool:
+    """Cheap frontmatter check for ``type: agent-workflow-node``."""
+    try:
+        with Path(path).open("r", encoding="utf-8", errors="replace") as handle:
+            head = handle.read(65536)
+    except OSError:
+        return False
+    if not head.lstrip().startswith("---"):
+        return False
+    for line in head.splitlines()[1:]:
+        stripped = line.strip()
+        if stripped in ("---", "..."):
+            break
+        if _AGENT_NODE_LINE.match(stripped):
+            return True
+    return False
 
 
 @dataclass(frozen=True)

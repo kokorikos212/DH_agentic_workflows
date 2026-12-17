@@ -404,22 +404,9 @@ def api_workflow_graph(user_id: str = "researcher_alpha",
 
 def _persona_note_type_is_workflow(path: Path) -> bool:
     """Cheap frontmatter check for ``type: agent-workflow-node``."""
-    try:
-        with path.open("r", encoding="utf-8", errors="replace") as handle:
-            head = handle.read(65536)
-    except OSError:
-        return False
-    if not head.lstrip().startswith("---"):
-        return False
-    lines = head.splitlines()
-    for line in lines[1:]:
-        stripped = line.strip()
-        if stripped in ("---", "..."):
-            break
-        if re.match(
-                r"^type\s*:\s*['\"]?agent-workflow-node['\"]?\s*$", stripped):
-            return True
-    return False
+    from ..core.vault.agents import is_agent_workflow_note
+
+    return is_agent_workflow_note(path)
 
 
 def _discover_persona_folders(project_root: Path) -> List[Dict[str, Any]]:

@@ -636,6 +636,7 @@ def test_public_mode_startup_gate_and_static_docs():
     env = dict(os.environ)
     env["TALOS_PROJECT_ROOT"] = str(PROJECT_ROOT)
     env["TALOS_PUBLIC_MODE"] = "true"
+    env["TALOS_PUBLIC_SPA"] = "false"
     # An explicit empty value keeps app.py's setdefault from importing a
     # developer .env secret; the startup gate must reject it just like an
     # unset variable.
@@ -664,3 +665,48 @@ def test_public_mode_startup_gate_and_static_docs():
     )
     assert ok.returncode == 0, ok.stderr
     assert ok.stdout.strip().splitlines()[-1] == "404 404 404 200"
+
+
+def test_public_mode_can_serve_spa_for_reverse_proxy(tmp_path):
+    dist = tmp_path / "dist-public"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text(
+        '<!doctype html><div id="root"></div>'
+        '<script type="module" src="/talos/assets/app.js"></script>',
+        encoding="utf-8",
+    )
+    (dist / "assets" / "app.js").write_text(
+        "window.__talosPublicSpa = true;", encoding="utf-8")
+
+    env = dict(os.environ)
+    env["TALOS_PROJECT_ROOT"] = str(PROJECT_ROOT)
+    env["TALOS_PUBLIC_MODE"] = "true"
+    env["TALOS_SESSION_SECRET"] = SECRET
+    env["TALOS_CORS_ORIGINS"] = ORIGIN_ALLOWED
+    env["TALOS_ALLOW_REGISTRATION"] = "false"
+    env["TALOS_PUBLIC_SPA"] = "true"
+    env["TALOS_SPA_DIST"] = str(dist)
+    probe = (
+        "from fastapi.testclient import TestClient\n"
+        "import app\n"
+        "c = TestClient(app.app)\n"
+        "results = [\n"
+        "    c.get('/').status_code,\n"
+        "    c.get('/assets/app.js').status_code,\n"
+        "    c.get('/lib/vis-9.1.2/vis-network.min.js').status_code,\n"
+        "    c.get('/api/docs').status_code,\n"
+        "    c.get('/api/openapi.json').status_code,\n"
+        "    c.get('/api/agent/tools').status_code,\n"
+        "    c.post('/').status_code,\n"
+        "    c.get('/../.env').status_code,\n"
+        "]\n"
+        "print(*results)\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", probe],
+        cwd=str(PROJECT_ROOT), env=env, capture_output=True, text=True,
+        timeout=90,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip().splitlines()[-1] == (
+        "200 200 200 404 404 401 404 404")

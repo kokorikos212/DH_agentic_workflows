@@ -7,7 +7,9 @@
 #
 #   ./initiate.bash -run    Stable slot on 0.0.0.0:7860 using the repository
 #                           .env (public mode for the Pangaia deployment).
-#                           Replaces the Talos server already on 7860, if any.
+#                           Builds the production SPA into dist-public/ and
+#                           serves both API and SPA from 7860. Replaces the
+#                           Talos server already on 7860, if any.
 #
 # Ports are process endpoints, not git branches: both slots read this same
 # checkout.  A running Python server keeps the modules it imported at start,
@@ -24,9 +26,12 @@ Usage: ./initiate.bash -test | -run
                   on http://127.0.0.1:7861 (port 7861).  Restarts a previous
                   Talos test instance on 7861 if one is already running.
 
-  -run,  --run    (Re)start the stable server on port 7860 using this
-                  repository's .env.  Stops the current Talos server on 7860
-                  first.  Use this only after approving changes on 7861.
+  -run,  --run    Build the production frontend into dist-public/ and
+                  (re)start the stable server on port 7860 using this
+                  repository's .env.  Serves both API and SPA on 7860 for
+                  the Pangaia reverse proxy.  Stops the current Talos server
+                  on 7860 first.  Use this only after approving changes on
+                  7861.
 
 Environment:
   TALOS_NO_BROWSER=1   Do not open a browser window (both modes).
@@ -145,16 +150,17 @@ clear_pid_file() {
 
 pid_file="$PWD/.talos-${slot}.pid"
 
+if ! command -v npm >/dev/null 2>&1; then
+    echo "initiate.bash: npm not found; install Node.js 22+ and npm." >&2
+    exit 1
+fi
+if [ ! -d frontend/node_modules ]; then
+    echo "Installing frontend dependencies..."
+    (cd frontend && npm ci)
+fi
+
 if [ "$slot" = "test" ]; then
     port=7861
-    if ! command -v npm >/dev/null 2>&1; then
-        echo "initiate.bash: npm not found; install Node.js 22+ and npm." >&2
-        exit 1
-    fi
-    if [ ! -d frontend/node_modules ]; then
-        echo "Installing frontend dependencies..."
-        (cd frontend && npm ci)
-    fi
 
     echo "Building local frontend bundle..."
     if ! (
@@ -201,10 +207,25 @@ if [ "$slot" = "test" ]; then
     fi
 else
     port=7860
+    # Stable slot: build the production bundle for the Pangaia path before
+    # stopping the old process, so a build failure cannot take the site down.
+    echo "Building public frontend bundle..."
+    if ! (
+        cd frontend
+        BASE_PATH=/talos/ \
+        VITE_API_BASE_URL=https://pangaia.ics.forth.gr/talos \
+        VITE_DEMO_MODE=false \
+            npm run build -- --outDir ../dist-public --emptyOutDir >/dev/null
+    ); then
+        echo "initiate.bash: public frontend build failed" >&2
+        exit 1
+    fi
+
     # Stable slot: keep the repository .env authoritative (currently
-    # TALOS_PUBLIC_MODE=true for the Pangaia deployment).  Never inherit a
-    # local SPA override or force local mode here.
-    unset TALOS_SPA_DIST
+    # TALOS_PUBLIC_MODE=true for the Pangaia deployment), and serve the
+    # production SPA from this process so Pangaia only needs to proxy.
+    export TALOS_PUBLIC_SPA=true
+    export TALOS_SPA_DIST="$PWD/dist-public"
     clear_pid_file "$pid_file"
     for existing in $(port_pids "$port"); do
         if [ "$(probe_mode "$port")" = "" ]; then
@@ -261,8 +282,7 @@ else
             open_browser "$url"
         fi
     elif [ "$mode" = "public" ]; then
-        echo "Talos stable API (public mode) listening on $host:$port."
-        echo "The SPA is served by the Pangaia frontend, not by this port."
+        echo "Talos stable server (public mode, API + SPA) listening on $host:$port."
     else
         echo "Talos stable server: $url ($mode mode)"
         if [ "${TALOS_NO_BROWSER:-0}" != "1" ]; then

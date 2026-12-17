@@ -2,6 +2,7 @@ node_modules/
 build/
 dist/
 dist-local/
+dist-public/
 .talos-*.pid
 coverage/
 .DS_Store

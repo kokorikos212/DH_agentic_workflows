@@ -154,7 +154,8 @@ _EXPORTED_ENV_PREFIXES = (
     "TALOS_RAG_", "TALOS_PREWARM_EMBEDDINGS", "TALOS_WHISPER_",
     "TALOS_PROMPT_LANGUAGE", "TALOS_NDJSON_HEARTBEAT_SECONDS",
     "TALOS_PUBLIC_MODE", "TALOS_CORS_ORIGINS", "TALOS_SESSION_SECRET",
-    "TALOS_ALLOW_REGISTRATION", "TALOS_SESSION_TTL_SECONDS")
+    "TALOS_ALLOW_REGISTRATION", "TALOS_SESSION_TTL_SECONDS",
+    "TALOS_PUBLIC_SPA", "TALOS_SPA_DIST")
 
 
 def _export_talos_env(env_file: Path) -> None:
@@ -187,6 +188,7 @@ from talos_src.core.access import (  # noqa: E402
     allow_registration,
     cors_origins,
     is_public_mode,
+    public_spa_enabled,
     validate_public_mode_env,
 )
 
@@ -459,15 +461,17 @@ def api_health():
 
 
 # ── 4. Offline PyVis assets served from this repository's lib/ ───────────────
-# In public mode the SPA and static assets are hosted elsewhere; the backend
-# exposes only the API surface over the tunnel.
+# In public mode the SPA and static assets are hosted elsewhere by default;
+# TALOS_PUBLIC_SPA=true enables serving them from this process when a reverse
+# proxy forwards the whole public path here. API guards stay in force.
 lib_dir = (PROJECT_ROOT / "lib").resolve()
+_serve_spa = (not _PUBLIC_MODE) or public_spa_enabled()
 
-if not _PUBLIC_MODE:
+if _serve_spa:
     @app.get("/lib/{rel_path:path}")
     async def serve_lib(rel_path: str):
         target = (lib_dir / rel_path).resolve()
-        if not str(target).startswith(str(lib_dir)) or not target.is_file():
+        if not target.is_relative_to(lib_dir) or not target.is_file():
             raise HTTPException(status_code=404, detail="asset not found")
         return FileResponse(str(target))
 
@@ -484,7 +488,7 @@ DIST_DIR = (
 if not DIST_DIR.is_absolute():
     DIST_DIR = (PROJECT_ROOT / DIST_DIR).resolve()
 
-if not _PUBLIC_MODE:
+if _serve_spa:
     if DIST_DIR.is_dir():
         # Mounted last, so the /api/* and /lib/* routes above take precedence.
         app.mount("/", StaticFiles(directory=str(DIST_DIR), html=True), name="spa")

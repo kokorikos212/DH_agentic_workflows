@@ -59,6 +59,18 @@ def allow_registration() -> bool:
     return str(raw).strip().lower() in _TRUTHY
 
 
+def public_spa_enabled() -> bool:
+    """Whether public mode should serve the SPA from this backend.
+
+    Default false keeps the original split where a static host serves the
+    frontend. Set ``TALOS_PUBLIC_SPA=true`` when a reverse proxy sends the
+    whole public site path to this process; API authentication and host
+    guards remain in force either way.
+    """
+    raw = os.environ.get("TALOS_PUBLIC_SPA", "")
+    return str(raw).strip().lower() in _TRUTHY
+
+
 def _required_public_secret() -> None:
     secret = os.environ.get("TALOS_SESSION_SECRET", "")
     if len(secret.encode("utf-8")) < 32:
@@ -258,6 +270,13 @@ def sanitize_error(error: Any) -> str:
     return redact_host_paths(str(error))
 
 
+def _public_spa_static_request(scope: Dict[str, Any]) -> bool:
+    """Whether a public-mode non-API request may reach the SPA mount."""
+    if not public_spa_enabled():
+        return False
+    return str(scope.get("method") or "GET").upper() in ("GET", "HEAD")
+
+
 class PublicPathSanitizeMiddleware:
     """ASGI middleware that scrubs host paths from public-mode JSON errors.
 
@@ -274,10 +293,12 @@ class PublicPathSanitizeMiddleware:
             await self.app(scope, receive, send)
             return
 
-        # In public mode only the API surface is reachable; the static SPA,
-        # /lib assets, interactive docs and OpenAPI schema are not served.
+        # In public mode the API is the default surface; with
+        # TALOS_PUBLIC_SPA=true the reverse-proxied SPA and /lib assets may
+        # also pass through. Interactive docs and the OpenAPI schema remain
+        # unregistered in public mode either way.
         path = str(scope.get("path") or "")
-        if not path.startswith("/api/"):
+        if not path.startswith("/api/") and not _public_spa_static_request(scope):
             body = b'{"detail":"Not Found"}'
             await send({
                 "type": "http.response.start",

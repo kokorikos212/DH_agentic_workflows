@@ -481,9 +481,20 @@ def _resolve_user_database_path(
         logger.warning("[user-files] rejected out-of-root path: %r", raw)
         raise ValueError("Path escapes the user database.")
     relative = target.relative_to(root).as_posix()
-    if _contains_private_name(Path(relative).parts):
+    if (not _inside_verse_safe(target, root)
+            and _contains_private_name(Path(relative).parts)):
         raise ValueError("This file is private to the account.")
     return root, target, relative, clean
+
+
+def _inside_verse_safe(resolved: Path, root: Path) -> bool:
+    """True when *resolved* lies inside ``data/users/<user>/<user>_Verse``."""
+    safe_root = root / f"{root.name}_Verse"
+    try:
+        safe_resolved = safe_root.resolve()
+    except OSError:
+        return False
+    return resolved == safe_resolved or safe_resolved in resolved.parents
 
 
 def _user_file_previewable(path: Path) -> bool:
@@ -493,13 +504,14 @@ def _user_file_previewable(path: Path) -> bool:
 def _user_file_entry(entry: Path, root: Path) -> Optional[Dict[str, Any]]:
     """One listing row, or ``None`` for a private/escaping entry."""
     name = entry.name
-    if name.casefold() in _USER_DB_PRIVATE_NAMES:
-        return None
     try:
         resolved = entry.resolve()
         if not resolved.is_relative_to(root):
             return None
-        if _contains_private_name(resolved.relative_to(root).parts):
+        in_safe = _inside_verse_safe(resolved, root)
+        if not in_safe and (
+                name.casefold() in _USER_DB_PRIVATE_NAMES
+                or _contains_private_name(resolved.relative_to(root).parts)):
             return None
         stat = entry.stat()
         is_dir = entry.is_dir()
@@ -526,6 +538,8 @@ def api_user_files(user_id: str = Query(""), rel_path: str = Query(""),
     Credential-bearing files (``.credentials.json``, ``settings.json``) are
     never listed; the same names are refused by read/download below.
     """
+    from ..core.verse_audit import record_verse_action
+
     try:
         root, target, relative, clean = _resolve_user_database_path(
             user_id, rel_path, allow_root=True)
@@ -536,6 +550,8 @@ def api_user_files(user_id: str = Query(""), rel_path: str = Query(""),
             if (row := _user_file_entry(entry, root)) is not None
         ]
     except (OSError, ValueError) as exc:
+        record_verse_action(user_id, "user_files.list", status="error",
+                            paths=[str(rel_path or "")], detail=str(exc))
         return {"ok": False, "error": str(exc)}
     entries.sort(key=lambda row: (
         row["kind"] != "directory", row["name"].casefold()))
@@ -544,6 +560,9 @@ def api_user_files(user_id: str = Query(""), rel_path: str = Query(""),
         parent = str(Path(relative).parent.as_posix())
         if parent == ".":
             parent = ""
+    record_verse_action(user_id, "user_files.list", status="ok",
+                        paths=[relative],
+                        detail=f"{len(entries)} entries")
     return {
         "ok": True,
         "user_id": clean,
@@ -559,6 +578,8 @@ def api_read_user_file(user_id: str = Query(""), rel_path: str = Query(""),
                        session_user: str = Depends(current_user)):
     user_id = session_user
     """Preview a text file inside the user's database folder (read-only)."""
+    from ..core.verse_audit import record_verse_action
+
     try:
         _root, target, relative, _clean = _resolve_user_database_path(
             user_id, rel_path, allow_root=False)
@@ -568,6 +589,9 @@ def api_read_user_file(user_id: str = Query(""), rel_path: str = Query(""),
             raise ValueError(f"No such file in the user database: {rel_path}")
         stat = target.stat()
         if stat.st_size > _USER_FILE_PREVIEW_LIMIT:
+            record_verse_action(user_id, "user_files.read", status="ok",
+                                paths=[relative], bytes=int(stat.st_size),
+                                detail="preview limit")
             return {
                 "ok": False,
                 "rel_path": relative,
@@ -579,6 +603,9 @@ def api_read_user_file(user_id: str = Query(""), rel_path: str = Query(""),
                     "download it to inspect the full content."),
             }
         if not _user_file_previewable(target):
+            record_verse_action(user_id, "user_files.read", status="ok",
+                                paths=[relative], bytes=int(stat.st_size),
+                                detail="binary")
             return {
                 "ok": True,
                 "rel_path": relative,
@@ -591,7 +618,11 @@ def api_read_user_file(user_id: str = Query(""), rel_path: str = Query(""),
             }
         content = target.read_text(encoding="utf-8", errors="replace")
     except (OSError, ValueError) as exc:
+        record_verse_action(user_id, "user_files.read", status="error",
+                            paths=[str(rel_path or "")], detail=str(exc))
         return {"ok": False, "error": str(exc)}
+    record_verse_action(user_id, "user_files.read", status="ok",
+                        paths=[relative], bytes=int(stat.st_size))
     return {
         "ok": True,
         "rel_path": relative,
@@ -613,15 +644,22 @@ def api_download_user_file(user_id: str = Query(""),
     The same containment and private-name guards as the list/preview
     endpoints apply; this only serves regular files.
     """
+    from ..core.verse_audit import record_verse_action
+
     try:
-        _root, target, _relative, _clean = _resolve_user_database_path(
+        _root, target, relative, _clean = _resolve_user_database_path(
             user_id, rel_path, allow_root=False)
         if target.is_dir():
             raise ValueError("rel_path points to a directory, not a file.")
         if not target.is_file():
             raise ValueError(f"No such file in the user database: {rel_path}")
+        size = int(target.stat().st_size)
     except (OSError, ValueError) as exc:
+        record_verse_action(user_id, "user_files.download", status="error",
+                            paths=[str(rel_path or "")], detail=str(exc))
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    record_verse_action(user_id, "user_files.download", status="ok",
+                        paths=[relative], bytes=size)
     return FileResponse(target, filename=target.name)
 
 

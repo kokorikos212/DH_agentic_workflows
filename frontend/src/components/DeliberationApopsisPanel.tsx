@@ -21,6 +21,7 @@ import {
   formatApopsisMean,
   formatApopsisScore,
   meanOf,
+  medianOf,
 } from './apopsisFormat';
 import { APOPSIS_PANEL_CSS } from './apopsisUi';
 
@@ -80,11 +81,13 @@ function Kpi({
   label,
   id,
   number = false,
+  note,
   children,
 }: {
   label: string;
   id: string;
   number?: boolean;
+  note?: string;
   children: ReactNode;
 }) {
   return (
@@ -109,6 +112,14 @@ function Kpi({
       >
         {children}
       </span>
+      {note && (
+        <span
+          className="mt-0.5 block truncate text-[8px] font-mono"
+          style={{ color: 'var(--ap-muted)' }}
+        >
+          {note}
+        </span>
+      )}
     </div>
   );
 }
@@ -251,8 +262,21 @@ export default function DeliberationApopsisPanel({
     (scores?.scores ?? []).map(score => score.acceptance));
   const qualityMean = meanOf(
     (scores?.scores ?? []).map(score => score.quality));
+  const acceptanceMedian = medianOf(
+    (scores?.scores ?? []).map(score => score.acceptance));
+  const qualityMedian = medianOf(
+    (scores?.scores ?? []).map(score => score.quality));
+  const scoredCount = (scores?.scores ?? []).filter(score => (
+    typeof score.acceptance === 'number'
+    || typeof score.quality === 'number')).length;
+  const votedCount = (scores?.scores ?? []).filter(score => (
+    score.status === 'voted'
+    || (typeof score.vote_count === 'number' && score.vote_count > 0)
+    || (score.status == null && score.vote_count == null
+        && (typeof score.acceptance === 'number'
+            || typeof score.quality === 'number')))).length;
   const scoredTurns = scores
-    ? `${scores.scores.length} / ${total}`
+    ? `${scoredCount} / ${total}`
     : `— / ${total}`;
   const unmatched = scores ? String(scores.unmatched.length) : '—';
 
@@ -397,13 +421,28 @@ export default function DeliberationApopsisPanel({
             <Kpi label="Transport" id="apopsis-transport">
               {receipt?.transport || '—'}
             </Kpi>
-            <Kpi label="Scored turns" id="apopsis-scored-turns" number>
+            <Kpi
+              label="Scored turns"
+              id="apopsis-scored-turns"
+              number
+              note={`${votedCount} voted of ${total}`}
+            >
               {scoredTurns}
             </Kpi>
-            <Kpi label="Acceptance" id="apopsis-acceptance-mean" number>
+            <Kpi
+              label="Acceptance"
+              id="apopsis-acceptance-mean"
+              number
+              note={`median ${formatApopsisMean(acceptanceMedian)}`}
+            >
               {formatApopsisMean(acceptanceMean)}
             </Kpi>
-            <Kpi label="Quality" id="apopsis-quality-mean" number>
+            <Kpi
+              label="Quality"
+              id="apopsis-quality-mean"
+              number
+              note={`median ${formatApopsisMean(qualityMedian)}`}
+            >
               {formatApopsisMean(qualityMean)}
             </Kpi>
             <Kpi label="Unmatched" id="apopsis-unmatched" number>

@@ -865,6 +865,11 @@ export default function WorkflowStudio({
     if (!experimentId) return;
     const coverage = summary?.final_coverage;
     const apopsis = final.apopsis;
+    const apopsisCoverage = apopsis
+      && typeof apopsis.voted_turns === 'number'
+      && typeof apopsis.total_turns === 'number'
+      ? ` (${apopsis.voted_turns}/${apopsis.total_turns} voted)`
+      : '';
     const apopsisText = apopsis
       ? ` · Apopsis ACC ${
           apopsis.acceptance_mean == null
@@ -872,7 +877,7 @@ export default function WorkflowStudio({
         } / QUA ${
           apopsis.quality_mean == null
             ? '—' : apopsis.quality_mean.toFixed(2)
-        }`
+        }${apopsisCoverage}`
       : ' · Apopsis scored';
     void loadNetworkExperiments();
     // Selecting the run clears the banner, so the completion notice is set

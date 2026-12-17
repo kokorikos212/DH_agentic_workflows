@@ -27,3 +27,18 @@ export function meanOf(
   if (present.length === 0) return null;
   return present.reduce((sum, value) => sum + value, 0) / present.length;
 }
+
+/** Median over the numeric values only; unvoted turns are excluded. */
+export function medianOf(
+  values: Array<number | null | undefined>
+): number | null {
+  const present = values
+    .filter((value): value is number => (
+      typeof value === 'number' && Number.isFinite(value)))
+    .sort((left, right) => left - right);
+  if (present.length === 0) return null;
+  const middle = Math.floor(present.length / 2);
+  return present.length % 2 === 1
+    ? present[middle]
+    : (present[middle - 1] + present[middle]) / 2;
+}

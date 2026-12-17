@@ -631,12 +631,19 @@ export default function DeliberationMonitor({
 
   const liveScoresByTurn = useMemo(() => {
     const map = new Map<
-      number, { acceptance?: number; quality?: number }
+      number, {
+        acceptance?: number | null;
+        quality?: number | null;
+        vote_count?: number;
+        status?: 'voted' | 'unvoted';
+      }
     >();
     for (const position of apopsisLive?.snapshot.positions ?? []) {
       map.set(position.turn_index, {
         acceptance: position.acceptance,
         quality: position.quality,
+        vote_count: position.vote_count,
+        status: position.status,
       });
     }
     return map;

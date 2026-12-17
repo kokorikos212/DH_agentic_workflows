@@ -1132,6 +1132,8 @@ def _apopsis_event(
             "positions": [], "arguments": [], "votes": [], "metrics": {},
             "aspect_breakdown": {}, "stance_clusters": {},
             "acceptance_mean": None, "quality_mean": None,
+            "acceptance_median": None, "quality_median": None,
+            "voted_turns": 0, "total_turns": 0,
             "scored_positions": 0, "unmatched": [],
             "warnings": [f"Apopsis live view failed: {exc}"],
             "artifacts": {},

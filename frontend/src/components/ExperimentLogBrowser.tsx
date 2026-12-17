@@ -169,6 +169,10 @@ export default function ExperimentLogBrowser({
                 has_snapshot: true,
                 acceptance_mean: snapshot.acceptance_mean,
                 quality_mean: snapshot.quality_mean,
+                acceptance_median: snapshot.acceptance_median,
+                quality_median: snapshot.quality_median,
+                voted_turns: snapshot.voted_turns,
+                total_turns: snapshot.total_turns,
                 scored_positions: snapshot.scored_positions,
               }
             : row
@@ -327,7 +331,11 @@ export default function ExperimentLogBrowser({
                       >
                         ·{' '}
                         {run.has_snapshot
-                          ? `ACC ${formatApopsisMean(run.acceptance_mean)}`
+                          ? `ACC ${formatApopsisMean(run.acceptance_mean)}${
+                            typeof run.voted_turns === 'number'
+                            && typeof run.total_turns === 'number'
+                              ? ` (${run.voted_turns}/${run.total_turns} voted)`
+                              : ''}`
                           : 'no snapshot'}
                       </span>
                       <span>· {run.started_at}</span>

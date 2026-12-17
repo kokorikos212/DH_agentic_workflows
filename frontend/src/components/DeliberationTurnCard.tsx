@@ -13,7 +13,10 @@ export interface DeliberationTurnCardProps {
   /** The observers' frozen retrieval traces for this turn; collapsed. */
   observerRetrievals?: DeliberationMemoryRetrieval[];
   /** Apopsis acceptance/quality for this turn, joined by `turn_index`. */
-  apopsisScore?: Pick<DeliberationApopsisScore, 'acceptance' | 'quality'>;
+  apopsisScore?: Pick<
+    DeliberationApopsisScore,
+    'acceptance' | 'quality' | 'vote_count' | 'status'
+  >;
 }
 
 const CHIP =
@@ -280,6 +283,15 @@ export default function DeliberationTurnCard({
           >
             Q {formatApopsisScore(apopsisScore.quality)}
           </span>
+          {(apopsisScore.status === 'unvoted'
+            || apopsisScore.vote_count === 0) && (
+            <span
+              data-apopsis-vote-status="unvoted"
+              className={`${CHIP} border-slate-700 bg-slate-950 text-slate-500`}
+            >
+              no votes
+            </span>
+          )}
         </div>
       )}
 

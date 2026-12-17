@@ -29,7 +29,12 @@ from .client import (
     submit_run,
 )
 from .compiler import APOPSIS_PAYLOAD_NAME, compile_apopsis_bundle
-from .local import ASPECTS, LocalApopsisEngine, LocalApopsisServer
+from .local import (
+    ASPECTS,
+    LocalApopsisEngine,
+    LocalApopsisServer,
+    summarize_positions,
+)
 
 METRICS_NAME = "conversation_metrics.ttl"
 SNAPSHOT_NAME = "apopsis_snapshot.json"
@@ -82,14 +87,14 @@ def _empty_snapshot(error: str = "") -> Dict[str, Any]:
         "stance_clusters": {},
         "acceptance_mean": None,
         "quality_mean": None,
+        "acceptance_median": None,
+        "quality_median": None,
+        "voted_turns": 0,
+        "total_turns": 0,
         "scored_positions": 0,
         "unmatched": [],
         "artifacts": {},
     }
-
-
-def _mean(values: List[float]) -> Optional[float]:
-    return sum(values) / len(values) if values else None
 
 
 def _number(value: Any) -> Optional[float]:
@@ -518,7 +523,13 @@ class LiveApopsisSession:
             position = dict(item)
             turn = int(position["turn_index"])
             score = service_scores.get(turn)
-            if score is not None:
+            if position.get("status") == "unvoted":
+                # Zero observer votes means no observer-derived score: never
+                # let the 0.50 prior or a stale service row fill it in.
+                position["acceptance"] = None
+                position["quality"] = None
+                position["aspects"] = None
+            elif score is not None:
                 for key in ("acceptance", "quality"):
                     value = _number(score.get(key))
                     if value is not None:
@@ -532,6 +543,8 @@ class LiveApopsisSession:
                 position["score_source"] = None
             else:
                 position["score_source"] = "local"
+            if position.get("status") == "unvoted":
+                position.setdefault("score_source", self.source)
             positions.append(position)
 
         arguments: List[Dict[str, Any]] = []
@@ -547,12 +560,7 @@ class LiveApopsisSession:
             str(item.get("to") or "").startswith("position:")
             for item in payload.get("arguments") or ()
             if isinstance(item, Mapping))
-        acceptance_values = [
-            position["acceptance"] for position in positions
-            if _number(position.get("acceptance")) is not None]
-        quality_values = [
-            position["quality"] for position in positions
-            if _number(position.get("quality")) is not None]
+        summary = summarize_positions(positions)
         artifacts = {
             "payload": APOPSIS_PAYLOAD_NAME,
         }
@@ -591,10 +599,13 @@ class LiveApopsisSession:
             "metrics": metrics,
             "aspect_breakdown": analysis.get("aspect_breakdown") or {},
             "stance_clusters": analysis.get("stance_clusters") or {},
-            "acceptance_mean": _mean(
-                [float(value) for value in acceptance_values]),
-            "quality_mean": _mean([float(value) for value in quality_values]),
-            "scored_positions": len(acceptance_values),
+            "acceptance_mean": summary["acceptance_mean"],
+            "quality_mean": summary["quality_mean"],
+            "acceptance_median": summary["acceptance_median"],
+            "quality_median": summary["quality_median"],
+            "voted_turns": summary["voted_turns"],
+            "total_turns": summary["total_turns"],
+            "scored_positions": summary["scored_positions"],
             "unmatched": list(scores_data.get("unmatched") or ()),
             "artifacts": artifacts,
             "warnings": sorted(set(warnings)),

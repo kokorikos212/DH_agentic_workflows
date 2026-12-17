@@ -1435,9 +1435,12 @@ export interface ApopsisLivePosition {
   target_concept?: string;
   ontology_hint?: string;
   evidence_ids?: string[];
-  acceptance?: number;
-  quality?: number;
-  aspects?: Record<string, ApopsisLiveAspectScore>;
+  /** `null` when the turn is unvoted: no observer-derived score exists. */
+  acceptance?: number | null;
+  quality?: number | null;
+  aspects?: Record<string, ApopsisLiveAspectScore> | null;
+  vote_count?: number;
+  status?: 'voted' | 'unvoted';
   aspect_votes?: Record<string, { accept: number; reject: number }>;
   votes?: ApopsisLiveVoteCounts;
   stance_clusters?: Record<string, string[]>;
@@ -1457,9 +1460,11 @@ export interface ApopsisLiveArgument {
   annotation?: string | null;
   aspect?: string | null;
   evidence_ids?: string[];
-  acceptance?: number;
-  quality?: number;
-  aspects?: Record<string, ApopsisLiveAspectScore>;
+  acceptance?: number | null;
+  quality?: number | null;
+  aspects?: Record<string, ApopsisLiveAspectScore> | null;
+  vote_count?: number;
+  status?: 'voted' | 'unvoted';
   votes?: ApopsisLiveVoteCounts;
   score_source?: string;
   [key: string]: unknown;
@@ -1517,6 +1522,10 @@ export interface ApopsisLiveSnapshot {
   stance_clusters: Record<string, Record<string, string[]>>;
   acceptance_mean: number | null;
   quality_mean: number | null;
+  acceptance_median?: number | null;
+  quality_median?: number | null;
+  voted_turns?: number;
+  total_turns?: number;
   scored_positions: number;
   unmatched: unknown[];
   warnings?: string[];
@@ -1655,6 +1664,10 @@ export interface NetworkDiffusionFinal extends DeliberationFinal {
   apopsis?: {
     acceptance_mean: number | null;
     quality_mean: number | null;
+    acceptance_median?: number | null;
+    quality_median?: number | null;
+    voted_turns?: number;
+    total_turns?: number;
     scored_positions: number;
     snapshot_path: string;
   } | null;
@@ -1858,8 +1871,10 @@ export interface DeliberationApopsisReceipt {
 /** One turn's acceptance/quality pair. A missing value is absent, never 0. */
 export interface DeliberationApopsisScore {
   turn_index: number;
-  acceptance?: number;
-  quality?: number;
+  acceptance?: number | null;
+  quality?: number | null;
+  vote_count?: number;
+  status?: 'voted' | 'unvoted';
 }
 
 /** The joined scores file, including turns the service could not match. */
@@ -1924,6 +1939,11 @@ function parseApopsisScores(
       turn_index: item.turn_index,
       acceptance: apopsisNumber(item.acceptance),
       quality: apopsisNumber(item.quality),
+      vote_count: typeof item.vote_count === 'number'
+        && Number.isInteger(item.vote_count)
+        ? item.vote_count : undefined,
+      status: item.status === 'voted' || item.status === 'unvoted'
+        ? item.status : undefined,
     });
   }
   const unmatchedRaw = parsed.unmatched;
@@ -2146,6 +2166,10 @@ export interface DebateRunSummary {
   has_snapshot: boolean;
   acceptance_mean: number | null;
   quality_mean: number | null;
+  acceptance_median?: number | null;
+  quality_median?: number | null;
+  voted_turns?: number | null;
+  total_turns?: number | null;
   scored_positions: number | null;
   scheme: string;
   warnings: number;
@@ -2561,6 +2585,10 @@ export interface CreateNetworkExperimentResponse {
   apopsis?: {
     acceptance_mean: number | null;
     quality_mean: number | null;
+    acceptance_median?: number | null;
+    quality_median?: number | null;
+    voted_turns?: number;
+    total_turns?: number;
     scored_positions: number;
     snapshot_path: string;
   } | null;

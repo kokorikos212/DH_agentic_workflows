@@ -3,8 +3,8 @@ import { formatApopsisScore } from './apopsisFormat';
 export interface ApopsisChartRow {
   index: number;
   label: string;
-  acceptance?: number;
-  quality?: number;
+  acceptance?: number | null;
+  quality?: number | null;
 }
 
 const WIDTH = 720;

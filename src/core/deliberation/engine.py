@@ -589,7 +589,9 @@ def run_deliberation(
                     "positions": [], "arguments": [], "votes": [],
                     "metrics": {}, "aspect_breakdown": {},
                     "stance_clusters": {}, "acceptance_mean": None,
-                    "quality_mean": None, "scored_positions": 0,
+                    "quality_mean": None, "acceptance_median": None,
+                    "quality_median": None, "voted_turns": 0,
+                    "total_turns": 0, "scored_positions": 0,
                     "unmatched": [], "artifacts": {},
                 }
             return {

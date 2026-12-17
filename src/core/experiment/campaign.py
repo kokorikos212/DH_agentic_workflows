@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import logging
 import shutil
+import statistics
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -73,7 +74,9 @@ SUMMARY_COLUMNS = (
     "observer_reframe", "observer_fallback",
     "apopsis_payload_path", "conversation_metrics_path",
     "apopsis_status", "apopsis_import_id",
-    "apopsis_acceptance_mean", "apopsis_quality_mean",
+    "apopsis_acceptance_mean", "apopsis_acceptance_median",
+    "apopsis_quality_mean", "apopsis_quality_median",
+    "apopsis_voted_turns", "apopsis_total_turns",
     "apopsis_scored_turns", "apopsis_unmatched",
     "apopsis_scores_path", "apopsis_error",
 )
@@ -451,7 +454,11 @@ def _row_for(factors: Mapping[str, Any], roster: Sequence[str],
         "apopsis_status": "",
         "apopsis_import_id": "",
         "apopsis_acceptance_mean": None,
+        "apopsis_acceptance_median": None,
         "apopsis_quality_mean": None,
+        "apopsis_quality_median": None,
+        "apopsis_voted_turns": 0,
+        "apopsis_total_turns": 0,
         "apopsis_scored_turns": 0,
         "apopsis_unmatched": 0,
         "apopsis_scores_path": "",
@@ -774,7 +781,11 @@ def _stance_counts(
 def _score_values(scores_path: Optional[Path]) -> Dict[str, Any]:
     values: Dict[str, Any] = {
         "apopsis_acceptance_mean": None,
+        "apopsis_acceptance_median": None,
         "apopsis_quality_mean": None,
+        "apopsis_quality_median": None,
+        "apopsis_voted_turns": 0,
+        "apopsis_total_turns": 0,
         "apopsis_scored_turns": 0,
         "apopsis_unmatched": 0,
         "apopsis_scores_path": "",
@@ -799,11 +810,31 @@ def _score_values(scores_path: Optional[Path]) -> Dict[str, Any]:
                             for item in scores)
         if value is not None
     ]
+    voted_turns = 0
+    for item in scores:
+        vote_count = _number(item.get("vote_count"))
+        if item.get("status") == "unvoted":
+            continue
+        if item.get("status") == "voted" or (
+                vote_count is not None and vote_count > 0) or (
+                vote_count is None and (
+                    _number(item.get("acceptance")) is not None
+                    or _number(item.get("quality")) is not None)):
+            voted_turns += 1
     values["apopsis_acceptance_mean"] = (
         sum(acceptance) / len(acceptance) if acceptance else None)
+    values["apopsis_acceptance_median"] = (
+        float(statistics.median(acceptance)) if acceptance else None)
     values["apopsis_quality_mean"] = (
         sum(quality) / len(quality) if quality else None)
-    values["apopsis_scored_turns"] = len(scores)
+    values["apopsis_quality_median"] = (
+        float(statistics.median(quality)) if quality else None)
+    values["apopsis_voted_turns"] = voted_turns
+    values["apopsis_total_turns"] = len(scores)
+    values["apopsis_scored_turns"] = sum(
+        1 for item in scores
+        if _number(item.get("acceptance")) is not None
+        or _number(item.get("quality")) is not None)
     values["apopsis_unmatched"] = len(unmatched)
     values["apopsis_scores_path"] = str(path)
     return values

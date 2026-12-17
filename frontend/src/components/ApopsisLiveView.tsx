@@ -94,6 +94,14 @@ function ArgumentCard({
           >
             QUA {formatApopsisScore(argument.quality)}
           </span>
+          {(argument.status === 'unvoted' || argument.vote_count === 0) && (
+            <span
+              data-apopsis-vote-status="unvoted"
+              className="rounded-full border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[8px] font-mono text-slate-500"
+            >
+              no votes
+            </span>
+          )}
           {argument.score_source === 'analysis' && (
             <span className="rounded border border-slate-700 px-1 text-[8px] text-slate-500">
               local analysis
@@ -131,6 +139,10 @@ function PositionCard({
 }) {
   const pro = outgoing.filter(item => item.mapping === 'supports');
   const con = outgoing.filter(item => item.mapping !== 'supports');
+  const unvoted = position.status === 'unvoted'
+    || position.vote_count === 0
+    || (position.status == null && position.vote_count == null
+        && votes.length === 0);
   return (
     <article
       id={`apopsis-position-${position.turn_index}`}
@@ -164,6 +176,14 @@ function PositionCard({
           >
             QUA {formatApopsisScore(position.quality)}
           </span>
+          {unvoted && (
+            <span
+              data-apopsis-vote-status="unvoted"
+              className="rounded-full border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[8px] font-mono text-slate-500"
+            >
+              no votes
+            </span>
+          )}
         </span>
       </header>
 
@@ -338,6 +358,12 @@ export default function ApopsisLiveView({
     acceptance: position.acceptance,
     quality: position.quality,
   }));
+  const votedTurns = snapshot?.voted_turns
+    ?? snapshot?.positions.filter(position => (
+      position.status === 'voted'
+      || (position.vote_count ?? 0) > 0)).length
+    ?? 0;
+  const totalTurns = snapshot?.total_turns ?? snapshot?.positions.length ?? 0;
 
   return (
     <section
@@ -425,6 +451,9 @@ export default function ApopsisLiveView({
               <p className="text-sm font-semibold text-cyan-200">
                 {formatApopsisMean(snapshot.acceptance_mean)}
               </p>
+              <p className="text-[8px] font-mono text-slate-500">
+                median {formatApopsisMean(snapshot.acceptance_median)}
+              </p>
             </div>
             <div className={CARD}>
               <p className="text-[9px] font-mono uppercase text-slate-500">
@@ -433,13 +462,22 @@ export default function ApopsisLiveView({
               <p className="text-sm font-semibold text-violet-200">
                 {formatApopsisMean(snapshot.quality_mean)}
               </p>
+              <p className="text-[8px] font-mono text-slate-500">
+                median {formatApopsisMean(snapshot.quality_median)}
+              </p>
             </div>
             <div className={CARD}>
               <p className="text-[9px] font-mono uppercase text-slate-500">
-                scored positions
+                voted turns
               </p>
-              <p className="text-sm font-semibold text-slate-200">
-                {snapshot.scored_positions} / {snapshot.positions.length}
+              <p
+                id="apopsis-voted-turns"
+                className="text-sm font-semibold text-slate-200"
+              >
+                {votedTurns} / {totalTurns}
+              </p>
+              <p className="text-[8px] font-mono text-slate-500">
+                unvoted turns show — / no votes
               </p>
             </div>
             <div className={CARD}>

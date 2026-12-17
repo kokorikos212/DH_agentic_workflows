@@ -358,16 +358,20 @@ export const SNAPSHOT: ApopsisLiveSnapshot = {
   metrics: {},
   aspect_breakdown: {
     incorrect: {
-      accept: 5, reject: 1, supports: 6, attacks: 1,
+      accept: 0, reject: 0, supports: 0, attacks: 0,
       weight_acc: 0.4, weight_qua: 0.2,
     },
     irrelevant: {
-      accept: 5, reject: 0, supports: 6, attacks: 0,
+      accept: 0, reject: 0, supports: 0, attacks: 0,
       weight_acc: 0.4, weight_qua: 0.4,
     },
     insufficient: {
-      accept: 5, reject: 2, supports: 6, attacks: 2,
+      accept: 0, reject: 2, supports: 0, attacks: 1,
       weight_acc: 0.2, weight_qua: 0.4,
+    },
+    unscoped: {
+      accept: 3, reject: 0, supports: 6, attacks: 0,
+      weight_acc: 0.0, weight_qua: 0.0,
     },
   },
   stance_clusters: {
@@ -380,6 +384,10 @@ export const SNAPSHOT: ApopsisLiveSnapshot = {
   },
   acceptance_mean: 0.618,
   quality_mean: 0.435,
+  acceptance_median: 0.63,
+  quality_median: 0.45,
+  voted_turns: 6,
+  total_turns: 6,
   scored_positions: 6,
   unmatched: [],
   warnings: [

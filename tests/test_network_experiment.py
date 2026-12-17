@@ -808,9 +808,19 @@ def test_live_diffusion_uses_provider_calls_and_streams_live_apopsis(
     apopsis_events = [
         event for event in events if event["type"] == "apopsis"]
     assert apopsis_events
-    assert apopsis_events[-1]["snapshot"]["scored_positions"] == len(turns)
-    assert apopsis_events[-1]["snapshot"]["positions"]
-    assert apopsis_events[-1]["snapshot"]["acceptance_mean"] is not None
+    snapshot = apopsis_events[-1]["snapshot"]
+    assert snapshot["total_turns"] == len(turns)
+    assert snapshot["voted_turns"] == snapshot["scored_positions"]
+    assert 0 < snapshot["voted_turns"] <= len(turns)
+    assert snapshot["positions"]
+    assert snapshot["acceptance_mean"] is not None
+    unvoted = [
+        position for position in snapshot["positions"]
+        if position["status"] == "unvoted"]
+    assert unvoted
+    assert all(
+        position["acceptance"] is None and position["quality"] is None
+        for position in unvoted)
 
     output = vault / "EXPERIMENTS" / "Networks" / "live-test"
     assert (output / "apopsis_snapshot.json").is_file()
@@ -908,7 +918,9 @@ def test_live_assertions_drive_semantic_apopsis_scores(
 
     snapshot = [event for event in events if event["type"] == "apopsis"][-1][
         "snapshot"]
-    assert snapshot["scored_positions"] == len(turns)
+    assert snapshot["total_turns"] == len(turns)
+    assert snapshot["voted_turns"] == snapshot["scored_positions"]
+    assert 0 < snapshot["voted_turns"] <= len(turns)
     mappings = {argument["mapping"] for argument in snapshot["arguments"]}
     assert {"supports", "objectsTo"} <= mappings
     assert any(
@@ -923,7 +935,8 @@ def test_live_assertions_drive_semantic_apopsis_scores(
     assert snapshot["aspect_breakdown"]["insufficient"]["reject"] >= 1
     attacked = [
         position for position in snapshot["positions"]
-        if position["aspects"]["insufficient"]["dlg"] < 0.5
+        if position.get("aspects")
+        and position["aspects"]["insufficient"]["dlg"] < 0.5
     ]
     assert attacked
 
@@ -1033,11 +1046,16 @@ def test_network_payload_compiles_assertions_into_arguments_and_votes():
     analysis = LocalApopsisEngine().score(payload)
     scored = {row["turn_index"]: row for row in analysis["positions"]}
     assert scored[1]["aspects"]["insufficient"]["dlg"] < 0.5
-    assert scored[2]["aspects"]["insufficient"]["dlg"] == 0.5
+    assert scored[2]["status"] == "unvoted"
+    assert scored[2]["vote_count"] == 0
+    assert scored[2]["acceptance"] is None
+    assert scored[2]["quality"] is None
+    assert scored[2]["aspects"] is None
     assert analysis["aspect_breakdown"]["insufficient"]["attacks"] == 1
-    # A vote contributes to its position and to the position's outgoing
-    # argument, so the summed reject count is twice the one observer vote.
-    assert analysis["aspect_breakdown"]["insufficient"]["reject"] >= 1
+    # The canonical vote names its position and that position's outgoing
+    # argument, but the breakdown counts it once -- not twice.
+    assert analysis["aspect_breakdown"]["insufficient"]["reject"] == 1
+    assert analysis["aspect_breakdown"]["unscoped"]["supports"] == 1
 
 
 def test_network_payload_marks_a_prose_reaction_as_a_neutral_fallback():

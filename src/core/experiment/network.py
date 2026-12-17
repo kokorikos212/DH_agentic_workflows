@@ -3802,7 +3802,7 @@ def network_apopsis_snapshot(
     and the live stream (after every committed passage event), which keeps
     the live view and the log's aspect table identical.
     """
-    from ..apopsis_bridge.local import LocalApopsisEngine
+    from ..apopsis_bridge.local import LocalApopsisEngine, summarize_positions
 
     payload = network_apopsis_payload(
         run_id=run_id,
@@ -3818,8 +3818,10 @@ def network_apopsis_snapshot(
         {
             "run_id": run_id,
             "turn_index": int(row["turn_index"]),
-            "acceptance": float(row["acceptance"]),
-            "quality": float(row["quality"]),
+            "acceptance": row.get("acceptance"),
+            "quality": row.get("quality"),
+            "vote_count": row.get("vote_count"),
+            "status": row.get("status"),
         }
         for row in analysis.get("scores") or ()
     ]
@@ -3834,8 +3836,7 @@ def network_apopsis_snapshot(
         "label": spy.label,
         "role": "control",
     })
-    acceptance = [row["acceptance"] for row in scores]
-    quality = [row["quality"] for row in scores]
+    summary = summarize_positions(analysis.get("positions") or ())
     warnings = sorted(set(
         list(payload.get("warnings") or [])
         + list(analysis.get("warnings") or [])))
@@ -3862,11 +3863,13 @@ def network_apopsis_snapshot(
         "metrics": {},
         "aspect_breakdown": analysis.get("aspect_breakdown") or {},
         "stance_clusters": analysis.get("stance_clusters") or {},
-        "acceptance_mean": (
-            sum(acceptance) / len(acceptance) if acceptance else None),
-        "quality_mean": (
-            sum(quality) / len(quality) if quality else None),
-        "scored_positions": len(scores),
+        "acceptance_mean": summary["acceptance_mean"],
+        "quality_mean": summary["quality_mean"],
+        "acceptance_median": summary["acceptance_median"],
+        "quality_median": summary["quality_median"],
+        "voted_turns": summary["voted_turns"],
+        "total_turns": summary["total_turns"],
+        "scored_positions": summary["scored_positions"],
         "unmatched": [],
         "warnings": warnings,
         "artifacts": {
@@ -3940,6 +3943,8 @@ def _write_preview_apopsis(experiment: NetworkExperiment,
         "positions": [], "arguments": [], "votes": [], "metrics": {},
         "aspect_breakdown": {}, "stance_clusters": {},
         "acceptance_mean": None, "quality_mean": None,
+        "acceptance_median": None, "quality_median": None,
+        "voted_turns": 0, "total_turns": 0,
         "scored_positions": 0, "unmatched": [],
         "warnings": [warning],
         "artifacts": {
@@ -4054,6 +4059,10 @@ def score_network_apopsis(experiment: NetworkExperiment) -> Dict[str, Any]:
     result = {
         "acceptance_mean": snapshot["acceptance_mean"],
         "quality_mean": snapshot["quality_mean"],
+        "acceptance_median": snapshot.get("acceptance_median"),
+        "quality_median": snapshot.get("quality_median"),
+        "voted_turns": snapshot.get("voted_turns"),
+        "total_turns": snapshot.get("total_turns"),
         "scored_positions": snapshot["scored_positions"],
         "snapshot_path": (
             f"{NETWORKS_DIR}/{experiment.experiment_id}"
@@ -4087,6 +4096,10 @@ def network_apopsis_summary(experiment: NetworkExperiment) -> Optional[Dict[str,
     return {
         "acceptance_mean": data.get("acceptance_mean"),
         "quality_mean": data.get("quality_mean"),
+        "acceptance_median": data.get("acceptance_median"),
+        "quality_median": data.get("quality_median"),
+        "voted_turns": data.get("voted_turns"),
+        "total_turns": data.get("total_turns"),
         "scored_positions": data.get("scored_positions"),
         "snapshot_path": (
             f"{NETWORKS_DIR}/{experiment.experiment_id}"

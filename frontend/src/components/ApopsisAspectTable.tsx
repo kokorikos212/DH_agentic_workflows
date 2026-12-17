@@ -8,7 +8,7 @@ const ASPECT_ORDER = ['incorrect', 'irrelevant', 'insufficient'] as const;
 const EM_DASH = '—';
 
 export interface ApopsisAspectNode {
-  aspects?: Record<string, ApopsisLiveAspectScore>;
+  aspects?: Record<string, ApopsisLiveAspectScore> | null;
 }
 
 function mean(values: number[]): number | null {
@@ -94,6 +94,10 @@ export default function ApopsisAspectTable({
           </tbody>
         </table>
       </div>
+      <p className="mt-1 text-[8px] font-mono text-slate-600">
+        unscoped = votes/edges without an aspect tag (counted once, not
+        duplicated across aspects)
+      </p>
     </div>
   );
 }

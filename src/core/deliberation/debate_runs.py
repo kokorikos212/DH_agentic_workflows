@@ -301,6 +301,18 @@ def _summary_row(
         "quality_mean": (
             _number(snapshot.get("quality_mean"))
             if snapshot is not None else None),
+        "acceptance_median": (
+            _number(snapshot.get("acceptance_median"))
+            if snapshot is not None else None),
+        "quality_median": (
+            _number(snapshot.get("quality_median"))
+            if snapshot is not None else None),
+        "voted_turns": (
+            _integer(snapshot.get("voted_turns"))
+            if snapshot is not None else None),
+        "total_turns": (
+            _integer(snapshot.get("total_turns"))
+            if snapshot is not None else None),
         "scored_positions": (
             _integer(snapshot.get("scored_positions"))
             if snapshot is not None else None),

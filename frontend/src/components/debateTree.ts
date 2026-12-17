@@ -34,8 +34,8 @@ export interface DebateEdge {
   annotation: string | null;
   aspect: string | null;
   evidenceIds: string[];
-  acceptance?: number;
-  quality?: number;
+  acceptance?: number | null;
+  quality?: number | null;
   argument: ApopsisLiveArgument | null;
   /** The target position key, or `null` when this edge points at the Issue. */
   targetKey: string | null;
@@ -388,6 +388,12 @@ export function buildDebateTree(snapshot: ApopsisLiveSnapshot): DebateTree {
       unresolved: [...unresolved].sort(),
     },
   };
+}
+
+/** True when the position received no observer votes and has no score. */
+export function isUnvotedPosition(position: ApopsisLivePosition): boolean {
+  return position.status === 'unvoted'
+    || (typeof position.vote_count === 'number' && position.vote_count === 0);
 }
 
 /** Vote counts for one position, falling back to the raw vote list when the

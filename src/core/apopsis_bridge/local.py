@@ -15,12 +15,29 @@ submission with the engine. The live deliberation hook starts it in-process
 when no remote ``APOPSIS_BASE_URL`` is configured, so the local fallback uses
 the exact same client/transport path as a remote host.
 
-Mapping from the studio payload: an observer ``accept`` vote and a
-``supports`` argument count in every aspect; a ``reject`` vote and an
+Mapping from the studio payload: for *scoring*, an observer ``accept`` vote
+and a ``supports`` argument count in every aspect; a ``reject`` vote and an
 ``objectsTo``/``respondsTo`` argument count only in their tagged aspect
-(``insufficient`` when untagged). A contentful node with no reactions keeps
-the modelled base score; blank vote arguments are included only when the
-aspect actually has votes.
+(``insufficient`` when untagged). Blank vote arguments are included only when
+the aspect actually has votes.
+
+Prior anchoring (voted nodes only): the observer vote blend is documented by
+constants rather than a hidden default. With ``BASE_SCORE = 0.50``,
+``VOTE_ACCEPTANCE = 0.35`` and ``WILSON_BOUND = 1.96``, every vote strength
+is ``0.65 * 0.50 + 0.35 * wilson_lower(accept, reject)`` (``g_vot``) and
+every contentful node blend is ``0.65 * base + 0.35 * votes`` (``g_2``).
+A node with **zero observer votes** is ``status="unvoted"`` with
+``vote_count=0`` and ``acceptance``, ``quality`` and ``aspects`` all
+``None``: the 0.50 prior is only applied to nodes that actually received a
+vote, so "not evaluated" is never reported as a neutral score.
+
+``aspect_breakdown`` is a reporting ledger, not the scoring loop: each
+canonical observer vote is counted exactly once (deduplicated by
+``(turn_index, agent_id)``, falling back to the vote key), and every vote or
+edge is attributed only to its tagged aspect. Untagged items are reported
+under the explicit ``unscoped`` bucket instead of being broadcast into all
+three aspect rows. Weights remain the configured ``ACC_WEIGHTS`` /
+``QUA_WEIGHTS``.
 """
 
 from __future__ import annotations
@@ -28,6 +45,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import statistics
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
@@ -36,6 +54,7 @@ from urllib.parse import quote, urlsplit
 from .client import APOPSIS_CONTRACT, ApopsisSubmission
 
 ASPECTS: Tuple[str, str, str] = ("incorrect", "irrelevant", "insufficient")
+UNSCOPED = "unscoped"
 BASE_SCORE = 0.5
 VOTE_ACCEPTANCE = 0.35
 WILSON_BOUND = 1.96
@@ -51,6 +70,109 @@ def _clamp01(value: float) -> float:
 
 def _aspect(value: Any) -> Optional[str]:
     return value if value in ASPECTS else None
+
+
+def _number(value: Any) -> Optional[float]:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    return None
+
+
+def _vote_identity(vote: Mapping[str, Any], index: int = 0) -> Any:
+    """Canonical dedupe key for one observer vote.
+
+    A vote is identified by ``(turn_index, agent_id)``; if either is missing
+    the explicit vote ``key`` is used, and only then its position in the
+    payload. This collapses both duplicated vote records and the mirrored
+    per-target copies a payload may carry.
+    """
+    turn = vote.get("turn_index")
+    agent = str(vote.get("agent_id") or "").strip()
+    if (isinstance(turn, int) and not isinstance(turn, bool) and agent):
+        return (turn, agent)
+    key = str(vote.get("key") or "").strip()
+    if key:
+        return key
+    return ("index", index)
+
+
+def _unique_votes(
+    votes: Iterable[Mapping[str, Any]],
+) -> List[Mapping[str, Any]]:
+    unique: List[Mapping[str, Any]] = []
+    seen: set[Any] = set()
+    for index, item in enumerate(votes):
+        identity = _vote_identity(item, index)
+        if identity in seen:
+            continue
+        seen.add(identity)
+        unique.append(item)
+    return unique
+
+
+def _node_vote_count(counts: "_VoteCounts") -> int:
+    return (len(counts.agents["accept"]) + len(counts.agents["reject"])
+            + len(counts.agents["abstain"]))
+
+
+def summarize_positions(
+    positions: Iterable[Mapping[str, Any]],
+) -> Dict[str, Any]:
+    """Mean/median ACC/QUA over voted turns plus the coverage counts.
+
+    Unvoted turns (``vote_count == 0`` / ``status == "unvoted"``) are
+    excluded from every rollup, so a missing evaluation cannot pull the
+    session toward the 0.50 prior. ``voted_turns / total_turns`` reports
+    how much of the session actually carries a score.
+    """
+    rows = [
+        position for position in positions
+        if isinstance(position, Mapping)]
+    acceptance: List[float] = []
+    quality: List[float] = []
+    voted_turns = 0
+    for position in rows:
+        vote_count = position.get("vote_count")
+        if isinstance(vote_count, int) and not isinstance(vote_count, bool):
+            voted = vote_count > 0
+        elif position.get("status") == "unvoted":
+            voted = False
+        elif position.get("status") == "voted":
+            voted = True
+        else:
+            stored = position.get("votes")
+            if isinstance(stored, Mapping):
+                voted = any(
+                    isinstance(stored.get(choice), int)
+                    and not isinstance(stored.get(choice), bool)
+                    and stored.get(choice) > 0
+                    for choice in ("accept", "reject", "abstain"))
+            else:
+                voted = _number(position.get("acceptance")) is not None
+        if voted:
+            voted_turns += 1
+        value = _number(position.get("acceptance"))
+        if value is not None:
+            acceptance.append(value)
+        value = _number(position.get("quality"))
+        if value is not None:
+            quality.append(value)
+    total_turns = len(rows)
+    return {
+        "acceptance_mean": (
+            sum(acceptance) / len(acceptance) if acceptance else None),
+        "quality_mean": (
+            sum(quality) / len(quality) if quality else None),
+        "acceptance_median": (
+            float(statistics.median(acceptance)) if acceptance else None),
+        "quality_median": (
+            float(statistics.median(quality)) if quality else None),
+        "voted_turns": voted_turns,
+        "total_turns": total_turns,
+        "scored_positions": len(acceptance),
+    }
 
 
 def wilson_lower(pos: int, neg: int, z: float = WILSON_BOUND) -> float:
@@ -69,7 +191,12 @@ def wilson_lower(pos: int, neg: int, z: float = WILSON_BOUND) -> float:
 def g_vot(pos: int, neg: int, *, base: float = BASE_SCORE,
           alpha: float = VOTE_ACCEPTANCE,
           z: float = WILSON_BOUND) -> float:
-    """The vote strength: Wilson lower bound blended with the base score."""
+    """Vote strength: ``(1 - alpha) * base + alpha * Wilson lower bound``.
+
+    At the defaults this is exactly **65% of the 0.50 prior** plus **35% of
+    the Wilson lower bound** (``0.65 * 0.50 + 0.35 * wilson_lower``). It is
+    only reached for nodes that actually received observer votes.
+    """
     return ((1.0 - alpha) * base
             + alpha * wilson_lower(pos, neg, z))
 
@@ -84,7 +211,10 @@ def g_set(values: Iterable[float]) -> float:
 
 def g_2(base: float, votes: float,
         alpha: float = VOTE_ACCEPTANCE) -> float:
-    """Blend a contentful argument's base with its vote strength."""
+    """Blend a contentful node's base with its vote strength.
+
+    At the defaults this is **65% base (the 0.50 prior)** and **35% votes**.
+    """
     return _clamp01((1.0 - alpha) * base + alpha * votes)
 
 
@@ -178,9 +308,9 @@ class LocalApopsisEngine:
         arguments = [
             item for item in payload.get("arguments") or ()
             if isinstance(item, Mapping) and isinstance(item.get("key"), str)]
-        votes = [
+        votes = _unique_votes(
             item for item in payload.get("votes") or ()
-            if isinstance(item, Mapping)]
+            if isinstance(item, Mapping))
         warnings: List[str] = []
 
         nodes: Dict[str, Dict[str, Any]] = {}
@@ -308,12 +438,19 @@ class LocalApopsisEngine:
         for item in sorted(positions, key=lambda row: row["turn_index"]):
             key = str(item["key"])
             counts = vote_counts[key]
-            acceptance, quality, aspects = scores_for(key)
+            vote_count = _node_vote_count(counts)
+            status = "voted" if vote_count > 0 else "unvoted"
+            if status == "voted":
+                acceptance, quality, aspects = scores_for(key)
+            else:
+                acceptance, quality, aspects = None, None, None
             positions_out.append({
                 **dict(item),
                 "acceptance": acceptance,
                 "quality": quality,
                 "aspects": aspects,
+                "vote_count": vote_count,
+                "status": status,
                 "votes": {
                     "accept": len(counts.agents["accept"]),
                     "reject": len(counts.agents["reject"]),
@@ -335,18 +472,27 @@ class LocalApopsisEngine:
                 "turn_index": int(item["turn_index"]),
                 "acceptance": acceptance,
                 "quality": quality,
+                "vote_count": vote_count,
+                "status": status,
             })
 
         arguments_out: List[Dict[str, Any]] = []
         for item in sorted(arguments, key=lambda row: str(row["key"])):
             key = str(item["key"])
             counts = vote_counts[key]
-            acceptance, quality, aspects = scores_for(key)
+            vote_count = _node_vote_count(counts)
+            status = "voted" if vote_count > 0 else "unvoted"
+            if status == "voted":
+                acceptance, quality, aspects = scores_for(key)
+            else:
+                acceptance, quality, aspects = None, None, None
             arguments_out.append({
                 **dict(item),
                 "acceptance": acceptance,
                 "quality": quality,
                 "aspects": aspects,
+                "vote_count": vote_count,
+                "status": status,
                 "aspect": (_aspect(item.get("aspect"))
                            or ("insufficient"
                                if str(item.get("mapping")) in (
@@ -358,28 +504,52 @@ class LocalApopsisEngine:
                 },
             })
 
+        # Reporting ledger: iterate the deduplicated vote list and the
+        # argument edges exactly once, attributing each item only to its
+        # tagged aspect (or the explicit unscoped bucket). This avoids both
+        # the per-target double count (a vote names its position *and* its
+        # outgoing argument) and the global broadcast into every aspect row.
+        breakdown_counts: Dict[str, Dict[str, int]] = {
+            bucket: {"accept": 0, "reject": 0, "supports": 0, "attacks": 0}
+            for bucket in (*ASPECTS, UNSCOPED)
+        }
+        for item in votes:
+            choice = str(item.get("vote") or "")
+            if choice not in ("accept", "reject", "abstain"):
+                choice = {
+                    "support": "accept",
+                    "conflict": "reject",
+                    "neutral": "abstain",
+                }.get(str(item.get("stance") or ""), "")
+            if choice not in ("accept", "reject"):
+                continue
+            bucket = _aspect(item.get("aspect")) or UNSCOPED
+            breakdown_counts[bucket][choice] += 1
+        for item in arguments:
+            if str(item.get("annotation") or "") == "reframe":
+                continue
+            mapping = str(item.get("mapping") or "")
+            if mapping not in ("supports", "objectsTo", "respondsTo"):
+                continue
+            bucket = _aspect(item.get("aspect")) or UNSCOPED
+            if mapping == "supports":
+                breakdown_counts[bucket]["supports"] += 1
+            else:
+                breakdown_counts[bucket]["attacks"] += 1
+
         aspect_breakdown: Dict[str, Dict[str, Any]] = {}
         for index, aspect in enumerate(ASPECTS):
-            rejects = sum(
-                counts.reject[aspect] for counts in vote_counts.values())
-            accepts = sum(
-                counts.accept[aspect] for counts in vote_counts.values())
-            attacks = sum(
-                1 for item in arguments
-                if str(item.get("annotation") or "") != "reframe"
-                and (_aspect(item.get("aspect")) or "insufficient") == aspect
-                and str(item.get("mapping")) in ("objectsTo", "respondsTo"))
-            supports = sum(
-                1 for item in arguments
-                if str(item.get("annotation") or "") != "reframe"
-                and str(item.get("mapping")) == "supports")
             aspect_breakdown[aspect] = {
-                "accept": accepts,
-                "reject": rejects,
-                "supports": supports,
-                "attacks": attacks,
+                **breakdown_counts[aspect],
                 "weight_acc": self.acc_weights[index],
                 "weight_qua": self.qua_weights[index],
+            }
+        unscoped_counts = breakdown_counts[UNSCOPED]
+        if any(unscoped_counts.values()):
+            aspect_breakdown[UNSCOPED] = {
+                **unscoped_counts,
+                "weight_acc": 0.0,
+                "weight_qua": 0.0,
             }
 
         stance_clusters: Dict[str, Dict[str, List[str]]] = {}

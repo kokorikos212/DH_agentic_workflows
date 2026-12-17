@@ -37,6 +37,7 @@ import {
   aspectsForNode,
   buildDebateTree,
   debateEdgeLabel,
+  isUnvotedPosition,
   stanceClustersForNode,
   votesForEdge,
   votesForNode,
@@ -219,6 +220,7 @@ function DebateTreeNode({
   const isCollapsed = !filtersActive && collapsed.has(node.key);
   const selected = selectedKey === node.key;
   const summary = votesForNode(snapshot, node);
+  const unvoted = isUnvotedPosition(node.position);
   const indent = Math.min(node.depth, 8) * 12;
   return (
     <div
@@ -310,7 +312,16 @@ function DebateTreeNode({
                 {node.position.evidence_ids?.length} evidence
               </span>
             )}
-            <VoteStrip summary={summary} />
+            {unvoted ? (
+              <span
+                data-debate-vote-status="unvoted"
+                className="rounded-full border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[8px] font-mono text-slate-500"
+              >
+                no votes
+              </span>
+            ) : (
+              <VoteStrip summary={summary} />
+            )}
             {hasChildren && (
               <span className="text-[8px] font-mono text-slate-500">
                 {node.children.length}{' '}
@@ -419,6 +430,14 @@ function Inspector({
           tone="text-orange-200"
         />
       </div>
+      {isUnvotedPosition(node.position) && (
+        <p
+          data-debate-vote-status="unvoted"
+          className="mt-1 text-[8px] font-mono text-slate-500"
+        >
+          no votes — unvoted turns are excluded from mean/median rollups
+        </p>
+      )}
 
       {node.incoming && (
         <div className="mt-2 rounded-md border border-slate-800 bg-slate-900/60 px-2 py-1">
@@ -595,6 +614,14 @@ export default function DebateOverview({
         quality: position.quality,
       }))
   ), [snapshot.positions]);
+  const votedTurns = typeof snapshot.voted_turns === 'number'
+    ? snapshot.voted_turns
+    : snapshot.positions.filter(position => (
+        position.status === 'voted'
+        || (position.vote_count ?? 0) > 0)).length;
+  const totalTurns = typeof snapshot.total_turns === 'number'
+    ? snapshot.total_turns
+    : snapshot.positions.length;
   const metricNames = Object.keys(snapshot.metrics ?? {});
   const warnings = [...new Set([
     ...(snapshot.warnings ?? []),
@@ -747,18 +774,21 @@ export default function DebateOverview({
         <Kpi
           label="acceptance mean"
           value={formatApopsisMean(snapshot.acceptance_mean)}
+          note={`median ${formatApopsisMean(snapshot.acceptance_median)}`}
         />
         <Kpi
           label="quality mean"
           value={formatApopsisMean(snapshot.quality_mean)}
+          note={`median ${formatApopsisMean(snapshot.quality_median)}`}
         />
         <Kpi
-          label="scored"
-          value={`${
+          label="voted turns"
+          value={`${votedTurns} / ${totalTurns}`}
+          note={`scored ${
             typeof snapshot.scored_positions === 'number'
               ? snapshot.scored_positions
               : '—'
-          } / ${snapshot.positions.length}`}
+          }`}
         />
         <Kpi label="positions" value={String(tree.stats.positions)} />
         <Kpi

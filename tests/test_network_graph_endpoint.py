@@ -308,8 +308,12 @@ def test_live_network_endpoint_streams_real_passages_and_saves_the_run(
         for request in stub.state.requests)
     apopsis = [
         event for event in events if event["type"] == "apopsis"]
-    assert apopsis[-1]["snapshot"]["scored_positions"] == len(turns)
-    assert apopsis[-1]["snapshot"]["aspect_breakdown"]
+    snapshot = apopsis[-1]["snapshot"]
+    assert snapshot["total_turns"] == len(turns)
+    assert snapshot["voted_turns"] == snapshot["scored_positions"]
+    assert 0 < snapshot["voted_turns"] <= len(turns)
+    assert snapshot["acceptance_mean"] is not None
+    assert snapshot["aspect_breakdown"]
 
     output = vault / "EXPERIMENTS" / "Networks" / "api-live"
     assert (output / "apopsis_snapshot.json").is_file()
@@ -331,7 +335,10 @@ def test_live_network_endpoint_streams_real_passages_and_saves_the_run(
     log_detail = _get(
         "/api/discourse/experiments/log", path=final["log_path"])
     assert log_detail["experiment_id"] == "api-live"
-    assert log_detail["apopsis"]["snapshot"]["scored_positions"] == len(turns)
+    stored = log_detail["apopsis"]["snapshot"]
+    assert stored["total_turns"] == len(turns)
+    assert stored["voted_turns"] == snapshot["voted_turns"]
+    assert stored["scored_positions"] == snapshot["scored_positions"]
 
 
 def test_live_network_endpoint_refuses_a_missing_scheme(live_project_vault):

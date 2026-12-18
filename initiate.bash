@@ -150,6 +150,64 @@ clear_pid_file() {
 
 pid_file="$PWD/.talos-${slot}.pid"
 
+# The frontend toolchain (Vite 8 / rolldown) requires Node ^20.19.0 or
+# >=22.12.0.  A shell can easily be sitting on an older nvm default (Node 18),
+# so select a compatible interpreter instead of relying on PATH's first node.
+node_supported() {
+    local bin="$1" version major minor
+    [ -x "$bin" ] || return 1
+    version="$("$bin" -v 2>/dev/null)" || return 1
+    version="${version#v}"
+    major="${version%%.*}"
+    case "$major" in ''|*[!0-9]*) return 1 ;; esac
+    minor="${version#*.}"; minor="${minor%%.*}"
+    case "$minor" in ''|*[!0-9]*) minor=0 ;; esac
+    if [ "$major" -eq 20 ]; then
+        [ "$minor" -ge 19 ]
+    elif [ "$major" -eq 22 ]; then
+        [ "$minor" -ge 12 ]
+    else
+        [ "$major" -gt 22 ]
+    fi
+}
+
+find_supported_node() {
+    local versions_dir candidate ver best="" best_ver=""
+    for versions_dir in \
+            "${NVM_DIR:-$HOME/.nvm}/versions/node" \
+            "$HOME/.local/share/fnm/node-versions"; do
+        [ -d "$versions_dir" ] || continue
+        for candidate in \
+                "$versions_dir"/*/bin/node \
+                "$versions_dir"/*/installation/bin/node; do
+            [ -x "$candidate" ] || continue
+            node_supported "$candidate" || continue
+            ver="$("$candidate" -v 2>/dev/null)"
+            if [ -z "$best" ] || [ "$(printf '%s\n%s\n' "${ver#v}" \
+                    "${best_ver#v}" | sort -V | tail -n 1)" = "${ver#v}" ]; then
+                best="$candidate"
+                best_ver="$ver"
+            fi
+        done
+    done
+    [ -n "$best" ] && printf '%s\n' "$best"
+}
+
+node_bin="$(command -v node 2>/dev/null || true)"
+if ! { [ -n "$node_bin" ] && node_supported "$node_bin"; }; then
+    if ! supported_node="$(find_supported_node)"; then
+        echo "initiate.bash: Node.js ^20.19.0 or >=22.12.0 is required to build the frontend." >&2
+        if [ -n "$node_bin" ]; then
+            echo "initiate.bash: found $node_bin ($("$node_bin" -v 2>/dev/null || echo 'unknown version'))." >&2
+        fi
+        echo "initiate.bash: install Node.js 22+ (e.g. 'nvm install 22') and retry." >&2
+        exit 1
+    fi
+    PATH="$(dirname "$supported_node"):$PATH"
+    export PATH
+    echo "Using Node $("$supported_node" -v) from $(dirname "$supported_node") for the frontend build."
+fi
+
 if ! command -v npm >/dev/null 2>&1; then
     echo "initiate.bash: npm not found; install Node.js 22+ and npm." >&2
     exit 1

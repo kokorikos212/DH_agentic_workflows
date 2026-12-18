@@ -31,6 +31,26 @@ from .parser import TALOS_WF, ObsidianWorkflowParser
 from .prompt_writer import AgentPromptError, find_agent_note, write_agent_note
 
 _AGENT_NODE_TYPE = "agent-workflow-node"
+_AGENT_NODE_LINE = re.compile(
+    r"^type\s*:\s*['\"]?agent-workflow-node['\"]?\s*$")
+
+
+def is_agent_workflow_note(path: Path) -> bool:
+    """Cheap frontmatter check for ``type: agent-workflow-node``."""
+    try:
+        with Path(path).open("r", encoding="utf-8", errors="replace") as handle:
+            head = handle.read(65536)
+    except OSError:
+        return False
+    if not head.lstrip().startswith("---"):
+        return False
+    for line in head.splitlines()[1:]:
+        stripped = line.strip()
+        if stripped in ("---", "..."):
+            break
+        if _AGENT_NODE_LINE.match(stripped):
+            return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -151,21 +171,7 @@ def load_agent(vault_path: Path, agent_id: str) -> Optional[VaultAgent]:
 
 def _persona_note_type_is_workflow(path: Path) -> bool:
     """Cheap frontmatter check for ``type: agent-workflow-node``."""
-    try:
-        with path.open("r", encoding="utf-8", errors="replace") as handle:
-            head = handle.read(65536)
-    except OSError:
-        return False
-    if not head.lstrip().startswith("---"):
-        return False
-    for line in head.splitlines()[1:]:
-        stripped = line.strip()
-        if stripped in ("---", "..."):
-            break
-        if re.match(
-                r"^type\s*:\s*['\"]?agent-workflow-node['\"]?\s*$", stripped):
-            return True
-    return False
+    return is_agent_workflow_note(path)
 
 
 def discover_persona_folders(project_root: Path) -> List[Dict[str, Any]]:
@@ -231,26 +237,18 @@ def discover_persona_folders(project_root: Path) -> List[Dict[str, Any]]:
     return entries[:60]
 
 
-def resolve_persona_folder(user_id: str, project_id: str,
-                           folder: str = "") -> Path:
-    """Resolve the folder that holds persona notes for one project.
+def resolve_default_persona_root(user_id: str, project_id: str) -> Path:
+    """Fallback root when no active Verse repository is configured.
 
     Empty *folder* prefers the historic ``Verse/02.research_vault`` when it
     exists and is not empty (or when no other folder has personas), and
-    otherwise falls back to the richest discovered persona folder. A
-    non-empty value is a project-sandbox-relative directory; absolute paths,
-    ``..`` segments and symlinks escaping the project are refused by
-    :func:`resolve_sandbox_path`.
+    otherwise falls back to the richest discovered persona folder. An empty
+    or absent legacy vault falls through to the conventional modern locations
+    before paying for a full project scan.
     """
     from src.config import resolve_project_dir
-    from ..ingestion.service import resolve_sandbox_path
 
     project_root = Path(resolve_project_dir(user_id, project_id))
-    raw = str(folder or "").strip()
-    if raw:
-        _root, target = resolve_sandbox_path(user_id, project_id, raw)
-        return target
-
     legacy = project_root / "Verse" / "02.research_vault"
 
     def _has_notes(folder: Path) -> bool:
@@ -262,9 +260,7 @@ def resolve_persona_folder(user_id: str, project_id: str,
         except (OSError, StopIteration):
             return False
 
-    # Preserve the historic vault whenever it actually holds notes. Empty or
-    # absent legacy vaults fall through to the conventional modern locations
-    # before paying for a full project scan.
+    # Preserve the historic vault whenever it actually holds notes.
     if _has_notes(legacy):
         return legacy
 
@@ -275,7 +271,7 @@ def resolve_persona_folder(user_id: str, project_id: str,
             for path in sorted(folder.iterdir()):
                 if (path.is_file() and not path.is_symlink()
                         and path.suffix.lower() == ".md"
-                        and _persona_note_type_is_workflow(path)):
+                        and is_agent_workflow_note(path)):
                     return True
         except OSError:
             return False
@@ -296,6 +292,21 @@ def resolve_persona_folder(user_id: str, project_id: str,
     if folders:
         return project_root / str(folders[0]["folder"])
     return legacy
+
+
+def resolve_persona_folder(user_id: str, project_id: str,
+                           folder: str = "") -> Path:
+    """Resolve the folder that holds persona notes for one project.
+
+    Delegates to :func:`resolve_verse_root`: ``verse:<path>`` selects a safe
+    folder, other non-empty values stay project-relative, and an empty value
+    uses the configured active repository or the legacy project vault (with
+    the richest discovered persona folder as a fallback when the legacy vault
+    is empty or absent).
+    """
+    from .repository import resolve_verse_root
+
+    return resolve_verse_root(user_id, project_id, folder)
 
 
 def load_agents(vault_path: Path,
@@ -443,7 +454,7 @@ def ensure_binding_note(
     it. The note is idempotent: an existing binding with the same id is
     returned untouched, a same-name note for a different agent is refused.
     """
-    from src.config import resolve_project_dir  # Digital_Humanities
+    from .repository import resolve_verse_root
 
     try:
         validated = validate_agent_id(agent_id)
@@ -452,7 +463,7 @@ def ensure_binding_note(
         raise AgentPromptError(str(exc)) from exc
 
     try:
-        vault = resolve_persona_folder(user_id, project_id, folder)
+        vault = resolve_verse_root(user_id, project_id, folder)
     except (OSError, ValueError) as exc:
         raise AgentPromptError(str(exc)) from exc
     if not vault.is_dir():

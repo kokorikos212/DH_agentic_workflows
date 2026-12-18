@@ -74,9 +74,9 @@ class DialogueTurn:
 
 
 def _vault_path(user_id: str, project_id: str) -> Path:
-    from ..vault.agents import resolve_persona_folder
+    from ..vault.repository import resolve_verse_root
 
-    return resolve_persona_folder(user_id, project_id)
+    return resolve_verse_root(user_id, project_id)
 
 
 def _find_scheme_note(vault_path: Path, name: str) -> Path:

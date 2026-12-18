@@ -599,7 +599,7 @@ class OpenViewTool(BaseAgentTool):
             experiment_id: Optional[str] = None,
             canvas: Optional[str] = None,
             tab: Optional[str] = None) -> str:
-        from src.config import resolve_project_dir
+        from ...vault.repository import resolve_verse_root
 
         if kind == "screen":
             if screen not in (1, 2, 3, 4):
@@ -609,7 +609,10 @@ class OpenViewTool(BaseAgentTool):
                           "ui_action": {"kind": "screen", "screen": screen},
                           "message": f"Open screen {screen}."})
 
-        vault = resolve_persona_folder(user, project)
+        try:
+            vault = resolve_persona_folder(user, project)
+        except (OSError, ValueError) as exc:
+            return _json({"ok": False, "error": str(exc)})
         if kind == "network_experiment":
             rows = list_network_experiments(vault)
             if not any(row["experiment_id"] == experiment_id for row in rows):

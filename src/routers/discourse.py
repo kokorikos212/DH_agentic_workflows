@@ -381,7 +381,6 @@ def api_workflow_graph(user_id: str = "researcher_alpha",
     user_id = session_user
     project_root = resolve_project_dir(user_id, project_id)
     selected_folder = str(folder or "").strip()
-
     try:
         graph_root = resolve_persona_folder(
             user_id, project_id, selected_folder)
@@ -1000,7 +999,7 @@ def api_save_canvas_schema(response: Response,
     them are written, and the file is a marked draft so it is safe to
     overwrite.  A user-authored schema with the same name is never clobbered.
     """
-    from src.config import resolve_project_dir  # Digital_Humanities
+    from ..core.vault.repository import resolve_verse_root
 
     response.headers["Cache-Control"] = "no-store"
     user_id = session_user
@@ -1049,7 +1048,7 @@ def api_save_experiment_schema(response: Response,
     be replaced after confirmation; a hand-authored canvas with the same name
     is never overwritten.
     """
-    from src.config import resolve_project_dir  # Digital_Humanities
+    from ..core.vault.repository import resolve_verse_root
 
     response.headers["Cache-Control"] = "no-store"
     user_id = session_user
@@ -1090,7 +1089,7 @@ def api_auto_save_experiment_schema(response: Response,
     cannot yet be saved (an agent is not connected, or a hand-authored file
     owns the name) leaves the author something to inspect and fix.
     """
-    from src.config import resolve_project_dir  # Digital_Humanities
+    from ..core.vault.repository import resolve_verse_root
 
     response.headers["Cache-Control"] = "no-store"
     user_id = session_user

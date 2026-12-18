@@ -208,6 +208,7 @@ from talos_src.routers import (  # noqa: E402
     search as search_router,
     telemetry as telemetry_router,
     terminal as terminal_router,
+    verse as verse_router,
 )
 
 # ── 3. FastAPI app & routers ──────────────────────────────────────────────────
@@ -245,6 +246,7 @@ app.include_router(experiment_router.router)
 app.include_router(search_router.router)
 app.include_router(rag_router.router)
 app.include_router(telemetry_router.router)
+app.include_router(verse_router.router)
 
 # Shutdown: cancel every live deliberation and join its worker on one budget.
 app.add_event_handler(

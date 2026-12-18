@@ -176,10 +176,10 @@ def load_visible_agents(user_id: str, project_id: str) -> List[VaultAgent]:
     Raises :class:`PeerMessageError` when the project has no vault; the tool
     layer turns that into an error result instead of a failed turn.
     """
-    from ..vault.agents import resolve_persona_folder
+    from ..vault.repository import resolve_verse_root
 
     try:
-        vault = resolve_persona_folder(user_id, project_id)
+        vault = resolve_verse_root(user_id, project_id)
     except (OSError, ValueError) as exc:
         raise PeerMessageError(str(exc)) from exc
     if not vault.is_dir():

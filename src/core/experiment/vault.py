@@ -56,9 +56,9 @@ def _relative(path: Path, vault: Path) -> str:
 
 
 def _vault_root(user_id: str, project_id: str, folder: str = "") -> Path:
-    from ..vault.agents import resolve_persona_folder
+    from ..vault.repository import resolve_verse_root
 
-    return resolve_persona_folder(user_id, project_id, folder)
+    return resolve_verse_root(user_id, project_id, folder)
 
 
 def vault_root(user_id: str, project_id: str, folder: str = "") -> Path:

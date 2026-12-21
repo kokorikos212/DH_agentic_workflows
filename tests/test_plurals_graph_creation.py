@@ -1,7 +1,7 @@
 """Offline proof that Plurals agents can build the Screen 3 discourse graph.
 
 The test uses the real Screen 3 default corpus (case_1), real instruction
-artifacts, real Plurals random-persona agents, and the deterministic RDF
+artifacts, real Plurals role-specialist agents, and the deterministic RDF
 writer + invariant verifier.  Only the model completions are scripted.
 """
 
@@ -194,21 +194,27 @@ def test_instruction_artifacts_are_complete_and_encode_the_ontology():
         assert "<!-- role:" in artifact.prompt
 
 
-def test_plurals_random_personas_and_instruction_prompts_build_the_agents():
+def test_role_specialist_personas_and_instruction_prompts_build_the_agents():
     roles = pg.build_role_agents(model="persona-test-model", seed=1234)
     assert set(roles) == {"issue_architect", "claim_extractor", "relation_mapper"}
     personas = []
     for role, entry in roles.items():
         assert entry.persona
-        assert "Your age is" in entry.persona  # Plurals ANES persona shape
+        assert entry.persona == entry.artifact.persona
+        assert "Your age is" not in entry.persona
+        assert "random" not in entry.persona.lower()
+        assert "ANES" not in entry.persona
         assert entry.persona in entry.agent.system_instructions
         assert entry.artifact.prompt in entry.agent.system_instructions
         assert "${persona}" not in entry.agent.system_instructions
         personas.append(entry.persona)
-    assert len(set(personas)) >= 2
+    assert len(set(personas)) == 3
+    assert "ontolog" in roles["issue_architect"].persona.lower()
+    assert "evidence" in roles["claim_extractor"].persona.lower()
+    assert "argumentation" in roles["relation_mapper"].persona.lower()
 
-    # Plurals' random sampler is seeded for reproducible panels.
-    again = pg.build_role_agents(model="persona-test-model", seed=1234)
+    # The specialist personas are fixed by the manifest, not sampled.
+    again = pg.build_role_agents(model="persona-test-model", seed=9999)
     assert {role: entry.persona for role, entry in again.items()} == {
         role: entry.persona for role, entry in roles.items()}
 
@@ -1124,3 +1130,36 @@ def test_long_single_speaker_statement_is_chunked_by_paragraphs(monkeypatch):
     assert result.issue_brief.actors[0].label == "Test Speaker"
     assert result.report["annotation_audit"]["connectivity"]["passed"]
     assert len(result.claims.claims) >= 2
+
+
+def test_colon_ending_prose_sentence_is_not_a_speaker_label():
+    from talos_src.core.discourse_graph.triage import (
+        DiscourseGenre,
+        parse_speaking_turns,
+    )
+
+    text = (
+        "Let us now turn to the following:\n\n"
+        "The government will protect the minimum income of families."
+    )
+    assert parse_speaking_turns(text) == []
+    turns, single = pg._prepare_turns(
+        text, DiscourseGenre.SINGLE_POSITION_STATEMENT)
+    assert single is True
+    assert turns[0].speaker == "Unidentified Speaker"
+    assert pg._statement_speaker(text) == "Unidentified Speaker"
+
+    brief = pg.IssueBriefOutput.model_validate({
+        "genre": "statement",
+        "root_issue": {
+            "id": "Issue_FamilySupport",
+            "label": "Family Support Policy",
+            "question_text": "How should family support be protected?",
+        },
+        "actors": [{"id": "Person_Speaker",
+                    "label": "Unidentified Speaker"}],
+        "concepts": [{"id": "Concept_FamilySupport",
+                      "label": "Family Support"}],
+    })
+    pg._validate_issue_brief(
+        brief, turns, DiscourseGenre.SINGLE_POSITION_STATEMENT)

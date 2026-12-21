@@ -176,11 +176,15 @@ export function generatePyvisHtml(
     ? ''
     : '<button class="ctrl-btn btn-delete" onclick="deleteNode()">Delete Node</button>\n    <button class="ctrl-btn btn-fullscreen" id="btn-iframe-fullscreen" onclick="toggleParentFullscreen()" title="Extend RDF Canvas to Fullscreen">Fullscreen</button>';
 
+  const assetBase = `${(import.meta.env.BASE_URL || '/').replace(/\/?$/, '/')}`;
+  const visScript = `${assetBase}lib/vis-9.1.2/vis-network.min.js`;
+  const visStyle = `${assetBase}lib/vis-9.1.2/vis-network.css`;
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+  <link rel="stylesheet" href="${visStyle}">
+  <script src="${visScript}"></script>
   <style>
     * { box-sizing: border-box; }
     body, html { margin: 0; padding: 0; width: 100%; height: 100%; background: #0B0F19; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overflow: hidden; }

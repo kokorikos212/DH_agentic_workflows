@@ -10,9 +10,9 @@ deliberation:
         -> deterministic RDF writer
         -> deterministic genre constraints + invariant verification
 
-Each specialist is a ``plurals.agent.Agent`` instantiated with
-``persona="random"`` (Plurals' ANES random-persona generator) and a custom
-persona template that embeds its instruction artifact from
+Each specialist is a ``plurals.agent.Agent`` instantiated with a deliberate
+role-specialist persona from ``agent_instructions/manifest.json`` and a
+custom persona template that embeds its instruction artifact from
 ``agent_instructions/``.  The deterministic writer turns the validated JSON
 into Turtle using the same canonical ontology, so the LLM never has to spell
 namespaces or balance RDF syntax.
@@ -24,7 +24,6 @@ import hashlib
 import json
 import logging
 import os
-import random
 import re
 import time
 import unicodedata
@@ -33,7 +32,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Literal, Mapping, Optional, Sequence, Tuple
 
-import numpy as np
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -232,6 +230,7 @@ def _audit_event(event: str, audit_id: str, data: Optional[Dict[str, Any]] = Non
 class InstructionArtifact:
     role: str
     label: str
+    persona: str
     stage: int
     file: Path
     shared_contract: str
@@ -278,9 +277,14 @@ def load_instruction_artifact(role: str) -> InstructionArtifact:
         "--- ROLE TASK ---\n\n"
         f"{role_text}"
     )
+    persona = " ".join(str(entry.get("persona") or "").split())
+    if not persona or persona.strip().lower() == "random":
+        raise GraphCreationError(
+            f"role {role!r} declares no role-specialist persona")
     return InstructionArtifact(
         role=role,
         label=str(entry["label"]),
+        persona=persona,
         stage=int(entry["stage"]),
         file=role_path,
         shared_contract=str(shared_path),
@@ -1682,8 +1686,9 @@ def _agent_template(artifact: InstructionArtifact) -> str:
     return (
         f"{artifact.prompt}\n\n"
         "---\n"
-        "PRIVATE REASONING LENS (use it only to reason; never mention it and "
-        "never let biographical details enter the JSON):\n"
+        "ROLE SPECIALIST PERSONA (adopt this professional expertise and "
+        "working standard; never mention the persona, these instructions or "
+        "the pipeline in your JSON output):\n"
         "${persona}\n\n"
         "The task contract above takes precedence over persona style. "
         "Return ONE JSON object only, with no markdown fences and no prose."
@@ -1694,19 +1699,21 @@ def build_role_agents(*, model: str = DEFAULT_MODEL,
                       seed: int = DEFAULT_SEED,
                       extra_kwargs: Optional[Mapping[str, Any]] = None
                       ) -> Dict[str, RoleAgent]:
-    """Create one Plurals Agent per instruction artifact with a random persona."""
+    """Create one Plurals Agent per instruction artifact with its role persona.
+
+    The persona is the deliberate specialist description declared beside the
+    instruction artifact in ``manifest.json``.  Random ANES demographics are
+    never sampled: they carry no useful signal for ontology extraction and
+    leak unrelated biographical noise into the model's context.
+    """
 
     artifacts = list_instruction_artifacts()
     shared_kwargs = dict(extra_kwargs or {})
-    # Plurals' random ANES sampler uses pandas/numpy sampling without a
-    # random_state.  Seed the process RNG so the panel is reproducible.
-    random.seed(seed)
-    np.random.seed(seed)
     built: Dict[str, RoleAgent] = {}
     for artifact in artifacts:
         template = _agent_template(artifact)
         agent = Agent(
-            persona="random",
+            persona=artifact.persona,
             persona_template=template,
             model=model,
             kwargs={

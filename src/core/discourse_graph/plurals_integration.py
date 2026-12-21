@@ -3,7 +3,7 @@
 The frontend sends ``engine: "plurals"`` for its default synthesis button.
 This module resolves the active OpenAI-compatible deployment through the
 repository's single LLM seam (``src.llm.resolve_llm_target``), runs the three
-random-persona Plurals agents, renders the graph, and returns the same
+role-specialist Plurals agents, renders the graph, and returns the same
 ``(ttl, html, note)`` contract the existing builder uses.
 
 If the corpus is not a multi-speaker deliberation, or the Plurals path fails
@@ -15,6 +15,7 @@ always remains usable.  The response records which engine actually ran.
 from __future__ import annotations
 
 import logging
+import os
 import time
 import uuid
 from dataclasses import dataclass
@@ -113,8 +114,8 @@ def resolve_plurals_backend(*, user_id: str = "", requested_model: str = ""
         model=target.model,
         base_url=target.base_url,
         api_key=target.api_key,
-        timeout=90.0,
-        max_retries=1,
+        timeout=float(os.environ.get("TALOS_PLURALS_TIMEOUT_SECONDS", "180")),
+        max_retries=int(os.environ.get("TALOS_PLURALS_MAX_RETRIES", "1")),
         enable_thinking=False,
     )
     advertised = None
@@ -152,7 +153,7 @@ def _plurals_note(result: Any, info: Dict[str, Any]) -> str:
     coverage = (result.report.get("turn_audit") or {}).get("act_coverage")
     parts = [
         f"Plurals multi-agent graph via {info.get('model', 'configured model')}: "
-        f"{len(result.agents)} randomized-persona agents ({agents}); "
+        f"{len(result.agents)} role-specialist agents ({agents}); "
         f"{result.report.get('triples', 0)} triples.",
         f"Invariants {', '.join(str(item) for item in passed)} hold."
         if passed else "Invariant report unavailable.",

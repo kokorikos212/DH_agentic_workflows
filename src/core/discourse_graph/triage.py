@@ -77,6 +77,43 @@ _NON_SPEAKER_LABEL_RE = re.compile(
     r"resolution|decision|joint\s+statement|κοινη\s+δηλωση)\b"
 )
 
+#: A colon at the end of a sentence-like line looks like a speaker label to
+#: ``_SPEAKER_LINE_RE``: ``Let us now turn to the following:``.  Reject clause
+#: and procedural openers (matched against accent-stripped lowercase text)
+#: so they never become a Speaker, an IssueBrief actor, or a genre cue.
+_NON_SPEAKER_PHRASE_RE = re.compile(
+    r"(?i)^(?:"
+    r"let\s+us|let's|let\s+me|we\s+(?:will|shall|can|should|must|are|were|"
+    r"have|need|now|turn|move|begin|start)|"
+    r"i\s+(?:will|shall|can|should|must|am|have|want|would|think|believe|"
+    r"need|turn)|you\s+|they\s+|he\s+|she\s+|it\s+|there\s+|here\s+|"
+    r"(?:now|next|first|second|third|fourth|finally|then|so|well|okay|ok)\b|"
+    r"(?:in|on|at|for|with|by|from|to|after|before|during|regarding|"
+    r"concerning)\s+(?:this|that|these|those|the|a|an|our|your|my|his|her|"
+    r"their)\b|(?:the\s+following|following)\b|"
+    r"(?:thank|thanks|please|good\s+(?:morning|evening|afternoon)|welcome|"
+    r"greetings)\b|(?:moving|turning|looking|going)\s+(?:on|to|at|into)\b|"
+    r"(?:as\s+(?:we|i|you|they|mentioned|noted|discussed)|however|therefore|"
+    r"thus|moreover|furthermore|meanwhile|consequently|"
+    r"in\s+(?:conclusion|summary|addition))\b|"
+    r"(?:ας\s|να\s|θα\s|δεν\s|τωρα\s|στη\s+συνεχεια|πρωτον|δευτερον|"
+    r"τριτον|τελος|συνοψιζοντας|σχετικα\s+με|οσον\s+αφορα)"
+    r")"
+)
+
+
+def looks_like_speaker_label(label: str) -> bool:
+    """True only for a person/role label, never a sentence or section header."""
+    cleaned = " ".join(str(label or "").strip(" []()").split())
+    if not cleaned or len(cleaned.split()) > _MAX_SPEAKER_WORDS:
+        return False
+    stripped = _strip_accents(cleaned)
+    if _NON_SPEAKER_LABEL_RE.match(stripped):
+        return False
+    if _NON_SPEAKER_PHRASE_RE.match(stripped):
+        return False
+    return True
+
 #: Institutional document headers, matched against accent-stripped lower-case
 #: text so that Greek uppercase (which drops accents) still matches.
 #: ``Απόφαση ΔΣ``, ``Καταγγελία`` and ``Ανακοίνωση`` are the collective
@@ -117,7 +154,7 @@ def _speaker_labels(text: str) -> tuple[list[str], set[str]]:
     labels = {
         " ".join(label.lower().split())
         for label in matches
-        if not _NON_SPEAKER_LABEL_RE.match(_strip_accents(label.strip()))
+        if looks_like_speaker_label(label)
     }
     return matches, labels
 
@@ -135,9 +172,7 @@ def _split_speaker(segment: str) -> tuple[str, str]:
         if not match:
             continue
         label = " ".join(match.group("label").strip(" []()").split())
-        if (not label
-                or len(label.split()) > _MAX_SPEAKER_WORDS
-                or _NON_SPEAKER_LABEL_RE.match(_strip_accents(label))):
+        if not looks_like_speaker_label(label):
             continue
         body = " ".join([match.group("body"), *lines[index + 1:]]).strip()
         return label, body
@@ -156,9 +191,7 @@ def _parse_speaker_lines(text: str) -> list[SpeakingTurn]:
     turns: list[SpeakingTurn] = []
     for index, match in enumerate(matches):
         label = " ".join(match.group("label").strip(" []()").split())
-        if (not label
-                or len(label.split()) > _MAX_SPEAKER_WORDS
-                or _NON_SPEAKER_LABEL_RE.match(_strip_accents(label))):
+        if not looks_like_speaker_label(label):
             continue
         end = (matches[index + 1].start()
                if index + 1 < len(matches) else len(text))

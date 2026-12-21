@@ -141,11 +141,21 @@ class OpenAICompatibleBackend(BaseBackend):
                     "presence_penalty", "frequency_penalty"):
             if params.get(key) is not None:
                 kwargs[key] = params[key]
+        repetition = params.get("repetition_penalty")
+
+        def _build_extra_body() -> Optional[Dict[str, Any]]:
+            extra: Dict[str, Any] = {}
+            if repetition is not None:
+                extra["repetition_penalty"] = float(repetition)
+            if not self._disable_chat_template_kwargs:
+                extra["chat_template_kwargs"] = {
+                    "enable_thinking": self.enable_thinking}
+            return extra or None
 
         use_extra = not self._disable_chat_template_kwargs
-        if use_extra:
-            kwargs["extra_body"] = {
-                "chat_template_kwargs": {"enable_thinking": self.enable_thinking}}
+        extra_body = _build_extra_body()
+        if extra_body:
+            kwargs["extra_body"] = extra_body
 
         attempts = self.max_retries + 1
         last_error: Optional[Exception] = None
@@ -189,7 +199,8 @@ class OpenAICompatibleBackend(BaseBackend):
                         "finish_reason": getattr(choice, "finish_reason", None),
                         "usage": usage,
                         "params": {key: params[key] for key in (
-                            "temperature", "max_tokens", "seed") if key in params},
+                            "temperature", "max_tokens", "seed",
+                            "repetition_penalty") if key in params},
                     })
                 return CompletionResult(
                     content=content, reasoning=reasoning_extra,
@@ -204,7 +215,11 @@ class OpenAICompatibleBackend(BaseBackend):
                         "chat_template_kwargs", "enable_thinking", "extra_body")):
                     self._disable_chat_template_kwargs = True
                     use_extra = False
-                    kwargs.pop("extra_body", None)
+                    rebuilt = _build_extra_body()
+                    if rebuilt:
+                        kwargs["extra_body"] = rebuilt
+                    else:
+                        kwargs.pop("extra_body", None)
                     continue
                 raise BackendError(
                     f"vLLM rejected the request for {request_model!r}: {text[:400]}"

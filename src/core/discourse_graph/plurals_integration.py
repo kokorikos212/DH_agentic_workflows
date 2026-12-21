@@ -46,6 +46,31 @@ def _graph_reason_code(exc: BaseException) -> str:
     return code or "graph_creation_error"
 
 
+def _friendly_endpoint_error(exc: BaseException) -> str:
+    """A concise, actionable preflight error instead of a proxy HTML page."""
+
+    text = str(exc or "")
+    lowered = text.lower()
+    status = getattr(exc, "status_code", None)
+    if (status == 503 or "503 service unavailable" in lowered
+            or "service unavailable" in lowered and "<html" in lowered):
+        return ("HTTP 503 Service Unavailable — the lab model endpoint is "
+                "temporarily unavailable or restarting; retry shortly")
+    if "timeout" in lowered or "timed out" in lowered:
+        return "request timed out while probing the lab model endpoint"
+    if "connection" in lowered or "unreachable" in lowered:
+        return "could not connect to the lab model endpoint"
+    return f"{type(exc).__name__}: {text[:300]}"
+
+
+def _is_transient_endpoint_error(exc: BaseException) -> bool:
+    status = getattr(exc, "status_code", None)
+    text = str(exc or "").lower()
+    return (status == 503 or "503 service unavailable" in text
+            or "timeout" in text or "timed out" in text
+            or "connection" in text or "unreachable" in text)
+
+
 def _route_event(event: str, audit_id: str,
                  data: Optional[Dict[str, Any]] = None,
                  *, level: str = "info") -> None:
@@ -92,14 +117,21 @@ def resolve_plurals_backend(*, user_id: str = "", requested_model: str = ""
         max_retries=1,
         enable_thinking=False,
     )
-    try:
-        advertised = backend.list_models()
-    except LLMConfigurationError:
-        raise
-    except Exception as exc:
-        raise GraphCreationError(
-            f"LLM endpoint preflight failed for profile '{target.profile}': "
-            f"{type(exc).__name__}: {exc}") from exc
+    advertised = None
+    for attempt in (1, 2):
+        try:
+            advertised = backend.list_models()
+            break
+        except LLMConfigurationError:
+            raise
+        except Exception as exc:
+            if attempt == 1 and _is_transient_endpoint_error(exc):
+                time.sleep(0.4)
+                continue
+            raise GraphCreationError(
+                "LLM endpoint preflight failed for profile "
+                f"'{target.profile}': {_friendly_endpoint_error(exc)}"
+            ) from exc
     if advertised and target.model not in advertised:
         raise GraphCreationError(
             f"configured model {target.model!r} is not advertised by "

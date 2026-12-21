@@ -44,6 +44,7 @@ from pydantic import (
 )
 from rdflib import Graph, Literal as RdfLiteral
 
+from ..agent.language import is_greek, uses_greek_repetition_penalty
 from ..plurals_runtime import (
     BaseBackend,
     activate_backend,
@@ -118,6 +119,27 @@ CHUNK_OVERLAP_TURNS = int(
     os.environ.get("TALOS_PLURALS_CHUNK_OVERLAP_TURNS", "1"))
 CHUNK_MAX_CHARS = int(
     os.environ.get("TALOS_PLURALS_CHUNK_MAX_CHARS", "6000"))
+#: Greek tokenization/output is denser; smaller windows keep Greek JSON
+#: responses inside the output-token budget and reduce schema drift.
+GREEK_MAX_SINGLE_PASS_CHARS = int(
+    os.environ.get("TALOS_PLURALS_GREEK_MAX_SINGLE_PASS_CHARS", "5000"))
+GREEK_CHUNK_MAX_CHARS = int(
+    os.environ.get("TALOS_PLURALS_GREEK_CHUNK_MAX_CHARS", "3000"))
+GREEK_REPETITION_PENALTY = float(
+    os.environ.get("TALOS_PLURALS_GREEK_REPETITION_PENALTY", "1.06"))
+
+
+def _single_pass_char_limit(text: str) -> int:
+    if is_greek(text):
+        return max(1, min(MAX_SINGLE_PASS_CHARS,
+                          GREEK_MAX_SINGLE_PASS_CHARS))
+    return max(1, MAX_SINGLE_PASS_CHARS)
+
+
+def _chunk_char_limit(text: str) -> int:
+    if is_greek(text):
+        return max(1, min(CHUNK_MAX_CHARS, GREEK_CHUNK_MAX_CHARS))
+    return max(1, CHUNK_MAX_CHARS)
 
 
 class GraphCreationError(ValueError):
@@ -541,15 +563,10 @@ class ClaimBundleOutput(BaseModel):
         positions = [claim.position_id for claim in self.claims]
         if len(positions) != len(set(positions)):
             raise ValueError("position_id values must be unique")
-        evidence_ids = [
-            item.id for claim in self.claims for item in claim.evidence]
-        if len(evidence_ids) != len(set(evidence_ids)):
-            raise ValueError("evidence ids must be unique across claims")
-        instrument_ids = [
-            item.id for claim in self.claims for item in claim.policy_instruments]
-        if len(instrument_ids) != len(set(instrument_ids)):
-            raise ValueError(
-                "policy_instrument ids must be unique across claims")
+        # Evidence and policy-instrument nodes may legitimately be shared by
+        # several Positions in a corpus (one statute, one programme).  Their
+        # ids are checked in _validate_claims so identical shared nodes merge
+        # and conflicting definitions are still rejected.
         return self
 
 
@@ -610,29 +627,90 @@ def _strip_code_fences(text: str) -> str:
     return text.strip()
 
 
-def parse_json_object(text: str) -> Dict[str, Any]:
+def _parse_json_payload(text: str) -> Any:
+    """Parse a JSON object or array, salvaging objects from a cut-off array."""
+
     clean = _strip_code_fences(str(text or ""))
     try:
-        parsed = json.loads(clean)
+        return json.loads(clean)
     except json.JSONDecodeError:
-        decoder = json.JSONDecoder()
-        parsed = None
-        for index, character in enumerate(clean):
-            if character != "{":
-                continue
+        pass
+    decoder = json.JSONDecoder()
+    if clean.lstrip().startswith("["):
+        items: List[Any] = []
+        position = 0
+        while True:
+            index = clean.find("{", position)
+            if index < 0:
+                break
             try:
-                candidate, _ = decoder.raw_decode(clean[index:])
+                candidate, end = decoder.raw_decode(clean[index:])
             except json.JSONDecodeError:
+                position = index + 1
                 continue
             if isinstance(candidate, dict):
-                parsed = candidate
-                break
-        if parsed is None:
-            raise GraphCreationError(
-                "response did not contain a parseable JSON object")
+                items.append(candidate)
+            position = index + end
+        if items:
+            return items
+    for index, character in enumerate(clean):
+        if character not in "{[":
+            continue
+        try:
+            candidate, _ = decoder.raw_decode(clean[index:])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(candidate, (dict, list)):
+            return candidate
+    raise GraphCreationError(
+        "response did not contain a parseable JSON object")
+
+
+def parse_json_object(text: str) -> Dict[str, Any]:
+    parsed = _parse_json_payload(text)
     if not isinstance(parsed, dict):
         raise GraphCreationError("response JSON must be an object")
     return parsed
+
+
+def _normalize_object_payload(payload: Any, wrapper_keys: Sequence[str]) -> Any:
+    if isinstance(payload, list) and len(payload) == 1 and isinstance(
+            payload[0], Mapping):
+        payload = payload[0]
+    if isinstance(payload, Mapping):
+        for key in wrapper_keys:
+            inner = payload.get(key)
+            if isinstance(inner, Mapping):
+                return inner
+    return payload
+
+
+def _normalize_claim_payload(payload: Any) -> Any:
+    """Accept ClaimBundle, a bare claim object, or a JSON array of claims."""
+
+    if isinstance(payload, list):
+        return {"claims": payload}
+    if not isinstance(payload, Mapping):
+        return payload
+    if "claims" in payload:
+        claims = payload["claims"]
+        if isinstance(claims, Mapping):
+            return {**payload, "claims": [dict(claims)]}
+        return payload
+    for key in ("claim_bundle", "claim", "result", "data"):
+        inner = payload.get(key)
+        if key == "claim_bundle" and isinstance(inner, Mapping) and "claims" in inner:
+            return inner
+        if isinstance(inner, Mapping) and "claims" in inner:
+            return inner
+        if isinstance(inner, list):
+            return {"claims": inner}
+        if isinstance(inner, Mapping) and "turn" in inner:
+            return {"claims": [dict(inner)]}
+    if "turn" in payload and any(
+            key in payload for key in ("position_id", "actor_id", "claim_text")):
+        return {"claims": [dict(payload)]}
+    return payload
 
 
 def _collapse(text: str) -> str:
@@ -841,16 +919,27 @@ def _validate_claims(claims: ClaimBundleOutput, brief: IssueBriefOutput,
                      turns: Sequence[SpeakingTurn], *,
                      allowed_turns: Optional[Sequence[int]] = None,
                      reserved_ids: Optional[Sequence[str]] = None,
+                     existing_claims: Optional[ClaimBundleOutput] = None,
                      require_complete: bool = False) -> None:
     turn_by_number = {turn.number: turn for turn in turns}
     actor_by_id = {actor.id: actor for actor in brief.actors}
     concept_ids = {concept.id for concept in brief.concepts}
-    used_ids = {brief.root_issue.id}
-    used_ids.update(actor.id for actor in brief.actors)
-    used_ids.update(addressee.id for addressee in brief.addressees)
-    used_ids.update(concept_ids)
+    base_ids = {brief.root_issue.id}
+    base_ids.update(actor.id for actor in brief.actors)
+    base_ids.update(addressee.id for addressee in brief.addressees)
+    base_ids.update(concept_ids)
     if reserved_ids:
-        used_ids.update(str(item) for item in reserved_ids)
+        base_ids.update(str(item) for item in reserved_ids)
+    positions_seen: set[str] = set()
+    evidence_seen: Dict[str, EvidenceDraft] = {}
+    instrument_seen: Dict[str, InstrumentDraft] = {}
+    if existing_claims is not None:
+        for claim in existing_claims.claims:
+            positions_seen.add(claim.position_id)
+            for item in claim.evidence:
+                evidence_seen.setdefault(item.id, item)
+            for item in claim.policy_instruments:
+                instrument_seen.setdefault(item.id, item)
 
     substantive = _substantive_turns(turns)
     substantive_numbers = {turn.number for turn in substantive}
@@ -895,25 +984,43 @@ def _validate_claims(claims: ClaimBundleOutput, brief: IssueBriefOutput,
             raise GraphCreationError(
                 f"claim {claim.position_id!r} uses unknown concepts "
                 f"{unknown_concepts}")
-        if claim.position_id in used_ids:
+        if (claim.position_id in base_ids
+                or claim.position_id in positions_seen):
             raise GraphCreationError(
                 f"position_id {claim.position_id!r} collides with another id")
-        used_ids.add(claim.position_id)
+        positions_seen.add(claim.position_id)
         for evidence in claim.evidence:
-            if evidence.id in used_ids:
-                raise GraphCreationError(
-                    f"evidence id {evidence.id!r} collides with another id")
-            used_ids.add(evidence.id)
             if _collapse(evidence.anchor_text) not in _collapse(turn.text):
                 raise GraphCreationError(
                     f"evidence anchor_text for {evidence.id!r} must be a "
                     "verbatim substring of the turn text")
+            existing = evidence_seen.get(evidence.id)
+            if existing is not None:
+                if (_collapse(existing.anchor_text)
+                        != _collapse(evidence.anchor_text)):
+                    raise GraphCreationError(
+                        f"evidence id {evidence.id!r} collides with another "
+                        "evidence node using a different anchor_text")
+                continue
+            if (evidence.id in base_ids or evidence.id in positions_seen
+                    or evidence.id in instrument_seen):
+                raise GraphCreationError(
+                    f"evidence id {evidence.id!r} collides with another id")
+            evidence_seen[evidence.id] = evidence
         for instrument in claim.policy_instruments:
-            if instrument.id in used_ids:
+            existing = instrument_seen.get(instrument.id)
+            if existing is not None:
+                if _key(existing.label) != _key(instrument.label):
+                    raise GraphCreationError(
+                        f"policy_instrument id {instrument.id!r} collides "
+                        "with another instrument using a different label")
+                continue
+            if (instrument.id in base_ids or instrument.id in positions_seen
+                    or instrument.id in evidence_seen):
                 raise GraphCreationError(
                     f"policy_instrument id {instrument.id!r} collides with "
                     "another id")
-            used_ids.add(instrument.id)
+            instrument_seen[instrument.id] = instrument
 
 
 def _claim_reserved_ids(claims: Optional[ClaimBundleOutput]) -> List[str]:
@@ -1584,10 +1691,13 @@ def _agent_template(artifact: InstructionArtifact) -> str:
 
 
 def build_role_agents(*, model: str = DEFAULT_MODEL,
-                      seed: int = DEFAULT_SEED) -> Dict[str, RoleAgent]:
+                      seed: int = DEFAULT_SEED,
+                      extra_kwargs: Optional[Mapping[str, Any]] = None
+                      ) -> Dict[str, RoleAgent]:
     """Create one Plurals Agent per instruction artifact with a random persona."""
 
     artifacts = list_instruction_artifacts()
+    shared_kwargs = dict(extra_kwargs or {})
     # Plurals' random ANES sampler uses pandas/numpy sampling without a
     # random_state.  Seed the process RNG so the panel is reproducible.
     random.seed(seed)
@@ -1603,6 +1713,7 @@ def build_role_agents(*, model: str = DEFAULT_MODEL,
                 "temperature": artifact.temperature,
                 "max_tokens": artifact.max_tokens,
                 "seed": seed + artifact.stage,
+                **shared_kwargs,
             },
         )
         built[artifact.role] = RoleAgent(
@@ -1769,7 +1880,8 @@ class TurnChunk:
 
 def chunk_turns(turns: Sequence[SpeakingTurn], *,
                 max_turns: Optional[int] = None,
-                overlap: Optional[int] = None) -> List[TurnChunk]:
+                overlap: Optional[int] = None,
+                max_chars: Optional[int] = None) -> List[TurnChunk]:
     """Split turns into overlapping windows (context overlap, no duplicate
     extraction).  The first chunk has no context; each later chunk receives
     the previous ``overlap`` turn(s) as read-only context."""
@@ -1781,7 +1893,7 @@ def chunk_turns(turns: Sequence[SpeakingTurn], *,
     overlap_count = max(
         0, int(CHUNK_OVERLAP_TURNS if overlap is None else overlap))
     overlap_count = min(overlap_count, limit - 1)
-    char_limit = max(1000, CHUNK_MAX_CHARS)
+    char_limit = max(500, int(max_chars or CHUNK_MAX_CHARS))
     raw: List[Tuple[List[SpeakingTurn], List[SpeakingTurn]]] = []
     start = 0
     while start < len(ordered):
@@ -1883,7 +1995,7 @@ def _statement_speaker(text: str,
 
 
 def _should_chunk(text: str, turns: Sequence[SpeakingTurn]) -> bool:
-    return (len(text) > MAX_SINGLE_PASS_CHARS
+    return (len(text) > _single_pass_char_limit(text)
             or len(turns) > MAX_SINGLE_PASS_TURNS)
 
 
@@ -1945,7 +2057,7 @@ def _run_json_stage(*, role_agent: RoleAgent, task: str,
                 f"{detail[:300]}",
                 reason_code=reason_code, chunk_index=chunk_index)
         try:
-            parsed = parse_json_object(response)
+            parsed = _parse_json_payload(response)
         except (GraphCreationError, ValidationError, ValueError) as exc:
             parse_error = True
             last_error = _validation_message(exc)
@@ -2116,8 +2228,9 @@ def _summarize_relations(relations: RelationPlanOutput) -> Dict[str, Any]:
 
 
 def _filter_claims_to_turns(payload: Any, allowed_turns: Sequence[int]) -> Any:
-    """Drop claims for turns outside the requested set before validation."""
+    """Normalize claim payloads and drop claims outside the requested turns."""
 
+    payload = _normalize_claim_payload(payload)
     if not isinstance(payload, Mapping):
         return payload
     raw_claims = payload.get("claims")
@@ -2150,6 +2263,7 @@ def _validate_issue_payload(payload: Mapping[str, Any], *, text: str,
                             metadata: Optional[Mapping[str, Any]] = None,
                             total_substantive_turns: Optional[int] = None
                             ) -> IssueBriefOutput:
+    payload = _normalize_object_payload(payload, ("issue_brief", "brief"))
     brief = IssueBriefOutput.model_validate(payload)
     _validate_issue_brief(
         brief, turns, genre, metadata,
@@ -2172,6 +2286,7 @@ def _validate_chunk_issue_payload(
     speakers of the corpus.
     """
 
+    payload = _normalize_object_payload(payload, ("issue_brief", "brief"))
     brief = IssueBriefOutput.model_validate(payload)
     expected_genre = (
         "deliberation"
@@ -2291,7 +2406,7 @@ def _validate_partial_claims_payload(
     _validate_claims(
         claims, brief, turns,
         allowed_turns=allowed_turns,
-        reserved_ids=_claim_reserved_ids(existing_claims),
+        existing_claims=existing_claims,
         require_complete=False)
     return claims
 
@@ -2416,6 +2531,30 @@ def _extract_chunk_claims(
     })
 
 
+def _extension_batch(turns: Sequence[SpeakingTurn],
+                     missing: Sequence[int]) -> List[SpeakingTurn]:
+    """Pick a small extension batch so one continuation response cannot
+    overflow the output-token budget (especially for Greek paragraphs)."""
+
+    wanted = set(missing)
+    candidates = [turn for turn in turns if turn.number in wanted]
+    if not candidates:
+        return []
+    greek = is_greek("\n".join(turn.text for turn in candidates))
+    budget = (min(CHUNK_MAX_CHARS, GREEK_CHUNK_MAX_CHARS) if greek
+              else CHUNK_MAX_CHARS)
+    batch: List[SpeakingTurn] = []
+    used = 0
+    for turn in candidates:
+        if batch and used + len(turn.text) > budget:
+            break
+        batch.append(turn)
+        used += len(turn.text)
+        if used >= budget:
+            break
+    return batch
+
+
 def _complete_missing_claims(
     *,
     role_agent: RoleAgent,
@@ -2431,23 +2570,25 @@ def _complete_missing_claims(
     missing = _missing_substantive_turns(claims, turns)
     if not missing:
         return claims, [], 0
+    initial_missing = list(missing)
     traces: List[RoleTrace] = []
     rounds = 0
-    while missing and rounds < max(1, max_attempts):
+    max_rounds = max(1, max_attempts) * max(1, len(initial_missing))
+    while missing and rounds < max_rounds:
         rounds += 1
-        missing_turns = [
-            turn for turn in turns if turn.number in set(missing)
-        ]
+        batch_turns = _extension_batch(turns, missing)
+        batch_numbers = [turn.number for turn in batch_turns]
         task = _extension_task(
-            turns=missing_turns, missing_turns=missing,
+            turns=batch_turns, missing_turns=batch_numbers,
             brief=brief, existing_claims=claims, metadata=metadata)
         _audit_event("plurals_graph_extension_start", audit_id, {
             "attempt": rounds,
             "missing_turns": list(missing),
+            "batch_turns": batch_numbers,
             "existing_claims": len(claims.claims),
             "task_chars": len(task),
         })
-        allowed = set(missing)
+        allowed = set(batch_numbers)
         existing_snapshot = claims
 
         def validator(payload):
@@ -2456,7 +2597,7 @@ def _complete_missing_claims(
             _validate_claims(
                 extension, brief, turns,
                 allowed_turns=sorted(allowed),
-                reserved_ids=_claim_reserved_ids(existing_snapshot),
+                existing_claims=existing_snapshot,
                 require_complete=False)
             return extension
 
@@ -2474,18 +2615,20 @@ def _complete_missing_claims(
             _audit_event("plurals_graph_extension_failed", audit_id, {
                 "attempt": rounds,
                 "missing_turns": list(missing),
+                "batch_turns": batch_numbers,
                 "reason_code": exc.reason_code,
                 "error": str(exc)[:400],
             }, level="error")
             raise GraphCreationError(
                 "ClaimBundle continuation failed for missing turns "
-                f"{missing}: {exc}",
+                f"{batch_numbers}: {exc}",
                 reason_code=exc.reason_code)
         claims = _merge_claim_bundles([claims, extension])
         traces.append(trace)
         remaining = _missing_substantive_turns(claims, turns)
         _audit_event("plurals_graph_extension_complete", audit_id, {
             "attempt": rounds,
+            "batch_turns": batch_numbers,
             "added_claims": len(extension.claims),
             "remaining_missing_turns": remaining,
         })
@@ -2593,6 +2736,9 @@ def _create_graph_from_text_impl(
     else:
         get_backend()
     metadata = dict(metadata or {})
+    greek_input = is_greek(text)
+    single_pass_limit = _single_pass_char_limit(text)
+    chunk_char_limit = _chunk_char_limit(text)
     genre = detect_discourse_genre(text)
     if genre not in (
         DiscourseGenre.MULTI_SPEAKER_DELIBERATION,
@@ -2604,9 +2750,10 @@ def _create_graph_from_text_impl(
             f"{genre.value!r}")
     turns, single_speaker = _prepare_turns(text, genre, metadata)
     if (genre is DiscourseGenre.SINGLE_POSITION_STATEMENT
-            and len(text) > MAX_SINGLE_PASS_CHARS):
+            and len(text) > single_pass_limit):
         statement_turns = split_statement_turns(
-            text, _statement_speaker(text, metadata))
+            text, _statement_speaker(text, metadata),
+            max_chars=min(chunk_char_limit, single_pass_limit))
         if len(statement_turns) > 1:
             turns = statement_turns
     if not turns:
@@ -2617,13 +2764,16 @@ def _create_graph_from_text_impl(
     chunks: List[TurnChunk] = []
     chunk_mode = "single_pass"
     if genre is DiscourseGenre.SINGLE_POSITION_STATEMENT and len(turns) > 1:
-        chunks = chunk_turns(turns, max_turns=1, overlap=CHUNK_OVERLAP_TURNS)
+        chunks = chunk_turns(
+            turns, max_turns=1, overlap=CHUNK_OVERLAP_TURNS,
+            max_chars=chunk_char_limit)
         chunk_mode = "paragraph_sections"
     elif _should_chunk(text, turns):
         max_turns = CHUNK_MAX_TURNS
         if len(turns) <= CHUNK_MAX_TURNS:
             max_turns = max(1, (len(turns) + 1) // 2)
-        chunks = chunk_turns(turns, max_turns=max_turns)
+        chunks = chunk_turns(
+            turns, max_turns=max_turns, max_chars=chunk_char_limit)
         chunk_mode = "turn_windows"
     chunked = len(chunks) > 1
     if not chunked:
@@ -2631,6 +2781,7 @@ def _create_graph_from_text_impl(
 
     _audit_event("plurals_graph_prepared", audit_id, {
         "genre": genre.value,
+        "language": "el" if greek_input else "en",
         "single_speaker": single_speaker,
         "turn_count": len(turns),
         "chunked": chunked,
@@ -2643,8 +2794,10 @@ def _create_graph_from_text_impl(
         "chunked": chunked,
         "mode": chunk_mode if chunked else "single_pass",
         "chunk_count": len(chunks) if chunked else 1,
-        "max_single_pass_chars": MAX_SINGLE_PASS_CHARS,
+        "language": "el" if greek_input else "en",
+        "max_single_pass_chars": single_pass_limit,
         "max_single_pass_turns": MAX_SINGLE_PASS_TURNS,
+        "chunk_max_chars": chunk_char_limit,
         "chunk_max_turns": CHUNK_MAX_TURNS,
         "chunk_overlap_turns": CHUNK_OVERLAP_TURNS,
         "chunks": [
@@ -2658,9 +2811,16 @@ def _create_graph_from_text_impl(
         ] if chunked else [],
     })
 
-    roles = build_role_agents(model=model, seed=seed)
+    extra_agent_kwargs: Dict[str, Any] = {}
+    if greek_input and (uses_greek_repetition_penalty(model)
+                        or "qwen" in str(model).lower()):
+        extra_agent_kwargs["repetition_penalty"] = GREEK_REPETITION_PENALTY
+    roles = build_role_agents(
+        model=model, seed=seed, extra_kwargs=extra_agent_kwargs)
     _audit_event("plurals_graph_agents_ready", audit_id, {
         "agent_count": len(roles),
+        "language": "el" if greek_input else "en",
+        "repetition_penalty": extra_agent_kwargs.get("repetition_penalty"),
         "agents": [
             {
                 "role": role_agent.role,
@@ -2994,6 +3154,10 @@ def _create_graph_from_text_impl(
 
 def _validate_relation_payload(payload: Mapping[str, Any], *,
                                claims: ClaimBundleOutput) -> RelationPlanOutput:
+    if isinstance(payload, list):
+        payload = {"relations": payload}
+    payload = _normalize_object_payload(
+        payload, ("relation_plan", "relations_plan", "plan"))
     relations = RelationPlanOutput.model_validate(payload)
     _validate_relations(relations, claims)
     return relations

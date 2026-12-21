@@ -222,6 +222,21 @@ every Position is asserted by a Person and has `ibis:respondsTo`.
 VII. Every node named by a structural predicate is complete: typed, labelled,
 and carrying literal `aif:claimText` (Positions) or `nif:anchorOf` (Evidence).
 
+## Language fidelity (Greek and other non-English corpora)
+
+- Match the corpus language for human-readable text: `root_issue.label`,
+  `question_text`, `rdfs:label`, `rdfs:comment`, concept labels, evidence
+  labels/comments, and instrument labels should be natural Greek when the
+  corpus is Greek (and English when it is English).  Keep JSON keys and all
+  local ids ASCII exactly as the schemas require.
+- Copy `aif:claimText`, `nif:anchorOf`, and `mechanism_text` verbatim from the
+  turn text: preserve Greek accents/diacritics, final sigma (ς/σ), punctuation
+  and wording exactly.  Never translate, transliterate, paraphrase, or
+  normalise Greek text when a field asks for a verbatim corpus string.
+- A Greek corpus is not a reason to shorten the schema: still extract claims,
+  concepts, evidence, instruments and targets with the same completeness as
+  English, using smaller chunks when needed.
+
 ## Output discipline
 
 - Follow your role's JSON schema exactly.  Return one JSON object and nothing

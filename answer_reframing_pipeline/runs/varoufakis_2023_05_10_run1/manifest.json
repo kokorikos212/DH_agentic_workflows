@@ -1,0 +1,101 @@
+{
+  "schema": "talos-plurals-reverse-question-manifest-v1",
+  "timestamp_utc": "2026-12-21T14:04:27.945784+00:00",
+  "mode": "live",
+  "seed": 20261221,
+  "max_attempts": 3,
+  "answer_chars": 1494,
+  "answer_sha256": "4821d14c7910323f8644a7377c61c7f5d52455ec774b5e44323c6e8ab387dd04",
+  "input": {
+    "speaker": "Γιάνης Βαρουφάκης",
+    "event": "ERT Leaders' Debate",
+    "date": "2023-05-10",
+    "source": "ERT debate transcript, turn excerpt (Varoufakis answer on private universities)",
+    "source_file": "/home/panos/Desktop/Talos/DH_agentic_workflows/tests/fixtures/varoufakis_2023_05_10.json"
+  },
+  "settings": {
+    "polarity_tolerance": 0.25,
+    "duplicate_question_threshold": 0.82,
+    "inter_persona_match_threshold": 0.4,
+    "roles": [
+      "reframer_a",
+      "reframer_b",
+      "question_architect",
+      "stance_coder",
+      "big_picture_auditor"
+    ],
+    "network_policy": "local-vllm-only",
+    "qdrant_accessed": false
+  },
+  "roles": {
+    "reframer_a": "Reframer A — Structural Reframing Specialist (Content & Policy)",
+    "reframer_b": "Reframer B — Pragmatics & Nuance Specialist",
+    "question_architect": "Reverse-Question Architect",
+    "stance_coder": "Stance Coder [-1, 1]",
+    "big_picture_auditor": "Big-Picture Auditor"
+  },
+  "instruction_sha256": {
+    "reframer_a": "0a9038519c4e953178e078728a21be5006b96de26f4e4053c3835370538834a2",
+    "reframer_b": "e1b99c08c079041a0118675468e96f23c90a8e4d0dc90847821d5eba629a6f34",
+    "question_architect": "385d10c4cf6d2e235c8b3f3b1ddd9b5eb1a844d9731f64862e6860011a2631c3",
+    "stance_coder": "0509049498837f50ed6a8e9dd5e4e947856f94d9082148e9e8dfc95b4fe4b611",
+    "big_picture_auditor": "2d7678e836353f0c47b75d3bdf01cab9112972a29e6c37dffb4042febc4527a6"
+  },
+  "stage_settings": {
+    "reframer_a": {
+      "temperature": 0.1,
+      "max_tokens": 2200
+    },
+    "reframer_b": {
+      "temperature": 0.1,
+      "max_tokens": 3600
+    },
+    "question_architect": {
+      "temperature": 0.1,
+      "max_tokens": 3600
+    },
+    "stance_coder": {
+      "temperature": 0.0,
+      "max_tokens": 6144
+    },
+    "big_picture_auditor": {
+      "temperature": 0.0,
+      "max_tokens": 2000
+    },
+    "reconstructor": {
+      "temperature": 0.0,
+      "max_tokens": 1400
+    }
+  },
+  "versions": {
+    "plurals": "0.7",
+    "python": "3.10.22"
+  },
+  "primary": {
+    "profile": "qwen",
+    "provider": "deepseek",
+    "base_url": "https://pangaia.ics.forth.gr/llm/qwen/v1",
+    "profile_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "served_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "advertised_models": [
+      "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM"
+    ]
+  },
+  "secondary": {
+    "profile": "gemma",
+    "provider": "deepseek",
+    "base_url": "https://pangaia.ics.forth.gr/llm/gemma/v1",
+    "profile_model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "served_model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "advertised_models": [
+      "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic"
+    ]
+  },
+  "status": "complete",
+  "artifacts": {
+    "final_table": "final_table.md",
+    "audit_report": "audit_report.md",
+    "report": "REPORT.md",
+    "results": "results.json"
+  }
+}

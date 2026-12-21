@@ -1,0 +1,273 @@
+{
+  "polarity_flip": {
+    "tolerance": 0.25,
+    "evaluated": 10,
+    "passed": 10,
+    "pass_rate": 1.0,
+    "skipped_na": 0,
+    "violations": [],
+    "passed_all": true
+  },
+  "round_trip": {
+    "similarity": 0.5175,
+    "method": "greek_stem_word_char_ngram_similarity",
+    "reconstruction_chars": 746,
+    "auditor_round_trip_score": 0.82
+  },
+  "round_trip_similarity": 0.5175,
+  "atomicity": {
+    "count": 10,
+    "closed_ended_all": true,
+    "compound_risk_ids": [],
+    "items": [
+      {
+        "index": 1,
+        "reverse_question": "Έχει διδάξει ο ομιλητής σε ιδιωτικό πανεπιστήμιο;",
+        "closed_ended": true,
+        "wh_question_risk": false,
+        "word_count": 7,
+        "connector_count": 0,
+        "compound_risk": false
+      },
+      {
+        "index": 2,
+        "reverse_question": "Υπάρχουν πολύ καλά ιδιωτικά πανεπιστήμια μόνο στις ΗΠΑ;",
+        "closed_ended": true,
+        "wh_question_risk": false,
+        "word_count": 8,
+        "connector_count": 0,
+        "compound_risk": false
+      },
+      {
+        "index": 3,
+        "reverse_question": "Είναι το Χάρβαρντ ένα συνηθισμένο ιδιωτικό πανεπιστήμιο;",
+        "closed_ended": true,
+        "wh_question_risk": false,
+        "word_count": 7,
+        "connector_count": 0,
+        "compound_risk": false
+      },
+      {
+        "index": 4,
+        "reverse_question": "Σκοπεύει η θέσπιση ιδιωτικών πανεπιστημίων στην Ελλάδα να φέρει κορυφαία ξένα ιδρύματα (τύπου Χάρβαρντ) στη χώρα;",
+        "closed_ended": true,
+        "wh_question_risk": false,
+        "word_count": 16,
+        "connector_count": 0,
+        "compound_risk": false
+      },
+      {
+        "index": 5,
+        "reverse_question": "Εκμεταλλεύονται τα ιδιωτικά κολέγια την υποχρηματοδότηση του Δημόσιου Πανεπιστημίου;",
+        "closed_ended": true,
+        "wh_question_risk": false,
+        "word_count": 9,
+        "connector_count": 0,
+        "compound_risk": false
+      },
+      {
+        "index": 6,
+        "reverse_question": "Μπορεί ένα ιδιωτικό κολέγιο να έχει και πολύ καλούς δασκάλους;",
+        "closed_ended": true,
+        "wh_question_risk": false,
+        "word_count": 10,
+        "connector_count": 1,
+        "compound_risk": false
+      },
+      {
+        "index": 7,
+        "reverse_question": "Απασχολούν τα κολέγια νέους διδάκτορες με υπερβολικό ωράριο διδασκαλίας;",
+        "closed_ended": true,
+        "wh_question_risk": false,
+        "word_count": 9,
+        "connector_count": 0,
+        "compound_risk": false
+      },
+      {
+        "index": 8,
+        "reverse_question": "Πρέπει να ενισχυθεί το Δημόσιο Πανεπιστήμιο;",
+        "closed_ended": true,
+        "wh_question_risk": false,
+        "word_count": 6,
+        "connector_count": 0,
+        "compound_risk": false
+      },
+      {
+        "index": 9,
+        "reverse_question": "Συνδέονται τα ιδιωτικά κολέγια με επενδυτικά funds που έχουν αποκτήσει τη ΔΕΗ, το Metropolitan και το Υγεία;",
+        "closed_ended": true,
+        "wh_question_risk": false,
+        "word_count": 17,
+        "connector_count": 1,
+        "compound_risk": false
+      },
+      {
+        "index": 10,
+        "reverse_question": "Καταστρέφει η υπερφόρτωση διδασκαλίας την ακαδημαϊκή καριέρα των νέων διδακτόρων;",
+        "closed_ended": true,
+        "wh_question_risk": false,
+        "word_count": 10,
+        "connector_count": 0,
+        "compound_risk": false
+      }
+    ]
+  },
+  "duplicate_questions": [],
+  "nuance_coverage": {
+    "total_items": 16,
+    "preserved_items": 14,
+    "coverage": 0.875,
+    "missing": [
+      {
+        "source": "reframer_a",
+        "kind": "factual_claim",
+        "description": "Οι νέοι διδάκτορες διδάσκουν 25–30 ώρες την εβδομάδα και χάνουν την ακαδημαϊκή τους καριέρα.",
+        "quote": "Οι νέοι διδάκτορες διδάσκουν 25–30 ώρες την εβδομάδα και χάνουν την ακαδημαϊκή τους καριέρα.",
+        "preserved": false
+      },
+      {
+        "source": "reframer_b",
+        "kind": "contradictions_or_tensions",
+        "description": "Επικρίνει τη συζήτηση ως αποκρουστική αλλά μιλά ως καθηγητής πανεπιστημίου",
+        "quote": "Η όλη συζήτηση για τα ιδιωτικά πανεπιστήμια εδώ είναι αποκρουστική.",
+        "preserved": false
+      }
+    ],
+    "items": [
+      {
+        "source": "reframer_a",
+        "kind": "explicit_position",
+        "description": "Δεν έχει διδάξει ποτέ σε ιδιωτικό πανεπιστήμιο",
+        "quote": "Δεν έχω διδάξει ποτέ σε ιδιωτικό πανεπιστήμιο.",
+        "preserved": true
+      },
+      {
+        "source": "reframer_a",
+        "kind": "explicit_position",
+        "description": "Πολύ καλά ιδιωτικά πανεπιστήμια υπάρχουν μόνο στις ΗΠΑ",
+        "quote": "Υπάρχουν πολύ καλά ιδιωτικά πανεπιστήμια μόνο στις ΗΠΑ, πουθενά αλλού",
+        "preserved": true
+      },
+      {
+        "source": "reframer_a",
+        "kind": "explicit_position",
+        "description": "Το Χάρβαρντ είναι καταπίστευμα και όχι συμβατικό ιδιωτικό πανεπιστήμιο",
+        "quote": "το Χάρβαρντ δεν είναι ιδιωτικό πανεπιστήμιο — είναι κάτι σαν ένα trust (καταπίστευμα).",
+        "preserved": true
+      },
+      {
+        "source": "reframer_a",
+        "kind": "explicit_position",
+        "description": "Το εγχείρημα δεν στοχεύει να φέρει το Χάρβαρντ στην Ελλάδα",
+        "quote": "δεν γίνεται για να έρθει το Χάρβαρντ στην Ελλάδα",
+        "preserved": true
+      },
+      {
+        "source": "reframer_a",
+        "kind": "explicit_position",
+        "description": "Τα κολέγια εκμεταλλεύονται την υποχρηματοδότηση του Δημόσιου Πανεπιστημίου",
+        "quote": "Εκμεταλλεύεται την υποχρηματοδότηση του Δημόσιου Πανεπιστημίου.",
+        "preserved": true
+      },
+      {
+        "source": "reframer_a",
+        "kind": "explicit_position",
+        "description": "Η ενίσχυση του Δημόσιου Πανεπιστημίου είναι η ουσία",
+        "quote": "Η ουσία εδώ είναι η ενίσχυση του Δημόσιου Πανεπιστημίου",
+        "preserved": true
+      },
+      {
+        "source": "reframer_a",
+        "kind": "explicit_position",
+        "description": "Υπάρχει διασύνδεση με funds που πήραν ΔΕΗ, Metropolitan και Υγεία",
+        "quote": "όπως η CVC (ή «η σύμπραξη/εταιρεία») που πήρε τη ΔΕΗ, να πάρει το Metropolitan και το Υγεία",
+        "preserved": true
+      },
+      {
+        "source": "reframer_a",
+        "kind": "factual_claim",
+        "description": "Δεν έχει διδάξει ποτέ σε ιδιωτικό πανεπιστήμιο.",
+        "quote": "Δεν έχει διδάξει ποτέ σε ιδιωτικό πανεπιστήμιο.",
+        "preserved": true
+      },
+      {
+        "source": "reframer_a",
+        "kind": "factual_claim",
+        "description": "Το Χάρβαρντ λειτουργεί σαν trust (καταπίστευμα).",
+        "quote": "Το Χάρβαρντ λειτουργεί σαν trust (καταπίστευμα).",
+        "preserved": true
+      },
+      {
+        "source": "reframer_a",
+        "kind": "factual_claim",
+        "description": "Οι νέοι διδάκτορες διδάσκουν 25–30 ώρες την εβδομάδα και χάνουν την ακαδημαϊκή τους καριέρα.",
+        "quote": "Οι νέοι διδάκτορες διδάσκουν 25–30 ώρες την εβδομάδα και χάνουν την ακαδημαϊκή τους καριέρα.",
+        "preserved": false
+      },
+      {
+        "source": "reframer_b",
+        "kind": "concessions",
+        "description": "Παραχωρεί ότι ένα ιδιωτικό κολέγιο μπορεί να έχει πολύ καλούς δασκάλους",
+        "quote": "μπορεί να έχει και πολύ καλούς δασκάλους.",
+        "preserved": true
+      },
+      {
+        "source": "reframer_b",
+        "kind": "conditions",
+        "description": "Η ύπαρξη καλών ιδιωτικών πανεπιστημίων εξαρτάται από το ειδικό πλαίσιο των ΗΠΑ",
+        "quote": "Υπάρχουν πολύ καλά ιδιωτικά πανεπιστήμια μόνο στις ΗΠΑ, πουθενά αλλού",
+        "preserved": true
+      },
+      {
+        "source": "reframer_b",
+        "kind": "contradictions_or_tensions",
+        "description": "Επικρίνει τη συζήτηση ως αποκρουστική αλλά μιλά ως καθηγητής πανεπιστημίου",
+        "quote": "Η όλη συζήτηση για τα ιδιωτικά πανεπιστήμια εδώ είναι αποκρουστική.",
+        "preserved": false
+      },
+      {
+        "source": "reframer_b",
+        "kind": "cross_thematic_links",
+        "description": "Σύνδεση των ιδιωτικών κολεγίων με επενδυτικά funds σε ΔΕΗ, Metropolitan και Υγεία",
+        "quote": "όπως η CVC (ή «η σύμπραξη/εταιρεία») που πήρε τη ΔΕΗ, να πάρει το Metropolitan και το Υγεία",
+        "preserved": true
+      },
+      {
+        "source": "reframer_b",
+        "kind": "cross_thematic_links",
+        "description": "Σύνδεση με την υποχρηματοδότηση του Δημόσιου Πανεπιστημίου",
+        "quote": "Εκμεταλλεύεται την υποχρηματοδότηση του Δημόσιου Πανεπιστημίου.",
+        "preserved": true
+      },
+      {
+        "source": "reframer_b",
+        "kind": "implicit_stances",
+        "description": "Η υπερφόρτωση διδασκαλίας καίει την ακαδημαϊκή προοπτική των νέων διδακτόρων",
+        "quote": "μετά από πέντε χρόνια δεν έχεις καμία ακαδημαϊκή καριέρα.",
+        "preserved": true
+      }
+    ],
+    "rhetorical_framing_items": [
+      {
+        "description": "Έντονη ηθική/συναισθηματική απόρριψη της συζήτησης",
+        "quote": "Η όλη συζήτηση για τα ιδιωτικά πανεπιστήμια εδώ είναι αποκρουστική.",
+        "kept_out_of_policy_table": true
+      },
+      {
+        "description": "Επίκληση της ιδιότητας του καθηγητή πανεπιστημίου",
+        "quote": "Και μιλάω αυτή τη στιγμή σαν καθηγητής πανεπιστημίου",
+        "kept_out_of_policy_table": true
+      }
+    ],
+    "rhetorical_leaked_into_policy": 0
+  },
+  "auditor": {
+    "missed_points": [],
+    "duplicates_remaining": [],
+    "stance_evidence_mismatches": [],
+    "ethos_separated_from_policy": true,
+    "faithfulness_score": 0.88,
+    "round_trip_faithfulness_score": 0.82,
+    "summary": "The table preserves the factual claims, the public-πανεπιστήμιο policy, the teacher-ποιότηταy concession, the labour-precarity mechanism and the διαθεματική σύνδεση ιδιοκτησίας; rhetorical framing is recorded separately and no duplicate sub-axes remain."
+  }
+}

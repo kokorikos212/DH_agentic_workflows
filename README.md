@@ -169,6 +169,8 @@ locally, build with `VITE_DEMO_MODE=true`.
 
 ```text
 app.py                    FastAPI bootstrap and Studio server (port 7860)
+answer_reframing_pipeline/ Dedicated Plurals Reverse-Question Framing subsystem
+                          (pipeline, local endpoints, fixtures, runs, README)
 frontend/                 React SPA (Vite, TypeScript, Tailwind)
 src/
   core/

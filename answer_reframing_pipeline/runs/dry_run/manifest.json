@@ -1,0 +1,102 @@
+{
+  "schema": "answer_reframing_pipeline-manifest-v1",
+  "system": "answer_reframing_pipeline",
+  "timestamp_utc": "2026-12-21T14:44:50.809062+00:00",
+  "mode": "dry-run",
+  "seed": 20261221,
+  "max_attempts": 2,
+  "answer_chars": 1494,
+  "answer_sha256": "4821d14c7910323f8644a7377c61c7f5d52455ec774b5e44323c6e8ab387dd04",
+  "input": {
+    "speaker": "Γιάνης Βαρουφάκης",
+    "event": "ERT Leaders' Debate",
+    "date": "2023-05-10",
+    "source": "ERT debate transcript, turn excerpt (Varoufakis answer on private universities)",
+    "source_file": "/home/panos/Desktop/Talos/DH_agentic_workflows/answer_reframing_pipeline/fixtures/varoufakis_2023_05_10.json"
+  },
+  "settings": {
+    "polarity_tolerance": 0.25,
+    "duplicate_question_threshold": 0.82,
+    "inter_persona_match_threshold": 0.4,
+    "roles": [
+      "reframer_a",
+      "reframer_b",
+      "question_architect",
+      "stance_coder",
+      "big_picture_auditor"
+    ],
+    "network_policy": "local-vllm-only",
+    "qdrant_accessed": false
+  },
+  "roles": {
+    "reframer_a": "Reframer A — Structural Reframing Specialist (Content & Policy)",
+    "reframer_b": "Reframer B — Pragmatics & Nuance Specialist",
+    "question_architect": "Reverse-Question Architect",
+    "stance_coder": "Stance Coder [-1, 1]",
+    "big_picture_auditor": "Big-Picture Auditor"
+  },
+  "instruction_sha256": {
+    "reframer_a": "676072369aafd97cea6a3f9bb7b4480bdac64f6d7bf4856c46a8258d82cba1eb",
+    "reframer_b": "18926fe0b3dd64076e903408ce10669d873ed60fa1614c095e56e57529a8f313",
+    "question_architect": "af1ab150533006d5cea41e79ebfc15f8c61e2b1c76ebe176adf6c5b3b9661dcf",
+    "stance_coder": "b460c9b6ee5b1ebd94e016029ca157d66c4c984eca7151145e0b8cd87b43ae19",
+    "big_picture_auditor": "72dd427c702223ab615729db0270b11e395f509f70c5cd768541dabea4347f9d"
+  },
+  "stage_settings": {
+    "reframer_a": {
+      "temperature": 0.1,
+      "max_tokens": 2200
+    },
+    "reframer_b": {
+      "temperature": 0.1,
+      "max_tokens": 3600
+    },
+    "question_architect": {
+      "temperature": 0.1,
+      "max_tokens": 3600
+    },
+    "stance_coder": {
+      "temperature": 0.0,
+      "max_tokens": 6144
+    },
+    "big_picture_auditor": {
+      "temperature": 0.0,
+      "max_tokens": 2000
+    },
+    "reconstructor": {
+      "temperature": 0.0,
+      "max_tokens": 1400
+    }
+  },
+  "versions": {
+    "plurals": "0.7",
+    "python": "3.10.22"
+  },
+  "primary": {
+    "profile": "dry-run",
+    "provider": "offline",
+    "base_url": "offline://dry-run",
+    "profile_model": "dry-run-reverse-question",
+    "served_model": "dry-run-reverse-question",
+    "advertised_models": [
+      "dry-run-reverse-question"
+    ]
+  },
+  "secondary": {
+    "profile": "dry-run-secondary",
+    "provider": "offline",
+    "base_url": "offline://dry-run-secondary",
+    "profile_model": "dry-run-reverse-question",
+    "served_model": "dry-run-reverse-question",
+    "advertised_models": [
+      "dry-run-reverse-question"
+    ]
+  },
+  "status": "complete",
+  "artifacts": {
+    "final_table": "final_table.md",
+    "audit_report": "audit_report.md",
+    "report": "REPORT.md",
+    "results": "results.json"
+  }
+}

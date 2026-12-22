@@ -261,10 +261,21 @@
     ],
     "rhetorical_leaked_into_policy": 0
   },
+  "salience_summary": {
+    "mean_ideological_salience": 0.52,
+    "claim_category_counts": {
+      "ideological_policy": 2,
+      "factual_institutional": 7,
+      "biographical_demographic": 1
+    },
+    "rows_with_salience": 10,
+    "total_rows": 10
+  },
   "auditor": {
     "missed_points": [],
     "duplicates_remaining": [],
     "stance_evidence_mismatches": [],
+    "salience_misclassifications": [],
     "ethos_separated_from_policy": true,
     "faithfulness_score": 0.88,
     "round_trip_faithfulness_score": 0.82,

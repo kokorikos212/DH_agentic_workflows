@@ -45,5 +45,6 @@ stage JSON, raw responses and raw validation attempts.
   (`specific_details` on Q8/Q11). The code path now injects them on future
   runs.
 - `dry_run/` was refreshed after the subsystem refactor (including the
-  `specific_details` propagation change) using the deterministic offline
-  backend; it is the current contract smoke test.
+  `specific_details` propagation change) and again after adding ideological
+  salience / claim category scoring, using the deterministic offline backend;
+  it is the current contract smoke test.

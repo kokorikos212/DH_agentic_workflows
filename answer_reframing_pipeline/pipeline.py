@@ -63,6 +63,7 @@ from .question import (
     polarity_flip_check,
     render_final_table,
     round_trip_check,
+    salience_summary,
     validate_architecture,
     validate_audit,
     validate_coding_payload,
@@ -165,6 +166,7 @@ class PanelResult:
             "architecture": self.architecture.model_dump(),
             "coding": self.coding.model_dump(),
             "rows": [row.as_dict() for row in self.rows],
+            "salience_summary": salience_summary(self.rows),
             "reconstruction": self.reconstruction,
             "auditor": self.auditor.model_dump(),
             "checks": self.checks,
@@ -340,6 +342,7 @@ def _compact_checks_for_auditor(checks: Mapping[str, Any]) -> Dict[str, Any]:
                 "rhetorical_leaked_into_policy", 0),
         },
         "round_trip_similarity": checks["round_trip_similarity"],
+        "salience_summary": checks.get("salience_summary", {}),
     }
 
 
@@ -401,6 +404,8 @@ def _validate_coding_gr(payload: Any, *, answer: str,
         if row.negated_question:
             _assert_greek(row.negated_question, answer,
                           f"coding[{row.id}].negated_question")
+        _assert_greek(row.salience_rationale, answer,
+                      f"coding[{row.id}].salience_rationale")
     return parsed
 
 
@@ -481,11 +486,13 @@ def run_panel(
     duplicates = find_duplicate_question_pairs(questions)
     nuance_coverage = nuance_coverage_report(
         answer, reframer_a, reframer_b, rows)
+    salience = salience_summary(rows)
     checks_before_audit = {
         "polarity_flip": polarity,
         "atomicity": atomicity,
         "duplicate_questions": duplicates,
         "nuance_coverage": nuance_coverage,
+        "salience_summary": salience,
         "round_trip_similarity": None,
     }
 
@@ -521,6 +528,7 @@ def run_panel(
         "atomicity": atomicity,
         "duplicate_questions": duplicates,
         "nuance_coverage": nuance_coverage,
+        "salience_summary": salience,
         "auditor": auditor.model_dump(),
     }
     return PanelResult(
@@ -729,6 +737,28 @@ def dry_run_payloads(answer: str, *, variant: str = "primary"
     specific_details = {
         "Q7": ["25 έως 30 ώρες διδασκαλίας την εβδομάδα"],
     }
+    salience_profiles = {
+        "Q1": (0.1, "biographical_demographic",
+               "Αυτοβιογραφική δήλωση χωρίς άμεση πολιτική ή ιδεολογική προτίμηση."),
+        "Q2": (0.4, "factual_institutional",
+               "Πραγματολογική παρατήρηση για το θεσμικό πλαίσιο των ιδιωτικών πανεπιστημίων."),
+        "Q3": (0.4, "factual_institutional",
+               "Θεσμικός χαρακτηρισμός του Χάρβαρντ χωρίς άμεση πολιτική θέση."),
+        "Q4": (0.9, "ideological_policy",
+               "Κεντρική πολιτική θέση για τον σκοπό της ίδρυσης ξένου πανεπιστημίου."),
+        "Q5": (0.6, "factual_institutional",
+               "Αιτιώδης πραγματολογικός ισχυρισμός που στηρίζει την ευρύτερη κριτική στα κολέγια."),
+        "Q6": (0.3, "factual_institutional",
+               "Ρητή παραχώρηση για την ποιότητα των δασκάλων χωρίς άμεση πολιτική δέσμευση."),
+        "Q7": (0.5, "factual_institutional",
+               "Πραγματολογικός ισχυρισμός για τις συνθήκες εργασίας που υποστηρίζει την κριτική στα κολέγια."),
+        "Q8": (0.9, "ideological_policy",
+               "Κεντρική κανονιστική θέση υπέρ της ενίσχυσης του Δημόσιου Πανεπιστημίου."),
+        "Q9": (0.5, "factual_institutional",
+               "Διαθεματική πραγματολογική σύνδεση ιδιοκτησίας και επενδυτικών κεφαλαίων."),
+        "Q10": (0.6, "factual_institutional",
+                "Αιτιώδης ισχυρισμός για τις επιπτώσεις της υπερφόρτωσης στην ακαδημαϊκή καριέρα."),
+    }
     architecture = {
         "sub_axes": [
             {"id": qid, "reverse_question": question,
@@ -752,6 +782,9 @@ def dry_run_payloads(answer: str, *, variant: str = "primary"
     for qid, question, _qtype, quote_key, stance, rationale in axes:
         numeric = adjusted.get(qid, stance)
         negated_numeric = -numeric
+        ideological_salience, claim_category, salience_rationale = (
+            salience_profiles.get(qid, (0.5, "factual_institutional",
+                                        "Πραγματολογική ή θεσμική παρατήρηση.")))
         codings.append({
             "id": qid,
             "reverse_question": question,
@@ -761,6 +794,9 @@ def dry_run_payloads(answer: str, *, variant: str = "primary"
             "negated_stance": negated_numeric,
             "confidence": 0.9,
             "rationale": rationale,
+            "ideological_salience": ideological_salience,
+            "claim_category": claim_category,
+            "salience_rationale": salience_rationale,
         })
     reconstruction = (
         "Ο ομιλητής δηλώνει ότι δεν έχει διδάξει ποτέ σε ιδιωτικό "
@@ -780,6 +816,7 @@ def dry_run_payloads(answer: str, *, variant: str = "primary"
         "missed_points": [],
         "duplicates_remaining": [],
         "stance_evidence_mismatches": [],
+        "salience_misclassifications": [],
         "ethos_separated_from_policy": True,
         "faithfulness_score": 0.88,
         "round_trip_faithfulness_score": 0.82,
@@ -835,11 +872,16 @@ def experiment_to_dict(
     agreement: Optional[Dict[str, Any]] = None,
     manifest: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
+    primary_salience = salience_summary(primary.rows)
     return {
         "schema": "answer_reframing_pipeline-experiment-v1",
         "system": "answer_reframing_pipeline",
         "answer": answer,
         "table_markdown": primary.table_markdown,
+        "mean_ideological_salience": primary_salience[
+            "mean_ideological_salience"],
+        "claim_category_counts": primary_salience["claim_category_counts"],
+        "salience_summary": primary_salience,
         "primary": panel_to_dict(primary),
         "secondary": panel_to_dict(secondary) if secondary else None,
         "inter_persona_agreement": agreement,
@@ -857,6 +899,7 @@ def render_audit_report(primary: PanelResult,
                         ) -> str:
     auditor = primary.auditor
     checks = primary.checks
+    salience = checks.get("salience_summary") or salience_summary(primary.rows)
     lines = [
         "## Big-Picture Auditor Report",
         "",
@@ -878,6 +921,10 @@ def render_audit_report(primary: PanelResult,
         "**Stance–evidence mismatches:** "
         + ("None reported." if not auditor.stance_evidence_mismatches
            else "; ".join(auditor.stance_evidence_mismatches)),
+        "",
+        "**Salience/claim-category misclassifications:** "
+        + ("None reported." if not auditor.salience_misclassifications
+           else "; ".join(auditor.salience_misclassifications)),
         "",
         "**Separated rhetorical/framing items (excluded from policy table):** "
         + ("None." if not primary.architecture.excluded_rhetorical_items else
@@ -909,6 +956,15 @@ def render_audit_report(primary: PanelResult,
         f"({checks['nuance_coverage']['coverage']:.0%}); "
         f"rhetorical items leaked into policy table: "
         f"{checks['nuance_coverage']['rhetorical_leaked_into_policy']}.",
+        f"- **Ideological salience:** mean "
+        f"{salience.get('mean_ideological_salience')} "
+        f"(rows with salience: {salience.get('rows_with_salience')}); "
+        "categories="
+        + ", ".join(
+            f"{name}={count}"
+            for name, count in salience.get(
+                "claim_category_counts", {}).items())
+        + ".",
     ]
     if agreement:
         lines.extend(["", "### Inter-Persona / Cross-Panel Agreement", ""])

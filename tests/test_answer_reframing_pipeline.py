@@ -49,6 +49,13 @@ def test_five_specialized_plurals_personas_and_framing_contract():
         assert "Return ONE JSON object only" in system
     assert "Reverse-Question Framing" in rq.ROLE_INSTRUCTIONS["reframer_a"]
     assert "Polarity Flip Test" in rq.ROLE_INSTRUCTIONS["stance_coder"]
+    assert "ideological_salience" in rq.ROLE_INSTRUCTIONS["stance_coder"]
+    assert "claim_category" in rq.ROLE_INSTRUCTIONS["stance_coder"]
+    assert "salience_rationale" in rq.ROLE_INSTRUCTIONS["stance_coder"]
+    assert "Context-aware sequential scoring rule" in (
+        rq.ROLE_INSTRUCTIONS["stance_coder"])
+    assert "salience_misclassifications" in (
+        rq.ROLE_INSTRUCTIONS["big_picture_auditor"])
     assert "concessions" in rq.ROLE_INSTRUCTIONS["reframer_b"]
     assert "duplicates" in rq.ROLE_INSTRUCTIONS["big_picture_auditor"]
     assert "reconstruction" in rq.RECONSTRUCTOR_INSTRUCTIONS
@@ -73,8 +80,11 @@ def test_dry_run_pipeline_produces_table_and_all_quality_checks():
     assert len(result.rows) == 10
     assert result.table_markdown.splitlines()[0] == (
         "| # | Reverse Question (Sub-axis) | Stance [-1, 1] | "
-        "Textual Evidence |")
+        "Salience [0, 1] | Category | Textual Evidence |")
     assert "Δεν έχω διδάξει ποτέ σε ιδιωτικό πανεπιστήμιο." in result.table_markdown
+    assert "| 0.10 | biographical_demographic |" in result.table_markdown
+    assert result.rows[0].ideological_salience == 0.1
+    assert result.rows[0].claim_category == "biographical_demographic"
     assert result.checks["polarity_flip"]["passed_all"] is True
     assert result.checks["polarity_flip"]["evaluated"] == 10
     assert result.checks["polarity_flip"]["pass_rate"] == 1.0
@@ -83,8 +93,15 @@ def test_dry_run_pipeline_produces_table_and_all_quality_checks():
     assert result.checks["round_trip"]["similarity"] > 0.4
     assert result.checks["nuance_coverage"]["coverage"] >= 0.8
     assert result.checks["nuance_coverage"]["rhetorical_leaked_into_policy"] == 0
+    assert result.checks["salience_summary"]["mean_ideological_salience"] == 0.52
+    assert result.checks["salience_summary"]["claim_category_counts"] == {
+        "ideological_policy": 2,
+        "factual_institutional": 7,
+        "biographical_demographic": 1,
+    }
     assert result.auditor.ethos_separated_from_policy is True
     assert result.auditor.stance_evidence_mismatches == []
+    assert result.auditor.salience_misclassifications == []
     # Reverse questions are dequantified; stripped figures live separately.
     assert all(not re.search(r"\d", axis.reverse_question)
                for axis in result.architecture.sub_axes)
@@ -128,17 +145,23 @@ def test_polarity_flip_check_flags_violations_and_skips_na():
             id="Q1", reverse_question="Πρέπει να ενισχυθεί το πανεπιστήμιο;",
             stance=0.8, evidence="Η ουσία είναι η ενίσχυση",
             negated_question="Δεν πρέπει να ενισχυθεί το πανεπιστήμιο;",
-            negated_stance=-0.1),
+            negated_stance=-0.1, ideological_salience=0.8,
+            claim_category="ideological_policy",
+            salience_rationale="Ρητή πολιτική θέση υπέρ της ενίσχυσης."),
         rq.StanceCoding(
             id="Q2", reverse_question="Είναι το Χάρβαρντ ιδιωτικό;",
             stance=None, evidence="",
             negated_question="Δεν είναι το Χάρβαρντ ιδιωτικό;",
-            negated_stance=None),
+            negated_stance=None, ideological_salience=None,
+            claim_category="factual_institutional",
+            salience_rationale="Ερώτηση χωρίς σαφή απάντηση στο κείμενο."),
         rq.StanceCoding(
             id="Q3", reverse_question="Υπάρχει χρηματοδότηση;",
             stance=0.6, evidence="χρηματοδότηση",
             negated_question="Δεν υπάρχει χρηματοδότηση;",
-            negated_stance=0.6),
+            negated_stance=0.6, ideological_salience=0.4,
+            claim_category="factual_institutional",
+            salience_rationale="Πραγματολογικός ισχυρισμός για τη χρηματοδότηση."),
     ]
     report = rq.polarity_flip_check(rows, tolerance=0.25)
     assert report["evaluated"] == 2
@@ -182,6 +205,9 @@ def test_evidence_validation_rejects_paraphrase_and_accepts_verbatim():
                 "evidence": "Δεν δίδαξα ποτέ σε ιδιωτικό ίδρυμα.",
                 "negated_question": "Δεν έχει διδάξει ο ομιλητής σε ιδιωτικό πανεπιστήμιο;",
                 "negated_stance": 1.0,
+                "ideological_salience": 0.1,
+                "claim_category": "biographical_demographic",
+                "salience_rationale": "Αυτοβιογραφική δήλωση χωρίς πολιτική προτίμηση.",
             }]},
             architecture=rq.ArchitectureOutput.model_validate({
                 "sub_axes": [{
@@ -215,13 +241,20 @@ def test_na_stances_allowed_and_out_of_range_rejected():
     row = rq.StanceCoding.model_validate({
         "id": "Q1", "reverse_question": "Είναι αληθές;",
         "stance": "NA", "evidence": "",
-        "negated_question": "Δεν είναι αληθές;", "negated_stance": "NA"})
+        "negated_question": "Δεν είναι αληθές;", "negated_stance": "NA",
+        "ideological_salience": None,
+        "claim_category": "factual_institutional",
+        "salience_rationale": "Γενική ερώτηση χωρίς σαφή πολιτικό προσδιορισμό."})
     assert row.stance is None and row.negated_stance is None
+    assert row.ideological_salience is None
     with pytest.raises(ValidationError):
         rq.StanceCoding.model_validate({
             "id": "Q1", "reverse_question": "Είναι αληθές;",
             "stance": 1.5, "evidence": "x",
-            "negated_question": "Δεν είναι αληθές;", "negated_stance": -1.5})
+            "negated_question": "Δεν είναι αληθές;", "negated_stance": -1.5,
+            "ideological_salience": 0.5,
+            "claim_category": "factual_institutional",
+            "salience_rationale": "Πραγματολογικός ισχυρισμός."})
 
 
 def test_dry_run_cli_writes_artifacts_and_local_only_guard(tmp_path):
@@ -246,8 +279,28 @@ def test_dry_run_cli_writes_artifacts_and_local_only_guard(tmp_path):
     assert len(manifest["instruction_sha256"]) == 5
     results = json.loads((out / "results.json").read_text(encoding="utf-8"))
     assert results["system"] == "answer_reframing_pipeline"
+    assert results["mean_ideological_salience"] == 0.52
+    assert results["claim_category_counts"] == {
+        "ideological_policy": 2,
+        "factual_institutional": 7,
+        "biographical_demographic": 1,
+    }
+    assert results["primary"]["salience_summary"][
+        "mean_ideological_salience"] == 0.52
+    assert results["primary"]["checks"]["salience_summary"][
+        "mean_ideological_salience"] == 0.52
     assert results["primary"]["checks"]["polarity_flip"]["passed_all"] is True
     assert results["inter_persona_agreement"]["matched_sub_axes"] == 10
+    # Backward compatibility: existing row keys remain, new keys are additive.
+    row0 = results["primary"]["rows"][0]
+    for key in ("index", "id", "reverse_question", "stance", "evidence",
+                "specific_details"):
+        assert key in row0
+    assert row0["ideological_salience"] == 0.1
+    assert row0["claim_category"] == "biographical_demographic"
+    assert "salience_rationale" in row0
+    table_text = (out / "final_table.md").read_text(encoding="utf-8")
+    assert "Salience [0, 1] | Category" in table_text
 
 
 def test_structured_rhetorical_items_and_validation_contract():
@@ -312,18 +365,157 @@ def test_structured_rhetorical_items_and_validation_contract():
         "missed_points": [],
         "duplicates_remaining": [],
         "stance_evidence_mismatches": ["Q2: sign contradicts quote"],
+        "salience_misclassifications": ["Q1: biographical fact scored 0.8"],
         "ethos_separated_from_policy": True,
         "faithfulness_score": 0.9,
         "round_trip_faithfulness_score": 0.8,
         "summary": "ok",
     })
     assert audit.stance_evidence_mismatches == ["Q2: sign contradicts quote"]
+    assert audit.salience_misclassifications == [
+        "Q1: biographical fact scored 0.8"]
     audit_alias = rq.validate_audit({
         "missed": [], "duplicates": [], "stance_mismatches": ["Q1"],
+        "salience_issues": ["Q2: policy preference scored 0.2"],
         "ethos_separation": True, "faithfulness": 0.9,
         "round_trip_score": 0.8, "summary": "ok",
     })
     assert audit_alias.stance_evidence_mismatches == ["Q1"]
+    assert audit_alias.salience_misclassifications == [
+        "Q2: policy preference scored 0.2"]
+
+
+def test_salience_schema_validation_and_category_enum():
+    valid = rq.StanceCoding.model_validate({
+        "id": "Q1",
+        "reverse_question": "Πρέπει να ενισχυθεί το Δημόσιο Πανεπιστήμιο;",
+        "stance": 0.9,
+        "evidence": "Η ουσία εδώ είναι η ενίσχυση του Δημόσιου Πανεπιστημίου",
+        "negated_question": "Δεν πρέπει να ενισχυθεί το Δημόσιο Πανεπιστήμιο;",
+        "negated_stance": -0.9,
+        "confidence": 0.9,
+        "rationale": "ρητή θέση",
+        "ideological_salience": 0.9,
+        "claim_category": "ideological_policy",
+        "salience_rationale": "Κεντρική κανονιστική θέση υπέρ της ενίσχυσης.",
+    })
+    assert valid.ideological_salience == 0.9
+    assert valid.claim_category == "ideological_policy"
+    assert valid.salience_rationale.startswith("Κεντρική")
+
+    base = {
+        "id": "Q1",
+        "reverse_question": "Είναι αληθές;",
+        "stance": 0.5,
+        "evidence": "χ",
+        "negated_question": "Δεν είναι αληθές;",
+        "negated_stance": -0.5,
+        "ideological_salience": 0.5,
+        "claim_category": "factual_institutional",
+        "salience_rationale": "Πραγματολογική παρατήρηση.",
+    }
+    for bad in ("unknown_category", "ideological", "Biographical_Demographic"):
+        with pytest.raises(ValidationError):
+            rq.StanceCoding.model_validate({**base, "claim_category": bad})
+    for bad_salience in (-0.01, 1.01, "not-a-number"):
+        with pytest.raises(ValidationError):
+            rq.StanceCoding.model_validate(
+                {**base, "ideological_salience": bad_salience})
+    # Null salience is only permitted when stance is null.
+    with pytest.raises(ValidationError):
+        rq.StanceCoding.model_validate({**base, "ideological_salience": None})
+    na = rq.StanceCoding.model_validate({
+        **base, "stance": None, "evidence": "", "negated_stance": None,
+        "ideological_salience": None})
+    assert na.ideological_salience is None
+    # All three new fields are required.
+    for missing in ("ideological_salience", "claim_category",
+                    "salience_rationale"):
+        payload = {key: value for key, value in base.items()
+                   if key != missing}
+        with pytest.raises(ValidationError):
+            rq.StanceCoding.model_validate(payload)
+    with pytest.raises(ValidationError):
+        rq.StanceCoding.model_validate({**base, "salience_rationale": "   "})
+
+
+def test_salience_weighted_vector_comparison_helper():
+    a = [
+        {"stance": 1.0, "ideological_salience": 0.9,
+         "claim_category": "ideological_policy"},
+        {"stance": -1.0, "ideological_salience": 0.1,
+         "claim_category": "biographical_demographic"},
+    ]
+    b = [
+        {"stance": 1.0, "ideological_salience": 0.9,
+         "claim_category": "ideological_policy"},
+        {"stance": 0.0, "ideological_salience": 0.1,
+         "claim_category": "biographical_demographic"},
+    ]
+    report = rq.salience_weighted_stance_distance(a, b)
+    assert report["weighted_distance"] == pytest.approx(0.1)
+    assert report["weighted_similarity"] == pytest.approx(0.95)
+    assert report["unweighted_distance"] == pytest.approx(0.5)
+    assert report["unweighted_similarity"] == pytest.approx(0.75)
+    assert report["numeric_pairs"] == 2
+    assert report["skipped_na"] == 0
+    assert report["total_weight"] == pytest.approx(1.0)
+    assert rq.salience_weighted_stance_similarity(a, b) == pytest.approx(0.95)
+
+    # Tuple/row inputs work; category weights can further zero out biography.
+    rows_a = [rq.FinalRow(1, "Q1", "Ερώτηση;", 1.0, "x",
+                          ideological_salience=0.9,
+                          claim_category="ideological_policy"),
+              rq.FinalRow(2, "Q2", "Ερώτηση;", -1.0, "y",
+                          ideological_salience=0.1,
+                          claim_category="biographical_demographic")]
+    rows_b = [(-1.0, 0.9, "ideological_policy"),
+              (-1.0, 0.1, "biographical_demographic")]
+    weighted = rq.salience_weighted_stance_distance(rows_a, rows_b)
+    assert weighted["weighted_distance"] == pytest.approx(1.8)
+    cat_only = rq.salience_weighted_stance_distance(
+        rows_a, rows_b,
+        category_weights={"biographical_demographic": 0.0})
+    assert cat_only["weighted_distance"] == pytest.approx(2.0)
+    assert cat_only["total_weight"] == pytest.approx(0.9)
+
+    # NA pairs are skipped; all-zero weights produce no numeric result.
+    na_a = [{"stance": None, "ideological_salience": None}, {"stance": 1.0,
+                                                             "ideological_salience": 0.0}]
+    na_b = [{"stance": 1.0, "ideological_salience": 0.5}, {"stance": -1.0,
+                                                           "ideological_salience": 0.0}]
+    na_report = rq.salience_weighted_stance_distance(na_a, na_b)
+    assert na_report["skipped_na"] == 1
+    assert na_report["numeric_pairs"] == 1
+    assert na_report["weighted_distance"] is None
+    assert na_report["weighted_similarity"] is None
+    with pytest.raises(ValueError):
+        rq.salience_weighted_stance_distance(a[:1], b)
+
+
+def test_salience_summary_and_formatting():
+    rows = [
+        {"stance": 0.5, "ideological_salience": 0.8,
+         "claim_category": "ideological_policy"},
+        {"stance": -0.5, "ideological_salience": 0.2,
+         "claim_category": "biographical_demographic"},
+        {"stance": 0.1, "ideological_salience": 0.4,
+         "claim_category": "factual_institutional"},
+    ]
+    summary = rq.salience_summary(rows)
+    assert summary["mean_ideological_salience"] == pytest.approx(0.4667, abs=1e-4)
+    assert summary["claim_category_counts"] == {
+        "ideological_policy": 1,
+        "factual_institutional": 1,
+        "biographical_demographic": 1,
+    }
+    assert summary["rows_with_salience"] == 3
+    assert summary["total_rows"] == 3
+    assert rq.format_salience(0.85) == "0.85"
+    assert rq.format_salience(None) == "NA"
+    assert rq.CLAIM_CATEGORIES == (
+        "ideological_policy", "factual_institutional",
+        "biographical_demographic")
 
 
 def test_parser_does_not_mistake_inner_empty_list_for_payload():

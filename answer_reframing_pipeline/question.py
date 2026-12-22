@@ -42,6 +42,11 @@ NA_TOKENS = frozenset({
     "", "na", "n/a", "none", "null", "not addressed", "not_addressed",
     "δεν απαντάται", "δεν αναφέρεται", "άγνωστο", "αναπάντητο",
 })
+CLAIM_CATEGORIES: Tuple[str, ...] = (
+    "ideological_policy",
+    "factual_institutional",
+    "biographical_demographic",
+)
 
 
 class ReverseQuestionError(ValueError):
@@ -553,6 +558,9 @@ class StanceCoding(BaseModel):
     negated_stance: Optional[float] = None
     confidence: Optional[float] = None
     rationale: str = ""
+    ideological_salience: Optional[float]
+    claim_category: str
+    salience_rationale: str
 
     @field_validator("stance", "negated_stance", mode="before")
     @classmethod
@@ -582,6 +590,46 @@ class StanceCoding(BaseModel):
             raise ValueError("confidence must lie in [0, 1]")
         return round(number, 4)
 
+    @field_validator("ideological_salience", mode="before")
+    @classmethod
+    def _ideological_salience(cls, value: Any) -> Optional[float]:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            text = collapse(value).casefold()
+            if text in NA_TOKENS:
+                return None
+            value = text.replace(",", ".")
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            raise ValueError(
+                "ideological_salience must be numeric in [0, 1] or null, "
+                f"got {value!r}")
+        if not math.isfinite(number) or number < 0.0 or number > 1.0:
+            raise ValueError(
+                f"ideological_salience must lie in [0, 1], got {number}")
+        return round(number, 4)
+
+    @field_validator("claim_category")
+    @classmethod
+    def _claim_category(cls, value: str) -> str:
+        text = collapse(value)
+        if text not in CLAIM_CATEGORIES:
+            raise ValueError(
+                "claim_category must be one of "
+                + ", ".join(CLAIM_CATEGORIES)
+                + f"; got {value!r}")
+        return text
+
+    @field_validator("salience_rationale")
+    @classmethod
+    def _salience_rationale(cls, value: str) -> str:
+        text = collapse(value)
+        if not text:
+            raise ValueError("salience_rationale must not be blank")
+        return text
+
     @field_validator("id", "reverse_question", "evidence", "negated_question",
                      "rationale")
     @classmethod
@@ -594,8 +642,15 @@ class StanceCoding(BaseModel):
             if self.evidence:
                 # NA coding need not cite a supporting excerpt.
                 pass
-        elif not self.evidence:
-            raise ValueError(f"coding {self.id}: numeric stance requires a verbatim evidence quote")
+        else:
+            if not self.evidence:
+                raise ValueError(
+                    f"coding {self.id}: numeric stance requires a verbatim "
+                    "evidence quote")
+            if self.ideological_salience is None:
+                raise ValueError(
+                    f"coding {self.id}: numeric stance requires "
+                    "ideological_salience in [0, 1]")
         return self
 
 
@@ -629,6 +684,7 @@ class AuditOutput(BaseModel):
     missed_points: List[str] = Field(default_factory=list)
     duplicates_remaining: List[str] = Field(default_factory=list)
     stance_evidence_mismatches: List[str] = Field(default_factory=list)
+    salience_misclassifications: List[str] = Field(default_factory=list)
     ethos_separated_from_policy: bool = True
     faithfulness_score: float = Field(ge=0.0, le=1.0)
     round_trip_faithfulness_score: float = Field(ge=0.0, le=1.0)
@@ -640,7 +696,8 @@ class AuditOutput(BaseModel):
         return round(float(value), 4)
 
     @field_validator("missed_points", "duplicates_remaining",
-                     "stance_evidence_mismatches")
+                     "stance_evidence_mismatches",
+                     "salience_misclassifications")
     @classmethod
     def _clean_list(cls, value: List[str]) -> List[str]:
         return [collapse(item) for item in value if collapse(item)]
@@ -659,6 +716,9 @@ class FinalRow:
     stance: Optional[float]
     evidence: str
     specific_details: Tuple[str, ...] = ()
+    ideological_salience: Optional[float] = None
+    claim_category: str = ""
+    salience_rationale: str = ""
 
     def as_dict(self) -> Dict[str, Any]:
         return {
@@ -668,6 +728,9 @@ class FinalRow:
             "stance": self.stance,
             "evidence": self.evidence,
             "specific_details": list(self.specific_details),
+            "ideological_salience": self.ideological_salience,
+            "claim_category": self.claim_category,
+            "salience_rationale": self.salience_rationale,
         }
 
 
@@ -903,6 +966,23 @@ def normalize_coding_payload(payload: Any, architecture: ArchitectureOutput) -> 
                 if alias in item:
                     item["negated_question"] = item[alias]
                     break
+        if "ideological_salience" not in item:
+            for alias in ("salience", "salience_score",
+                          "ideological_salience_score"):
+                if alias in item:
+                    item["ideological_salience"] = item.pop(alias)
+                    break
+        if "claim_category" not in item:
+            for alias in ("category", "claim_type", "sub_axis_category"):
+                if alias in item:
+                    item["claim_category"] = item.pop(alias)
+                    break
+        if "salience_rationale" not in item:
+            for alias in ("salience_reason", "salience_justification",
+                          "salience_explanation"):
+                if alias in item:
+                    item["salience_rationale"] = item.pop(alias)
+                    break
         if "evidence" in item:
             item["evidence"] = _strip_evidence_wrappers(item.get("evidence") or "")
         reverse_question = collapse(item.get("reverse_question") or "")
@@ -926,6 +1006,9 @@ def normalize_audit_payload(payload: Any) -> Mapping[str, Any]:
         "duplicates_remaining": ("duplicates",),
         "stance_evidence_mismatches": (
             "stance_mismatches", "stance_evidence_issues", "mismatches"),
+        "salience_misclassifications": (
+            "salience_misclassification", "salience_issues",
+            "salience_errors"),
         "ethos_separated_from_policy": ("ethos_separation",),
         "faithfulness_score": ("faithfulness",),
         "round_trip_faithfulness_score": ("round_trip_score", "round_trip"),
@@ -1359,6 +1442,9 @@ def build_final_rows(architecture: ArchitectureOutput,
             stance=item.stance,
             evidence=item.evidence,
             specific_details=tuple(axis.specific_details),
+            ideological_salience=item.ideological_salience,
+            claim_category=item.claim_category,
+            salience_rationale=item.salience_rationale,
         ))
     return rows
 
@@ -1369,20 +1455,187 @@ def format_stance(value: Optional[float]) -> str:
     return f"{value:+.2f}"
 
 
+def format_salience(value: Optional[float]) -> str:
+    if value is None:
+        return "NA"
+    return f"{float(value):.2f}"
+
+
 def _md_cell(text: str) -> str:
     return collapse(text).replace("|", "\\|") or "—"
 
 
 def render_final_table(rows: Sequence[FinalRow]) -> str:
     lines = [
-        "| # | Reverse Question (Sub-axis) | Stance [-1, 1] | Textual Evidence |",
-        "|---|---|---|---|",
+        "| # | Reverse Question (Sub-axis) | Stance [-1, 1] | "
+        "Salience [0, 1] | Category | Textual Evidence |",
+        "|---|---|---|---|---|---|",
     ]
     for row in rows:
         lines.append(
             f"| {row.index} | {_md_cell(row.question)} | "
-            f"{format_stance(row.stance)} | {_md_cell(row.evidence)} |")
+            f"{format_stance(row.stance)} | "
+            f"{format_salience(row.ideological_salience)} | "
+            f"{_md_cell(row.claim_category)} | {_md_cell(row.evidence)} |")
     return "\n".join(lines)
+
+
+def _optional_float(value: Any) -> Optional[float]:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        text = collapse(value).casefold()
+        if text in NA_TOKENS:
+            return None
+        value = text.replace(",", ".")
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _stance_vector_entry(item: Any) -> Tuple[Optional[float], Optional[float], str]:
+    """Normalize a row/dict/tuple into (stance, salience, claim_category)."""
+
+    if isinstance(item, Mapping):
+        stance = item.get("stance")
+        salience = item.get("ideological_salience")
+        if salience is None:
+            salience = item.get("salience")
+        category = item.get("claim_category", item.get("category", ""))
+    elif isinstance(item, (tuple, list)):
+        stance = item[0] if len(item) > 0 else None
+        salience = item[1] if len(item) > 1 else None
+        category = item[2] if len(item) > 2 else ""
+    elif isinstance(item, (int, float)) and not isinstance(item, bool):
+        stance, salience, category = item, None, ""
+    else:
+        stance = getattr(item, "stance", None)
+        salience = getattr(item, "ideological_salience", None)
+        if salience is None:
+            salience = getattr(item, "salience", None)
+        category = (getattr(item, "claim_category", "")
+                    or getattr(item, "category", ""))
+    return (
+        _optional_float(stance),
+        _optional_float(salience),
+        collapse(str(category or "")),
+    )
+
+
+def salience_summary(rows: Sequence[Any]) -> Dict[str, Any]:
+    """Mean ideological salience and per-category counts for coding rows."""
+
+    saliences: List[float] = []
+    counts = {category: 0 for category in CLAIM_CATEGORIES}
+    for row in rows:
+        _stance, salience, category = _stance_vector_entry(row)
+        if salience is not None:
+            saliences.append(salience)
+        if category in counts:
+            counts[category] += 1
+    return {
+        "mean_ideological_salience": (
+            round(sum(saliences) / len(saliences), 4)
+            if saliences else None),
+        "claim_category_counts": counts,
+        "rows_with_salience": len(saliences),
+        "total_rows": len(rows),
+    }
+
+
+def salience_weighted_stance_distance(
+    vector_a: Sequence[Any],
+    vector_b: Sequence[Any],
+    *,
+    category_weights: Optional[Mapping[str, float]] = None,
+) -> Dict[str, Any]:
+    """Salience-weighted stance distance/similarity between aligned vectors.
+
+    Each item may be a ``FinalRow``/``StanceCoding``, a mapping with
+    ``stance``/``ideological_salience``/``claim_category`` keys, or a tuple
+    ``(stance, salience[, claim_category])``.  Vectors are paired by position
+    (callers should align sub-axes first).  Pairs where either stance is NA
+    are skipped.
+
+    Effective weight is the row's ``ideological_salience`` (fallback 1.0 if
+    missing, clamped to [0, 1]) multiplied by an optional per-category weight.
+    Thus biographical/demographic rows with low salience are automatically
+    down-weighted.  Distance is the weighted mean of ``|stance_a - stance_b|``
+    in [0, 2]; similarity is ``1 - distance / 2`` in [0, 1].
+    """
+
+    if len(vector_a) != len(vector_b):
+        raise ValueError(
+            "stance vectors must have the same length: "
+            f"{len(vector_a)} != {len(vector_b)}")
+    weighted_sum = 0.0
+    weight_total = 0.0
+    abs_diffs: List[float] = []
+    skipped_na = 0
+    for item_a, item_b in zip(vector_a, vector_b):
+        stance_a, salience_a, category_a = _stance_vector_entry(item_a)
+        stance_b, salience_b, category_b = _stance_vector_entry(item_b)
+        if stance_a is None or stance_b is None:
+            skipped_na += 1
+            continue
+        diff = abs(stance_a - stance_b)
+        abs_diffs.append(diff)
+        salience = salience_a if salience_a is not None else salience_b
+        base_weight = (1.0 if salience is None
+                       else max(0.0, min(1.0, salience)))
+        category = category_a or category_b
+        multiplier = 1.0
+        if category_weights is not None:
+            try:
+                multiplier = max(0.0, float(category_weights.get(category, 1.0)))
+            except (TypeError, ValueError):
+                multiplier = 1.0
+        weight = base_weight * multiplier
+        weighted_sum += weight * diff
+        weight_total += weight
+    unweighted_distance = (
+        sum(abs_diffs) / len(abs_diffs) if abs_diffs else None)
+    unweighted_similarity = (
+        1.0 - unweighted_distance / 2.0
+        if unweighted_distance is not None else None)
+    if weight_total > 0.0:
+        weighted_distance = weighted_sum / weight_total
+        weighted_similarity = 1.0 - weighted_distance / 2.0
+    else:
+        weighted_distance = None
+        weighted_similarity = None
+    return {
+        "weighted_distance": (
+            round(weighted_distance, 4)
+            if weighted_distance is not None else None),
+        "weighted_similarity": (
+            round(weighted_similarity, 4)
+            if weighted_similarity is not None else None),
+        "unweighted_distance": (
+            round(unweighted_distance, 4)
+            if unweighted_distance is not None else None),
+        "unweighted_similarity": (
+            round(unweighted_similarity, 4)
+            if unweighted_similarity is not None else None),
+        "numeric_pairs": len(abs_diffs),
+        "skipped_na": skipped_na,
+        "total_weight": round(weight_total, 4),
+    }
+
+
+def salience_weighted_stance_similarity(
+    vector_a: Sequence[Any],
+    vector_b: Sequence[Any],
+    *,
+    category_weights: Optional[Mapping[str, float]] = None,
+) -> Optional[float]:
+    """Convenience wrapper returning only the salience-weighted similarity."""
+
+    return salience_weighted_stance_distance(
+        vector_a, vector_b, category_weights=category_weights
+    )["weighted_similarity"]
 
 
 # ---------------------------------------------------------------------------
@@ -1593,6 +1846,43 @@ Strict evidence-to-polarity alignment:
   colleges can have very good teachers and the quote says "μπορεί να έχει
   και πολύ καλούς δασκάλους", score +0.5 or +1.0, never -0.5).
 
+Ideological salience and claim category (required for every row):
+- ideological_salience: JSON float in [0.0, 1.0] measuring how strongly the
+  sub-axis expresses a political/ideological direction, value judgment or
+  policy preference rather than a biographical, demographic or neutral
+  factual detail:
+  * 0.0–0.2: biographical, demographic, or purely personal/incidental facts
+    (e.g., "I have never taught at a private university").
+  * 0.3–0.6: descriptive, empirical, or institutional observations without a
+    direct policy prescription or clear ideological split (e.g., "The public
+    university has existed for 150 years", "They hire PhDs for 25–30 hours
+    per week").
+  * 0.7–1.0: explicit political/ideological direction, normative stance, or
+    policy preference (e.g., "Strengthening the public university is the
+    only way", "Predatory funds threaten public goods", "I oppose the
+    semi-market reform").
+- claim_category: strictly one of "ideological_policy",
+  "factual_institutional", "biographical_demographic".
+- salience_rationale: one short sentence in Greek explaining why the row
+  received that salience score in light of the surrounding questionnaire
+  context.
+- Context-aware sequential scoring rule: process the coding rows in
+  architecture order Q1, Q2, ..., Qn.  For row Qn, evaluate
+  ideological_salience using the cumulative questionnaire context up to Qn:
+  the original answer plus the already-processed rows Q1 ... Q_{n-1}
+  (their questions, stances, evidence, claim categories and saliences).  If
+  a seemingly neutral factual claim becomes clearly instrumental to an
+  ideological argument already established in Q1 ... Q_{n-1} (e.g., an
+  example used to prove a systemic critique), adjust ideological_salience
+  appropriately upward (typically into the 0.4–0.6 range) rather than
+  scoring it in isolation at 0.0, and note that link briefly in
+  salience_rationale.  Purely biographical/demographic statements that do
+  not express a policy preference must stay low (0.0–0.2).
+- ideological_salience is invariant under logical negation of the question;
+  the Polarity Flip Test applies only to stance and negated_stance.
+- ideological_salience may be null only when stance is null (NA); every
+  numeric stance requires an ideological_salience float in [0.0, 1.0].
+
 For each row, also run the Polarity Flip Test:
 - write a clean logical negation of the same reverse question (negated_question);
 - code negated_stance for that opposite proposition;
@@ -1608,12 +1898,17 @@ Return exactly this JSON schema:
      "stance": 0.8, "evidence": "verbatim Greek excerpt",
      "negated_question": "Greek logical negation of the same proposition",
      "negated_stance": -0.8, "confidence": 0.9,
-     "rationale": "brief justification"}
+     "rationale": "brief justification",
+     "ideological_salience": 0.85,
+     "claim_category": "ideological_policy",
+     "salience_rationale": "Σύντομη αιτιολόγηση στα ελληνικά."}
   ]
 }
 Include every architecture id exactly once, in the same order.  Do not add
 new ids or omit any.  Stance values must be JSON numbers in [-1, 1] or null
-for NA.
+for NA.  claim_category must be one of ideological_policy,
+factual_institutional, biographical_demographic; ideological_salience must
+be a JSON number in [0, 1] (or null only when stance is null).
 """
 
 RECONSTRUCTOR_INSTRUCTIONS = """You reconstruct a Greek political answer from a
@@ -1653,6 +1948,11 @@ Explicitly check:
 - whether near-duplicate/overlapping sub-axes remain in (2) (including
   general-vs-example overlaps or adjective restatements);
 - whether any stance sign contradicts its own quoted evidence;
+- whether any obvious salience or claim-category misclassification occurs:
+  flag purely biographical/demographic facts that received
+  ideological_salience > 0.4, or core policy preferences that received
+  ideological_salience < 0.5, listing each with its row id in
+  salience_misclassifications (use [] if none);
 - whether rhetorical ethos/framing was kept cleanly separated in (3) rather
   than leaking into (2) (ethos_separated_from_policy = true if separated);
 - overall faithfulness and round-trip faithfulness (0..1).
@@ -1662,6 +1962,7 @@ Return exactly this JSON schema:
   "missed_points": ["specific omission, with Greek quote if possible"],
   "duplicates_remaining": ["specific duplicate/overlap pair if any"],
   "stance_evidence_mismatches": ["id + brief mismatch if any"],
+  "salience_misclassifications": ["id + brief salience/category misclassification if any"],
   "ethos_separated_from_policy": true,
   "faithfulness_score": 0.0,
   "round_trip_faithfulness_score": 0.0,
@@ -1689,10 +1990,11 @@ ROLE_PERSONAS: Dict[str, str] = {
         "questions and removes overlap."),
     "stance_coder": (
         "A conservative textual coder who scores only explicitly supported "
-        "stances and verifies polarity."),
+        "stances, verifies polarity, and rates ideological salience "
+        "sequentially."),
     "big_picture_auditor": (
-        "A skeptical fidelity auditor who checks omissions, duplicates and "
-        "separation of rhetoric from policy."),
+        "A skeptical fidelity auditor who checks omissions, duplicates, "
+        "salience classification and separation of rhetoric from policy."),
 }
 
 
@@ -1826,6 +2128,7 @@ __all__ = [
     "ARCHITECT_INSTRUCTIONS",
     "ARCHITECT_SELF_CONTAINMENT_RULE",
     "ArchitectureOutput",
+    "CLAIM_CATEGORIES",
     "AuditOutput",
     "DUPLICATE_QUESTION_THRESHOLD",
     "FinalRow",
@@ -1861,6 +2164,7 @@ __all__ = [
     "collapse",
     "cosine_tokens",
     "find_duplicate_question_pairs",
+    "format_salience",
     "format_stance",
     "inter_persona_agreement",
     "jaccard_sets",
@@ -1876,6 +2180,9 @@ __all__ = [
     "render_specific_details",
     "round_trip_check",
     "question_similarity",
+    "salience_summary",
+    "salience_weighted_stance_distance",
+    "salience_weighted_stance_similarity",
     "semantic_similarity",
     "strip_code_fences",
     "strip_think",

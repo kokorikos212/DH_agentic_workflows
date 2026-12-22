@@ -59,9 +59,20 @@ def ensure_talos_src() -> None:
 
 ensure_talos_src()
 
+from .question import (  # noqa: E402
+    CLAIM_CATEGORIES,
+    salience_summary,
+    salience_weighted_stance_distance,
+    salience_weighted_stance_similarity,
+)
+
 __all__ = [
+    "CLAIM_CATEGORIES",
     "PACKAGE_DIR",
     "PIPELINE_NAME",
     "PROJECT_ROOT",
     "ensure_talos_src",
+    "salience_summary",
+    "salience_weighted_stance_distance",
+    "salience_weighted_stance_similarity",
 ]

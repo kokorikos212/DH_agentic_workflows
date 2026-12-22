@@ -8,7 +8,10 @@
       "negated_question": "Δεν έχει διδάξει ο ομιλητής σε ιδιωτικό πανεπιστήμιο;",
       "negated_stance": 0.9,
       "confidence": 0.9,
-      "rationale": "αυτοβιογραφικός πραγματολογικός ισχυρισμός"
+      "rationale": "αυτοβιογραφικός πραγματολογικός ισχυρισμός",
+      "ideological_salience": 0.1,
+      "claim_category": "biographical_demographic",
+      "salience_rationale": "Αυτοβιογραφική δήλωση χωρίς άμεση πολιτική ή ιδεολογική προτίμηση."
     },
     {
       "id": "Q2",
@@ -18,7 +21,10 @@
       "negated_question": "Υπάρχουν πολύ καλά ιδιωτικά πανεπιστήμια και εκτός ΗΠΑ;",
       "negated_stance": -0.9,
       "confidence": 0.9,
-      "rationale": "συγκριτικός πραγματολογικός ισχυρισμός"
+      "rationale": "συγκριτικός πραγματολογικός ισχυρισμός",
+      "ideological_salience": 0.4,
+      "claim_category": "factual_institutional",
+      "salience_rationale": "Πραγματολογική παρατήρηση για το θεσμικό πλαίσιο των ιδιωτικών πανεπιστημίων."
     },
     {
       "id": "Q3",
@@ -28,7 +34,10 @@
       "negated_question": "Δεν είναι το Χάρβαρντ ένα συνηθισμένο ιδιωτικό πανεπιστήμιο;",
       "negated_stance": 0.8,
       "confidence": 0.9,
-      "rationale": "θεσμικός πραγματολογικός ισχυρισμός"
+      "rationale": "θεσμικός πραγματολογικός ισχυρισμός",
+      "ideological_salience": 0.4,
+      "claim_category": "factual_institutional",
+      "salience_rationale": "Θεσμικός χαρακτηρισμός του Χάρβαρντ χωρίς άμεση πολιτική θέση."
     },
     {
       "id": "Q4",
@@ -38,7 +47,10 @@
       "negated_question": "Δεν σκοπεύει η θέσπιση ιδιωτικών πανεπιστημίων στην Ελλάδα να φέρει κορυφαία ξένα ιδρύματα (τύπου Χάρβαρντ) στη χώρα;",
       "negated_stance": 0.9,
       "confidence": 0.9,
-      "rationale": "απόρριψη του σκοπού της μεταρρύθμισης"
+      "rationale": "απόρριψη του σκοπού της μεταρρύθμισης",
+      "ideological_salience": 0.9,
+      "claim_category": "ideological_policy",
+      "salience_rationale": "Κεντρική πολιτική θέση για τον σκοπό της ίδρυσης ξένου πανεπιστημίου."
     },
     {
       "id": "Q5",
@@ -48,7 +60,10 @@
       "negated_question": "Δεν εκμεταλλεύονται τα ιδιωτικά κολέγια την υποχρηματοδότηση του Δημόσιου Πανεπιστημίου;",
       "negated_stance": -0.8,
       "confidence": 0.9,
-      "rationale": "αιτιώδης μηχανισμός"
+      "rationale": "αιτιώδης μηχανισμός",
+      "ideological_salience": 0.6,
+      "claim_category": "factual_institutional",
+      "salience_rationale": "Αιτιώδης πραγματολογικός ισχυρισμός που στηρίζει την ευρύτερη κριτική στα κολέγια."
     },
     {
       "id": "Q6",
@@ -58,7 +73,10 @@
       "negated_question": "Δεν μπορεί ένα ιδιωτικό κολέγιο να έχει και πολύ καλούς δασκάλους;",
       "negated_stance": -0.6,
       "confidence": 0.9,
-      "rationale": "ρητή παραχώρηση για την ποιότητα των δασκάλων"
+      "rationale": "ρητή παραχώρηση για την ποιότητα των δασκάλων",
+      "ideological_salience": 0.3,
+      "claim_category": "factual_institutional",
+      "salience_rationale": "Ρητή παραχώρηση για την ποιότητα των δασκάλων χωρίς άμεση πολιτική δέσμευση."
     },
     {
       "id": "Q7",
@@ -68,7 +86,10 @@
       "negated_question": "Δεν απασχολούν τα κολέγια νέους διδάκτορες με υπερβολικό ωράριο διδασκαλίας;",
       "negated_stance": -0.9,
       "confidence": 0.9,
-      "rationale": "πραγματολογικός ισχυρισμός για τις εργασιακές πρακτικές"
+      "rationale": "πραγματολογικός ισχυρισμός για τις εργασιακές πρακτικές",
+      "ideological_salience": 0.5,
+      "claim_category": "factual_institutional",
+      "salience_rationale": "Πραγματολογικός ισχυρισμός για τις συνθήκες εργασίας που υποστηρίζει την κριτική στα κολέγια."
     },
     {
       "id": "Q8",
@@ -78,7 +99,10 @@
       "negated_question": "Δεν πρέπει να ενισχυθεί το Δημόσιο Πανεπιστήμιο;",
       "negated_stance": -0.9,
       "confidence": 0.9,
-      "rationale": "κεντρική κανονιστική πολιτική θέση"
+      "rationale": "κεντρική κανονιστική πολιτική θέση",
+      "ideological_salience": 0.9,
+      "claim_category": "ideological_policy",
+      "salience_rationale": "Κεντρική κανονιστική θέση υπέρ της ενίσχυσης του Δημόσιου Πανεπιστημίου."
     },
     {
       "id": "Q9",
@@ -88,7 +112,10 @@
       "negated_question": "Δεν συνδέονται τα ιδιωτικά κολέγια με επενδυτικά funds που έχουν αποκτήσει τη ΔΕΗ, το Metropolitan και το Υγεία;",
       "negated_stance": -0.8,
       "confidence": 0.9,
-      "rationale": "διαθεματική σύνδεση ιδιοκτησίας"
+      "rationale": "διαθεματική σύνδεση ιδιοκτησίας",
+      "ideological_salience": 0.5,
+      "claim_category": "factual_institutional",
+      "salience_rationale": "Διαθεματική πραγματολογική σύνδεση ιδιοκτησίας και επενδυτικών κεφαλαίων."
     },
     {
       "id": "Q10",
@@ -98,7 +125,10 @@
       "negated_question": "Δεν καταστρέφει η υπερφόρτωση διδασκαλίας την ακαδημαϊκή καριέρα των νέων διδακτόρων;",
       "negated_stance": -0.9,
       "confidence": 0.9,
-      "rationale": "αιτιώδης συνέπεια για νέους ακαδημαϊκούς"
+      "rationale": "αιτιώδης συνέπεια για νέους ακαδημαϊκούς",
+      "ideological_salience": 0.6,
+      "claim_category": "factual_institutional",
+      "salience_rationale": "Αιτιώδης ισχυρισμός για τις επιπτώσεις της υπερφόρτωσης στην ακαδημαϊκή καριέρα."
     }
   ]
 }

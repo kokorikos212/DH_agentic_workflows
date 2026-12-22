@@ -1,7 +1,7 @@
 {
   "schema": "answer_reframing_pipeline-manifest-v1",
   "system": "answer_reframing_pipeline",
-  "timestamp_utc": "2026-12-21T14:44:50.809062+00:00",
+  "timestamp_utc": "2026-12-22T09:32:16.069544+00:00",
   "mode": "dry-run",
   "seed": 20261221,
   "max_attempts": 2,
@@ -39,8 +39,8 @@
     "reframer_a": "676072369aafd97cea6a3f9bb7b4480bdac64f6d7bf4856c46a8258d82cba1eb",
     "reframer_b": "18926fe0b3dd64076e903408ce10669d873ed60fa1614c095e56e57529a8f313",
     "question_architect": "af1ab150533006d5cea41e79ebfc15f8c61e2b1c76ebe176adf6c5b3b9661dcf",
-    "stance_coder": "b460c9b6ee5b1ebd94e016029ca157d66c4c984eca7151145e0b8cd87b43ae19",
-    "big_picture_auditor": "72dd427c702223ab615729db0270b11e395f509f70c5cd768541dabea4347f9d"
+    "stance_coder": "230440b5ff3ae3bbb120a1a303a85ff1af47842661c36040353c64764a7f15e1",
+    "big_picture_auditor": "407c9b1bd448e74b5bb749b767db1f0426f13a95b893083b605db20f16365da8"
   },
   "stage_settings": {
     "reframer_a": {

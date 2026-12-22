@@ -10,6 +10,8 @@
 
 **Stance–evidence mismatches:** None reported.
 
+**Salience/claim-category misclassifications:** None reported.
+
 **Separated rhetorical/framing items (excluded from policy table):** [emotion] Η συζήτηση για τα ιδιωτικά πανεπιστήμια χαρακτηρίζεται έντονα αποκρουστική — «Η όλη συζήτηση για τα ιδιωτικά πανεπιστήμια εδώ είναι αποκρουστική.»; [identity_shift] Ο ομιλητής τοποθετείται ως καθηγητής πανεπιστημίου αντί για αρχηγός πολιτικού κόμματος — «Και μιλάω αυτή τη στιγμή σαν καθηγητής πανεπιστημίου, θα ξεχάσω για μια στιγμή ότι είμαι αρχηγός πολιτικού κόμματος»
 
 **Auditor summary:** The table preserves the factual claims, the public-πανεπιστήμιο policy, the teacher-ποιότηταy concession, the labour-precarity mechanism and the διαθεματική σύνδεση ιδιοκτησίας; rhetorical framing is recorded separately and no duplicate sub-axes remain.
@@ -21,6 +23,7 @@
 - **Closed-question atomicity:** 10 sub-axes, all closed=True, compound-risk ids=[].
 - **Duplicate-question pairs:** 0.
 - **Nuance coverage:** 14/16 (88%); rhetorical items leaked into policy table: 0.
+- **Ideological salience:** mean 0.52 (rows with salience: 10); categories=ideological_policy=2, factual_institutional=7, biographical_demographic=1.
 
 ### Inter-Persona / Cross-Panel Agreement
 

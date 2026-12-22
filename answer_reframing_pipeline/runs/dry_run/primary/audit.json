@@ -2,6 +2,7 @@
   "missed_points": [],
   "duplicates_remaining": [],
   "stance_evidence_mismatches": [],
+  "salience_misclassifications": [],
   "ethos_separated_from_policy": true,
   "faithfulness_score": 0.88,
   "round_trip_faithfulness_score": 0.82,

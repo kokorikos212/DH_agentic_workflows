@@ -68,9 +68,11 @@ fixture / --text answer (Greek, no original question)
         ▼
 [4] stance_coder        (Plurals Agent, temp 0.0, max_tokens 6144; sees answer + architecture)
         │  StanceCodingOutput: per-axis stance [-1,1] or null (NA),
-        │    verbatim evidence, negated_question, negated_stance, confidence, rationale
+        │    verbatim evidence, negated_question, negated_stance, confidence,
+        │    rationale, ideological_salience [0,1], claim_category,
+        │    salience_rationale
         ├──► deterministic checks (polarity flip, atomicity, duplicate questions,
-        │    nuance coverage, rhetorical leakage)
+        │    nuance coverage, rhetorical leakage, salience summary)
         ▼
     FinalRow list → render_final_table()
         ▼
@@ -117,9 +119,9 @@ and unit-testable.
 | Reframer A | `ReframerAOutput`, `ReframerAPosition` | `main_themes` (≥1), `explicit_positions` (≥1; `claim`, `evidence_quote`, `policy_domain`), `policy_instruments`, `factual_claims` |
 | Reframer B | `ReframerBOutput`, `NuanceItem` | `concessions`, `conditions`, `contradictions_or_tensions`, `rhetorical_framing`, `cross_thematic_links`, `implicit_stances`; requires ≥1 item across categories |
 | Architect | `ArchitectureOutput`, `SubAxis`, `RhetoricalItem` | unique ids; every `reverse_question` non-blank, closed (`?` or `;`), ≤40 words; no near-duplicate question pairs (`question_similarity ≥ 0.82`); `specific_details: List[str]`; `excluded_rhetorical_items` is a list of structured `{category, description, evidence_quote}` objects (`category` in `ethos|emotion|identity_shift|insult`, common aliases normalized) |
-| Stance Coder | `StanceCodingOutput`, `StanceCoding` | unique ids; `stance` numeric in `[-1,1]` or `NA`→`None`; numeric stance requires non-empty evidence; `negated_question` and `negated_stance`; confidence in `[0,1]` |
+| Stance Coder | `StanceCodingOutput`, `StanceCoding` | unique ids; `stance` numeric in `[-1,1]` or `NA`→`None`; numeric stance requires non-empty evidence and a non-null `ideological_salience` float in `[0,1]`; `ideological_salience` may be `null` only when `stance` is `null`; `claim_category` strictly one of `ideological_policy`, `factual_institutional`, `biographical_demographic`; `salience_rationale` non-empty Greek sentence; `negated_question` and `negated_stance`; confidence in `[0,1]` |
 | Reconstructor | `ReconstructionOutput` | non-empty Greek `reconstruction` |
-| Auditor | `AuditOutput` | `missed_points`, `duplicates_remaining`, `stance_evidence_mismatches`, `ethos_separated_from_policy`, `faithfulness_score`, `round_trip_faithfulness_score`, `summary` (all scores in `[0,1]`) |
+| Auditor | `AuditOutput` | `missed_points`, `duplicates_remaining`, `stance_evidence_mismatches`, `salience_misclassifications`, `ethos_separated_from_policy`, `faithfulness_score`, `round_trip_faithfulness_score`, `summary` (all scores in `[0,1]`) |
 
 **Prompt constants**
 
@@ -139,13 +141,22 @@ and unit-testable.
 - `ARCHITECT_INSTRUCTIONS` — atomicity, semantic non-overlap, agency checks,
   strict concession wording, and structured `excluded_rhetorical_items`.
 - `STANCE_CODER_INSTRUCTIONS` — `[-1,1]` scale, NA not 0, strict
-  evidence-to-polarity alignment, Polarity Flip Test, verbatim evidence.
+  evidence-to-polarity alignment, Polarity Flip Test, verbatim evidence, plus
+  per-row `ideological_salience` rubric (0.0–0.2 biographical/demographic,
+  0.3–0.6 descriptive/empirical/institutional, 0.7–1.0 explicit
+  political/ideological/policy), strict `claim_category`, Greek
+  `salience_rationale`, and the context-aware sequential scoring rule
+  (row Qn uses the cumulative context Q1…Qn−1; instrumental factual examples
+  can be raised to ~0.4–0.6 with the link noted, while pure biography stays
+  low).
 - `RECONSTRUCTOR_INSTRUCTIONS` — reconstructs from table + separated
   rhetorical items only, in Greek, without outside facts.
 - `AUDITOR_INSTRUCTIONS` — audits combined representation (table + excluded
   rhetorical list), explicitly checking missed points, overlap/restatement
-  duplicates, stance-evidence sign mismatches, ethos separation, and fidelity
-  scores.
+  duplicates, stance-evidence sign mismatches, salience/claim-category
+  misclassifications (biographical/demographic facts with salience > 0.4 or
+  core policy preferences with salience < 0.5), ethos separation, and
+  fidelity scores.
 - `ROLE_PERSONAS` — five specialist reasoning lenses; each agent renders
   `${persona}` in `pipeline._persona_template` and runs under its own
   `<!-- role: ... -->` marker.
@@ -192,8 +203,24 @@ and unit-testable.
   Jaccard and overlap coefficient, stance mean absolute difference, mean
   agreement (`1 − mean|Δ|/2`), within-tolerance rate (≤0.25), same-sign rate,
   Pearson `r`, matched pairs and unmatched ids.
-- `render_final_table(rows)` emits the fixed table format:
-  `| # | Reverse Question (Sub-axis) | Stance [-1, 1] | Textual Evidence |`.
+- `salience_summary(rows)`: `mean_ideological_salience`, per-`claim_category`
+  counts, rows with salience, total rows. Included in `results.json` both
+  top-level (`mean_ideological_salience`, `claim_category_counts`,
+  `salience_summary`) and per-panel (`primary.salience_summary`,
+  `primary.checks.salience_summary`).
+- `salience_weighted_stance_distance(vector_a, vector_b,
+  category_weights=None)` and `salience_weighted_stance_similarity(...)`:
+  compare two aligned stance vectors (real politician vs digital twin) with
+  weights equal to each row's `ideological_salience` (fallback 1.0 if
+  missing; optional extra category weights). Returns weighted distance
+  (`weighted mean |a−b|` in `[0,2]`), weighted similarity (`1 − distance/2`),
+  unweighted reference values, numeric-pair/NA-skip counts and total weight.
+- `render_final_table(rows)` emits:
+  `| # | Reverse Question (Sub-axis) | Stance [-1, 1] | Salience [0, 1] | Category | Textual Evidence |`.
+  Existing row keys (`index`, `id`, `reverse_question`, `stance`, `evidence`,
+  `specific_details`) are preserved; the new keys
+  (`ideological_salience`, `claim_category`, `salience_rationale`) are
+  additive.
 
 ### `pipeline.py` — Plurals execution layer
 
@@ -263,9 +290,11 @@ and unit-testable.
     policy, `qdrant_accessed: false`), instruction SHA-256 per role, stage
     settings, versions (`plurals`, Python), endpoint/model metadata, artifact
     index.
-  - `results.json` — answer, final table markdown, full primary/secondary
-    panel dictionaries (all stage outputs, raw outputs, traces, checks),
-    inter-persona agreement, manifest.
+  - `results.json` — answer, final table markdown, top-level
+    `mean_ideological_salience` / `claim_category_counts` /
+    `salience_summary`, full primary/secondary panel dictionaries (all stage
+    outputs, rows with salience/category fields, raw outputs, traces,
+    checks, per-panel salience summary), inter-persona agreement, manifest.
   - `final_table.md`, `audit_report.md`, `REPORT.md`.
   - `primary/` and `secondary/`: per-stage JSON (`reframer_a.json`,
     `reframer_b.json`, `questions.json`, `stance_coding.json`, `audit.json`,
@@ -325,15 +354,18 @@ hashes, which makes runs comparable even when model aliases change.
 
 - **Implemented and tested:** 6-agent chain (5 specialist personas +
   table/specific-details reconstructor), strict Pydantic contracts with
-  retry/repair, structured rhetorical/ethos separation, dequantification with
-  `specific_details` propagated to reconstruction and audit, Greek language
-  guarding, deterministic checks, optional cross-model agreement, and a
-  local-only endpoint guard.
-- **Offline tests:** `tests/test_answer_reframing_pipeline.py` — 11 tests
+  retry/repair, per-row ideological salience + claim category with sequential
+  context-aware scoring, structured rhetorical/ethos separation,
+  dequantification with `specific_details` propagated to reconstruction and
+  audit, Greek language guarding, deterministic checks, optional cross-model
+  agreement, and a local-only endpoint guard.
+- **Offline tests:** `tests/test_answer_reframing_pipeline.py` — 14 tests
   passing (personas/contracts, dry-run end-to-end, polarity/NA, agreement
   matching, verbatim evidence, duplicate/atomicity/similarity, structured
-  rhetorical items + dequantification validation, parser safeguards,
-  local-only guard, Greek glitch cleanup).
+  rhetorical items + dequantification validation, salience schema/bounds/
+  category-enum validation, salience-weighted vector comparison, salience
+  summary/backward compatibility, parser safeguards, local-only guard, Greek
+  glitch cleanup).
 - **Run artifacts:** `runs/dry_run/` (deterministic, refreshed with the
   refactored package), `runs/varoufakis_2023_05_10_run1/` (first live run),
   and `runs/varoufakis_2023_05_10_run2/` (latest live run with revised

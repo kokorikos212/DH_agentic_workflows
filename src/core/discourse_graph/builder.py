@@ -47,7 +47,7 @@ from __future__ import annotations
 import json
 import logging
 import time
-from typing import Dict, Tuple
+from typing import Any, Dict, Mapping, Optional, Tuple
 
 from rdflib import Graph, URIRef
 
@@ -81,6 +81,7 @@ from .triage import (
     parse_speaking_turns,
 )
 from .visualizer import build_embedded_graph_html
+from ..agent.language import is_greek
 
 logger = logging.getLogger("talos.core.discourse_graph.builder")
 
@@ -385,6 +386,42 @@ def system_prompt_for(genre: DiscourseGenre) -> str:
     return SYSTEM_PROMPTS.get(genre, SYSTEM_PROMPT)
 
 
+_GREEK_LANGUAGE_NOTE = (
+    "LANGUAGE: The corpus is in Greek. Write every human-readable value "
+    "(rdfs:label, aif:claimText, nif:anchorOf, rdfs:comment, concept and "
+    "instrument labels) in natural Greek matching the corpus, and copy "
+    "quoted Greek text verbatim with its accents and diacritics. Keep IRIs, "
+    "prefixes and local names ASCII. Do not translate labels or claims into "
+    "English."
+)
+
+
+def _corpus_header(text: str,
+                   metadata: Optional[Mapping[str, Any]] = None) -> str:
+    """Authoritative metadata and language instructions for a corpus prompt.
+
+    Kept in the user prompt (not the genre system profile) so the English
+    profile contract stays byte-identical and testable while Greek corpora
+    and Workbench speech headers still reach the model.
+    """
+    sections: list[str] = []
+    if isinstance(metadata, Mapping):
+        compact = {
+            str(key): value for key, value in metadata.items()
+            if value is not None and str(value).strip()
+        }
+        if compact:
+            sections.append(
+                "CORPUS METADATA (authoritative speaker/session headers; "
+                "use the named speaker for the actor and never replace it "
+                "with 'Unidentified Speaker'):\n"
+                + json.dumps(compact, ensure_ascii=False, indent=2)
+            )
+    if is_greek(text):
+        sections.append(_GREEK_LANGUAGE_NOTE)
+    return "\n\n".join(sections)
+
+
 def _note(existing: str, addition: str) -> str:
     """Append to a note, keeping the single-space join the callers expect."""
     return (existing + " " if existing else "") + addition
@@ -612,23 +649,24 @@ def _extract_ttl(user_prompt: str, system_prompt: str, user_id: str,
 
 
 def _multi_pass_extraction(text: str, turns, system_prompt: str,
-                           user_id: str, project_id: str) -> Tuple[str, str]:
+                           user_id: str, project_id: str,
+                           context_prefix: str = "") -> Tuple[str, str]:
     """Split a long debate at the midpoint and merge two extraction passes."""
     split = len(turns) // 2
     first_ttl, first_note = _extract_ttl(
-        _PASS_ONE_HEADER + _render_turns(turns[:split]),
+        context_prefix + _PASS_ONE_HEADER + _render_turns(turns[:split]),
         system_prompt, user_id, project_id)
     if not first_ttl:
         logger.warning("[synthesize] multi-pass: pass 1 produced no TTL — "
                        "falling back to one pass")
         fallback_ttl, fallback_note = _extract_ttl(
-            text, system_prompt, user_id, project_id)
+            context_prefix + text, system_prompt, user_id, project_id)
         return fallback_ttl, _join_notes(
             first_note, fallback_note,
             "Multi-pass pass 1 failed; single pass used.")
 
     actors, issue = _graph_context(first_ttl)
-    second_prompt = _PASS_TWO_HEADER.format(
+    second_prompt = context_prefix + _PASS_TWO_HEADER.format(
         split=split, actors=actors, issue=issue, ttl=first_ttl,
         first=split + 1, last=len(turns),
     ) + _render_turns(turns[split:])
@@ -647,10 +685,11 @@ def _multi_pass_extraction(text: str, turns, system_prompt: str,
 
 def _continuation_extraction(ttl: str, missing_turns, system_prompt: str,
                              user_id: str,
-                             project_id: str) -> Tuple[str, str]:
+                             project_id: str,
+                             context_prefix: str = "") -> Tuple[str, str]:
     """Ask for exactly the turns the audit found missing, then merge."""
     actors, issue = _graph_context(ttl)
-    prompt = _CONTINUATION_HEADER.format(
+    prompt = context_prefix + _CONTINUATION_HEADER.format(
         numbers=", ".join(str(turn.number) for turn in missing_turns),
         actors=actors, issue=issue, ttl=ttl,
     ) + _render_turns(missing_turns)
@@ -670,7 +709,8 @@ def _continuation_extraction(ttl: str, missing_turns, system_prompt: str,
 
 def build_discourse_graph(text: str, user_id: str,
                           project_id: str,
-                          genre: DiscourseGenre | str | None = None
+                          genre: DiscourseGenre | str | None = None,
+                          metadata: Optional[Mapping[str, Any]] = None
                           ) -> Tuple[str, str, str]:
     """Turn a corpus into ``(turtle, embedded_html, note)``.
 
@@ -688,6 +728,9 @@ def build_discourse_graph(text: str, user_id: str,
     logger.info("[synthesize] genre=%s", resolved_genre.value)
 
     profile = system_prompt_for(resolved_genre)
+    header = _corpus_header(text, metadata)
+    single_prefix = f"{header}\n\nCORPUS:\n" if header else ""
+    prompt_prefix = f"{header}\n\n" if header else ""
     turns = (parse_speaking_turns(text)
              if resolved_genre is DiscourseGenre.MULTI_SPEAKER_DELIBERATION
              else [])
@@ -703,10 +746,11 @@ def build_discourse_graph(text: str, user_id: str,
     try:
         if multi_pass:
             ttl, note = _multi_pass_extraction(
-                text, turns, profile, user_id, project_id)
+                text, turns, profile, user_id, project_id,
+                context_prefix=prompt_prefix)
         else:
             ttl, note = _extract_ttl(
-                text, profile, user_id, project_id)
+                single_prefix + text, profile, user_id, project_id)
     except Exception as exc:
         note = f"Pipeline execution failed: {exc}"
         logger.warning("[synthesize] pipeline raised: %s", exc)
@@ -745,7 +789,8 @@ def build_discourse_graph(text: str, user_id: str,
                 "continuation pass over %d missing turn(s)",
                 audit["coverage"] * 100, len(missing_turns))
             ttl, continuation_note = _continuation_extraction(
-                ttl, missing_turns, profile, user_id, project_id)
+                ttl, missing_turns, profile, user_id, project_id,
+                context_prefix=prompt_prefix)
             note = _note(note, continuation_note)
             ttl, more_notes = enforce_genre_constraints(
                 ttl, resolved_genre, source_text=text)

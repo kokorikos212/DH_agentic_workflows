@@ -296,3 +296,124 @@ def test_greek_chunk_limits_are_tighter_than_english():
     ]
     batch = pg._extension_batch(turns, [1, 2])
     assert [turn.number for turn in batch] == [1]
+
+
+WORKBENCH_METADATA = {
+    "speech_id": "speech-gr-workbench",
+    "speaker_id": "speaker_greek",
+    "display_name": "Γιώργος Παπαδόπουλος",
+    "speaker_role": "Βουλευτής",
+    "speaker_party": "Κόμμα",
+    "session_title": "Ολομέλεια",
+    "session_date": "2026-12-17",
+    "chamber": "Βουλή",
+    "source_url": "https://example.org/speech-gr-workbench",
+}
+
+
+def test_greek_statement_through_screen_integration_with_workbench_metadata(monkeypatch):
+    from talos_src.core.discourse_graph import plurals_integration as pi
+
+    monkeypatch.setattr(pi, "build_embedded_graph_html", lambda ttl: "<html/>")
+    backend = GreekBackend()
+    result = pi.build_screen_graph(
+        GREEK_TEXT, "greek-screen-user", "greek-screen-project",
+        genre="statement", engine="plurals", backend=backend,
+        backend_info={"model": "qwen-greek-test", "profile": "scripted"},
+        metadata=WORKBENCH_METADATA, audit_id="pg_greekscreen01")
+
+    assert result.engine == "plurals"
+    assert result.html == "<html/>"
+    assert result.engine_info["annotation_audit"]["ok"] is True
+    issue_call = next(call for call in backend.calls
+                      if call["role"] == "issue_architect")
+    assert "speech-gr-workbench" in issue_call["user"]
+    assert "Γιώργος Παπαδόπουλος" in issue_call["user"]
+    assert all(
+        call["params"].get("repetition_penalty") == pg.GREEK_REPETITION_PENALTY
+        for call in backend.calls)
+
+    graph = Graph()
+    graph.parse(data=result.ttl, format="turtle")
+    speaker = next(graph.subjects(RDFS.label,
+                                  Literal("Γιώργος Παπαδόπουλος")))
+    assert (speaker, RDF.type, SCHEMA.Person) in graph
+    assert (EX.Turn_1, SCHEMA.speaker, speaker) in graph
+    assert not list(graph.subjects(RDFS.label, Literal("Unidentified Speaker")))
+
+
+def test_screen_integration_fallback_forwards_metadata_and_greek_prompt(monkeypatch):
+    from talos_src.core.discourse_graph import plurals_integration as pi
+
+    seen: dict = {}
+
+    def fail_resolver(**kwargs):
+        raise pg.GraphCreationError("test endpoint unavailable")
+
+    def fake_legacy(text, user_id, project_id, **kwargs):
+        seen.update(kwargs)
+        return "legacy-ttl", "<html/>", "legacy-note"
+
+    monkeypatch.setattr(pi, "resolve_plurals_backend", fail_resolver)
+    monkeypatch.setattr(pi, "build_discourse_graph", fake_legacy)
+    result = pi.build_screen_graph(
+        GREEK_TEXT, "greek-screen-user", "greek-screen-project",
+        genre="statement", engine="plurals",
+        metadata=WORKBENCH_METADATA)
+    assert result.engine == "legacy_fallback"
+    assert seen["metadata"] == WORKBENCH_METADATA
+
+    from talos_src.core.discourse_graph import builder as legacy
+    captured: dict = {}
+
+    def fake_extract(user_prompt, system_prompt, user_id, project_id,
+                     max_iterations=12):
+        captured.update(user_prompt=user_prompt, system_prompt=system_prompt)
+        return "", "test extraction"
+
+    monkeypatch.setattr(legacy, "_extract_ttl", fake_extract)
+    monkeypatch.setattr(legacy, "build_embedded_graph_html", lambda ttl: "<html/>")
+    legacy.build_discourse_graph(
+        GREEK_TEXT, "greek-screen-user", "greek-screen-project",
+        genre="statement", metadata=WORKBENCH_METADATA)
+    assert "Greek" in captured["user_prompt"]
+    assert "Γιώργος Παπαδόπουλος" in captured["user_prompt"]
+    assert "Unidentified Speaker" in captured["user_prompt"]
+    assert captured["system_prompt"] == legacy.system_prompt_for(
+        legacy.DiscourseGenre.SINGLE_POSITION_STATEMENT)
+
+
+def test_synthesize_graph_endpoint_passes_greek_workbench_metadata(monkeypatch):
+    from fastapi.testclient import TestClient
+    import app as studio
+    from talos_src.core.access import current_user
+    from talos_src.core.discourse_graph import plurals_integration as pi
+
+    backend = GreekBackend()
+    monkeypatch.setattr(
+        pi, "resolve_plurals_backend",
+        lambda **kwargs: (backend, {
+            "profile": "scripted", "provider": "test",
+            "model": "qwen-greek-test"}))
+    monkeypatch.setattr(
+        pi, "build_embedded_graph_html", lambda ttl: "<html/>")
+    studio.app.dependency_overrides[current_user] = (
+        lambda: "greek-endpoint-user")
+    try:
+        client = TestClient(studio.app)
+        response = client.post("/api/synthesize_graph", json={
+            "text": GREEK_TEXT,
+            "project_id": "greek-endpoint-project",
+            "engine": "plurals",
+            "metadata": WORKBENCH_METADATA,
+        })
+    finally:
+        studio.app.dependency_overrides.pop(current_user, None)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ok"] is True
+    assert body["engine"] == "plurals"
+    assert body["genre"] == "statement"
+    graph = Graph()
+    graph.parse(data=body["ttl"], format="turtle")
+    assert list(graph.subjects(RDFS.label, Literal("Γιώργος Παπαδόπουλος")))

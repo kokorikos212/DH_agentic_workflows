@@ -787,8 +787,10 @@ export interface StudioHandoff {
   agent_ids: string[];
   speech_ids: string[];
   excerpts: string[];
-  /** Concat text passed to the legacy corpus-buffer consumer. */
+  /** Full active speech text passed to the corpus-buffer consumer. */
   text: string;
+  /** Authoritative speech/speaker headers forwarded to graph synthesis. */
+  metadata?: Record<string, string>;
   entity_filter?: string;
   generated_at: string;
 }
@@ -3430,7 +3432,8 @@ export interface SavedConversationRecord {
 export const api = {
   synthesize: (text: string, userId: string, projectId: string,
                genre?: DiscourseGenre,
-               engine: 'plurals' | 'legacy' = 'plurals') =>
+               engine: 'plurals' | 'legacy' = 'plurals',
+               metadata?: Record<string, string>) =>
     post<SynthesizeResponse>('/api/synthesize_graph', {
       text,
       user_id: userId,
@@ -3439,6 +3442,7 @@ export const api = {
       // Omit the key entirely in auto mode: the backend detects the genre
       // from the corpus it actually receives.
       ...(genre ? { genre } : {}),
+      ...(metadata && Object.keys(metadata).length ? { metadata } : {}),
     }),
 
   triage: (text: string, signal?: AbortSignal) =>

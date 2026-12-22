@@ -219,7 +219,8 @@ def build_screen_graph(
             "resolved_genre": resolved_genre.value,
         })
         ttl, html, note = build_discourse_graph(
-            text, user_id, project_id, genre=resolved_genre)
+            text, user_id, project_id, genre=resolved_genre,
+            metadata=metadata)
         info: Dict[str, Any] = {"genre": resolved_genre.value}
         if requested_engine == "plurals":
             info["reason"] = "plurals_supports_deliberation_only"
@@ -348,7 +349,8 @@ def build_screen_graph(
 
     legacy_started = time.perf_counter()
     ttl, html, legacy_note = build_discourse_graph(
-        text, user_id, project_id, genre=resolved_genre)
+        text, user_id, project_id, genre=resolved_genre,
+        metadata=metadata)
     reason_code = str(info.get("fallback_reason_code") or "graph_creation_error")
     fallback_note = (
         f"Plurals graph creation failed [{reason_code}] "

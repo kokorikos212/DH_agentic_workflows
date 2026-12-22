@@ -3420,11 +3420,21 @@ export default function App() {
     setIsSynthesizing(true);
     addLog(`Running Knowledge Graph Synthesis via Plurals multi-agent pipeline (automatic legacy fallback)...`);
     try {
+      // Speaker/session metadata accompanies only the exact text handed over
+      // from the Research Workbench; edits or other corpora do not inherit
+      // stale metadata.
+      const handoffMetadata = studioHandoff
+        && studioHandoff.metadata
+        && studioHandoff.text === corpus
+        ? studioHandoff.metadata
+        : undefined;
       const res = await api.synthesize(
         corpus,
         currentUser,
         activeProject,
         genreSelection === 'auto' ? undefined : genreSelection,
+        'plurals',
+        handoffMetadata,
       );
       if (res.genre) setDetectedGenre(res.genre);
       if (!res.ok || res.nodes.length === 0) {

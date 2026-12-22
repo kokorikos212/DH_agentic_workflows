@@ -179,6 +179,25 @@ function formatCitationDate(value: string | undefined): string {
   });
 }
 
+function handoffMetadata(active: WorkbenchResponse['active_speech']): Record<string, string> {
+  const metadata: Record<string, string> = {};
+  const put = (key: string, value?: string | null) => {
+    const cleaned = (value ?? '').trim();
+    if (cleaned) metadata[key] = cleaned;
+  };
+  put('speech_id', active.speech_id);
+  put('speaker_id', active.speaker?.id);
+  put('display_name', active.speaker?.name);
+  put('speaker_role', active.speaker?.role);
+  put('speaker_party', active.speaker?.party);
+  put('session_id', active.session?.id);
+  put('session_title', active.session?.title);
+  put('session_date', active.session?.date);
+  put('chamber', active.chamber);
+  put('source_url', active.source_url || active.session?.url);
+  return metadata;
+}
+
 function parseAgents(raw: string): string[] {
   return Array.from(new Set(
     raw.split(/[,\s]+/).map(item => item.trim()).filter(Boolean),
@@ -641,13 +660,12 @@ export default function UnifiedWorkbench({
 
   function useInStudio(): void {
     if (!response || !active) return;
-    const excerpts = [
-      active.text,
-      ...response.retrieval.speeches
-        .filter(row => row.speech_id !== active.speech_id)
-        .map(row => row.snippet)
-        .filter(Boolean),
-    ].filter(Boolean);
+    const text = active.text || '';
+    if (!text.trim()) return;
+    // Hand over the clean, complete active speech only. Retrieval snippets of
+    // other speeches are abbreviated match windows (often starting/ending in
+    // ellipses); concatenating them into the corpus diluted graph synthesis
+    // with residual sentences and ellipsis-separated fragments.
     onUseInStudio({
       kind: 'retrieval_selection',
       label: `${active.speaker.name || 'Speech'} · ${active.session.date || 'undated'}`,
@@ -656,8 +674,9 @@ export default function UnifiedWorkbench({
       active_speech_id: active.speech_id,
       agent_ids: agentIds,
       speech_ids: response.retrieval.speeches.map(row => row.speech_id),
-      excerpts,
-      text: excerpts.join('\n\n---\n\n'),
+      excerpts: [text],
+      text,
+      metadata: handoffMetadata(active),
       entity_filter: entityFilter,
       generated_at: response.generated_at,
     });

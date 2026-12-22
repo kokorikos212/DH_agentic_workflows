@@ -127,6 +127,11 @@ Ingestion tab rather than opening a competing modal.
   stream download, audio speech upload and Whisper transcription,
   document/PDF scan with OCR, channel harvesting, key vault, staged
   transcript hand-off to the Studio and harvested-audio downloads.
+- **Template query** — the workbench opens with **Gender and Immigration**
+  already selected and populated from the cached retrieval response instead of
+  an empty result pane. The cache lives at
+  `data/cache/workbench/gender-and-immigration.json` and is invalidated
+  automatically when the search catalogue changes.
 - **Unified parameter bar** — query, scope (`Hybrid`, `Slice`, `Speech`,
   `Agent`), a **Match** selector (`All terms` = AND across the resolved
   concepts, `Any term` = OR), comma-separated agent ids, **Search corpus**
@@ -214,6 +219,7 @@ REST endpoints:
 
 | Endpoint | Body | Result |
 |---|---|---|
+| `GET /api/nlp/workbench/template` | — | cached starter query (`Gender and Immigration`) for the Research Workbench; computes and saves `data/cache/workbench/gender-and-immigration.json` when absent or stale |
 | `POST /api/nlp/query-and-analyze` | `query`, `scope` (`hybrid/slice/speech/agent`), `mode` (`all/any`), `agent_ids`, `filters`, `top_k`, `limit` (max 50), `active_speech_id`, `analyze?`, `analyze_speech_ids?` | retrieval summaries + expanded highlight terms; AND/OR concept matching; entity counts/stylometry only for the requested `analyze_speech_ids` when `analyze` is true |
 | `POST /api/nlp/hydrate` | `speech_id`, `query?`, `agent_id?`, `terms?`, `analyze?` | full transcript for one summary row, marked with the supplied retrieval terms; NER marks only when `analyze` is true |
 | `POST /api/nlp/export/odt` | `user_id`, `project_id`, `speech_id`, `query?`, `agent_id?` | complete parliamentary record as an ODT attachment with record title/id, speaker, date, chamber, source URL and full speech |

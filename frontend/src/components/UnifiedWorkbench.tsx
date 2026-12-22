@@ -54,6 +54,7 @@ import {
 } from './nlpFormat';
 
 const LAYOUT_KEY = 'talos.workbench.layout.v2';
+const TEMPLATE_QUERY = 'Gender and Immigration';
 const ENTITY_FILTERS: EntityFilter[] = ['ALL', 'PER', 'ORG', 'LOC', 'LAW', 'NUM'];
 
 const ENTITY_TONE: Record<NlpEntityLabel, {
@@ -227,7 +228,7 @@ export default function UnifiedWorkbench({
   onOpenIngest,
   onContextChange,
 }: UnifiedWorkbenchProps) {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(TEMPLATE_QUERY);
   const [scope, setScope] = useState<WorkbenchScope>('hybrid');
   const [matchMode, setMatchMode] = useState<'all' | 'any'>('all');
   const [agentIdsInput, setAgentIdsInput] = useState('');
@@ -238,6 +239,7 @@ export default function UnifiedWorkbench({
   const [response, setResponse] = useState<WorkbenchResponse | null>(null);
   const [active, setActive] = useState<WorkbenchResponse['active_speech'] | null>(null);
   const [loading, setLoading] = useState(false);
+  const [templateLoading, setTemplateLoading] = useState(true);
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisEnabled, setAnalysisEnabled] = useState(false);
   const [hydrating, setHydrating] = useState(false);
@@ -251,6 +253,7 @@ export default function UnifiedWorkbench({
   const leftRef = useRef<HTMLDivElement | null>(null);
   const rafRef = useRef<number | null>(null);
   const pendingRef = useRef<{ key: keyof WorkbenchLayout; value: number } | null>(null);
+  const templatePendingRef = useRef(true);
 
   const agentIds = useMemo(() => parseAgents(agentIdsInput), [agentIdsInput]);
 
@@ -264,6 +267,33 @@ export default function UnifiedWorkbench({
     }, 180);
     return () => window.clearTimeout(timer);
   }, [layout]);
+
+  // Start on the cached template query instead of an empty result pane. If
+  // the operator interacts before the cached response arrives, leave their
+  // state untouched.
+  useEffect(() => {
+    let activeRequest = true;
+    api.workbenchTemplate()
+      .then(result => {
+        if (!activeRequest || !templatePendingRef.current) return;
+        const template = result.response;
+        if (!result.ok || !template?.ok) return;
+        setQuery(template.query || result.query || TEMPLATE_QUERY);
+        setResponse(template);
+        setActive(template.active_speech);
+        setAnalysisEnabled(template.analysis_enabled ?? false);
+        setSpeakerFilter('');
+      })
+      .catch(() => {
+        // Keep the empty state; the operator can still run Search corpus.
+      })
+      .finally(() => {
+        if (activeRequest) setTemplateLoading(false);
+      });
+    return () => {
+      activeRequest = false;
+    };
+  }, []);
 
   useEffect(() => {
     onContextChange?.({
@@ -296,6 +326,7 @@ export default function UnifiedWorkbench({
       analyzeSpeechIds?: string[];
     } = {},
   ) => {
+    templatePendingRef.current = false;
     const analyze = options.analyze === true;
     const trimmed = (options.queryOverride ?? query).trim();
     if (!trimmed && scope !== 'agent') {
@@ -694,7 +725,10 @@ export default function UnifiedWorkbench({
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
             <input
               value={query}
-              onChange={event => setQuery(event.target.value)}
+              onChange={event => {
+                templatePendingRef.current = false;
+                setQuery(event.target.value);
+              }}
               onKeyDown={event => {
                 if (event.key === 'Enter') void run();
               }}
@@ -709,7 +743,10 @@ export default function UnifiedWorkbench({
             <span className="font-mono uppercase">Scope</span>
             <select
               value={scope}
-              onChange={event => setScope(event.target.value as WorkbenchScope)}
+              onChange={event => {
+                templatePendingRef.current = false;
+                setScope(event.target.value as WorkbenchScope);
+              }}
               className="bg-transparent text-[10px] text-slate-200 outline-none"
             >
               <option value="hybrid">Hybrid</option>
@@ -725,7 +762,10 @@ export default function UnifiedWorkbench({
             <span className="font-mono uppercase">Match</span>
             <select
               value={matchMode}
-              onChange={event => setMatchMode(event.target.value as 'all' | 'any')}
+              onChange={event => {
+                templatePendingRef.current = false;
+                setMatchMode(event.target.value as 'all' | 'any');
+              }}
               className="bg-transparent text-[10px] text-slate-200 outline-none"
             >
               <option value="all">All terms</option>
@@ -739,7 +779,10 @@ export default function UnifiedWorkbench({
             <User className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
             <input
               value={agentIdsInput}
-              onChange={event => setAgentIdsInput(event.target.value)}
+              onChange={event => {
+                templatePendingRef.current = false;
+                setAgentIdsInput(event.target.value);
+              }}
               placeholder="Agent ids, comma-separated"
               className="w-full rounded-lg border border-slate-700 bg-slate-950 py-1.5 pl-8 pr-2.5 font-mono text-[9px] text-white placeholder:text-slate-600 focus:border-cyan-500/60 focus:outline-none"
             />
@@ -909,7 +952,12 @@ export default function UnifiedWorkbench({
               </header>
               <div className="min-h-0 flex-1 overflow-y-auto [overscroll-behavior:contain]">
                 {loading && <div className="p-3 text-[10px] text-slate-500"><Loader2 className="mr-1 inline h-3 w-3 animate-spin" /> Retrieving…</div>}
-                {!loading && !response && <p className="p-3 text-[10px] text-slate-500">Run Search corpus to populate the result list.</p>}
+                {!loading && !response && templateLoading && (
+                  <div className="p-3 text-[10px] text-slate-500">
+                    <Loader2 className="mr-1 inline h-3 w-3 animate-spin" /> Loading template query…
+                  </div>
+                )}
+                {!loading && !response && !templateLoading && <p className="p-3 text-[10px] text-slate-500">Run Search corpus to populate the result list.</p>}
                 {(response?.retrieval.speeches ?? []).map(row => (
                   <button
                     key={row.speech_id}
@@ -1162,8 +1210,8 @@ export default function UnifiedWorkbench({
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
               <Tags className="h-7 w-7 text-slate-600" />
-              <p className="mt-2 text-[11px] text-slate-300">No transcript loaded</p>
-              <p className="mt-1 text-[10px] text-slate-500">Run a retrieval to populate the reader.</p>
+              <p className="mt-2 text-[11px] text-slate-300">{templateLoading ? 'Loading template query' : 'No transcript loaded'}</p>
+              <p className="mt-1 text-[10px] text-slate-500">{templateLoading ? `${TEMPLATE_QUERY} is loading from the cache.` : 'Run a retrieval to populate the reader.'}</p>
             </div>
           )}
           <div className="shrink-0 border-t border-slate-800 bg-slate-900/70 px-2.5 py-1 font-mono text-[8px] text-slate-500">

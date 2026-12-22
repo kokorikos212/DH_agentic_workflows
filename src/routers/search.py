@@ -22,6 +22,7 @@ from ..core.parliament.nlp_analyzer import (
 )
 from ..core.parliament.workbench_service import (
     export_speech_odt,
+    get_template_workbench,
     hydrate_speech,
     query_and_analyze as run_query_and_analyze,
 )
@@ -79,6 +80,12 @@ def _bundle_response(bundle: Any, payload: Dict[str, Any]):
     if payload.get("compact"):
         return {"ok": bundle.ok, "summary": bundle_summary(bundle)}
     return bundle.model_dump()
+
+
+@router.get("/api/nlp/workbench/template")
+def api_workbench_template():
+    """Cached starter query served when the Research Workbench opens."""
+    return get_template_workbench()
 
 
 @router.post("/api/nlp/query-and-analyze")

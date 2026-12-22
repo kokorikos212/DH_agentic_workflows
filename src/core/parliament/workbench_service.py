@@ -18,10 +18,14 @@ single ``/api/nlp/query-and-analyze`` route becomes the workbench contract.
 from __future__ import annotations
 
 import io
+import json
+import os
 import re
+import tempfile
 import time
 import zipfile
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 from xml.sax.saxutils import escape as xml_escape
 
@@ -37,10 +41,12 @@ from ..search.catalog import (
     CorpusCatalog,
     SearchFilters,
     SearchIndexError,
+    index_path,
 )
 from ..search.concepts import is_curated_label, resolve_concepts
 from ..search.service import search_speeches
 from ..search.text import fold_text, highlight_ranges, make_snippet
+from ...paths import PROJECT_ROOT
 
 SCOPES = frozenset({"hybrid", "slice", "speech", "agent"})
 _DEFAULT_LIMIT = 20
@@ -498,6 +504,175 @@ def _active_speech(
     }
 
 
+# ── Cached template query ────────────────────────────────────────────────────
+# The Research Workbench opens with one cached query instead of an empty
+# pane.  The response is retrieval-only and user-independent (hybrid FTS over
+# the shared catalogue), so it can be stored on disk once and served to every
+# session.  The cache entry records the catalogue fingerprint: rebuilding the
+# index invalidates the cached response automatically.
+
+TEMPLATE_QUERY = "Gender and Immigration"
+_TEMPLATE_CACHE_VERSION = 1
+_TEMPLATE_CACHE_FILENAME = "gender-and-immigration.json"
+
+
+def workbench_cache_dir() -> Path:
+    """Directory holding cached workbench responses."""
+    configured = os.environ.get("TALOS_WORKBENCH_CACHE_DIR", "").strip()
+    if configured:
+        return Path(configured).expanduser()
+    return PROJECT_ROOT / "data" / "cache" / "workbench"
+
+
+def template_cache_path() -> Path:
+    return workbench_cache_dir() / _TEMPLATE_CACHE_FILENAME
+
+
+def _catalog_fingerprint() -> Dict[str, Any]:
+    path = index_path()
+    try:
+        stat = path.stat()
+    except OSError:
+        return {"path": str(path), "exists": False}
+    return {
+        "path": str(path),
+        "exists": True,
+        "size": stat.st_size,
+        "mtime_ns": stat.st_mtime_ns,
+    }
+
+
+def template_request() -> Dict[str, Any]:
+    """The canonical request behind the Workbench's starter query."""
+    return {
+        "user_id": "workbench-template",
+        "project_id": "workbench-template",
+        "query": TEMPLATE_QUERY,
+        "scope": "hybrid",
+        "mode": "all",
+        "agent_ids": [],
+        "filters": {"include_presiding": False},
+        "top_k": _DEFAULT_TOP_K,
+        "limit": _MAX_LIMIT,
+        "analyze": False,
+    }
+
+
+def _matches_template_request(payload: Dict[str, Any]) -> bool:
+    """True when a live request is equivalent to the cached template query."""
+    if str(payload.get("query") or "").strip() != TEMPLATE_QUERY:
+        return False
+    if str(payload.get("scope") or "hybrid").strip().lower() != "hybrid":
+        return False
+    if str(payload.get("mode") or "any").strip().lower() != "all":
+        return False
+    if bool(payload.get("analyze", True)):
+        return False
+    if _string_list(payload.get("agent_ids")) or _string_list(
+            payload.get("speech_ids")):
+        return False
+    if _string_list(payload.get("analyze_speech_ids")):
+        return False
+    if str(payload.get("active_speech_id") or "").strip():
+        return False
+    if (_int_value(payload.get("limit"), _DEFAULT_LIMIT, 1, _MAX_LIMIT)
+            != _MAX_LIMIT):
+        return False
+    if _int_value(payload.get("offset"), 0, 0, 500) != 0:
+        return False
+    if (_int_value(payload.get("top_k"), _DEFAULT_TOP_K, 1, _MAX_TOP_K)
+            != _DEFAULT_TOP_K):
+        return False
+    return _filters(payload) == SearchFilters()
+
+
+def load_cached_template_response() -> Optional[Dict[str, Any]]:
+    """Return the cached template response, or None when absent/stale."""
+    try:
+        entry = json.loads(template_cache_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(entry, dict):
+        return None
+    if entry.get("version") != _TEMPLATE_CACHE_VERSION:
+        return None
+    if entry.get("query") != TEMPLATE_QUERY:
+        return None
+    if entry.get("index") != _catalog_fingerprint():
+        return None
+    response = entry.get("response")
+    if not isinstance(response, dict) or response.get("ok") is not True:
+        return None
+    return response
+
+
+def save_cached_template_response(response: Dict[str, Any]) -> None:
+    """Atomically persist a successful template response."""
+    if response.get("ok") is not True:
+        return
+    path = template_cache_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    request = template_request()
+    entry = {
+        "version": _TEMPLATE_CACHE_VERSION,
+        "query": TEMPLATE_QUERY,
+        "saved_at": _now(),
+        "index": _catalog_fingerprint(),
+        "request": {
+            key: request[key]
+            for key in ("query", "scope", "mode", "filters", "top_k",
+                        "limit", "analyze")
+        },
+        "response": response,
+    }
+    descriptor, temporary = tempfile.mkstemp(
+        dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp",
+        text=True)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            json.dump(entry, handle, ensure_ascii=False)
+        os.replace(temporary, path)
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+
+
+def get_template_workbench(*, refresh: bool = False) -> Dict[str, Any]:
+    """Return the cached template query response, populating it when needed."""
+    if not refresh:
+        cached = load_cached_template_response()
+        if cached is not None:
+            return {
+                "ok": True,
+                "query": TEMPLATE_QUERY,
+                "cached": True,
+                "response": cached,
+            }
+    response = query_and_analyze(template_request())
+    if response.get("ok") is not True:
+        return {
+            "ok": False,
+            "query": TEMPLATE_QUERY,
+            "error": str(response.get("error")
+                         or "The template query returned no results."),
+        }
+    try:
+        save_cached_template_response(response)
+    except OSError:
+        # A read-only deployment still returns the live response; the next
+        # request simply recomputes until the cache directory is writable.
+        pass
+    return {
+        "ok": True,
+        "query": TEMPLATE_QUERY,
+        "cached": False,
+        "response": response,
+    }
+
+
 def query_and_analyze(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Retrieve, merge and analyse in one request.
 
@@ -532,6 +707,10 @@ def query_and_analyze(payload: Dict[str, Any]) -> Dict[str, Any]:
     top_k = _int_value(payload.get("top_k"), _DEFAULT_TOP_K, 1, _MAX_TOP_K)
     analyze = bool(payload.get("analyze", True))
     filters = _filters(payload)
+    if _matches_template_request(payload):
+        cached = load_cached_template_response()
+        if cached is not None:
+            return {**cached, "cached": True}
     query_terms = _query_terms(query)
     # FTS retrieval expands the query through the curated concept index. The
     # expanded terms are the retrieval basis, so they are also the terms the

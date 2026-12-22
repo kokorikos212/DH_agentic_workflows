@@ -777,6 +777,15 @@ export interface WorkbenchResponse {
   warnings: string[];
 }
 
+/** Cached starter query the Research Workbench loads on mount. */
+export interface WorkbenchTemplateResponse {
+  ok: boolean;
+  query?: string;
+  cached?: boolean;
+  response?: WorkbenchResponse;
+  error?: string;
+}
+
 /** Structured handoff from the retrieval workbench to the Studio. */
 export interface StudioHandoff {
   kind: 'retrieval_selection';
@@ -4424,6 +4433,15 @@ export const api = {
   /** Unified retrieval + NLP analysis for the consolidated workbench. */
   queryAndAnalyze: (request: WorkbenchRequest) =>
     post<WorkbenchResponse>('/api/nlp/query-and-analyze', request),
+
+  /** Cached template query that populates the workbench on first view. */
+  workbenchTemplate: async () => {
+    const res = await apiFetch('/api/nlp/workbench/template', { cache: 'no-store' });
+    if (!res.ok) {
+      throw new Error(`API ${res.status} on /api/nlp/workbench/template`);
+    }
+    return (await res.json()) as WorkbenchTemplateResponse;
+  },
 
   /** Hydrate one summary row into its full annotated transcript. */
   hydrateWorkbenchSpeech: (request: {

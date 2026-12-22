@@ -504,6 +504,70 @@ def test_workbench_exposes_query_breakdown_and_colored_snippet_concepts(corpus):
     assert any(snippet["highlights"] for snippet in row["snippets"])
 
 
+def test_workbench_template_query_is_cached_and_reused(
+        tmp_path, monkeypatch):
+    root = tmp_path / "template-corpus"
+    chunks_path = root / "exports" / "chunks.jsonl"
+    chunks_path.parent.mkdir(parents=True, exist_ok=True)
+    chunks_path.write_text(
+        json.dumps(_chunk(
+            "c1", "s1", 1,
+            "Η έμφυλη ισότητα και η μεταναστευτική πολιτική στη Βουλή.",
+            "Άλφα", "2024-05-01"), ensure_ascii=False) + "\n",
+        encoding="utf-8")
+    index = root / "search" / "catalog.sqlite"
+    build_catalog(chunks_path, index, force=True)
+    monkeypatch.setenv("TALOS_SEARCH_INDEX", str(index))
+    monkeypatch.setenv("TALOS_CORPUS_ROOT", str(root))
+    monkeypatch.setenv("TALOS_PARTY_AFFILIATIONS",
+                       str(root / "search" / "party_affiliations.json"))
+    cache_dir = tmp_path / "workbench-cache"
+    monkeypatch.setenv("TALOS_WORKBENCH_CACHE_DIR", str(cache_dir))
+
+    response = CLIENT.get("/api/nlp/workbench/template")
+    assert response.status_code == 200
+    first = response.json()
+    assert first["ok"] is True
+    assert first["query"] == "Gender and Immigration"
+    assert first["cached"] is False
+    assert first["response"]["query"] == "Gender and Immigration"
+    assert first["response"]["retrieval"]["total"] == 1
+    assert first["response"]["active_speech"]["speaker"]["name"] == "Άλφα"
+
+    cache_file = cache_dir / "gender-and-immigration.json"
+    assert cache_file.is_file()
+
+    second = CLIENT.get("/api/nlp/workbench/template").json()
+    assert second["ok"] is True
+    assert second["cached"] is True
+    assert (second["response"]["active_speech_id"]
+            == first["response"]["active_speech_id"])
+
+    live = CLIENT.post("/api/nlp/query-and-analyze", json={
+        "user_id": "reader",
+        "project_id": "project",
+        "query": "Gender and Immigration",
+        "scope": "hybrid",
+        "mode": "all",
+        "agent_ids": [],
+        "filters": {"include_presiding": False},
+        "top_k": 8,
+        "limit": 50,
+        "analyze": False,
+    }).json()
+    assert live["ok"] is True
+    assert live.get("cached") is True
+
+    # Rebuilding the catalogue changes its fingerprint and invalidates the
+    # saved entry instead of serving stale search results.
+    entry = json.loads(cache_file.read_text(encoding="utf-8"))
+    entry["index"]["mtime_ns"] = -1
+    cache_file.write_text(json.dumps(entry), encoding="utf-8")
+    refreshed = CLIENT.get("/api/nlp/workbench/template").json()
+    assert refreshed["ok"] is True
+    assert refreshed["cached"] is False
+
+
 def test_complete_record_odt_contains_record_name_and_full_speech(corpus):
     from talos_src.core.parliament.workbench_service import export_speech_odt
 

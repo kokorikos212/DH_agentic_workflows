@@ -337,25 +337,28 @@ def test_screen3_integration_uses_plurals_for_deliberation():
     assert verify_invariants(result.ttl, source_text=text)["ok"] is True
 
 
-def test_screen3_integration_falls_back_when_plurals_fails(monkeypatch):
+def test_screen3_integration_reports_failure_without_legacy_fallback(monkeypatch):
     text = screen3_default_text()
 
     def fail_resolver(**kwargs):
         raise pg.GraphCreationError("test endpoint unavailable")
 
+    def must_not_run(*args, **kwargs):
+        raise AssertionError("legacy pipeline must not run on Plurals failure")
+
     monkeypatch.setattr(pi, "resolve_plurals_backend", fail_resolver)
-    monkeypatch.setattr(
-        pi, "build_discourse_graph",
-        lambda *args, **kwargs: ("legacy-ttl", "<html/>", "legacy-note"))
+    monkeypatch.setattr(pi, "build_discourse_graph", must_not_run)
 
     result = pi.build_screen_graph(
         text, "screen3-user", "screen3-project",
         genre="deliberation", engine="plurals")
-    assert result.engine == "legacy_fallback"
-    assert result.ttl == "legacy-ttl"
-    assert result.engine_info["fallback"] is True
+    assert result.engine == "plurals"
+    assert result.ttl == ""
+    assert result.html == ""
+    assert result.engine_info["failed"] is True
+    assert result.engine_info["fallback"] is False
     assert "test endpoint unavailable" in result.note
-    assert "fell back" in result.note
+    assert "No graph was produced" in result.note
 
 
 def test_screen3_integration_uses_legacy_for_non_deliberation(monkeypatch):
@@ -371,7 +374,7 @@ def test_screen3_integration_uses_legacy_for_non_deliberation(monkeypatch):
     assert "existing synthesis pipeline" in result.note
 
 
-def test_screen3_endpoint_routes_plurals_engine(monkeypatch):
+def test_screen3_endpoint_routes_plurals_engine(monkeypatch, wait_for_synthesis):
     from fastapi.testclient import TestClient
     import app as studio
 
@@ -395,10 +398,13 @@ def test_screen3_endpoint_routes_plurals_engine(monkeypatch):
             "project_id": "screen3-test-project",
             "engine": "plurals",
         })
+        assert response.status_code == 202
+        submitted = response.json()
+        job_id = submitted["job_id"]
+        assert submitted["status"] in {"pending", "running"}
+        body = wait_for_synthesis(client, job_id)
     finally:
         studio.app.dependency_overrides.pop(current_user, None)
-    assert response.status_code == 200
-    body = response.json()
     assert body["ok"] is True
     assert body["engine"] == "plurals"
     assert body["genre"] == "deliberation"
@@ -516,26 +522,29 @@ def test_screen_route_and_fallback_logs_share_audit_id(monkeypatch):
     def fail_resolver(**kwargs):
         raise pg.GraphCreationError("test endpoint unavailable")
 
+    def must_not_run(*args, **kwargs):
+        raise AssertionError("legacy pipeline must not run on Plurals failure")
+
     monkeypatch.setattr(pi, "resolve_plurals_backend", fail_resolver)
-    monkeypatch.setattr(
-        pi, "build_discourse_graph",
-        lambda *args, **kwargs: ("legacy-ttl", "<html/>", "legacy-note"))
-    fallback = pi.build_screen_graph(
+    monkeypatch.setattr(pi, "build_discourse_graph", must_not_run)
+    failed = pi.build_screen_graph(
         screen3_default_text(), "screen3-user", "screen3-project",
         genre="deliberation", engine="plurals")
-    assert fallback.engine == "legacy_fallback"
+    assert failed.ttl == ""
     fallback_names = [event for event, _data, _level in events]
     assert "plurals_graph_backend_failed" in fallback_names
-    assert "plurals_graph_fallback" in fallback_names
+    assert "plurals_graph_failure" in fallback_names
+    assert "plurals_graph_fallback" not in fallback_names
     assert fallback_names[-1] == "plurals_graph_screen_complete"
-    fallback_event = next(
+    failure_event = next(
         data for event, data, _level in events
-        if event == "plurals_graph_fallback")
-    assert fallback_event["action"] == "fallback_to_legacy_synthesis"
-    assert "test endpoint unavailable" in fallback_event["error"]
+        if event == "plurals_graph_failure")
+    assert failure_event["action"] == "fail_without_legacy_fallback"
+    assert "test endpoint unavailable" in failure_event["error"]
     final = events[-1][1]
-    assert final["engine"] == "legacy_fallback"
-    assert final["fallback_reason"] == fallback_event["error"]
+    assert final["engine"] == "plurals_failed"
+    assert final["ok"] is False
+    assert final["fallback_reason"] == failure_event["error"]
 
 
 def test_graph_logs_reach_the_log_dock_telemetry_stream(tmp_path, monkeypatch):
@@ -582,7 +591,8 @@ def test_graph_logs_reach_the_log_dock_telemetry_stream(tmp_path, monkeypatch):
     assert next(iter(audit_ids)).startswith("pg_")
 
 
-def test_screen3_endpoint_logs_request_and_shares_audit_id(monkeypatch):
+def test_screen3_endpoint_logs_request_and_shares_audit_id(
+        monkeypatch, wait_for_synthesis):
     from fastapi.testclient import TestClient
     import app as studio
 
@@ -613,9 +623,12 @@ def test_screen3_endpoint_logs_request_and_shares_audit_id(monkeypatch):
             "project_id": "screen3-test-project",
             "engine": "plurals",
         })
+        assert response.status_code == 202
+        job_id = response.json()["job_id"]
+        status = wait_for_synthesis(client, job_id)
     finally:
         studio.app.dependency_overrides.pop(current_user, None)
-    assert response.status_code == 200
+    assert status["status"] == "completed"
     names = [event for event, _data, _level in events]
     assert names[0] == "plurals_graph_screen_request"
     assert "plurals_graph_screen_complete" in names
@@ -626,7 +639,8 @@ def test_screen3_endpoint_logs_request_and_shares_audit_id(monkeypatch):
     assert request_event["text_chars"] == len(screen3_default_text())
     audit_ids = {data.get("audit_id") for _event, data, _level in events}
     assert len(audit_ids) == 1
-    assert next(iter(audit_ids)).startswith("pg_")
+    assert next(iter(audit_ids)) == job_id
+    assert job_id.startswith("pg_")
     assert all("audit_id" in data for _event, data, _level in events)
 
 
@@ -1030,24 +1044,34 @@ def test_truncated_output_fails_fast_with_reason_code(monkeypatch):
     assert failed[0]["finish_reason"] == "length"
 
 
-def test_timeout_reason_code_and_api_fallback_note(monkeypatch):
+def test_timeout_fails_without_legacy_template_fallback(monkeypatch):
     events = _capture_graph_logs(monkeypatch)
     backend = MunicipalBackend(fail_role="claim_extractor")
-    monkeypatch.setattr(
-        pi, "build_discourse_graph",
-        lambda *args, **kwargs: ("legacy-ttl", "<html/>", "legacy-note"))
+
+    def must_not_run(*args, **kwargs):
+        raise AssertionError("legacy pipeline must not run on timeout")
+
+    monkeypatch.setattr(pi, "build_discourse_graph", must_not_run)
     result = pi.build_screen_graph(
         MUNICIPAL_TEXT, "screen3-user", "screen3-project",
         genre="deliberation", engine="plurals", backend=backend,
         backend_info={"model": "scripted-municipal-model",
                       "profile": "scripted"})
-    assert result.engine == "legacy_fallback"
-    assert result.engine_info["fallback_reason_code"] == "timeout"
+    assert result.engine == "plurals"
+    assert result.ttl == ""
+    assert result.html == ""
+    assert result.engine_info["failed"] is True
+    assert result.engine_info["fallback"] is False
+    assert result.engine_info["failure_reason_code"] == "timeout"
     assert "[timeout]" in result.note
-    fallback = [
+    assert "No graph was produced" in result.note
+    names = [event for event, _data, _level in events]
+    assert "plurals_graph_failure" in names
+    assert "plurals_graph_fallback" not in names
+    failure = [
         data for event, data, _level in events
-        if event == "plurals_graph_fallback"]
-    assert fallback and fallback[0]["reason_code"] == "timeout"
+        if event == "plurals_graph_failure"]
+    assert failure and failure[0]["reason_code"] == "timeout"
 
 
 def test_long_single_speaker_statement_is_chunked_by_paragraphs(monkeypatch):

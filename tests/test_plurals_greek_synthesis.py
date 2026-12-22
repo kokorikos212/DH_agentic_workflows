@@ -225,6 +225,13 @@ def test_greek_statement_uses_penalty_and_greek_fidelity(monkeypatch):
     assert result.report["annotation_audit"]["connectivity"]["passed"]
     assert any(event == "plurals_graph_prepared"
                and data.get("language") == "el" for event, data in events)
+    request_event = next(data for event, data in events
+                         if event == "plurals_graph_request")
+    assert request_event["language"] == "el"
+    assert request_event["max_single_pass_chars"] == (
+        pg._single_pass_char_limit(GREEK_TEXT))
+    assert request_event["chunk_max_chars"] == (
+        pg._chunk_char_limit(GREEK_TEXT))
 
 
 class GreekContinuationBackend(BaseBackend):
@@ -342,25 +349,22 @@ def test_greek_statement_through_screen_integration_with_workbench_metadata(monk
     assert not list(graph.subjects(RDFS.label, Literal("Unidentified Speaker")))
 
 
-def test_screen_integration_fallback_forwards_metadata_and_greek_prompt(monkeypatch):
+def test_screen_integration_explicit_legacy_forwards_metadata_and_greek_prompt(
+        monkeypatch):
     from talos_src.core.discourse_graph import plurals_integration as pi
 
     seen: dict = {}
-
-    def fail_resolver(**kwargs):
-        raise pg.GraphCreationError("test endpoint unavailable")
 
     def fake_legacy(text, user_id, project_id, **kwargs):
         seen.update(kwargs)
         return "legacy-ttl", "<html/>", "legacy-note"
 
-    monkeypatch.setattr(pi, "resolve_plurals_backend", fail_resolver)
     monkeypatch.setattr(pi, "build_discourse_graph", fake_legacy)
     result = pi.build_screen_graph(
         GREEK_TEXT, "greek-screen-user", "greek-screen-project",
-        genre="statement", engine="plurals",
+        genre="statement", engine="legacy",
         metadata=WORKBENCH_METADATA)
-    assert result.engine == "legacy_fallback"
+    assert result.engine == "legacy"
     assert seen["metadata"] == WORKBENCH_METADATA
 
     from talos_src.core.discourse_graph import builder as legacy
@@ -383,7 +387,8 @@ def test_screen_integration_fallback_forwards_metadata_and_greek_prompt(monkeypa
         legacy.DiscourseGenre.SINGLE_POSITION_STATEMENT)
 
 
-def test_synthesize_graph_endpoint_passes_greek_workbench_metadata(monkeypatch):
+def test_synthesize_graph_endpoint_passes_greek_workbench_metadata(
+        monkeypatch, wait_for_synthesis):
     from fastapi.testclient import TestClient
     import app as studio
     from talos_src.core.access import current_user
@@ -407,10 +412,11 @@ def test_synthesize_graph_endpoint_passes_greek_workbench_metadata(monkeypatch):
             "engine": "plurals",
             "metadata": WORKBENCH_METADATA,
         })
+        assert response.status_code == 202
+        job_id = response.json()["job_id"]
+        body = wait_for_synthesis(client, job_id)
     finally:
         studio.app.dependency_overrides.pop(current_user, None)
-    assert response.status_code == 200
-    body = response.json()
     assert body["ok"] is True
     assert body["engine"] == "plurals"
     assert body["genre"] == "statement"

@@ -96,9 +96,11 @@ def isolated_user_data(tmp_path_factory):
     previous_root = dh_config.project_root
     previous_users = dh_auth.USERS_DIR
     previous_logs = os.environ.get("TALOS_LOGS_DIR")
+    previous_jobs = os.environ.get("TALOS_SYNTHESIS_JOBS_DIR")
     dh_config.project_root = root
     dh_auth.USERS_DIR = root / "data" / "users"
     os.environ["TALOS_LOGS_DIR"] = str(root / "logs")
+    os.environ["TALOS_SYNTHESIS_JOBS_DIR"] = str(root / "synthesis_jobs")
     try:
         yield root
     finally:
@@ -108,6 +110,35 @@ def isolated_user_data(tmp_path_factory):
             os.environ.pop("TALOS_LOGS_DIR", None)
         else:
             os.environ["TALOS_LOGS_DIR"] = previous_logs
+        if previous_jobs is None:
+            os.environ.pop("TALOS_SYNTHESIS_JOBS_DIR", None)
+        else:
+            os.environ["TALOS_SYNTHESIS_JOBS_DIR"] = previous_jobs
+
+
+@pytest.fixture
+def wait_for_synthesis():
+    """Poll an async synthesis job until it reaches a terminal state."""
+    import time
+
+    def wait(client, job_id, timeout=10.0, user_id=""):
+        from urllib.parse import quote
+
+        path = f"/api/synthesis-status/{job_id}"
+        if user_id:
+            path += f"?user_id={quote(str(user_id))}"
+        deadline = time.monotonic() + timeout
+        last = None
+        while time.monotonic() < deadline:
+            response = client.get(path)
+            assert response.status_code == 200, response.text
+            last = response.json()
+            if last.get("status") in {"completed", "failed"}:
+                return last
+            time.sleep(0.02)
+        raise AssertionError(f"synthesis job {job_id} did not finish: {last}")
+
+    return wait
 
 
 class FakeYDL:

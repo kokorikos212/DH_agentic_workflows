@@ -134,32 +134,48 @@ def _synthesize_log(event: str, audit_id: str,
 @router.post("/api/synthesize_graph")
 def api_synthesize(payload: Dict[str, Any] = Body(...),
                    session_user: str = Depends(current_user)):
+    """Queue one graph-synthesis job and return its id immediately (HTTP 202).
+
+    The pipeline can run for many minutes on a slow model endpoint.  A
+    synchronous request used to be aborted by the browser's two-minute timeout
+    while the worker kept running; jobs now persist their progress and final
+    TTL/HTML to disk and are polled via ``GET /api/synthesis-status/{job_id}``.
+    """
+    from ..core.synthesis_jobs import (
+        enqueue_synthesis_job,
+        submit_synthesis_job,
+    )
+
     started = time.perf_counter()
     audit_id = f"pg_{uuid.uuid4().hex[:12]}"
     raw_genre = payload.get("genre")
     genre = coerce_genre(raw_genre)
-    text = payload.get("text", "")
+    text_value = payload.get("text", "")
+    text = text_value if isinstance(text_value, str) else ""
     raw_engine = payload.get("engine") or "legacy"
     engine = str(raw_engine).strip().lower()
     project_id = str(payload.get("project_id", "assembly_deliberation"))
     metadata = (payload.get("metadata")
                 if isinstance(payload.get("metadata"), dict) else None)
-    _synthesize_log("plurals_graph_screen_request", audit_id, {
+    resolved_genre = (genre if genre is not None
+                      else detect_discourse_genre(text))
+    request_log: Dict[str, Any] = {
         "engine": engine,
         "raw_engine": str(raw_engine),
         "requested_genre": str(raw_genre) if raw_genre is not None else "",
-        "detected_genre": (genre.value if genre is not None
-                           else detect_discourse_genre(text).value),
-        "text_chars": len(text) if isinstance(text, str) else 0,
+        "detected_genre": resolved_genre.value,
+        "text_chars": len(text),
         "has_metadata": bool(metadata),
         "metadata_keys": sorted(str(key) for key in (metadata or {}).keys()),
         "requested_model": str(payload.get("model") or ""),
         "user_id": session_user,
         "project_id": project_id,
-    })
+    }
+
     if raw_genre is not None and genre is None:
         error = (f"Unknown genre: {raw_genre!r}. Expected one of "
                  "resolution, deliberation, statement.")
+        _synthesize_log("plurals_graph_screen_request", audit_id, request_log)
         _synthesize_log("plurals_graph_screen_failed", audit_id, {
             "phase": "genre_validation",
             "error_type": "ValueError",
@@ -167,11 +183,10 @@ def api_synthesize(payload: Dict[str, Any] = Body(...),
             "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
         }, level="warn")
         return {"ok": False, "error": error}
-    if genre is None:
-        genre = detect_discourse_genre(text)
     if engine not in {"legacy", "plurals"}:
         error = (f"Unknown synthesis engine: {raw_engine!r}. "
                  "Expected 'plurals' or 'legacy'.")
+        _synthesize_log("plurals_graph_screen_request", audit_id, request_log)
         _synthesize_log("plurals_graph_screen_failed", audit_id, {
             "phase": "engine_validation",
             "error_type": "ValueError",
@@ -179,43 +194,81 @@ def api_synthesize(payload: Dict[str, Any] = Body(...),
             "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
         }, level="warn")
         return {"ok": False, "error": error}
-    try:
-        result = build_screen_graph(
-            text,
-            session_user,
-            project_id,
-            genre=genre,
-            engine=engine,
-            requested_model=str(payload.get("model") or ""),
-            metadata=metadata,
-            audit_id=audit_id,
-        )
-    except Exception as exc:
+    if not text.strip():
+        error = "A non-empty 'text' string is required."
+        _synthesize_log("plurals_graph_screen_request", audit_id, request_log)
         _synthesize_log("plurals_graph_screen_failed", audit_id, {
-            "phase": "synthesis",
-            "engine": engine,
-            "detected_genre": genre.value,
-            "error_type": type(exc).__name__,
-            "error": str(exc),
+            "phase": "text_validation",
+            "error_type": "ValueError",
+            "error": error,
             "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
-        }, level="error")
-        raise
-    ttl, html_doc, note = result.ttl, result.html, result.note
-    engine_used, engine_info = result.engine, result.engine_info
-    try:
-        graph_json = ttl_to_graph_json(ttl)
-    except Exception as exc:
-        graph_json = {"nodes": [], "edges": []}
-        _synthesize_log("plurals_graph_render_failed", audit_id, {
-            "engine": engine_used,
-            "error_type": type(exc).__name__,
-            "error": str(exc),
         }, level="warn")
-    return {"ok": bool(ttl), "ttl": ttl, "html": html_doc, "note": note,
-            "genre": genre.value, "engine": engine_used,
-            "engine_info": engine_info,
-            "nodes": graph_json["nodes"], "edges": graph_json["edges"],
-            "health": health_fields(ttl, genre=genre)}
+        return {"ok": False, "error": error}
+
+    job = submit_synthesis_job(
+        user_id=session_user,
+        project_id=project_id,
+        text=text,
+        genre=resolved_genre.value,
+        engine=engine,
+        requested_model=str(payload.get("model") or ""),
+        metadata=metadata,
+        audit_id=audit_id,
+        enqueue=False,
+    )
+    job_id = str(job["job_id"])
+    _synthesize_log("plurals_graph_screen_request", job_id, {
+        **request_log,
+        "job_id": job_id,
+        "deduplicated": bool(job.get("deduplicated")),
+    })
+    if not job.get("deduplicated"):
+        enqueue_synthesis_job(job_id)
+    return JSONResponse(status_code=202, content={
+        "ok": True,
+        "job_id": job_id,
+        "audit_id": job_id,
+        "status": job.get("status", "pending"),
+        "progress_step": job.get("progress_step", "queued"),
+        "progress_label": job.get("progress_label", ""),
+        "deduplicated": bool(job.get("deduplicated")),
+        "status_url": f"/api/synthesis-status/{job_id}",
+    })
+
+
+@router.get("/api/synthesis-status/{job_id}")
+def api_synthesis_status(job_id: str,
+                         session_user: str = Depends(current_user)):
+    """Return progress and, once finished, the persisted graph result."""
+    from ..core.synthesis_jobs import synthesis_job_status
+
+    status = synthesis_job_status(job_id, user_id=session_user)
+    if status is None:
+        return JSONResponse(
+            status_code=404,
+            content={
+                "ok": False,
+                "error": (
+                    "Synthesis job not found. Only jobs created after "
+                    "asynchronous persistence have stored TTL/HTML; earlier "
+                    "audit ids were log-only and must be re-run."),
+            })
+    return JSONResponse(content=status, headers=_NO_STORE)
+
+
+@router.get("/api/synthesis-jobs")
+def api_synthesis_jobs(status: str = "",
+                       project_id: str = "",
+                       limit: int = 25,
+                       session_user: str = Depends(current_user)):
+    """List this user's persisted synthesis jobs (newest first)."""
+    from ..core.synthesis_jobs import list_synthesis_jobs
+
+    jobs = list_synthesis_jobs(
+        user_id=session_user, project_id=project_id,
+        status=status, limit=limit)
+    return JSONResponse(content={"ok": True, "jobs": jobs},
+                        headers=_NO_STORE)
 
 
 @router.post("/api/graphs/save")

@@ -85,6 +85,8 @@ import {
   SparqlAssistantExample,
   SparqlAssistantResponse,
   StudioHandoff,
+  SynthesisJobSummary,
+  SynthesisStatusResponse,
   WorkbenchScope,
 } from './api';
 import {
@@ -220,6 +222,36 @@ const EMPTY_WORKBENCH_CONTEXT: WorkbenchAgentContext = {
 };
 
 const GINI_SESSION_KEY = 'talos.gini.mainSession.v1';
+const ACTIVE_SYNTHESIS_JOB_KEY = 'talos.synthesis.active_job.v1';
+const SYNTHESIS_POLL_INTERVAL_MS = 12_000;
+
+interface StoredSynthesisJob {
+  job_id: string;
+  user_id?: string;
+  project_id?: string;
+}
+
+function loadStoredSynthesisJob(): StoredSynthesisJob | null {
+  try {
+    const raw = window.localStorage.getItem(ACTIVE_SYNTHESIS_JOB_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    if (typeof parsed === 'string' && parsed.trim()) {
+      return { job_id: parsed.trim() };
+    }
+    if (
+      parsed
+      && typeof parsed === 'object'
+      && typeof (parsed as StoredSynthesisJob).job_id === 'string'
+    ) {
+      const job = parsed as StoredSynthesisJob;
+      return job.job_id.trim() ? job : null;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 function loadGiniSessionId(): string {
   try {
@@ -2497,6 +2529,16 @@ export default function App() {
   const [sparqlQueryText, setSparqlQueryText] = useState<string>(PRESET_SPARQL_QUERIES['Node Divergence (D_nd)']);
   const [sparqlResults, setSparqlResults] = useState<any[]>(currentCase.sparqlResults['Node Divergence (D_nd)'] || []);
   const [isSynthesizing, setIsSynthesizing] = useState<boolean>(false);
+  const [synthesisError, setSynthesisError] = useState<string>('');
+  const [synthesisJobId, setSynthesisJobId] = useState<string>('');
+  const [synthesisProgress, setSynthesisProgress] = useState<string>('');
+  const [synthesisJobs, setSynthesisJobs] = useState<SynthesisJobSummary[]>([]);
+  const [synthesisRunInput, setSynthesisRunInput] = useState<string>('');
+  const [isLoadingSynthesisRun, setIsLoadingSynthesisRun] = useState<boolean>(false);
+  const synthesisPollTimerRef = useRef<number | null>(null);
+  const synthesisPollAbortRef = useRef<AbortController | null>(null);
+  const synthesisWatcherIdRef = useRef<string>('');
+  const synthesisAutoLoadRef = useRef<string>('');
   const [isGraphMetadataExpanded, setIsGraphMetadataExpanded] = useState<boolean>(true);
   const [copiedGraphUri, setCopiedGraphUri] = useState<boolean>(false);
 
@@ -3407,7 +3449,209 @@ export default function App() {
     }
   };
 
-  // Run Graph Synthesis → Digital_Humanities agentic pipeline (Invariants I–V)
+  const clearStoredSynthesisJob = () => {
+    try {
+      window.localStorage.removeItem(ACTIVE_SYNTHESIS_JOB_KEY);
+    } catch {
+      // A blocked storage quota must not break synthesis polling.
+    }
+  };
+
+  const rememberSynthesisJob = (jobId: string) => {
+    try {
+      window.localStorage.setItem(
+        ACTIVE_SYNTHESIS_JOB_KEY,
+        JSON.stringify({
+          job_id: jobId,
+          user_id: currentUser,
+          project_id: activeProject,
+        } satisfies StoredSynthesisJob),
+      );
+    } catch {
+      // Polling still works for this tab when localStorage is unavailable.
+    }
+  };
+
+  const stopSynthesisWatcher = (clearJob = false) => {
+    if (synthesisPollTimerRef.current !== null) {
+      window.clearTimeout(synthesisPollTimerRef.current);
+      synthesisPollTimerRef.current = null;
+    }
+    if (synthesisPollAbortRef.current) {
+      synthesisPollAbortRef.current.abort();
+      synthesisPollAbortRef.current = null;
+    }
+    synthesisWatcherIdRef.current = '';
+    if (clearJob) {
+      setSynthesisJobId('');
+      setSynthesisProgress('');
+    }
+  };
+
+  const refreshSynthesisJobs = async () => {
+    if (!currentUser || !hasActiveSession()) return;
+    try {
+      const res = await api.synthesisJobs({ status: 'completed', limit: 50 });
+      if (res.ok) setSynthesisJobs(res.jobs || []);
+    } catch {
+      // The completed-run picker is advisory; synthesis itself is unaffected.
+    }
+  };
+
+  const applySynthesisStatusResult = (
+    status: SynthesisStatusResponse,
+    logPrefix = 'Synthesis complete',
+  ) => {
+    const nodes = status.nodes || [];
+    const edges = status.edges || [];
+    if (!status.ok || nodes.length === 0) {
+      throw new Error(status.note || status.error || 'synthesis returned no graph');
+    }
+    if (status.genre) setDetectedGenre(status.genre);
+    setLiveGraph({ nodes, edges });
+    setActiveTtl(status.ttl || '');
+    if (status.health) setHealth(status.health);
+    setSynthesisEngine(status.engine || 'legacy');
+    setSynthesisModel(status.engine_info?.model || status.model || '');
+    setSelectedNode(nodes[1] || nodes[0] || null);
+    // Make sure the split layout is active so the fresh graph is visible
+    // in the Talos RDF viewport (not hidden behind inspector-max).
+    setStudioLayoutMode('split');
+    setSparqlResults([{ Result: 'Graph synthesized — run a SPARQL query against the live TTL.' }]);
+    setSynthesisError('');
+    setSynthesisProgress('Graph ready');
+    const engineLabel = status.engine === 'plurals'
+      ? 'Plurals multi-agent'
+      : status.engine === 'legacy_fallback'
+        ? 'legacy fallback'
+        : 'legacy pipeline';
+    addLog(
+      `${logPrefix}${status.job_id ? ` (${status.job_id})` : ''} via ${engineLabel}: `
+      + `${nodes.length} nodes, ${edges.length} edges (100% connected canvas). `
+      + `${status.note || ''}`,
+    );
+    void refreshSynthesisJobs();
+  };
+
+  const watchSynthesisJob = (jobId: string) => {
+    stopSynthesisWatcher();
+    synthesisWatcherIdRef.current = jobId;
+    setSynthesisJobId(jobId);
+    setSynthesisProgress('Waiting for the synthesis worker...');
+    setIsSynthesizing(true);
+    setSynthesisError('');
+    rememberSynthesisJob(jobId);
+
+    const poll = async () => {
+      if (synthesisWatcherIdRef.current !== jobId) return;
+      const controller = new AbortController();
+      synthesisPollAbortRef.current = controller;
+      try {
+        const status = await api.synthesisStatus(jobId, controller.signal);
+        if (synthesisWatcherIdRef.current !== jobId) return;
+        setSynthesisProgress(
+          status.progress_label || status.progress_step || `Status: ${status.status}`,
+        );
+        if (status.status === 'completed') {
+          try {
+            applySynthesisStatusResult(status);
+          } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            setSynthesisError(message);
+            addLog(`Synthesis failed (${jobId}): ${message}`);
+          }
+          stopSynthesisWatcher();
+          setIsSynthesizing(false);
+          clearStoredSynthesisJob();
+          void refreshSynthesisJobs();
+          return;
+        }
+        if (status.status === 'failed') {
+          const message = status.error || status.note || 'Synthesis failed';
+          setSynthesisError(message);
+          setSynthesisProgress('Synthesis failed');
+          stopSynthesisWatcher();
+          setIsSynthesizing(false);
+          clearStoredSynthesisJob();
+          addLog(`Synthesis failed (${jobId}): ${message}`);
+          void refreshSynthesisJobs();
+          return;
+        }
+        synthesisPollTimerRef.current = window.setTimeout(
+          () => { void poll(); },
+          SYNTHESIS_POLL_INTERVAL_MS,
+        );
+      } catch (err) {
+        if (controller.signal.aborted || synthesisWatcherIdRef.current !== jobId) return;
+        const statusCode = (err as { status?: number } | null)?.status;
+        if (statusCode === 404) {
+          const message = err instanceof Error ? err.message : String(err);
+          setSynthesisError(message);
+          setSynthesisProgress('');
+          stopSynthesisWatcher();
+          setIsSynthesizing(false);
+          clearStoredSynthesisJob();
+          addLog(`Synthesis job ${jobId} was not found: ${message}`);
+          return;
+        }
+        // A status poll can time out transiently; the job lives server-side,
+        // so keep watching instead of restarting the synthesis.
+        setSynthesisProgress('Status check failed — retrying while the job runs...');
+        synthesisPollTimerRef.current = window.setTimeout(
+          () => { void poll(); },
+          SYNTHESIS_POLL_INTERVAL_MS,
+        );
+      }
+    };
+
+    // Poll once shortly after submission, then every 12 seconds.
+    synthesisPollTimerRef.current = window.setTimeout(
+      () => { void poll(); },
+      800,
+    );
+  };
+
+  const loadSynthesisRun = async (rawJobId: string) => {
+    const jobId = rawJobId.trim();
+    if (!jobId) return;
+    if (isSynthesizing && synthesisWatcherIdRef.current !== jobId) {
+      addLog('A synthesis job is already running; wait for it before loading another run.', 'warn');
+      return;
+    }
+    setIsLoadingSynthesisRun(true);
+    setSynthesisError('');
+    try {
+      const status = await api.synthesisStatus(jobId);
+      if (status.status === 'pending' || status.status === 'running') {
+        addLog(`Synthesis run ${jobId} is ${status.status} — watching it.`);
+        watchSynthesisJob(jobId);
+        return;
+      }
+      if (status.status === 'failed') {
+        const message = status.error || status.note || 'Synthesis failed';
+        setSynthesisError(message);
+        setSynthesisJobId(jobId);
+        setSynthesisProgress('Synthesis failed');
+        addLog(`Synthesis run ${jobId} failed: ${message}`);
+        return;
+      }
+      applySynthesisStatusResult(status, 'Loaded completed run');
+      setSynthesisJobId(jobId);
+      setSynthesisRunInput(jobId);
+      clearStoredSynthesisJob();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setSynthesisError(message);
+      addLog(`Could not load synthesis run ${jobId}: ${message}`);
+    } finally {
+      setIsLoadingSynthesisRun(false);
+    }
+  };
+
+  // Run Graph Synthesis → Plurals multi-agent pipeline.  The POST only queues
+  // the job (HTTP 202); the work continues server-side and is polled by job id
+  // every 12s, so a tab refresh/timeout resumes watching instead of aborting
+  // or spawning a duplicate Qwen request.
   // `textOverride` carries a corpus that hasn't landed in state yet — the
   // ingest hand-off calls this in the same tick it calls setCorpusBuffer, so
   // the closure would otherwise still see the previous buffer.
@@ -3418,7 +3662,9 @@ export default function App() {
       return;
     }
     setIsSynthesizing(true);
-    addLog(`Running Knowledge Graph Synthesis via Plurals multi-agent pipeline (automatic legacy fallback)...`);
+    setSynthesisError('');
+    setSynthesisProgress('Submitting synthesis job...');
+    addLog('Submitting Knowledge Graph Synthesis job...');
     try {
       // Speaker/session metadata accompanies only the exact text handed over
       // from the Research Workbench; edits or other corpora do not inherit
@@ -3436,32 +3682,76 @@ export default function App() {
         'plurals',
         handoffMetadata,
       );
-      if (res.genre) setDetectedGenre(res.genre);
-      if (!res.ok || res.nodes.length === 0) {
-        throw new Error(res.note || 'synthesis returned no graph');
+      if (!res.ok || !res.job_id) {
+        throw new Error(res.error || res.progress_label || 'The server did not return a job id.');
       }
-      setLiveGraph({ nodes: res.nodes, edges: res.edges });
-      setActiveTtl(res.ttl);
-      setHealth(res.health);
-      setSynthesisEngine(res.engine || 'legacy');
-      setSynthesisModel(res.engine_info?.model || '');
-      setSelectedNode(res.nodes[1] || res.nodes[0] || null);
-      // Make sure the split layout is active so the fresh graph is visible
-      // in the Talos RDF viewport (not hidden behind inspector-max).
-      setStudioLayoutMode('split');
-      setSparqlResults([{ Result: 'Graph synthesized — run a SPARQL query against the live TTL.' }]);
-      const engineLabel = res.engine === 'plurals'
-        ? 'Plurals multi-agent'
-        : res.engine === 'legacy_fallback'
-          ? 'legacy fallback'
-          : 'legacy pipeline';
-      addLog(`Synthesis complete via ${engineLabel}: ${res.nodes.length} nodes, ${res.edges.length} edges (100% connected canvas). ${res.note}`);
+      setSynthesisJobId(res.job_id);
+      setSynthesisProgress(res.progress_label || 'Queued for the synthesis worker');
+      addLog(res.deduplicated
+        ? `Attached to existing synthesis job ${res.job_id} (same corpus).`
+        : `Synthesis job ${res.job_id} queued — polling every ${Math.round(SYNTHESIS_POLL_INTERVAL_MS / 1000)}s.`);
+      watchSynthesisJob(res.job_id);
     } catch (err) {
-      addLog(`Synthesis failed: ${err instanceof Error ? err.message : String(err)}`);
-    } finally {
+      const message = err instanceof Error ? err.message : String(err);
+      setSynthesisError(message);
       setIsSynthesizing(false);
+      setSynthesisProgress('');
+      addLog(`Synthesis failed: ${message}`);
     }
   };
+
+  // Resume an active persisted job after a refresh, or auto-load the latest
+  // completed run for this project when there is no active job.
+  useEffect(() => {
+    if (!canLoadWorkspace || !currentUser) return;
+    const stored = loadStoredSynthesisJob();
+    if (stored) {
+      if (!stored.user_id || stored.user_id === currentUser) {
+        addLog(`Resuming synthesis job ${stored.job_id} after page refresh...`);
+        watchSynthesisJob(stored.job_id);
+        void refreshSynthesisJobs();
+        return;
+      }
+      clearStoredSynthesisJob();
+    }
+    void refreshSynthesisJobs();
+    const autoKey = `${currentUser}:${activeProject}`;
+    if (synthesisAutoLoadRef.current === autoKey) return;
+    synthesisAutoLoadRef.current = autoKey;
+    void (async () => {
+      try {
+        const res = await api.synthesisJobs({
+          status: 'completed',
+          project_id: activeProject,
+          limit: 1,
+        });
+        const latest = res.jobs?.[0];
+        if (!latest || synthesisWatcherIdRef.current) return;
+        const status = await api.synthesisStatus(latest.job_id);
+        if (status.status === 'completed' && !synthesisWatcherIdRef.current) {
+          applySynthesisStatusResult(status, 'Auto-loaded latest completed run');
+          setSynthesisJobId(latest.job_id);
+          setSynthesisRunInput(latest.job_id);
+        }
+      } catch {
+        // No completed run to restore yet; the benchmark notice stays visible.
+      }
+    })();
+  }, [canLoadWorkspace, currentUser, activeProject]);
+
+  useEffect(() => {
+    if (canLoadWorkspace) return;
+    stopSynthesisWatcher();
+    setIsSynthesizing(false);
+  }, [canLoadWorkspace]);
+
+  useEffect(() => () => {
+    if (synthesisPollTimerRef.current !== null) {
+      window.clearTimeout(synthesisPollTimerRef.current);
+      synthesisPollTimerRef.current = null;
+    }
+    synthesisPollAbortRef.current?.abort();
+  }, []);
 
   // Ingest → Studio hand-off. Load a sandbox transcript into the corpus
   // buffer, switch to Screen 3, and synthesize it in one click. The content is
@@ -5727,6 +6017,40 @@ export default function App() {
                 <span className="shrink-0 text-xs font-mono text-slate-400">{corpusBuffer.length} chars</span>
               </div>
 
+              {isSynthesizing && (
+                <div role="status" className="rounded-lg border border-blue-500/40 bg-blue-500/10 px-3 py-2 text-xs text-blue-100">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-blue-400" />
+                    <span className="font-semibold">Synthesis job running</span>
+                    {synthesisJobId && (
+                      <span className="font-mono text-blue-200">{synthesisJobId}</span>
+                    )}
+                    <span className="text-blue-200/90">
+                      · {synthesisProgress || 'Waiting for the synthesis worker...'}
+                    </span>
+                  </div>
+                  <div className="mt-1 text-[11px] text-blue-200/75">
+                    Polling every {Math.round(SYNTHESIS_POLL_INTERVAL_MS / 1000)}s.
+                    This tab can be refreshed safely — the job id is stored locally and
+                    watching resumes automatically. The canvas keeps its previous graph
+                    until the new one is ready.
+                  </div>
+                </div>
+              )}
+              {synthesisError && !isSynthesizing && (
+                <div role="alert" className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-100">
+                  <strong className="font-semibold">Graph synthesis failed.</strong>{' '}
+                  {synthesisError} The canvas below still shows the previous graph
+                  {liveGraph ? '' : ' (the bundled benchmark example until a synthesis succeeds)'}.
+                </div>
+              )}
+              {!liveGraph && !isSynthesizing && !synthesisError && (
+                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+                  No synthesized graph yet — the canvas below is showing the bundled benchmark
+                  example (Representative Alex, computing labs), not your corpus.
+                </div>
+              )}
+
               {/* Load from Sandbox — pulls a transcript the ingestion pipeline
                   wrote straight into the buffer, no copy-paste. */}
               <div className="flex flex-wrap items-center gap-2">
@@ -5748,6 +6072,61 @@ export default function App() {
                     <option key={d.relPath} value={d.relPath}>{d.name}</option>
                   ))}
                 </select>
+              </div>
+
+              {/* Completed synthesis runs persisted on disk by job/audit id. */}
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="text-[11px] uppercase tracking-wider font-mono text-slate-400">
+                  Load completed run by Audit ID
+                </label>
+                <select
+                  value=""
+                  onChange={e => {
+                    const jobId = e.target.value;
+                    if (!jobId) return;
+                    setSynthesisRunInput(jobId);
+                    void loadSynthesisRun(jobId);
+                  }}
+                  disabled={isSynthesizing || isLoadingSynthesisRun || synthesisJobs.length === 0}
+                  className="bg-slate-950 border border-slate-800 text-xs text-slate-200 rounded-lg px-2.5 py-1.5 disabled:opacity-50 max-w-full"
+                >
+                  <option value="">
+                    {synthesisJobs.length
+                      ? `Completed runs — ${synthesisJobs.length}`
+                      : 'No completed runs persisted yet'}
+                  </option>
+                  {synthesisJobs.map(job => (
+                    <option key={job.job_id} value={job.job_id}>
+                      {job.job_id} · {job.label || job.text_preview || 'synthesis'} · {job.created_at || ''}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  value={synthesisRunInput}
+                  onChange={e => setSynthesisRunInput(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') void loadSynthesisRun(synthesisRunInput);
+                  }}
+                  placeholder="pg_…"
+                  aria-label="Synthesis Audit ID"
+                  className="w-40 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-[11px] text-slate-200 placeholder:text-slate-600 focus:border-cyan-500/60 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => void loadSynthesisRun(synthesisRunInput)}
+                  disabled={!synthesisRunInput.trim() || isSynthesizing || isLoadingSynthesisRun}
+                  className="rounded-lg border border-cyan-500/40 bg-cyan-600/80 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-cyan-500 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {isLoadingSynthesisRun ? 'Loading…' : 'Load run'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void refreshSynthesisJobs()}
+                  disabled={isSynthesizing || isLoadingSynthesisRun}
+                  className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-40"
+                >
+                  Refresh runs
+                </button>
               </div>
 
               {/* The buffer and its resize handle are wrapped together so the grip
@@ -5800,7 +6179,7 @@ export default function App() {
                   className={`${GOLD_ACTION} disabled:opacity-50 text-xs font-semibold px-5 py-2 rounded-lg flex items-center gap-2`}
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isSynthesizing ? 'animate-spin' : ''}`} />
-                  <span>{isSynthesizing ? 'Synthesizing…' : 'Synthesize & Display in RDF Viewport'}</span>
+                  <span>{isSynthesizing ? `Synthesizing${synthesisJobId ? ` (${synthesisJobId})` : '…'}` : 'Synthesize & Display in RDF Viewport'}</span>
                 </button>
               </div>
             </div>

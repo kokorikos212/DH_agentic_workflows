@@ -60,10 +60,79 @@ export interface SynthesizeResponse {
     fallback?: boolean;
     fallback_reason?: string;
     reason?: string;
+    failed?: boolean;
+    failure_reason?: string;
+    failure_reason_code?: string;
   };
   nodes: GraphNodeData[];
   edges: GraphEdgeData[];
   health: HealthReport;
+}
+
+export type SynthesisJobStatus = 'pending' | 'running' | 'completed' | 'failed';
+
+export interface SynthesisSubmitResponse {
+  ok: boolean;
+  job_id?: string;
+  audit_id?: string;
+  status?: SynthesisJobStatus;
+  progress_step?: string;
+  progress_label?: string;
+  deduplicated?: boolean;
+  status_url?: string;
+  error?: string;
+}
+
+export interface SynthesisJobSummary {
+  job_id: string;
+  audit_id: string;
+  status: SynthesisJobStatus;
+  ok?: boolean;
+  progress_step?: string;
+  progress_label?: string;
+  created_at?: string;
+  updated_at?: string;
+  completed_at?: string;
+  elapsed_ms?: number | null;
+  corpus_hash?: string;
+  text_chars?: number;
+  genre?: string;
+  engine?: string;
+  requested_model?: string;
+  model?: string;
+  profile?: string;
+  project_id?: string;
+  label?: string;
+  text_preview?: string;
+  ttl_chars?: number;
+  html_chars?: number;
+  triples?: number;
+  node_count?: number;
+  edge_count?: number;
+  error?: string;
+  note?: string;
+}
+
+export interface SynthesisStatusResponse extends Partial<SynthesizeResponse> {
+  job_id: string;
+  audit_id: string;
+  status: SynthesisJobStatus;
+  ok: boolean;
+  progress_step?: string;
+  progress_label?: string;
+  progress?: { step?: string; label?: string; updated_at?: string };
+  created_at?: string;
+  updated_at?: string;
+  started_at?: string;
+  completed_at?: string;
+  elapsed_ms?: number | null;
+  error?: string;
+  note?: string;
+  ttl?: string;
+  html?: string;
+  model?: string;
+  profile?: string;
+  label?: string;
 }
 
 export interface SparqlResponse {
@@ -3443,7 +3512,7 @@ export const api = {
                genre?: DiscourseGenre,
                engine: 'plurals' | 'legacy' = 'plurals',
                metadata?: Record<string, string>) =>
-    post<SynthesizeResponse>('/api/synthesize_graph', {
+    post<SynthesisSubmitResponse>('/api/synthesize_graph', {
       text,
       user_id: userId,
       project_id: projectId,
@@ -3453,6 +3522,49 @@ export const api = {
       ...(genre ? { genre } : {}),
       ...(metadata && Object.keys(metadata).length ? { metadata } : {}),
     }),
+
+  /** Poll one asynchronous synthesis job and fetch persisted TTL/HTML when done. */
+  synthesisStatus: async (jobId: string, signal?: AbortSignal) => {
+    const res = await apiFetch(
+      `/api/synthesis-status/${encodeURIComponent(jobId)}`,
+      { cache: 'no-store', ...(signal ? { signal } : {}) },
+    );
+    if (!res.ok) {
+      let detail = '';
+      try {
+        const body = await res.json() as { error?: string; detail?: string };
+        detail = body.error || body.detail || '';
+      } catch {
+        // Ignore a non-JSON error body.
+      }
+      const error = new Error(
+        detail || `API ${res.status} on synthesis status ${jobId}`,
+      ) as Error & { status?: number };
+      error.status = res.status;
+      throw error;
+    }
+    return res.json() as Promise<SynthesisStatusResponse>;
+  },
+
+  /** List persisted synthesis jobs (newest first) for the completed-run loader. */
+  synthesisJobs: async (params?: {
+    status?: string;
+    project_id?: string;
+    limit?: number;
+  }) => {
+    const query = new URLSearchParams();
+    if (params?.status) query.set('status', params.status);
+    if (params?.project_id) query.set('project_id', params.project_id);
+    if (params?.limit !== undefined) query.set('limit', String(params.limit));
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    const res = await apiFetch(`/api/synthesis-jobs${suffix}`, {
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      throw new Error(`API ${res.status} on /api/synthesis-jobs`);
+    }
+    return res.json() as Promise<{ ok: boolean; jobs: SynthesisJobSummary[] }>;
+  },
 
   triage: (text: string, signal?: AbortSignal) =>
     post<TriageResponse>('/api/triage', { text }, signal),

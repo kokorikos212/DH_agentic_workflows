@@ -6,10 +6,11 @@ repository's single LLM seam (``src.llm.resolve_llm_target``), runs the three
 role-specialist Plurals agents, renders the graph, and returns the same
 ``(ttl, html, note)`` contract the existing builder uses.
 
-If the corpus is not a multi-speaker deliberation, or the Plurals path fails
-for any reason (missing key, unreachable endpoint, schema repair exhausted),
-the request falls back to :func:`builder.build_discourse_graph` so Screen 3
-always remains usable.  The response records which engine actually ran.
+Non-Plurals genres (institutional resolutions) and explicit legacy requests
+use :func:`builder.build_discourse_graph`.  A Plurals failure is reported
+honestly as an empty graph instead of launching the slow legacy tool-loop
+or substituting the benchmark template graph; the frontend surfaces the
+error and keeps the previous canvas labelled as not newly synthesized.
 """
 
 from __future__ import annotations
@@ -84,6 +85,11 @@ def _route_event(event: str, audit_id: str,
         log_pipeline(event, payload, level=level)
     except Exception:  # noqa: BLE001 - telemetry must not break synthesis
         logger.debug("plurals integration telemetry emit failed", exc_info=True)
+    try:
+        from ..synthesis_jobs import notify_synthesis_progress
+        notify_synthesis_progress(audit_id, event, payload)
+    except Exception:  # noqa: BLE001 - progress must not break synthesis
+        pass
 
 
 @dataclass
@@ -114,7 +120,7 @@ def resolve_plurals_backend(*, user_id: str = "", requested_model: str = ""
         model=target.model,
         base_url=target.base_url,
         api_key=target.api_key,
-        timeout=float(os.environ.get("TALOS_PLURALS_TIMEOUT_SECONDS", "180")),
+        timeout=float(os.environ.get("TALOS_PLURALS_TIMEOUT_SECONDS", "600")),
         max_retries=int(os.environ.get("TALOS_PLURALS_MAX_RETRIES", "1")),
         enable_thinking=False,
     )
@@ -323,18 +329,20 @@ def build_screen_graph(
             engine="plurals",
             engine_info=info,
         )
-    except Exception as exc:  # noqa: BLE001 - fallback is the screen contract
+    except Exception as exc:  # noqa: BLE001 - report failure honestly
         reason = f"{type(exc).__name__}: {exc}"
         reason_code = _graph_reason_code(exc)
         chunk_index = getattr(exc, "chunk_index", None)
-        logger.warning("[plurals] falling back to legacy synthesis [%s]: %s",
-                       reason_code, reason)
-        info["fallback"] = True
-        info["fallback_reason"] = reason
-        info["fallback_reason_code"] = reason_code
+        logger.warning(
+            "[plurals] graph creation failed [%s] without legacy fallback: %s",
+            reason_code, reason)
+        info["failed"] = True
+        info["fallback"] = False
+        info["failure_reason"] = reason
+        info["failure_reason_code"] = reason_code
         if chunk_index is not None:
-            info["fallback_chunk_index"] = chunk_index
-        _route_event("plurals_graph_fallback", audit_id, {
+            info["failure_chunk_index"] = chunk_index
+        _route_event("plurals_graph_failure", audit_id, {
             "model": str(info.get("model", "")),
             "profile": str(info.get("profile", "")),
             "resolved_genre": resolved_genre.value,
@@ -344,37 +352,27 @@ def build_screen_graph(
             **({"chunk_index": chunk_index}
                if chunk_index is not None else {}),
             "error": reason,
-            "action": "fallback_to_legacy_synthesis",
+            "action": "fail_without_legacy_fallback",
         }, level="warn")
-
-    legacy_started = time.perf_counter()
-    ttl, html, legacy_note = build_discourse_graph(
-        text, user_id, project_id, genre=resolved_genre,
-        metadata=metadata)
-    reason_code = str(info.get("fallback_reason_code") or "graph_creation_error")
-    fallback_note = (
-        f"Plurals graph creation failed [{reason_code}] "
-        f"({info['fallback_reason']}); fell back to the existing synthesis "
-        "pipeline. " + legacy_note).strip()
-    _route_event("plurals_graph_screen_complete", audit_id, {
-        "engine": "legacy_fallback",
-        "model": str(info.get("model", "")),
-        "resolved_genre": resolved_genre.value,
-        "fallback_reason": info["fallback_reason"],
-        "fallback_reason_code": reason_code,
-        "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
-        "legacy_elapsed_ms": round(
-            (time.perf_counter() - legacy_started) * 1000, 1),
-        "ttl_chars": len(ttl),
-        "html_chars": len(html),
-    }, level="warn")
-    return ScreenGraphResult(
-        ttl=ttl,
-        html=html,
-        note=fallback_note,
-        engine="legacy_fallback",
-        engine_info=info,
-    )
+        note = (
+            f"Plurals graph creation failed [{reason_code}] ({reason}). "
+            "No graph was produced. The legacy tool-loop fallback was not "
+            "started (it is slow and can substitute the benchmark template); "
+            "retry when the model endpoint is available."
+        )
+        _route_event("plurals_graph_screen_complete", audit_id, {
+            "engine": "plurals_failed",
+            "ok": False,
+            "model": str(info.get("model", "")),
+            "resolved_genre": resolved_genre.value,
+            "fallback_reason": reason,
+            "fallback_reason_code": reason_code,
+            "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
+            "ttl_chars": 0,
+            "html_chars": 0,
+        }, level="warn")
+        return ScreenGraphResult(
+            ttl="", html="", note=note, engine="plurals", engine_info=info)
 
 
 __all__ = [

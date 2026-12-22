@@ -94,12 +94,81 @@ class CallableBackend(BaseBackend):
         return CompletionResult(content=content)
 
 
+def _usage_dict(usage_obj: Any) -> Dict[str, Any]:
+    if usage_obj is None:
+        return {}
+    try:
+        return dict(usage_obj.model_dump())
+    except Exception:
+        return {
+            "prompt_tokens": getattr(usage_obj, "prompt_tokens", None),
+            "completion_tokens": getattr(usage_obj, "completion_tokens", None),
+            "total_tokens": getattr(usage_obj, "total_tokens", None),
+        }
+
+
+def _consume_completion(response: Any) -> Dict[str, Any]:
+    """Read either a ChatCompletion object or an SSE stream of chunks."""
+
+    choices = getattr(response, "choices", None)
+    if choices:
+        choice = choices[0]
+        message = getattr(choice, "message", None)
+        return {
+            "content": str(getattr(message, "content", "") or ""),
+            "reasoning": str(
+                getattr(message, "reasoning_content", None)
+                or getattr(message, "reasoning", None)
+                or ""),
+            "finish_reason": getattr(choice, "finish_reason", None),
+            "usage": _usage_dict(getattr(response, "usage", None)),
+            "model_returned": getattr(response, "model", None),
+        }
+
+    content_parts: List[str] = []
+    reasoning_parts: List[str] = []
+    finish_reason: Optional[str] = None
+    usage: Dict[str, Any] = {}
+    model_returned: Optional[str] = None
+    for chunk in response:
+        returned = getattr(chunk, "model", None)
+        if returned:
+            model_returned = returned
+        usage_obj = getattr(chunk, "usage", None)
+        if usage_obj is not None:
+            usage = _usage_dict(usage_obj)
+        choices = getattr(chunk, "choices", None) or []
+        if not choices:
+            continue
+        choice = choices[0]
+        if getattr(choice, "finish_reason", None):
+            finish_reason = choice.finish_reason
+        delta = getattr(choice, "delta", None)
+        if delta is None:
+            continue
+        piece = getattr(delta, "content", None)
+        if isinstance(piece, str):
+            content_parts.append(piece)
+        reasoning_piece = (
+            getattr(delta, "reasoning_content", None)
+            or getattr(delta, "reasoning", None))
+        if isinstance(reasoning_piece, str):
+            reasoning_parts.append(reasoning_piece)
+    return {
+        "content": "".join(content_parts),
+        "reasoning": "".join(reasoning_parts),
+        "finish_reason": finish_reason,
+        "usage": usage,
+        "model_returned": model_returned,
+    }
+
+
 class OpenAICompatibleBackend(BaseBackend):
     """OpenAI-compatible chat completions (local vLLM by default)."""
 
     def __init__(self, *, model: str, base_url: str, api_key: str = "local-no-key",
                  timeout: float = 240.0, max_retries: int = 2,
-                 enable_thinking: bool = False):
+                 enable_thinking: bool = False, stream: bool = True):
         import openai
 
         self._openai = openai
@@ -109,7 +178,9 @@ class OpenAICompatibleBackend(BaseBackend):
         self.timeout = timeout
         self.max_retries = max(0, max_retries)
         self.enable_thinking = enable_thinking
+        self.stream = stream
         self._disable_chat_template_kwargs = False
+        self._disable_stream_options = False
         self.client = openai.OpenAI(
             api_key=api_key, base_url=self.base_url,
             timeout=timeout, max_retries=0)
@@ -156,6 +227,10 @@ class OpenAICompatibleBackend(BaseBackend):
         extra_body = _build_extra_body()
         if extra_body:
             kwargs["extra_body"] = extra_body
+        if self.stream:
+            kwargs["stream"] = True
+            if not self._disable_stream_options:
+                kwargs["stream_options"] = {"include_usage": True}
 
         attempts = self.max_retries + 1
         last_error: Optional[Exception] = None
@@ -166,37 +241,24 @@ class OpenAICompatibleBackend(BaseBackend):
         for attempt in range(attempts):
             try:
                 response = self.client.chat.completions.create(**kwargs)
-                choice = response.choices[0]
-                message = choice.message
-                raw_content = str(getattr(message, "content", "") or "")
-                reasoning_extra = str(
-                    getattr(message, "reasoning_content", None)
-                    or getattr(message, "reasoning", None)
-                    or "")
+                completed = _consume_completion(response)
+                raw_content = str(completed["content"] or "")
+                reasoning_extra = str(completed["reasoning"] or "")
+                finish_reason = completed["finish_reason"]
                 content = strip_think_blocks(raw_content)
                 if not content:
                     raise BackendError(
                         "model returned no visible content after stripping "
-                        f"reasoning (finish_reason={getattr(choice, 'finish_reason', None)!r})")
-                usage_obj = getattr(response, "usage", None)
-                usage: Dict[str, Any] = {}
-                if usage_obj is not None:
-                    try:
-                        usage = usage_obj.model_dump()
-                    except Exception:
-                        usage = {
-                            "prompt_tokens": getattr(usage_obj, "prompt_tokens", None),
-                            "completion_tokens": getattr(usage_obj, "completion_tokens", None),
-                            "total_tokens": getattr(usage_obj, "total_tokens", None),
-                        }
+                        f"reasoning (finish_reason={finish_reason!r})")
+                usage = dict(completed["usage"] or {})
                 with self._lock:
                     self.calls.append({
                         "call_id": call_id,
                         "model": request_model,
-                        "model_returned": getattr(response, "model", None),
+                        "model_returned": completed["model_returned"],
                         "duration_ms": round(
                             (time.perf_counter() - started) * 1000, 2),
-                        "finish_reason": getattr(choice, "finish_reason", None),
+                        "finish_reason": finish_reason,
                         "usage": usage,
                         "params": {key: params[key] for key in (
                             "temperature", "max_tokens", "seed",
@@ -204,13 +266,14 @@ class OpenAICompatibleBackend(BaseBackend):
                     })
                 return CompletionResult(
                     content=content, reasoning=reasoning_extra,
-                    finish_reason=getattr(choice, "finish_reason", None),
+                    finish_reason=finish_reason,
                     usage=usage, call_id=call_id)
             except BackendError:
                 raise
             except self._openai.BadRequestError as exc:
                 last_error = exc
                 text = str(exc)
+                retried = False
                 if use_extra and any(token in text for token in (
                         "chat_template_kwargs", "enable_thinking", "extra_body")):
                     self._disable_chat_template_kwargs = True
@@ -220,16 +283,31 @@ class OpenAICompatibleBackend(BaseBackend):
                         kwargs["extra_body"] = rebuilt
                     else:
                         kwargs.pop("extra_body", None)
+                    retried = True
+                lowered = text.lower()
+                if (self.stream and not self._disable_stream_options
+                        and "stream_options" in lowered):
+                    self._disable_stream_options = True
+                    kwargs.pop("stream_options", None)
+                    retried = True
+                if retried:
                     continue
                 raise BackendError(
                     f"vLLM rejected the request for {request_model!r}: {text[:400]}"
                 ) from exc
             except self._openai.AuthenticationError as exc:
                 raise BackendError("vLLM authentication failed") from exc
+            except self._openai.APITimeoutError as exc:
+                # Retrying a timed-out generation doubles the wait and keeps
+                # the server busy on the same unproductive request.  Surface
+                # the timeout immediately with the configured budget.
+                raise BackendError(
+                    f"vLLM request timed out after {self.timeout:g}s for "
+                    f"{request_model!r}: {exc}"
+                ) from exc
             except (
                 self._openai.RateLimitError,
                 self._openai.APIConnectionError,
-                self._openai.APITimeoutError,
                 self._openai.InternalServerError,
             ) as exc:
                 last_error = exc

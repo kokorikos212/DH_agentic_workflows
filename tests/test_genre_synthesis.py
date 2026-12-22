@@ -1143,7 +1143,8 @@ class TestTriageEndpoint:
 
 
 class TestSynthesizeEndpointGenre:
-    def test_detected_genre_is_reported_and_scrubbed(self, monkeypatch):
+    def test_detected_genre_is_reported_and_scrubbed(
+            self, monkeypatch, wait_for_synthesis):
         from fastapi.testclient import TestClient
 
         import app as studio
@@ -1152,14 +1153,17 @@ class TestSynthesizeEndpointGenre:
         response = client.post("/api/synthesize_graph", json={
             "text": "RESOLUTION 2026-17\nThe Board adopts the resolution.",
             "user_id": "genre-test-user", "project_id": "genre-test-project"})
-        body = response.json()
+        assert response.status_code == 202
+        body = wait_for_synthesis(
+            client, response.json()["job_id"], user_id="genre-test-user")
         assert body["ok"] is True
         assert body["genre"] == "resolution"
         assert not any(edge["type"] in ("ibis:rebuts", "aif:conflicts")
                        for edge in body["edges"])
         assert "Post-processing" in body["note"]
 
-    def test_explicit_genre_overrides_detection(self, monkeypatch):
+    def test_explicit_genre_overrides_detection(
+            self, monkeypatch, wait_for_synthesis):
         from fastapi.testclient import TestClient
 
         import app as studio
@@ -1169,11 +1173,14 @@ class TestSynthesizeEndpointGenre:
             "text": "RESOLUTION 2026-17\n...",
             "user_id": "genre-test-user", "project_id": "genre-test-project",
             "genre": "deliberation"})
-        body = response.json()
+        assert response.status_code == 202
+        body = wait_for_synthesis(
+            client, response.json()["job_id"], user_id="genre-test-user")
         assert body["genre"] == "deliberation"
         assert any(edge["type"] == "ibis:rebuts" for edge in body["edges"])
 
-    def test_pipeline_resolves_a_tool_capable_target(self, monkeypatch):
+    def test_pipeline_resolves_a_tool_capable_target(
+            self, monkeypatch, wait_for_synthesis):
         """Synthesis sends tools, so _extract_ttl must request tool support."""
         from types import SimpleNamespace
 
@@ -1224,7 +1231,9 @@ class TestSynthesizeEndpointGenre:
             "user_id": "genre-test-user",
             "project_id": "genre-test-project",
         })
-        body = response.json()
+        assert response.status_code == 202
+        body = wait_for_synthesis(
+            client, response.json()["job_id"], user_id="genre-test-user")
         assert body["ok"] is True
         assert body["genre"] == "resolution"
         assert resolved

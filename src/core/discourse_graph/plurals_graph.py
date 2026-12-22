@@ -220,6 +220,11 @@ def _audit_event(event: str, audit_id: str, data: Optional[Dict[str, Any]] = Non
         log_pipeline(event, payload, level=level)
     except Exception:  # noqa: BLE001 - audit must not break the pipeline
         logger.debug("plurals graph telemetry emit failed", exc_info=True)
+    try:
+        from ..synthesis_jobs import notify_synthesis_progress
+        notify_synthesis_progress(audit_id, event, payload)
+    except Exception:  # noqa: BLE001 - progress must not break synthesis
+        pass
 
 
 # ---------------------------------------------------------------------------
@@ -2670,14 +2675,18 @@ def create_graph_from_text(
 
     audit_id = audit_id or f"pg_{uuid.uuid4().hex[:12]}"
     started = time.perf_counter()
+    text_value = text if isinstance(text, str) else ""
+    greek_request = is_greek(text_value)
     _audit_event("plurals_graph_request", audit_id, {
         "model": model,
         "backend": type(backend).__name__ if backend is not None else "active",
         "backend_model": str(getattr(backend, "model", "") or ""),
-        "text_chars": len(text) if isinstance(text, str) else 0,
+        "text_chars": len(text_value),
+        "language": "el" if greek_request else "en",
         "seed": seed,
         "max_attempts": max_attempts,
-        "max_single_pass_chars": MAX_SINGLE_PASS_CHARS,
+        "max_single_pass_chars": _single_pass_char_limit(text_value),
+        "chunk_max_chars": _chunk_char_limit(text_value),
         "max_single_pass_turns": MAX_SINGLE_PASS_TURNS,
         "metadata_keys": sorted(str(key) for key in (metadata or {}).keys()),
     })

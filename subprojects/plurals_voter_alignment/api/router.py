@@ -2,6 +2,7 @@
 
 Routes (mounted under ``/api/v1/voter-alignment``):
 
+* ``GET  /leaders``  — speaker directory read from ``config/leaders.yaml``.
 * ``POST /search``   — speaker-scoped RAG search returning ``SpeechChunk``s.
 * ``POST /generate`` — enqueue async questionnaire generation; HTTP 202 with
   ``job_id`` immediately, deduplicating identical active requests by
@@ -9,9 +10,6 @@ Routes (mounted under ``/api/v1/voter-alignment``):
 * ``GET  /jobs/{job_id}`` — status (``pending|running|completed|failed``),
   current Plurals stage and the final ``Questionnaire`` once complete.
 * ``POST /evaluate`` — compute masked alignment metrics for a completed job.
-
-This module is deliberately not attached to ``app.py`` yet; mount the router
-with ``app.include_router(router)`` when the UI wiring step is reached.
 """
 
 from __future__ import annotations
@@ -22,7 +20,7 @@ from typing import Any, List, Literal, Optional
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from ..config.settings import Settings
+from ..config.settings import Settings, load_leaders
 from ..metrics.alignment_engine import (
     DEFAULT_POLARITY_TOLERANCE,
     compute_alignment,
@@ -54,6 +52,23 @@ class SearchResponse(BaseModel):
 
     chunks: List[SpeechChunk]
     count: int
+
+
+class LeaderOption(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    key: str
+    display_name: str
+    display_name_en: str = ""
+    party: str = ""
+    agent_id: str
+    speaker_ids: List[str] = Field(default_factory=list)
+
+
+class LeadersResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    leaders: List[LeaderOption]
 
 
 class GenerateRequest(BaseModel):
@@ -137,6 +152,26 @@ def create_router(
                     cache["search"] = RagSearchClient(
                         settings=resolved_settings)
         return cache["search"]
+
+    @router.get("/leaders", response_model=LeadersResponse)
+    def list_leaders() -> LeadersResponse:
+        try:
+            directory = load_leaders(resolved_settings.leaders_path)
+        except (OSError, ValueError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=str(exc)) from exc
+        return LeadersResponse(leaders=[
+            LeaderOption(
+                key=profile.key,
+                display_name=profile.display_name,
+                display_name_en=profile.display_name_en,
+                party=profile.party,
+                agent_id=profile.agent_id,
+                speaker_ids=list(profile.speaker_ids),
+            )
+            for profile in directory.values()
+        ])
 
     @router.post("/search", response_model=SearchResponse)
     def search_chunks(request: SearchRequest) -> SearchResponse:
@@ -231,6 +266,8 @@ __all__ = [
     "GenerateRequest",
     "GenerateResponse",
     "JobStatus",
+    "LeaderOption",
+    "LeadersResponse",
     "SearchRequest",
     "SearchResponse",
     "create_router",

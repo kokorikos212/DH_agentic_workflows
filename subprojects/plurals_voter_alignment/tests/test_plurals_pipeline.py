@@ -280,6 +280,28 @@ def _sample_chunk() -> SpeechChunk:
     )
 
 
+def test_api_lists_leaders_from_yaml():
+    manager = QuestionnaireJobManager(
+        runner=lambda chunks, *, job_id, on_stage: _sample_questionnaire(job_id),
+        persist=False)
+    app = FastAPI()
+    app.include_router(create_router(job_manager=manager))
+    try:
+        with TestClient(app) as client:
+            response = client.get("/api/v1/voter-alignment/leaders")
+        assert response.status_code == 200
+        by_key = {item["key"]: item for item in response.json()["leaders"]}
+        assert "mitsotakis" in by_key
+        assert by_key["mitsotakis"]["display_name"] == "Κυριάκος Μητσοτάκης"
+        assert (
+            by_key["mitsotakis"]["agent_id"]
+            == "kyriakos_mitsotakis_agent"
+        )
+        assert "grpar-93cf97c1bf" in by_key["mitsotakis"]["speaker_ids"]
+    finally:
+        manager.shutdown(wait=True)
+
+
 def test_job_manager_dedups_active_chunks_and_surfaces_stages():
     started = threading.Event()
     release = threading.Event()

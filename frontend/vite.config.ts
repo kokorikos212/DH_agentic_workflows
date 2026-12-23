@@ -38,6 +38,13 @@ export default defineConfig(() => {
     resolve: {
       alias: {
         '@': __dirname,
+        // The voter-alignment UI lives under subprojects/ outside this root;
+        // resolve its bare React/Lucide imports from the frontend workspace.
+        'react/jsx-runtime': path.resolve(__dirname, 'node_modules/react/jsx-runtime.js'),
+        'react/jsx-dev-runtime': path.resolve(__dirname, 'node_modules/react/jsx-dev-runtime.js'),
+        'react-dom': path.resolve(__dirname, 'node_modules/react-dom'),
+        react: path.resolve(__dirname, 'node_modules/react'),
+        'lucide-react': path.resolve(__dirname, 'node_modules/lucide-react'),
       },
     },
     server: {

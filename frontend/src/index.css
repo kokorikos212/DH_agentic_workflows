@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Isolated sub-project UI lives outside frontend/; scan it for Tailwind classes. */
+@source "../../subprojects/plurals_voter_alignment/ui";
+
 /* ── Mobile foundations ─────────────────────────────────────────────────────
    Dynamic viewport height keeps bottom-anchored controls above the mobile
    browser chrome; overflow clipping on the body guarantees the page itself

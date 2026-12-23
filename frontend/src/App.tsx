@@ -103,6 +103,7 @@ import IngestionSearchTabs from './components/IngestionSearchTabs';
 import TelemetryWorkbench from './components/TelemetryWorkbench';
 import UserDatabaseBrowser from './components/UserDatabaseBrowser';
 import WorkflowStudio from './components/WorkflowStudio';
+import VoterAlignmentPage from '../../subprojects/plurals_voter_alignment/ui/pages/VoterAlignmentPage';
 import {
   TYPE_COLOR_MAP,
   generatePyvisHtml,
@@ -311,6 +312,10 @@ const SCREEN_AMBIENCE: Record<number, React.CSSProperties> = {
   4: {
     '--window-glow-a': 'rgba(217, 70, 239, 0.30)',
     '--window-glow-b': 'rgba(112, 26, 117, 0.30)',
+  } as React.CSSProperties,
+  5: {
+    '--window-glow-a': 'rgba(6, 182, 212, 0.30)',
+    '--window-glow-b': 'rgba(14, 116, 144, 0.30)',
   } as React.CSSProperties,
 };
 
@@ -996,8 +1001,8 @@ function sparqlExampleChipLabel(example: SparqlAssistantExample): string {
 }
 
 export default function App() {
-  // Screen Router (1: Gateway/Vault, 2: Ingestion, 3: Graph Studio, 4: Workflow Studio)
-  const [activeScreen, setActiveScreen] = useState<1 | 2 | 3 | 4>(3);
+  // Screen Router (1: Gateway/Vault, 2: Ingestion, 3: Graph Studio, 4: Workflow Studio, 5: Voter Alignment)
+  const [activeScreen, setActiveScreen] = useState<1 | 2 | 3 | 4 | 5>(3);
   const [isVerseFullscreen, setIsVerseFullscreen] = useState<boolean>(false);
 
   // On phones the four-screen switcher is a horizontal strip; keep the active
@@ -4576,6 +4581,20 @@ export default function App() {
             <span className="lg:hidden">Workflow</span>
             <span className="hidden lg:inline">4. Agentic Workflow Studio</span>
           </button>
+
+          <button
+            id="nav-screen-5"
+            onClick={() => setActiveScreen(5)}
+            className={`flex min-h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-all lg:min-h-0 lg:px-3.5 ${
+              activeScreen === 5
+                ? 'bg-cyan-600 text-white shadow-sm'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+            }`}
+          >
+            <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+            <span className="lg:hidden">Voter</span>
+            <span className="hidden lg:inline">5. Voter Alignment</span>
+          </button>
         </nav>
 
         {/* Active Session & Project Badge + Agentic Terminal Button */}
@@ -7325,6 +7344,11 @@ export default function App() {
             }}
           />
         )}
+
+        {/* ========================================================================= */}
+        {/* SCREEN 5: Plurals Voter Alignment (isolated sub-project UI) */}
+        {/* ========================================================================= */}
+        {activeScreen === 5 && <VoterAlignmentPage />}
       </main>
 
       {/* Persistent Bottom Bar — the telemetry dock occupies the last line on

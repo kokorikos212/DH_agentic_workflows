@@ -210,6 +210,7 @@ from talos_src.routers import (  # noqa: E402
     terminal as terminal_router,
     verse as verse_router,
 )
+from subprojects.plurals_voter_alignment.api.router import router as voter_alignment_router  # noqa: E402
 
 # ── 3. FastAPI app & routers ──────────────────────────────────────────────────
 # Public mode removes the interactive API docs/schema surface entirely.
@@ -247,6 +248,7 @@ app.include_router(search_router.router)
 app.include_router(rag_router.router)
 app.include_router(telemetry_router.router)
 app.include_router(verse_router.router)
+app.include_router(voter_alignment_router)
 
 # Shutdown: cancel every live deliberation and join its worker on one budget.
 app.add_event_handler(

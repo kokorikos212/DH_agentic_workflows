@@ -319,7 +319,7 @@ class ForthEmbeddingClient:
         timeout: float = 60.0,
         max_retries: int = 5,
         retry_base_seconds: float = 1.0,
-        workers: int = 4,
+        workers: int = 1,
         user_agent: str = "talos-forth-rag-rebuild/1.0",
     ) -> None:
         token = (token or "").strip()
@@ -468,12 +468,17 @@ class ForthEmbeddingClient:
     def _request_batch(self, texts: Sequence[str]) -> List[List[float]]:
         last_error = "no attempt made"
         sanitized = [str(text) for text in texts]
+
+        def backoff(attempt: int, wait: Optional[float] = None) -> None:
+            with self._lock:
+                self.stats["retries"] += 1
+            if wait is None:
+                wait = min(
+                    self.retry_base_seconds * (2 ** attempt), 30.0)
+            if wait > 0:
+                time.sleep(wait)
+
         for attempt in range(self.max_retries + 1):
-            if attempt:
-                with self._lock:
-                    self.stats["retries"] += 1
-                delay = self.retry_base_seconds * (2 ** (attempt - 1))
-                time.sleep(min(delay, 30.0))
             try:
                 status, body, headers = self._post(sanitized)
             except (urllib.error.URLError, TimeoutError, OSError) as exc:
@@ -484,9 +489,7 @@ class ForthEmbeddingClient:
                     raise ForthEmbeddingError(
                         f"embedding endpoint failed after "
                         f"{attempt + 1} attempts: {last_error}") from exc
-                wait = self._retry_after({})
-                if wait is not None:
-                    time.sleep(wait)
+                backoff(attempt, self._retry_after({}))
                 continue
             if status == 200:
                 try:
@@ -511,16 +514,18 @@ class ForthEmbeddingClient:
                     raise ForthEmbeddingError(
                         f"embedding endpoint HTTP {status} after "
                         f"{attempt + 1} attempts: {body[:300]}")
-                wait = self._retry_after(headers)
-                if wait is not None:
-                    time.sleep(wait)
+                backoff(attempt, self._retry_after(headers))
                 continue
             raise ForthEmbeddingError(
                 f"embedding endpoint HTTP {status}: {body[:300]}")
         raise ForthEmbeddingError(
             f"embedding endpoint request failed: {last_error}")
 
-    def embed_texts(self, texts: Sequence[str]) -> List[List[float]]:
+    def embed_texts(
+        self,
+        texts: Sequence[str],
+        progress: Optional[Any] = None,
+    ) -> List[List[float]]:
         values = [str(text) for text in texts]
         if not values:
             return []
@@ -528,18 +533,38 @@ class ForthEmbeddingClient:
             values[offset:offset + self.batch_size]
             for offset in range(0, len(values), self.batch_size)
         ]
+        total_batches = len(batches)
+        total_texts = len(values)
         with self._lock:
-            self.stats["batches"] += len(batches)
+            self.stats["batches"] += total_batches
+        started = time.perf_counter()
+
+        def report(done_batches: int, done_texts: int) -> None:
+            if progress is not None:
+                try:
+                    progress(
+                        done_batches, total_batches, done_texts, total_texts,
+                        time.perf_counter() - started)
+                except Exception:  # noqa: BLE001 — logging must never fail
+                    pass
+
         if self.workers > 1 and len(batches) > 1:
             results: List[Optional[List[List[float]]]] = [None] * len(batches)
+            done_texts = 0
             with concurrent.futures.ThreadPoolExecutor(
                     max_workers=min(self.workers, len(batches))) as pool:
                 future_map = {
                     pool.submit(self._request_batch, batch): index
                     for index, batch in enumerate(batches)
                 }
+                done_batches = 0
                 for future in concurrent.futures.as_completed(future_map):
-                    results[future_map[future]] = future.result()
+                    index = future_map[future]
+                    result = future.result()
+                    results[index] = result
+                    done_batches += 1
+                    done_texts += len(result)
+                    report(done_batches, done_texts)
             flat: List[List[float]] = []
             for result in results:
                 if result is None:
@@ -548,8 +573,12 @@ class ForthEmbeddingClient:
                 flat.extend(result)
             return flat
         flat = []
-        for batch in batches:
-            flat.extend(self._request_batch(batch))
+        done_texts = 0
+        for index, batch in enumerate(batches, start=1):
+            result = self._request_batch(batch)
+            flat.extend(result)
+            done_texts += len(result)
+            report(index, done_texts)
         return flat
 
 
@@ -1650,8 +1679,10 @@ def _build_parser() -> argparse.ArgumentParser:
         "--batch-size", type=int, default=32,
         help="texts per embedding HTTP request (default 32)")
     parser.add_argument(
-        "--workers", type=int, default=4,
-        help="concurrent embedding batch requests per agent (default 4)")
+        "--workers", type=int, default=1,
+        help=(
+            "concurrent embedding batch requests per agent (default 1; "
+            "the FORTH endpoint serializes requests, so >1 only queues)"))
     parser.add_argument(
         "--timeout", type=float, default=60.0,
         help="HTTP timeout seconds per request")
@@ -1953,7 +1984,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     def _save_state() -> None:
         state["updated_at"] = _utc_now()
-        state["vector_dim"] = embed_client.vector_dim
+        state["vector_dim"] = (
+            embed_client.vector_dim or state.get("vector_dim"))
         _atomic_json(state_path, state)
 
     for index, agent_id in enumerate(selected, start=1):
@@ -2020,7 +2052,25 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
             embed_texts = [chunk.embed_text for chunk in refined]
             embedding_started_agent = time.perf_counter()
-            vectors = embed_client.embed_texts(embed_texts)
+            last_progress = [0.0]
+
+            def _embed_progress(done_batches: int, total_batches: int,
+                                done_texts: int, total_texts: int,
+                                elapsed: float) -> None:
+                now = time.perf_counter()
+                if (done_batches < total_batches
+                        and now - last_progress[0] < 10.0):
+                    return
+                last_progress[0] = now
+                LOG.info(
+                    "[embed] %s batches=%d/%d texts=%d/%d elapsed=%.1fs "
+                    "rate=%.1f texts/s",
+                    agent_id, done_batches, total_batches, done_texts,
+                    total_texts, elapsed,
+                    done_texts / max(elapsed, 1e-9))
+
+            vectors = embed_client.embed_texts(
+                embed_texts, progress=_embed_progress)
             embedding_elapsed = time.perf_counter() - embedding_started_agent
             if len(vectors) != len(refined):
                 raise ForthEmbeddingError(
@@ -2152,7 +2202,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "model_id": model,
         "model_slug": slug,
         "endpoint": args.endpoint,
-        "vector_dim": embed_client.vector_dim,
+        "vector_dim": embed_client.vector_dim or state.get("vector_dim"),
         "collection": collection,
         "token_env": args.token_env,
         "token_loaded": bool(token),

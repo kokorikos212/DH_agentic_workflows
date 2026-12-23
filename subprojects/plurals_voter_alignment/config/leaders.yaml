@@ -1,0 +1,88 @@
+schema: plurals-voter-alignment-leaders-v1
+default_user: Panos
+leaders:
+  mitsotakis:
+    display_name: "Κυριάκος Μητσοτάκης"
+    display_name_en: "Kyriakos Mitsotakis"
+    party: "Νέα Δημοκρατία"
+    agent_id: "kyriakos_mitsotakis_agent"
+    speaker_ids:
+      - "grpar-93cf97c1bf"
+    aliases:
+      - "mitsotakis"
+      - "μητσοτάκης"
+      - "μητσοτακης"
+      - "kyriakos mitsotakis"
+      - "κυριάκος μητσοτάκης"
+
+  tsipras:
+    display_name: "Αλέξης Τσίπρας"
+    display_name_en: "Alexis Tsipras"
+    party: "ΣΥΡΙΖΑ"
+    agent_id: "alexis_tsipras_agent"
+    speaker_ids:
+      - "grpar-136724aef5"
+      - "grpar-b73c6605b1"
+    aliases:
+      - "tsipras"
+      - "τσίπρας"
+      - "τσιπρας"
+      - "alexis tsipras"
+      - "αλέξης τσίπρας"
+
+  androulakis:
+    display_name: "Νίκος Ανδρουλάκης"
+    display_name_en: "Nikos Androulakis"
+    party: "ΠΑΣΟΚ–ΚΙΝΑΛ"
+    agent_id: "nikos_androulakis_agent"
+    speaker_ids:
+      - "ep-125110"
+    aliases:
+      - "androulakis"
+      - "ανδρουλάκης"
+      - "ανδρουλακης"
+      - "nikos androulakis"
+      - "νίκος ανδρουλάκης"
+
+  koutsoumpas:
+    display_name: "Δημήτριος Κουτσούμπας"
+    display_name_en: "Dimitris Koutsoumpas"
+    party: "ΚΚΕ"
+    agent_id: "dimitrios_koutsoumpas_agent"
+    speaker_ids:
+      - "grpar-87625b90a7"
+      - "grpar-042beffb48"
+    aliases:
+      - "koutsoumpas"
+      - "koutsoubas"
+      - "κουτσούμπας"
+      - "κουτσουμπας"
+      - "dimitris koutsoumpas"
+
+  velopoulos:
+    display_name: "Κυριάκος Βελόπουλος"
+    display_name_en: "Kyriakos Velopoulos"
+    party: "Ελληνική Λύση"
+    agent_id: "kyriakos_velopoulos_agent"
+    speaker_ids:
+      - "grpar-bd4680b767"
+    aliases:
+      - "velopoulos"
+      - "βελόπουλος"
+      - "βελοπουλος"
+      - "kyriakos velopoulos"
+      - "κυριάκος βελόπουλος"
+
+  varoufakis:
+    display_name: "Γιάνης Βαρουφάκης"
+    display_name_en: "Gianis Varoufakis"
+    party: "ΜέΡΑ25"
+    agent_id: "gianis_varoufakis_agent"
+    speaker_ids:
+      - "grpar-c52fa83c38"
+    aliases:
+      - "varoufakis"
+      - "βαρουφάκης"
+      - "βαρουφακης"
+      - "gianis varoufakis"
+      - "γιάνης βαρουφάκης"

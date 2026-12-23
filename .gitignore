@@ -49,3 +49,6 @@ COMPACT_SUMMARY.md
 
 # Headless notebook runs (scripts/notebook.sh) — executed copies, never source
 .nbexec/
+
+# Plurals voter alignment runtime artifacts (questionnaire runs and jobs)
+subprojects/plurals_voter_alignment/runs/

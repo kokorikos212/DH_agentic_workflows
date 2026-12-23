@@ -1,0 +1,118 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__velopoulos__R5__llm__1f7c8439f5f4",
+  "mode": "self_only",
+  "target_twin": "velopoulos",
+  "theme": "R5",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T057_X02__NEG",
+    "T057_X02__POS",
+    "T057_X03__NEG",
+    "T057_X03__POS"
+  ],
+  "created_at_utc": "2026-12-23T14:37:06Z",
+  "results": [
+    {
+      "question_id": "T057_X02__NEG",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R5",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν αναφέρεται η διαχωριστική σύνδεση",
+      "rag_ids": [],
+      "retrieval_max_score": 0.568488,
+      "mode": "self_only",
+      "retrieval_query": "Η Ελλάδα θα έπρεπε να διαχωρίσει τις εξορύξεις από τις συντάξεις και τους μισθούς;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:37:06Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T057_X02__POS",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R5",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν αναφέρεται το μοντέλο Νορβηγίας",
+      "rag_ids": [],
+      "retrieval_max_score": 0.567201,
+      "mode": "self_only",
+      "retrieval_query": "Η Ελλάδα θα έπρεπε να ακολουθήσει το μοντέλο της Νορβηγίας συνδέοντας τις εξορύξεις με τις συντάξεις και τους μισθούς?",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:37:06Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T057_X03__NEG",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R5",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Η Ελλάδα είναι ενεργειακά εξαρτημένη",
+      "rag_ids": [
+        "grpar-20220505-3f03cd48-t0060-c03-s03",
+        "grpar-20221006-037726c8-t0037-c03-s02",
+        "grpar-20210902-e786a05e-t0034-c04-s03"
+      ],
+      "retrieval_max_score": 0.670149,
+      "mode": "self_only",
+      "retrieval_query": "Η Ελλάδα θα έπρεπε να παραμείνει εξαρτημένη από τις εισαγωγές ρωσικού και αμερικανικού φυσικού αερίου;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:37:06Z"
+    },
+    {
+      "question_id": "T057_X03__POS",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R5",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Η Ελλάδα πρέπει να κάνει εξορύξεις",
+      "rag_ids": [
+        "grpar-20220505-3f03cd48-t0060-c03-s03",
+        "grpar-20210902-e786a05e-t0034-c04-s03",
+        "grpar-20221020-3bf58997-t0021-c05-s02",
+        "grpar-20191001-cfc714f2-t0043-c04-s02"
+      ],
+      "retrieval_max_score": 0.645565,
+      "mode": "self_only",
+      "retrieval_query": "Η Ελλάδα θα έπρεπε να απεξαρτηθεί από τις εισαγωγές ρωσικού και αμερικανικού φυσικού αερίου μέσω δικών της εξορύξεων?",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:37:06Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 128.49,
+    "stats": {
+      "llm_requests": 2,
+      "llm_successes": 2,
+      "llm_errors": 0,
+      "validation_retries": 1,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 2
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": [
+      "T057_X02__POS: missing answer in model output; T057_X03__NEG: missing answer in model output; T057_X03__POS: missing answer in model output"
+    ]
+  }
+}

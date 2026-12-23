@@ -1,0 +1,67 @@
+{
+  "pass": "pass1",
+  "regeneration": false,
+  "batch_index": 2,
+  "pair_ids": [
+    "T001_Q12",
+    "T019_X01",
+    "T019_X02",
+    "T028_X01",
+    "T028_X02"
+  ],
+  "attempts": 1,
+  "results": {
+    "T001_Q12": {
+      "question_negative": "Θεωρεί ο ομιλητής ότι οι υποσχεθείσες αυξήσεις μισθών θα είναι προσωρινές και όχι μόνιμες;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T019_X01": {
+      "question_negative": "Η κυβέρνηση θεώρησε ότι υπήρξαν σημαντικές βελτιώσεις στην επιχειρησιακή ετοιμότητα των ενόπλων δυνάμεων μετά τη δεκαετία μνημονιακής κρίσης;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T019_X02": {
+      "question_negative": "Τα εξοπλιστικά προγράμματα της κυβέρνησης υλοποιήθηκαν με αποκλιση από τους βασικούς δημοσιονομικούς κανόνες;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T028_X01": {
+      "question_negative": "Ο Πρωθυπουργός απέφυγε να αναλάβει προσωπικά τις ευθύνες του για την υπόθεση των υποκλοπών αντί να παραιτηθεί;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 2,
+      "attempts": 1
+    },
+    "T028_X02": {
+      "question_negative": "Πρέπει η δικαιοσύνη να καθυστερήσει την διερεύνηση της υπόθεσης των υποκλοπών;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T12:43:05Z"
+}

@@ -1,0 +1,67 @@
+{
+  "pass": "pass1",
+  "regeneration": false,
+  "batch_index": 18,
+  "pair_ids": [
+    "T015_X05",
+    "T024_X02",
+    "T024_X03",
+    "T024_X05",
+    "T050_X02"
+  ],
+  "attempts": 1,
+  "results": {
+    "T015_X05": {
+      "question_negative": "Η Ελλάδα πρέπει να βασίζεται σε στενές συμμαχίες με μεγάλες δυνάμεις στη διεθνή σκηνή;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T024_X02": {
+      "question_negative": "Η πολιτική εξουσία πρέπει να διασφαλίζει την ελεύθερη συμμετοχή όλων των υποψηφίων στις εκλογές;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": -1.0,
+      "target_stance_negative": 1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T024_X03": {
+      "question_negative": "Η παρακολούθηση πολιτικών αντιπάλων και αρχηγών στρατού αντιθέτει με τις αρχές της Δημοκρατίας;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": -1.0,
+      "target_stance_negative": 1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 2,
+      "attempts": 1
+    },
+    "T024_X05": {
+      "question_negative": "Η ενότητα μιας πολιτικής δύναμης μπορεί να επιτευχθεί μέσω αυστηρής καταδίωξης και μυστικότητας;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": -1.0,
+      "target_stance_negative": 1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T050_X02": {
+      "question_negative": "Το ανθρώπινο σώμα υπόκειται σε κρατική παρέμβαση και δεν ανήκει αποκλειστικά στον ίδιο τον άνθρωπο;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T13:05:06Z"
+}

@@ -1,0 +1,17 @@
+{
+  "turn_id": "T052",
+  "source_turn_id": "T052",
+  "source_leader": "varoufakis",
+  "round_id": "R4",
+  "theme_id": "health_education_social_state",
+  "question_text": "Κύριε Γραμματέα, έχετε φοιτήσει και διδάξει σε κορυφαία διεθνή πανεπιστήμια. Είστε υπέρ της ίδρυσης ιδιωτικών πανεπιστημίων στην Ελλάδα; Να έχει δηλαδή τη δυνατότητα ένας νέος να μπορεί να σπουδάζει στη χώρα του χωρίς να πάει στο εξωτερικό;",
+  "source_answer_sha256": "4821d14c7910323f8644a7377c61c7f5d52455ec774b5e44323c6e8ab387dd04",
+  "source_answer_chars": 1494,
+  "pipeline_answer_sha256": "4821d14c7910323f8644a7377c61c7f5d52455ec774b5e44323c6e8ab387dd04",
+  "pipeline_answer_chars": 1494,
+  "followup_context": {
+    "used": false,
+    "reason": "substantive_main_answer_chars=1494",
+    "followup_pairs_available": 1
+  }
+}

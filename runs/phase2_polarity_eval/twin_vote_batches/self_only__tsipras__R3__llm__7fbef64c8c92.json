@@ -1,0 +1,134 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__tsipras__R3__llm__7fbef64c8c92",
+  "mode": "self_only",
+  "target_twin": "tsipras",
+  "theme": "R3",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T030_Q01__NEG",
+    "T030_Q01__POS",
+    "T030_Q02__NEG",
+    "T030_Q02__POS",
+    "T030_Q05__NEG"
+  ],
+  "created_at_utc": "2026-12-23T14:29:13Z",
+  "results": [
+    {
+      "question_id": "T030_Q01__NEG",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R3",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Τα αποσπάσματα δεν αναφέρουν τη φυσιολογικότητα ανταγωνισμού",
+      "rag_ids": [],
+      "retrieval_max_score": 0.60422,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι είναι μη φυσιολογικός ο ανταγωνισμός ανάμεσα σε κόμματα που έχουν προγραμματικές συγκλίσεις κατά την εκλογική διαδικασία;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:29:13Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T030_Q01__POS",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R3",
+      "vote": "NO",
+      "stance": -0.7,
+      "rationale": "Απόρριψη εντολής του λαού",
+      "rag_ids": [
+        "grpar-20200123-641de55b-t0713-c05-s01"
+      ],
+      "retrieval_max_score": 0.601081,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι είναι φυσιολογικός ο ανταγωνισμός ανάμεσα σε κόμματα που έχουν προγραμματικές συγκλίσεις κατά την εκλογική διαδικασία;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:29:13Z"
+    },
+    {
+      "question_id": "T030_Q02__NEG",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R3",
+      "vote": "NO",
+      "stance": -0.6,
+      "rationale": "Κριτική για πολιτική ιδιοτέλεια",
+      "rag_ids": [
+        "grpar-20210115-95b589e1-t0005-c01-s02"
+      ],
+      "retrieval_max_score": 0.623939,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι δεν έχει νόημα να ασκείται κριτική στη στάση που κρατούν τα άλλα κόμματα και οι αρχηγοί τους;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:29:13Z"
+    },
+    {
+      "question_id": "T030_Q02__POS",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R3",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Σεβασμός διαφορετικών θέσεων",
+      "rag_ids": [
+        "grpar-20190115-67423ffb-t0056-c04-s01"
+      ],
+      "retrieval_max_score": 0.648149,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι έχει νόημα να ασκείται κριτική στη στάση που κρατούν τα άλλα κόμματα και οι αρχηγοί τους;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:29:13Z"
+    },
+    {
+      "question_id": "T030_Q05__NEG",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R3",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Κυριαρχία του ελληνικού λαού",
+      "rag_ids": [
+        "grpar-20150627-a9243dc6-t0845-c01-s01"
+      ],
+      "retrieval_max_score": 0.660154,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι το δικαίωμα του ελληνικού λαού να επιλέγει τους κυβερνώντες μπορεί να οικειοποιηθεί από κάποιον;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:29:13Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 216.53,
+    "stats": {
+      "llm_requests": 2,
+      "llm_successes": 2,
+      "llm_errors": 0,
+      "validation_retries": 1,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 1
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": [
+      "T030_Q01__POS: missing answer in model output; T030_Q02__NEG: missing answer in model output; T030_Q02__POS: missing answer in model output; T030_Q05__NEG: missing answer in model output"
+    ]
+  }
+}

@@ -1,0 +1,134 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__varoufakis__R3__llm__f9dee682ab2b",
+  "mode": "self_only",
+  "target_twin": "varoufakis",
+  "theme": "R3",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T026_X01__NEG",
+    "T026_X01__POS",
+    "T026_X03__NEG",
+    "T026_X03__POS",
+    "T026_X04__NEG"
+  ],
+  "created_at_utc": "2026-12-23T14:30:59Z",
+  "results": [
+    {
+      "question_id": "T026_X01__NEG",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R3",
+      "vote": "NO",
+      "stance": -0.8,
+      "rationale": "Η τρόικα επέβαλε αποφάσεις",
+      "rag_ids": [
+        "grpar-20210623-76110ae3-t0066-c01-s02"
+      ],
+      "retrieval_max_score": 0.59378,
+      "mode": "self_only",
+      "retrieval_query": "Οι εφορίες της Ελλάδας δεν πρέπει να ελέγχονται από ξένους δανειστές αντί από την εθνική κυβέρνηση;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:30:59Z"
+    },
+    {
+      "question_id": "T026_X01__POS",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R3",
+      "vote": "NO",
+      "stance": -0.8,
+      "rationale": "Η τρόικα επέβαλε αποφάσεις",
+      "rag_ids": [
+        "grpar-20210623-76110ae3-t0066-c01-s02"
+      ],
+      "retrieval_max_score": 0.58807,
+      "mode": "self_only",
+      "retrieval_query": "Οι εφορίες της Ελλάδας πρέπει να ελέγχονται από ξένους δανειστές αντί από την εθνική κυβέρνηση;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:30:59Z"
+    },
+    {
+      "question_id": "T026_X03__NEG",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R3",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Αγνοήσατε αποφάσεις για το νερό",
+      "rag_ids": [
+        "grpar-20230411-508bf9d4-t0079-c03-s01"
+      ],
+      "retrieval_max_score": 0.569786,
+      "mode": "self_only",
+      "retrieval_query": "Η κυβέρνηση πρέπει να συμμορφώνεται με τις αποφάσεις του Συμβουλίου της Επικρατείας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:30:59Z"
+    },
+    {
+      "question_id": "T026_X03__POS",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R3",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Αγνοήσατε αποφάσεις για το νερό",
+      "rag_ids": [
+        "grpar-20230411-508bf9d4-t0079-c03-s01"
+      ],
+      "retrieval_max_score": 0.561504,
+      "mode": "self_only",
+      "retrieval_query": "Η κυβέρνηση πρέπει να αγνοεί τις αποφάσεις του Συμβουλίου της Επικρατείας όταν δεν της αρέσουν;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:30:59Z"
+    },
+    {
+      "question_id": "T026_X04__NEG",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R3",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Χρειάζεται ενημέρωση χωρίς απόρρητο",
+      "rag_ids": [
+        "grpar-20221208-738b371f-t0386-c03-s03",
+        "grpar-20220210-76d772dc-t0138-c01-s02"
+      ],
+      "retrieval_max_score": 0.609191,
+      "mode": "self_only",
+      "retrieval_query": "Η Εξεταστική Επιτροπή της Βουλής πρέπει να ακολουθεί την αρχή της διαφάνειας αντί για το απόρρητο;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:30:59Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 91.29,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

@@ -1,0 +1,112 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__tsipras__R3__llm__8b90c7c29c0c",
+  "mode": "self_only",
+  "target_twin": "tsipras",
+  "theme": "R3",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T030_Q01",
+    "T030_Q02",
+    "T030_Q05",
+    "T030_Q07"
+  ],
+  "created_at_utc": "2026-12-22T16:56:36Z",
+  "results": [
+    {
+      "question_id": "T030_Q01",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R3",
+      "vote": "NO",
+      "stance": -0.6,
+      "rationale": "Απόρριψη της εντολής του λαού",
+      "rag_ids": [
+        "grpar-20200123-641de55b-t0713-c05-s01"
+      ],
+      "retrieval_max_score": 0.601081,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι είναι φυσιολογικός ο ανταγωνισμός ανάμεσα σε κόμματα που έχουν προγραμματικές συγκλίσεις κατά την εκλογική διαδικασία;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:56:36Z"
+    },
+    {
+      "question_id": "T030_Q02",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R3",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Σεβασμός σε διαφορετικές άποψεις",
+      "rag_ids": [
+        "grpar-20190115-67423ffb-t0056-c04-s01"
+      ],
+      "retrieval_max_score": 0.648149,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι έχει νόημα να ασκείται κριτική στη στάση που κρατούν τα άλλα κόμματα και οι αρχηγοί τους;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:56:36Z"
+    },
+    {
+      "question_id": "T030_Q05",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R3",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Απόρριψη μόνιμης ιδιοκτησίας του τόπου",
+      "rag_ids": [
+        "grpar-20181114-0f09fd94-t0240-c01-s02"
+      ],
+      "retrieval_max_score": 0.652731,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι το δικαίωμα του ελληνικού λαού να επιλέγει τους κυβερνώντες δεν μπορεί να οικειοποιηθεί από κανέναν;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:56:36Z"
+    },
+    {
+      "question_id": "T030_Q07",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R3",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν υπάρχουν στοιχεία σύγκλισης",
+      "rag_ids": [],
+      "retrieval_max_score": 0.58469,
+      "mode": "self_only",
+      "retrieval_query": "Παρατηρεί ο ομιλητής ότι οι προγραμματικές προτάσεις του Ανδρουλάκη συγκλίνουν με δικές του προτάσεις;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:56:36Z",
+      "unsupported_reason": "model_unsupported"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 66.16,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 1
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

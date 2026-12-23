@@ -140,7 +140,9 @@ class Settings:
     api_prefix: str = DEFAULT_API_PREFIX
     rag_top_k: int = 5
     rag_root: Optional[Path] = None
-    llm_profile: str = "qwen"
+    # Gemma is the sub-project default: the six-stage chain historically
+    # completes in ~1 minute on Gemma vs 7-15 minutes on the Qwen profile.
+    llm_profile: str = "gemma"
     llm_model: str = ""
     seed: int = DEFAULT_SEED
     max_attempts: int = 2
@@ -171,7 +173,7 @@ class Settings:
             rag_top_k=_env_int(
                 "PLURALS_VOTER_RAG_TOP_K", 5, minimum=1, maximum=50),
             rag_root=_env_path("PLURALS_VOTER_RAG_ROOT"),
-            llm_profile=_env_str("PLURALS_VOTER_LLM_PROFILE", "qwen"),
+            llm_profile=_env_str("PLURALS_VOTER_LLM_PROFILE", "gemma"),
             llm_model=_env_str("PLURALS_VOTER_MODEL", ""),
             seed=_env_int(
                 "PLURALS_VOTER_SEED", DEFAULT_SEED,

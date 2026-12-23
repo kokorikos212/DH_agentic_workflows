@@ -1,0 +1,53 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__koutsoumpas__R1__llm__48203f204351",
+  "mode": "self_only",
+  "target_twin": "koutsoumpas",
+  "theme": "R1",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T007_Q04"
+  ],
+  "created_at_utc": "2026-12-22T16:42:50Z",
+  "results": [
+    {
+      "question_id": "T007_Q04",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 1.0,
+      "rationale": "Τα μέτρα είναι αντιλαϊκά και επιβαρύνουν μισθωτούς και συνταξιούχους.",
+      "rag_ids": [
+        "grpar-20150605-30430c3b-t0009-c04-s01",
+        "grpar-20180613-0b36187f-t0373-c10-s01",
+        "grpar-20181218-014e3b2e-t0265-c06-s01"
+      ],
+      "retrieval_max_score": 0.631885,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι τα υφιστάμενα προαπαιτούμενα είναι αντιλαϊκά και θα επιβαρύνουν τον ελληνικό λαό;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:42:50Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 44.1,
+    "stats": {
+      "llm_requests": 2,
+      "llm_successes": 2,
+      "llm_errors": 0,
+      "validation_retries": 1,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows"
+  }
+}

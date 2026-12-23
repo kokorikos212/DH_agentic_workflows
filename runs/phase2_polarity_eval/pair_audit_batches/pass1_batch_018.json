@@ -1,0 +1,62 @@
+{
+  "pass": "pass1",
+  "after_regeneration": false,
+  "batch_index": 18,
+  "pair_ids": [
+    "T015_X05",
+    "T024_X02",
+    "T024_X03",
+    "T024_X05",
+    "T050_X02"
+  ],
+  "attempts": 1,
+  "audits": {
+    "T015_X05": {
+      "id": "T015_X05",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο 'μόνοι είμαστε' επιβεβαιώνει την ανεξαρτησία (pos) και απορρίπτει την εξάρτηση σε συμμαχίες (neg).",
+      "attempts": 1
+    },
+    "T024_X02": {
+      "id": "T024_X02",
+      "score_positive": -1.0,
+      "score_negative": 1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο δηλώνει ότι η εξουσία 'δεν μπορεί να κόβει το δρόμο', άρα η περιοριστική ερώτηση είναι αρνητική και η ελεύθερη συμμετοχή είναι θετική.",
+      "attempts": 1
+    },
+    "T024_X03": {
+      "id": "T024_X03",
+      "score_positive": -1.0,
+      "score_negative": 1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Η παρακολούθηση χαρακτηρίζεται ως 'αδιανόητη', άρα η ερώτηση που τη θεωρεί σύμφωνη με τη δημοκρατία είναι αρνητική, ενώ η αντίθετη είναι θετική.",
+      "attempts": 1
+    },
+    "T024_X05": {
+      "id": "T024_X05",
+      "score_positive": -1.0,
+      "score_negative": 1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει ρητά ότι 'ακαταδίωκτο και διαφάνεια δεν συνάδουν', ενώ ορίζει την ενότητα ως διαφάνεια.",
+      "attempts": 1
+    },
+    "T050_X02": {
+      "id": "T050_X02",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο 'είναι δικό μου το σώμα' επιβεβαιώνει την κυριότητα του ατόμου και απορρίπτει την κρατική παρέμβαση.",
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T13:54:06Z"
+}

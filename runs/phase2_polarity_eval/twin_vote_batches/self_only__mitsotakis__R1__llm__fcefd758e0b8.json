@@ -1,0 +1,134 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__mitsotakis__R1__llm__fcefd758e0b8",
+  "mode": "self_only",
+  "target_twin": "mitsotakis",
+  "theme": "R1",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T001_Q06__POS",
+    "T001_Q07__NEG",
+    "T001_Q07__POS",
+    "T001_Q09__NEG",
+    "T001_Q09__POS"
+  ],
+  "created_at_utc": "2026-12-23T14:25:54Z",
+  "results": [
+    {
+      "question_id": "T001_Q06__POS",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R1",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν αναφέρεται το Market Pass",
+      "rag_ids": [],
+      "retrieval_max_score": 0.648256,
+      "mode": "self_only",
+      "retrieval_query": "Υποστηρίζει ο ομιλητής την έκτακτη στήριξη των νοικοκυριών μέσω μηχανισμών το Market Pass;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:25:54Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T001_Q07__NEG",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R1",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "δεν υπάρχουν στοιχεία για τη φορολόγηση",
+      "rag_ids": [],
+      "retrieval_max_score": 0.693739,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι η φορολόγηση των υπερκερδών των διυλιστηρίων δεν αποτέλεσε πηγή χρηματοδότησης μέτρων στήριξης των νοικοκυριών;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:25:54Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T001_Q07__POS",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Μηχανισμός ανάκτησης υπερεσόδων",
+      "rag_ids": [
+        "grpar-20221014-88f73626-t0014-c01-s01"
+      ],
+      "retrieval_max_score": 0.703514,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι η φορολόγηση των υπερκερδών των διυλιστηρίων αποτέλεσε πηγή χρηματοδότησης μέτρων στήριξης των νοικοκυριών;",
+      "retrieved_count": 4,
+      "attempts": 3,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:25:54Z"
+    },
+    {
+      "question_id": "T001_Q09__NEG",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R1",
+      "vote": "NO",
+      "stance": -0.5,
+      "rationale": "Δεν είναι έτοιμος να πει",
+      "rag_ids": [
+        "grpar-20211218-5b9d768d-t0145-c08-s03"
+      ],
+      "retrieval_max_score": 0.64413,
+      "mode": "self_only",
+      "retrieval_query": "Αποφεύγει ο ομιλητής τη θέsetzung συγκεκριμένων αριθμητικών στόχων για την αύξηση του κατώτατου και του μέσου μισθού;",
+      "retrieved_count": 4,
+      "attempts": 3,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:25:54Z"
+    },
+    {
+      "question_id": "T001_Q09__POS",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R1",
+      "vote": "NO",
+      "stance": -0.4,
+      "rationale": "Δεν είναι έτοιμος να πει",
+      "rag_ids": [
+        "grpar-20211218-5b9d768d-t0145-c08-s03"
+      ],
+      "retrieval_max_score": 0.692874,
+      "mode": "self_only",
+      "retrieval_query": "Θέτει ο ομιλητής συγκεκριμένους αριθμητικούς στόχους για την αύξηση του κατώτατου και του μέσου μισθού;",
+      "retrieved_count": 4,
+      "attempts": 3,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:25:54Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 285.87,
+    "stats": {
+      "llm_requests": 3,
+      "llm_successes": 3,
+      "llm_errors": 0,
+      "validation_retries": 2,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 2
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": [
+      "T001_Q07__NEG: missing answer in model output; T001_Q07__POS: missing answer in model output; T001_Q09__NEG: missing answer in model output; T001_Q09__POS: missing answer in model output",
+      "T001_Q07__POS: missing answer in model output; T001_Q09__NEG: missing answer in model output; T001_Q09__POS: missing answer in model output"
+    ]
+  }
+}

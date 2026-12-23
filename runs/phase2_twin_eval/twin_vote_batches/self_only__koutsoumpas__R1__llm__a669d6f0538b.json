@@ -1,0 +1,112 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__koutsoumpas__R1__llm__a669d6f0538b",
+  "mode": "self_only",
+  "target_twin": "koutsoumpas",
+  "theme": "R1",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T007_Q01",
+    "T007_Q02",
+    "T007_Q03",
+    "T007_Q08"
+  ],
+  "created_at_utc": "2026-12-22T16:49:31Z",
+  "results": [
+    {
+      "question_id": "T007_Q01",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "ΚΚΕ είναι μονόδρομος για αλλαγή",
+      "rag_ids": [
+        "grpar-20160205-db2fca67-t0196-c07-s01"
+      ],
+      "retrieval_max_score": 0.625177,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι μόνο το Κομμουνιστικό Κόμμα Ελλάδας διαθέτει ρεαλιστικό και εφαρμόσιμο μοντέλο ανάπτυξης;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:49:31Z"
+    },
+    {
+      "question_id": "T007_Q02",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Διαπραγμάτευση δεν αφορά πραγματικές ανάγκες λαού",
+      "rag_ids": [
+        "grpar-20150330-1907d592-t0286-c01-s03"
+      ],
+      "retrieval_max_score": 0.650418,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι τα προγράμματα των άλλων κομμάτων εστιάζουν στα πλεονάσματα και στους δημοσιονομικούς στόχους της ευρωπαϊκής εποπτείας αντί για τις ανάγκες του λαού;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:49:31Z"
+    },
+    {
+      "question_id": "T007_Q03",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Προβάλλουν ανάγκη νέας δόσης για γονάτισμα",
+      "rag_ids": [
+        "grpar-20151215-606240f5-t0389-c01-s02"
+      ],
+      "retrieval_max_score": 0.624918,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι οποιαδήποτε νέα ελληνική κυβέρνηση θα αντιμετωπίσει μεγάλο αριθμό άμεσων προαπαιτούμενων από τους θεσμούς;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:49:31Z"
+    },
+    {
+      "question_id": "T007_Q08",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R1",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν αναφέρεται η άρνηση άλλων κομμάτων",
+      "rag_ids": [],
+      "retrieval_max_score": 0.607382,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι κόμματα της αντιπολίτευσης αγνόησαν ή δεν ψήφισαν τις φιλολαϊκές βουλευτικές προτάσεις του κόμματος του;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:49:31Z",
+      "unsupported_reason": "model_unsupported"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 92.68,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 1
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

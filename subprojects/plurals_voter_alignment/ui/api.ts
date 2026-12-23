@@ -312,6 +312,25 @@ export async function evaluateAlignment(
   );
 }
 
+export async function evaluateTemplateAnswers(
+  answers: UserAnswerPayload[],
+  polarityTolerance = 0.25,
+  includeRationaleSimilarity = false,
+): Promise<AlignmentMetrics> {
+  return request<AlignmentMetrics>(
+    '/template/evaluate',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        answers,
+        polarity_tolerance: polarityTolerance,
+        include_rationale_similarity: includeRationaleSimilarity,
+      }),
+    },
+    180_000,
+  );
+}
+
 export function isActiveJobStatus(status: JobStatus | null | undefined): boolean {
   return status === 'pending' || status === 'running';
 }

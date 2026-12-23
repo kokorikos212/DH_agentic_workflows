@@ -1,0 +1,24 @@
+{
+  "pass": "reaudit",
+  "after_regeneration": true,
+  "batch_index": 5,
+  "pair_ids": [
+    "T052_Q11"
+  ],
+  "attempts": 1,
+  "audits": {
+    "T052_Q11": {
+      "id": "T052_Q11",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": true,
+      "leakage_terms": [
+        "αρπακτικά"
+      ],
+      "notes": "Το textual_evidence αναφέρει ρητορικά τα 'αρπακτικά funds', επιβεβαιώνοντας την απειλή/αρπαγή στην q_pos και την αντίθετη φύση της στην q_neg. Η λέξη 'αρπακτικά' είναι φορτισμένη.",
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T14:10:30Z"
+}

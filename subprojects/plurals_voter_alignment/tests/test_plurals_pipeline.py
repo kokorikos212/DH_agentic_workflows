@@ -382,6 +382,53 @@ def test_api_lists_leaders_from_yaml():
         manager.shutdown(wait=True)
 
 
+def test_settings_default_to_gemma_and_env_override(monkeypatch):
+    monkeypatch.delenv("PLURALS_VOTER_LLM_PROFILE", raising=False)
+    assert Settings.from_env().llm_profile == "gemma"
+    monkeypatch.setenv("PLURALS_VOTER_LLM_PROFILE", "qwen")
+    assert Settings.from_env().llm_profile == "qwen"
+
+
+def test_api_template_preloaded_questionnaire_and_evaluate():
+    app = FastAPI()
+    app.include_router(create_router())
+    with TestClient(app) as client:
+        template = client.get("/api/v1/voter-alignment/template")
+        assert template.status_code == 200
+        body = template.json()
+        questionnaire = body["questionnaire"]
+        assert questionnaire["job_id"] == "va_template"
+        assert len(questionnaire["questions"]) == 10
+        assert len(body["source_chunks"]) == 1
+        assert (
+            body["source_chunks"][0]["chunk_id"]
+            in questionnaire["source_chunk_ids"]
+        )
+        assert questionnaire["questions"][0]["id"] == "Q1"
+
+        evaluated = client.post(
+            "/api/v1/voter-alignment/template/evaluate",
+            json={
+                "answers": [
+                    {"question_id": "Q1", "response": "NO"},
+                    {"question_id": "Q2", "response": "YES"},
+                    {"question_id": "Q3", "response": "SKIP"},
+                ],
+                "include_rationale_similarity": False,
+            },
+        )
+        assert evaluated.status_code == 200
+        metrics = evaluated.json()
+        assert metrics["n_total"] == 10
+        assert metrics["n_answered"] == 2
+        assert metrics["n_skipped"] == 1
+        assert metrics["n_missing"] == 7
+        assert metrics["coverage"] == 0.2
+        assert metrics["mae_w"] == 0.0
+        assert metrics["a_idx"] == 100.0
+        assert metrics["same_sign_polarity_agreement"] == 100.0
+
+
 def test_job_manager_dedups_active_chunks_and_surfaces_stages():
     started = threading.Event()
     release = threading.Event()

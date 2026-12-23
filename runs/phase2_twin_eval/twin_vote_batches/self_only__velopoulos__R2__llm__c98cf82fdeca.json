@@ -1,0 +1,118 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__velopoulos__R2__llm__c98cf82fdeca",
+  "mode": "self_only",
+  "target_twin": "velopoulos",
+  "theme": "R2",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T015_X01",
+    "T015_X02",
+    "T015_X03",
+    "T015_X04"
+  ],
+  "created_at_utc": "2026-12-22T17:01:32Z",
+  "results": [
+    {
+      "question_id": "T015_X01",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R2",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Υπάρχουν πολλοί πόλοι διεθνώς",
+      "rag_ids": [
+        "grpar-20210929-fd1e803b-t0076-c06-s02",
+        "grpar-20200117-4c0482d6-t0158-c06-s01"
+      ],
+      "retrieval_max_score": 0.610366,
+      "mode": "self_only",
+      "retrieval_query": "Η Ελλάδα ζει σε πολυπολικό κόσμο όπου δεν μπορεί να προσδιορίζει μόνη τη μοίρα της;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T17:01:32Z"
+    },
+    {
+      "question_id": "T015_X02",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R2",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Έχουμε χάσει την ΑΟΖ Κύπρου-Ελλάδας",
+      "rag_ids": [
+        "grpar-20200212-49487a8e-t0087-c07-s02"
+      ],
+      "retrieval_max_score": 0.495825,
+      "mode": "self_only",
+      "retrieval_query": "Η μονομερής προσέγγιση στη Δύση προκάλεσε απώλειες εδαφικών δικαιωμάτων της Ελλάδας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T17:01:32Z"
+    },
+    {
+      "question_id": "T015_X03",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R2",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Το Διεθνές Δίκαιο δεν υφίσταται",
+      "rag_ids": [
+        "grpar-20200826-4f28865e-t0058-c06-s03",
+        "grpar-20220706-c4a80d82-t0078-c01-s03",
+        "grpar-20200625-19e327ea-t0031-c02-s02"
+      ],
+      "retrieval_max_score": 0.652586,
+      "mode": "self_only",
+      "retrieval_query": "Το διεθνές δίκαιο υπάρχει πραγματικά και προσφέρει προστασία στους λαούς;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T17:01:32Z"
+    },
+    {
+      "question_id": "T015_X04",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R2",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Η ΕΕ δεν βοηθά πραγματικά",
+      "rag_ids": [
+        "grpar-20200616-f804c952-t0088-c02-s01",
+        "grpar-20200722-789823c7-t0091-c01-s03",
+        "grpar-20220215-e61a2826-t0059-c01-s02"
+      ],
+      "retrieval_max_score": 0.605235,
+      "mode": "self_only",
+      "retrieval_query": "Η Ευρωπαϊκή Ένωση και οι ευρωπαίοι σύμμαχοι υπονομεύουν τα ελληνικά εθνικά συμφέροντα μέσω της Τουρκίας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T17:01:32Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 95.51,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

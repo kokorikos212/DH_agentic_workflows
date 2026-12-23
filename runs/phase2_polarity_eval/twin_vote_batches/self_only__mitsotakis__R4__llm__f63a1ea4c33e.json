@@ -1,0 +1,133 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__mitsotakis__R4__llm__f63a1ea4c33e",
+  "mode": "self_only",
+  "target_twin": "mitsotakis",
+  "theme": "R4",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T054_Q01__NEG",
+    "T054_Q01__POS",
+    "T054_Q03__NEG",
+    "T054_Q03__POS",
+    "T054_Q05__NEG"
+  ],
+  "created_at_utc": "2026-12-23T14:24:37Z",
+  "results": [
+    {
+      "question_id": "T054_Q01__NEG",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R4",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Το σύστημα είναι πυλώνας πρόσβασης",
+      "rag_ids": [
+        "grpar-20201125-d26032cd-t0167-c05-s01"
+      ],
+      "retrieval_max_score": 0.649544,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής το νέο Εθνικό Σύστημα Υγείας ως μια δευτερεύουσα πολιτική προτεραιότητα;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:24:37Z"
+    },
+    {
+      "question_id": "T054_Q01__POS",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R4",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Είναι πυλώνας καθολικής δημόσιας πρόσβασης",
+      "rag_ids": [
+        "grpar-20201125-d26032cd-t0167-c05-s01"
+      ],
+      "retrieval_max_score": 0.652009,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής το νέο Εθνικό Σύστημα Υγείας ως μία από τις κύριες πολιτικές του προτεραιότητες;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:24:37Z"
+    },
+    {
+      "question_id": "T054_Q03__NEG",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R4",
+      "vote": "NO",
+      "stance": -0.7,
+      "rationale": "Δεν είναι άριστα η κατάσταση",
+      "rag_ids": [
+        "grpar-20201112-54bbc0dd-t0003-c01-s02"
+      ],
+      "retrieval_max_score": 0.617988,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι οι καθυστερήσεις σε χειρουργεία, ραντεβού και εξετάσεις στο δημόσιο σύστημα υγείας είναι αποδεκτές;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:24:37Z"
+    },
+    {
+      "question_id": "T054_Q03__POS",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R4",
+      "vote": "NO",
+      "stance": -0.8,
+      "rationale": "Υπήρχαν ασθενείς χωρίς κρεβάτια",
+      "rag_ids": [
+        "grpar-20201112-54bbc0dd-t0101-c05-s01"
+      ],
+      "retrieval_max_score": 0.623469,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι οι καθυστερήσεις σε χειρουργεία, ραντεβού και εξετάσεις στο δημόσιο σύστημα υγείας δεν είναι αποδεκτές;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:24:37Z"
+    },
+    {
+      "question_id": "T054_Q05__NEG",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R4",
+      "vote": "NO",
+      "stance": -0.8,
+      "rationale": "Θέλουμε περισσότερες μονάδες εντατικής",
+      "rag_ids": [
+        "grpar-20201125-d26032cd-t0167-c03-s02"
+      ],
+      "retrieval_max_score": 0.614679,
+      "mode": "self_only",
+      "retrieval_query": "Υποστηρίζει ο ομιλητής τη διατήρηση της τρέχουσας κατάστασης στα Τμήματα Επειγόντων Περιστατικών των νοσοκομείων;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:24:37Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 100.58,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

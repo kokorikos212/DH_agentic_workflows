@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
+  FileText,
   Loader2,
   ShieldCheck,
   Sparkles,
@@ -15,6 +16,7 @@ import {
   apiErrorMessage,
   buildAnswerPayload,
   evaluateAlignment,
+  evaluateTemplateAnswers,
   fetchJob,
   fetchLeaders,
   generateQuestionnaire,
@@ -31,6 +33,7 @@ import AlignmentDashboard from '../components/AlignmentDashboard';
 import JobProgressBanner from '../components/JobProgressBanner';
 import QuestionnaireView from '../components/QuestionnaireView';
 import SpeakerSearchPanel from '../components/SpeakerSearchPanel';
+import { TEMPLATE_QUESTIONNAIRE } from '../template';
 
 interface PersistedJobContext {
   chunks?: SpeechChunk[];
@@ -68,6 +71,17 @@ function isMissingJobError(message: string): boolean {
   return /unknown job_id|not found|404/i.test(message);
 }
 
+function readStoredAnswers(jobId: string): AnswerMap | null {
+  const raw = readStorage(answersStorageKey(jobId));
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as AnswerMap;
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function VoterAlignmentPage() {
   const [leaders, setLeaders] = useState<LeaderOption[]>([]);
   const [leadersLoading, setLeadersLoading] = useState(true);
@@ -93,6 +107,22 @@ export default function VoterAlignmentPage() {
   const [includeRationaleSimilarity, setIncludeRationaleSimilarity] =
     useState(false);
 
+  const activeJob = isActiveJobStatus(job?.status);
+  const showTemplate =
+    !resuming
+    && job?.questionnaire == null
+    && !activeJob
+    && (job === null || job.status === 'failed');
+  const activeQuestionnaire =
+    job?.questionnaire
+    ?? (showTemplate ? TEMPLATE_QUESTIONNAIRE.questionnaire : null);
+  const activeQuestionnaireId = activeQuestionnaire?.job_id ?? null;
+  const activeSourceChunks = job?.questionnaire
+    ? jobChunks
+    : showTemplate
+      ? TEMPLATE_QUESTIONNAIRE.source_chunks
+      : [];
+
   // Load leaders + resume a previously persisted job id after reload.
   useEffect(() => {
     let cancelled = false;
@@ -110,6 +140,10 @@ export default function VoterAlignmentPage() {
 
     const savedJobId = readStorage(JOB_ID_STORAGE_KEY);
     if (!savedJobId) {
+      const templateAnswers = readStoredAnswers(
+        TEMPLATE_QUESTIONNAIRE.questionnaire.job_id,
+      );
+      if (templateAnswers) setAnswers(templateAnswers);
       setResumeDone(true);
       return () => {
         cancelled = true;
@@ -130,15 +164,8 @@ export default function VoterAlignmentPage() {
             /* ignore corrupt context */
           }
         }
-        const answersRaw = readStorage(answersStorageKey(savedJobId));
-        if (answersRaw) {
-          try {
-            const restored = JSON.parse(answersRaw) as AnswerMap;
-            if (restored && typeof restored === 'object') setAnswers(restored);
-          } catch {
-            /* ignore corrupt answers */
-          }
-        }
+        const restored = readStoredAnswers(savedJobId);
+        if (restored) setAnswers(restored);
       })
       .catch((error) => {
         if (cancelled) return;
@@ -219,11 +246,15 @@ export default function VoterAlignmentPage() {
     return () => window.clearInterval(interval);
   }, [job?.job_id, job?.status, job?.created_at, job?.updated_at]);
 
-  // Persist answers per job once the resume pass has settled.
+  // Persist answers per active questionnaire (template or real job) once the
+  // resume pass has settled.
   useEffect(() => {
-    if (!job || !resumeDone) return;
-    writeStorage(answersStorageKey(job.job_id), JSON.stringify(answers));
-  }, [answers, job?.job_id, resumeDone]);
+    if (!activeQuestionnaireId || !resumeDone) return;
+    writeStorage(
+      answersStorageKey(activeQuestionnaireId),
+      JSON.stringify(answers),
+    );
+  }, [answers, activeQuestionnaireId, resumeDone]);
 
   const handleGenerate = useCallback(
     async (chunks: SpeechChunk[]) => {
@@ -320,27 +351,37 @@ export default function VoterAlignmentPage() {
   );
 
   const handleEvaluate = useCallback(async () => {
-    if (!job?.questionnaire) return;
+    if (!activeQuestionnaire || !activeQuestionnaireId) return;
     setEvaluating(true);
     setMetricsError(null);
     try {
       const payload = buildAnswerPayload(answers);
-      const computed = await evaluateAlignment(
-        job.job_id,
-        payload,
-        0.25,
-        includeRationaleSimilarity,
-      );
+      const computed = job?.questionnaire
+        ? await evaluateAlignment(
+            job.job_id,
+            payload,
+            0.25,
+            includeRationaleSimilarity,
+          )
+        : await evaluateTemplateAnswers(
+            payload,
+            0.25,
+            includeRationaleSimilarity,
+          );
       setMetrics(computed);
     } catch (error) {
       setMetricsError(apiErrorMessage(error));
     } finally {
       setEvaluating(false);
     }
-  }, [job?.job_id, job?.questionnaire, answers, includeRationaleSimilarity]);
-
-  const activeJob = isActiveJobStatus(job?.status);
-  const questionnaire = job?.questionnaire ?? null;
+  }, [
+    activeQuestionnaire,
+    activeQuestionnaireId,
+    job?.job_id,
+    job?.questionnaire,
+    answers,
+    includeRationaleSimilarity,
+  ]);
 
   return (
     <div id="screen-5-container" className="space-y-4 pb-28 animate-fadeIn">
@@ -426,17 +467,51 @@ export default function VoterAlignmentPage() {
 
       {job && <JobProgressBanner job={job} elapsedSeconds={elapsedSeconds} />}
 
-      {questionnaire && (
+      {showTemplate && (
+        <section
+          id="voter-alignment-template-banner"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-cyan-800/50 bg-cyan-950/20 px-4 py-3"
+        >
+          <div className="flex items-start gap-3">
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-cyan-800/60 bg-cyan-950/50 text-cyan-300">
+              <FileText className="h-4 w-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold text-white">
+                Template questionnaire — preloaded
+              </h2>
+              <p className="mt-0.5 max-w-3xl text-xs leading-relaxed text-slate-400">
+                {TEMPLATE_QUESTIONNAIRE.questionnaire.questions.length} sample
+                closed questions
+                {TEMPLATE_QUESTIONNAIRE.source_chunks[0]?.speaker_name
+                  ? ` · ${TEMPLATE_QUESTIONNAIRE.source_chunks[0].speaker_name}`
+                  : ''}
+                {TEMPLATE_QUESTIONNAIRE.source_chunks[0]?.date
+                  ? ` · ${TEMPLATE_QUESTIONNAIRE.source_chunks[0].date}`
+                  : ''}
+                . Answer below to try the questionnaire cards and alignment
+                dashboard immediately, or search a speech chunk above to
+                generate a real questionnaire (which replaces this template).
+              </p>
+            </div>
+          </div>
+          <span className="rounded-full border border-cyan-800/60 bg-cyan-950/40 px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider text-cyan-200">
+            template · {TEMPLATE_QUESTIONNAIRE.questionnaire.job_id}
+          </span>
+        </section>
+      )}
+
+      {activeQuestionnaire && (
         <>
           <QuestionnaireView
-            questionnaire={questionnaire}
+            questionnaire={activeQuestionnaire}
             answers={answers}
-            sourceChunks={jobChunks}
+            sourceChunks={activeSourceChunks}
             onAnswer={handleAnswer}
             onRationaleChange={handleRationaleChange}
           />
           <AlignmentDashboard
-            questionnaire={questionnaire}
+            questionnaire={activeQuestionnaire}
             answers={answers}
             metrics={metrics}
             evaluating={evaluating}
@@ -446,20 +521,6 @@ export default function VoterAlignmentPage() {
             onEvaluate={handleEvaluate}
           />
         </>
-      )}
-
-      {!job && !resuming && !resumeError && (
-        <div className="rounded-xl border border-dashed border-slate-800 bg-slate-900/40 px-4 py-8 text-center">
-          <p className="text-sm font-medium text-slate-300">
-            No questionnaire yet
-          </p>
-          <p className="mx-auto mt-1 max-w-lg text-xs text-slate-500">
-            Pick a politician above, search their parliamentary speech chunks,
-            select one or more chunks and click Generate Questionnaire. The
-            job runs asynchronously and survives page reloads via
-            localStorage.
-          </p>
-        </div>
       )}
     </div>
   );

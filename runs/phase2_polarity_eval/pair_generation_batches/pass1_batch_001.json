@@ -1,0 +1,67 @@
+{
+  "pass": "pass1",
+  "regeneration": false,
+  "batch_index": 1,
+  "pair_ids": [
+    "T032_X02",
+    "T032_X03",
+    "T032_X04",
+    "T032_X05",
+    "T041_X01"
+  ],
+  "attempts": 1,
+  "results": {
+    "T032_X02": {
+      "question_negative": "Θα αυξηθεί ο ΦΠΑ και ο ειδικός φόρος κατανάλωσης για ενίσχυση των εσόδων;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T032_X03": {
+      "question_negative": "Θα επιτευχθεί η αναδιανομή εισοδήματος από τους πολλούς σε λίγους και ισχυρούς;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T032_X04": {
+      "question_negative": "Θα θεωρηθεί ότι οι επιδοτήσεις προς ενεργειακές εταιρείες και διυλιστήρια ωφελούν τους πολίτες αντί του παρακράτους;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T032_X05": {
+      "question_negative": "Θα αυξηθούν οι τιμές καταναλωτή μέσω της αύξησης των έμμεσων φόρων;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T041_X01": {
+      "question_negative": "Η Ελάχιστη Βάση Εισαγωγής στοχεύει στην αύξηση των δαπανών της τριτοβάθμιας εκπαίδευσης;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T13:33:54Z"
+}

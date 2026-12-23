@@ -1,0 +1,138 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__tsipras__R5__llm__fc96eafba1c6",
+  "mode": "self_only",
+  "target_twin": "tsipras",
+  "theme": "R5",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T032_X01__NEG",
+    "T032_X01__POS",
+    "T032_X02__NEG",
+    "T032_X02__POS",
+    "T032_X03__NEG"
+  ],
+  "created_at_utc": "2026-12-23T14:28:10Z",
+  "results": [
+    {
+      "question_id": "T032_X01__NEG",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R5",
+      "vote": "NO",
+      "stance": -0.8,
+      "rationale": "Δεν επιθυμούνται κομματικοί διορισμοί",
+      "rag_ids": [
+        "grpar-20160126-26f2fc83-t0240-c01-s01",
+        "grpar-20150508-40bb599e-t0020-c01-s02"
+      ],
+      "retrieval_max_score": 0.634391,
+      "mode": "self_only",
+      "retrieval_query": "Θα διατηρηθεί ο διορισμός κομματικών προσώπων ως διοικητών νοσοκομείων;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:28:10Z"
+    },
+    {
+      "question_id": "T032_X01__POS",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R5",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Αξιοκρατία αντί κομματικών γραφείων",
+      "rag_ids": [
+        "grpar-20160126-26f2fc83-t0240-c01-s01"
+      ],
+      "retrieval_max_score": 0.622725,
+      "mode": "self_only",
+      "retrieval_query": "Θα καταργηθεί ο διορισμός κομματικών προσώπων ως διοικητών νοσοκομείων;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:28:10Z"
+    },
+    {
+      "question_id": "T032_X02__NEG",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R5",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Καταδίκη της αισχροκέρδειας μέσω φόρων",
+      "rag_ids": [
+        "grpar-20220706-c4a80d82-t0055-c04-s02",
+        "grpar-20230411-508bf9d4-t0066-c02-s02",
+        "grpar-20160522-3e937928-t0736-c01-s01",
+        "grpar-20220629-1db96c3f-t0231-c04-s01"
+      ],
+      "retrieval_max_score": 0.666408,
+      "mode": "self_only",
+      "retrieval_query": "Θα αυξηθεί ο ΦΠΑ και ο ειδικός φόρος κατανάλωσης;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:28:10Z"
+    },
+    {
+      "question_id": "T032_X02__POS",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R5",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Ζήτημα μείωσης φόρων βασικής διατροφής",
+      "rag_ids": [
+        "grpar-20220706-c4a80d82-t0055-c04-s02"
+      ],
+      "retrieval_max_score": 0.646122,
+      "mode": "self_only",
+      "retrieval_query": "Θα μειωθεί ο ΦΠΑ και ο ειδικός φόρος κατανάλωσης για ανακούφιση των πολιτών;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:28:10Z"
+    },
+    {
+      "question_id": "T032_X03__NEG",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R5",
+      "vote": "NO",
+      "stance": -1.0,
+      "rationale": "Καταδίκη αναδιανομής προς λίγους ισχυρούς",
+      "rag_ids": [
+        "grpar-20221217-a0d02e3d-t0165-c01-s02",
+        "grpar-20150605-30430c3b-t0001-c07-s02"
+      ],
+      "retrieval_max_score": 0.621647,
+      "mode": "self_only",
+      "retrieval_query": "Θα επιτευχθεί η αναδιανομή εισοδήματος από τους πολλούς σε λίγους και ισχυρούς;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:28:10Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 110.96,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

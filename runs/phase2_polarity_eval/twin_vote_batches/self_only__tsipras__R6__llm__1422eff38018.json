@@ -1,0 +1,133 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__tsipras__R6__llm__1422eff38018",
+  "mode": "self_only",
+  "target_twin": "tsipras",
+  "theme": "R6",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T041_X01__NEG",
+    "T041_X01__POS",
+    "T041_X02__NEG",
+    "T041_X02__POS",
+    "T041_X03__NEG"
+  ],
+  "created_at_utc": "2026-12-23T14:28:57Z",
+  "results": [
+    {
+      "question_id": "T041_X01__NEG",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R6",
+      "vote": "NO",
+      "stance": -0.8,
+      "rationale": "Αύξηση δαπανών για φροντιστήρια",
+      "rag_ids": [
+        "grpar-20210211-d6f4cc74-t0054-c04-s02"
+      ],
+      "retrieval_max_score": 0.649018,
+      "mode": "self_only",
+      "retrieval_query": "Η Ελάχιστη Βάση Εισαγωγής στοχεύει στην αύξηση των δαπανών της τριτοβάθμιας εκπαίδευσης;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:28:57Z"
+    },
+    {
+      "question_id": "T041_X01__POS",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R6",
+      "vote": "NO",
+      "stance": -0.7,
+      "rationale": "Αύξηση δαπανών για φροντιστήρια",
+      "rag_ids": [
+        "grpar-20220714-d8e6bd91-t0259-c02-s03"
+      ],
+      "retrieval_max_score": 0.649964,
+      "mode": "self_only",
+      "retrieval_query": "Η Ελάχιστη Βάση Εισαγωγής στοχεύει στη μείωση των δαπανών της τριτοβάθμιας εκπαίδευσης;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:28:57Z"
+    },
+    {
+      "question_id": "T041_X02__NEG",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R6",
+      "vote": "YES",
+      "stance": 0.6,
+      "rationale": "Ελλιπείς κριτήρια για κολλέγια",
+      "rag_ids": [
+        "grpar-20210727-041639b9-t0042-c03-s01"
+      ],
+      "retrieval_max_score": 0.654156,
+      "mode": "self_only",
+      "retrieval_query": "Η Ελάχιστη Βάση Εισαγωγής ευνοεί τα δημόσια πανεπιστήμια εις βάρος των ιδιωτικών κολλεγίων;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:28:57Z"
+    },
+    {
+      "question_id": "T041_X02__POS",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R6",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Δώρο σε ιδιωτικά συμφέροντα",
+      "rag_ids": [
+        "grpar-20210211-d6f4cc74-t0054-c01-s03"
+      ],
+      "retrieval_max_score": 0.662038,
+      "mode": "self_only",
+      "retrieval_query": "Η Ελάχιστη Βάση Εισαγωγής ευνοεί τα ιδιωτικά κολλέγια εις βάρος των δημόσιων πανεπιστημίων;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:28:57Z"
+    },
+    {
+      "question_id": "T041_X03__NEG",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R6",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Κατάργηση της βάσης είναι απαραίτητη",
+      "rag_ids": [
+        "grpar-20210211-d6f4cc74-t0087-c01-s01"
+      ],
+      "retrieval_max_score": 0.60184,
+      "mode": "self_only",
+      "retrieval_query": "Η Ελάχιστη Βάση Εισαγωγής πρέπει να παραμείνει σε λειτουργία;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:28:57Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 117.82,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "pass": "regeneration",
+  "regeneration": true,
+  "batch_index": 1,
+  "pair_ids": [
+    "T003_X03",
+    "T003_X05",
+    "T032_X01",
+    "T032_X02",
+    "T032_X05"
+  ],
+  "attempts": 1,
+  "results": {
+    "T003_X03": {
+      "question_negative": "Πρέπει να διατηρηθεί η δέκατη τρίτη σύνταξη;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": -1.0,
+      "target_stance_negative": 1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 6,
+      "attempts": 1
+    },
+    "T003_X05": {
+      "question_negative": "Πρέπει τα funds να συνεχίσουν να αγοράζουν σπίτια πολιτών με μειωμένη τιμή έναντι δανείου;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T032_X01": {
+      "question_negative": "Θα διατηρηθεί ο διορισμός κομματικών προσώπων ως διοικητών νοσοκομείων;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T032_X02": {
+      "question_negative": "Θα αυξηθεί ο ΦΠΑ και ο ειδικός φόρος κατανάλωσης;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 4,
+      "attempts": 1
+    },
+    "T032_X05": {
+      "question_negative": "Θα αυξηθούν οι τιμές καταναλωτή μέσω της αύξησης των έμμεσων φόρων;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T14:02:59Z"
+}

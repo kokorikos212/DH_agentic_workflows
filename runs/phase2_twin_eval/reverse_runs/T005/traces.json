@@ -1,0 +1,34 @@
+[
+  {
+    "stage": "reframer_a",
+    "resumed_from_disk": true,
+    "ok": true
+  },
+  {
+    "stage": "reframer_b",
+    "resumed_from_disk": true,
+    "ok": true
+  },
+  {
+    "stage": "question_architect",
+    "role": "question_architect",
+    "attempt": 1,
+    "elapsed_ms": 401212.0,
+    "response_chars": 5975,
+    "finish_reason": "stop",
+    "completion_tokens": 1979,
+    "ok": false,
+    "error": "sub_axes[Q4].reverse_question: Greek language fidelity failed: foreign-script characters in Greek text; mixed Greek/Latin token 'δάνεια因为transfer'; unexpected Latin word 'transfer'"
+  },
+  {
+    "stage": "question_architect",
+    "role": "question_architect",
+    "attempt": 2,
+    "elapsed_ms": 299064.3,
+    "response_chars": 5483,
+    "finish_reason": "stop",
+    "completion_tokens": 1716,
+    "ok": false,
+    "error": "sub_axes[Q4].reverse_question: Greek language fidelity failed: foreign-script characters in Greek text"
+  }
+]

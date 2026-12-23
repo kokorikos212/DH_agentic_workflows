@@ -1,0 +1,67 @@
+{
+  "pass": "pass1",
+  "regeneration": false,
+  "batch_index": 5,
+  "pair_ids": [
+    "T003_X02",
+    "T003_X03",
+    "T003_X04",
+    "T003_X05",
+    "T030_Q01"
+  ],
+  "attempts": 1,
+  "results": {
+    "T003_X02": {
+      "question_negative": "Πρέπει να παραμείνουν στάσιμοι οι μισθοί των δημοσίων υπαλλήλων που έχουν να πάρουν αύξηση για πολλά χρόνια;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T003_X03": {
+      "question_negative": "Πρέπει να διατηρηθεί η δέκατη τρίτη σύνταξη όπως έγινε από τη Νέα Δημοκρατία;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": -1.0,
+      "target_stance_negative": 1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T003_X04": {
+      "question_negative": "Πρέπει να απαλλαγούν από φόρους τα υπερκέρδη των μεγάλων εισηγμένων επιχειρήσεων;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 2,
+      "attempts": 1
+    },
+    "T003_X05": {
+      "question_negative": "Πρέπει τα funds να συνεχίσουν να αγοράζουν σπίτια πολιτών με μειωμένη τιμή έναντι δανείου;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T030_Q01": {
+      "question_negative": "Θεωρεί ο ομιλητής ότι είναι μη φυσιολογικός ο ανταγωνισμός ανάμεσα σε κόμματα που έχουν προγραμματικές συγκλίσεις κατά την εκλογική διαδικασία;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": true,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T12:46:24Z"
+}

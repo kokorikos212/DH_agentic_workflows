@@ -1,0 +1,135 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__koutsoumpas__R1__llm__301142c9345c",
+  "mode": "self_only",
+  "target_twin": "koutsoumpas",
+  "theme": "R1",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T007_Q03__POS",
+    "T007_Q09__NEG",
+    "T007_Q09__POS",
+    "T007_Q11__NEG",
+    "T007_Q11__POS"
+  ],
+  "created_at_utc": "2026-12-23T14:21:08Z",
+  "results": [
+    {
+      "question_id": "T007_Q03__POS",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Εμπροσθοβαρές πρόγραμμα για την ανάκαμψη",
+      "rag_ids": [
+        "grpar-20200409-06fca231-t0137-c03-s01"
+      ],
+      "retrieval_max_score": 0.624918,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι οποιαδήποτε νέα ελληνική κυβέρνηση θα αντιμετωπίσει μεγάλο αριθμό άμεσων προαπαιτούμενων από τους θεσμούς;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:21:08Z"
+    },
+    {
+      "question_id": "T007_Q09__NEG",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R1",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Άγριο χαράτσωμα και αντιλαϊκό μείγμα",
+      "rag_ids": [
+        "grpar-20160927-9e391685-t0501-c05-s03"
+      ],
+      "retrieval_max_score": 0.634459,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι η κυβέρνηση της Ν.Δ. ανακούφισε το φορολογικό φόρτο του λαού;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:21:08Z"
+    },
+    {
+      "question_id": "T007_Q09__POS",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Επιβαρύνουν τους μισθωτούς και οικογένειες",
+      "rag_ids": [
+        "grpar-20170518-bb46352b-t0389-c09-s01"
+      ],
+      "retrieval_max_score": 0.645622,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι η κυβέρνηση της Ν.Δ. επέβαλε φορολογικούς νόμους εις βάρος του λαού;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:21:08Z"
+    },
+    {
+      "question_id": "T007_Q11__NEG",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Δίνατε χέρι βοήθειας στη ΝΔ",
+      "rag_ids": [
+        "grpar-20220130-4176cb12-t0320-c05-s02"
+      ],
+      "retrieval_max_score": 0.590879,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι η αξιωματική αντιπολίτευση δεν ψήφισε σημαντικό μέρος των νομοσχεδίων της κυβέρνησης της Ν.Δ.;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:21:08Z"
+    },
+    {
+      "question_id": "T007_Q11__POS",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Ψηφίσατε και το μνημόνιο από κοινού",
+      "rag_ids": [
+        "grpar-20161010-34933aba-t0070-c01-s03"
+      ],
+      "retrieval_max_score": 0.603538,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι η αξιωματική αντιπολίτευση ψήφισε σημαντικό μέρος των νομοσχεδίων της κυβέρνησης της Ν.Δ.;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:21:08Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 172.67,
+    "stats": {
+      "llm_requests": 2,
+      "llm_successes": 2,
+      "llm_errors": 0,
+      "validation_retries": 1,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": [
+      "T007_Q09__POS: YES requires positive stance (> 0)"
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "turn_id": "T031",
+  "source_turn_id": "T031",
+  "source_leader": "koutsoumpas",
+  "round_id": "R4",
+  "theme_id": "health_education_social_state",
+  "question_text": "Ευχαριστώ πολύ. Κύριε Γενικέ, ο Αλέξης Τσίπρας έχει υποσχεθεί ότι η προοδευτική κυβέρνηση, εφόσον καταφέρει να την φτιάξει, θα προχωρήσει σε άμεση κατάργηση της Ελάχιστης Βάσης Εισαγωγής στα πανεπιστήμια, την οποία, όπως έχει πει, θεωρεί ανήθικη. Θέλω λοιπόν να σας ρωτήσω αν θα έχει τη στήριξη του ΚΚΕ.",
+  "source_answer_sha256": "dc19a764fc3e2da8ba66b81e1660b987a6d32acd053e0821fb13138c8c899249",
+  "source_answer_chars": 1351,
+  "extraction_mode": "express_fast_track",
+  "prompt_version": "express-single-call-greek-v1",
+  "model_id": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "profile": "qwen",
+  "max_tokens": 1400,
+  "max_retries": 2,
+  "timeout_s": 600.0
+}

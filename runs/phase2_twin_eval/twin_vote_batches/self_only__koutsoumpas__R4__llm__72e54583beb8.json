@@ -1,0 +1,116 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__koutsoumpas__R4__llm__72e54583beb8",
+  "mode": "self_only",
+  "target_twin": "koutsoumpas",
+  "theme": "R4",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T031_X01",
+    "T031_X02",
+    "T031_X03",
+    "T031_X04"
+  ],
+  "created_at_utc": "2026-12-22T16:50:39Z",
+  "results": [
+    {
+      "question_id": "T031_X01",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R4",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Πρέπει να αποσυρθεί άμεσα",
+      "rag_ids": [
+        "grpar-20210727-041639b9-t0027-c02-s03",
+        "grpar-20210727-041639b9-t0027-c03-s01"
+      ],
+      "retrieval_max_score": 0.613662,
+      "mode": "self_only",
+      "retrieval_query": "Η Ελάχιστη Βάση Εισαγωγής πρέπει να καταργηθεί στο σύνολό της;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:50:39Z"
+    },
+    {
+      "question_id": "T031_X02",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R4",
+      "vote": "NO",
+      "stance": -0.8,
+      "rationale": "Αντίθετος στην αντιστοίχιση τίτλων",
+      "rag_ids": [
+        "grpar-20210211-d6f4cc74-t0042-c07-s03"
+      ],
+      "retrieval_max_score": 0.627418,
+      "mode": "self_only",
+      "retrieval_query": "Τα ιδιωτικά κολέγια που έχουν εξισωθεί με τα πανεπιστημιακά πτυχία πρέπει να θεωρούνται αποδεκτή λύση για την τριτοβάθμια εκπαίδευση;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:50:39Z"
+    },
+    {
+      "question_id": "T031_X03",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R4",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Καταδικασμένη από τους μαθητές",
+      "rag_ids": [
+        "grpar-20200409-06fca231-t0141-c03-s02",
+        "grpar-20210902-e786a05e-t0062-c03-s03"
+      ],
+      "retrieval_max_score": 0.63076,
+      "mode": "self_only",
+      "retrieval_query": "Η Τράπεζα Θεμάτων πρέπει να αποτελέσει μέρος μιας συνολικής μεταρρύθμισης της παιδείας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:50:39Z"
+    },
+    {
+      "question_id": "T031_X04",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R4",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Και οι δύο φταίνε",
+      "rag_ids": [
+        "grpar-20230308-30265482-t0042-c06-s01",
+        "grpar-20210727-041639b9-t0027-c09-s01"
+      ],
+      "retrieval_max_score": 0.59882,
+      "mode": "self_only",
+      "retrieval_query": "Η διακυβέρνηση του ΣΥΡΙΖΑ φέρει εξίσου ευθύνη για τα προβλήματα της παιδείας όσο και η τωρινή κυβέρνηση;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:50:39Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 86.38,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

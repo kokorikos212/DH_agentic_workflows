@@ -1,0 +1,135 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__koutsoumpas__R2__llm__b2757d97f997",
+  "mode": "self_only",
+  "target_twin": "koutsoumpas",
+  "theme": "R2",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T013_X01__NEG",
+    "T013_X01__POS",
+    "T013_X02__NEG",
+    "T013_X02__POS",
+    "T013_X04__NEG"
+  ],
+  "created_at_utc": "2026-12-23T14:20:12Z",
+  "results": [
+    {
+      "question_id": "T013_X01__NEG",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R2",
+      "vote": "NO",
+      "stance": -0.7,
+      "rationale": "Ιμπεριαλιστικός ανταγωνισμός και ΝΑΤΟ",
+      "rag_ids": [
+        "grpar-20220215-e61a2826-t0299-c02-s02",
+        "grpar-20220301-83ff79b3-t0065-c03-s01"
+      ],
+      "retrieval_max_score": 0.602265,
+      "mode": "self_only",
+      "retrieval_query": "Ο πόλεμος στην Ουκρανία αποτελεί τοπική σύρραξη και όχι πόλεμο του ΝΑΤΟ κατά της Ρωσίας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:20:12Z"
+    },
+    {
+      "question_id": "T013_X01__POS",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R2",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Ανταγωνισμός ΗΠΑ, ΝΑΤΟ, ΕΕ και Ρωσίας",
+      "rag_ids": [
+        "grpar-20220215-e61a2826-t0299-c03-s02"
+      ],
+      "retrieval_max_score": 0.638846,
+      "mode": "self_only",
+      "retrieval_query": "Ο πόλεμος στην Ουκρανία αποτελεί πόλεμο του ΝΑΤΟ κατά της Ρωσίας και όχι τοπική σύρραξη;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:20:12Z"
+    },
+    {
+      "question_id": "T013_X02__NEG",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R2",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Εξοπλισμοί καθορίζονται από το ΝΑΤΟ",
+      "rag_ids": [
+        "grpar-20170705-baf52efe-t0213-c05-s01"
+      ],
+      "retrieval_max_score": 0.632144,
+      "mode": "self_only",
+      "retrieval_query": "Οι ελληνικοί εξοπλισμοί και η στρατιωτική παρουσία υπονομεύουν την προστασία των συνόρων και των κυριαρχικών δικαιωμάτων της Ελλάδας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:20:12Z"
+    },
+    {
+      "question_id": "T013_X02__POS",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R2",
+      "vote": "NO",
+      "stance": -0.8,
+      "rationale": "Εμπλοκή σε πολέμους για αστική τάξη",
+      "rag_ids": [
+        "grpar-20170328-58848b77-t0154-c02-s01",
+        "grpar-20220215-e61a2826-t0299-c07-s02"
+      ],
+      "retrieval_max_score": 0.657165,
+      "mode": "self_only",
+      "retrieval_query": "Οι ελληνικοί εξοπλισμοί και η στρατιωτική παρουσία υπηρετούν την προστασία των συνόρων και των κυριαρχικών δικαιωμάτων της Ελλάδας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:20:12Z"
+    },
+    {
+      "question_id": "T013_X04__NEG",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R2",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Βάσεις ΝΑΤΟ στόχος αντιποίνων",
+      "rag_ids": [
+        "grpar-20200130-992b28c6-t0136-c04-s02"
+      ],
+      "retrieval_max_score": 0.555402,
+      "mode": "self_only",
+      "retrieval_query": "Η Ελλάδα δεν γίνεται στόχος αντιποίνων λόγω της συμμετοχής της σε στρατιωτικές επιχειρήσεις εκτός συνόρων;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:20:12Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 108.25,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

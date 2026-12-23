@@ -1,0 +1,67 @@
+{
+  "pass": "pass1",
+  "regeneration": false,
+  "batch_index": 10,
+  "pair_ids": [
+    "T021_X03",
+    "T021_X04",
+    "T034_X01",
+    "T034_X02",
+    "T034_X03"
+  ],
+  "attempts": 1,
+  "results": {
+    "T021_X03": {
+      "question_negative": "Η υπόθεση των υποκλοπών δεν αγγίζει τους θεμελιώδεις θεσμικούς κανόνες της χώρας;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 2,
+      "attempts": 1
+    },
+    "T021_X04": {
+      "question_negative": "Η κρίση εμπιστοσύνης προς τους θεσμούς αφορά πολλαπλά πολιτικά κόμματα;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": -1.0,
+      "target_stance_negative": 1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 2,
+      "attempts": 1
+    },
+    "T034_X01": {
+      "question_negative": "Το Ελληνικό Δημόσιο πρέπει να περιορίζει τον έλεγχο της ΔΕΗ μέσω διορισμών και καθορισμού της πολιτικής της;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T034_X02": {
+      "question_negative": "Η απολιγνιτοποίηση πρέπει να αποσυνδέεται από τις επενδύσεις στο δίκτυο και την αποθήκευση ενέργειας;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T034_X03": {
+      "question_negative": "Η Ελλάδα πρέπει να αυξήσει την εξάρτησή της από το εισαγόμενο φυσικό αέριο;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T12:51:59Z"
+}

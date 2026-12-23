@@ -1,0 +1,114 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__androulakis__R1__llm__eff5bf36fe8f",
+  "mode": "self_only",
+  "target_twin": "androulakis",
+  "theme": "R1",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T005_X01",
+    "T005_X02",
+    "T005_X03",
+    "T005_X04"
+  ],
+  "created_at_utc": "2026-12-22T16:49:34Z",
+  "results": [
+    {
+      "question_id": "T005_X01",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.6,
+      "rationale": "Χρέος να κάνουμε περισσότερα τώρα",
+      "rag_ids": [
+        "epar-20220705-f2464b68-c001-s02"
+      ],
+      "retrieval_max_score": 0.534767,
+      "mode": "self_only",
+      "retrieval_query": "Η σταθερότητα πρέπει να έχει προοπτική και όχι να οδηγεί σε παρακμή και δημοσιονομικές περιπέτειες;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:49:34Z"
+    },
+    {
+      "question_id": "T005_X02",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R1",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "δεν υπάρχουν στοιχεία στο υλικό",
+      "rag_ids": [],
+      "retrieval_max_score": 0.536468,
+      "mode": "self_only",
+      "retrieval_query": "Πρέπει να καταργηθεί η προσωπική διαφορά από τις συντάξεις των ασφαλισμένων;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:49:34Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T005_X03",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Επίπεδα φτώχειας είναι απαράδεκτα υψηλά",
+      "rag_ids": [
+        "epar-20160414-49ccf00d-c006-s01"
+      ],
+      "retrieval_max_score": 0.545837,
+      "mode": "self_only",
+      "retrieval_query": "Πρέπει να θεσπιστεί νέο επίδομα για τους χαμηλοσυνταξιούχους που βρίσκονται κάτω από το όριο φτώχειας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:49:34Z"
+    },
+    {
+      "question_id": "T005_X04",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Χρειάζεται ένα ολοκληρωμένο πολιτικό σχέδιο",
+      "rag_ids": [
+        "epar-20170214-2a0b6a63-c001-s02"
+      ],
+      "retrieval_max_score": 0.54413,
+      "mode": "self_only",
+      "retrieval_query": "Το πρόγραμμα κυβερνητικής σύγκλισης πρέπει να είναι κοστολογημένο και να βασίζεται σε συγκεκριμένα μέτρα;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:49:34Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 101.84,
+    "stats": {
+      "llm_requests": 2,
+      "llm_successes": 2,
+      "llm_errors": 0,
+      "validation_retries": 1,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 1
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": [
+      "T005_X02: rationale must be a non-empty string"
+    ]
+  }
+}

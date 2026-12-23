@@ -1,0 +1,156 @@
+{
+  "schema": "phase2-question-extractor-express-turn-v1",
+  "turn_id": "T017",
+  "source_turn_id": "T017",
+  "source_leader": "varoufakis",
+  "round_id": "R2",
+  "theme_id": "foreign_policy_defense",
+  "question_text": "Κύριε Γραμματέα, υποθέτουμε ότι αύριο το πρωί μια ομάδα 10 Τούρκων κομάντος καταλαμβάνει μια βραχονησίδα που εμείς θεωρούμε ότι ανήκει ξεκάθαρα στη σφαίρα της ελληνικής κυριαρχίας, αλλά για την Τουρκία είναι γκριζαρισμένη. Είστε Πρωθυπουργός. Τι κάνετε;",
+  "answer_sha256": "66b0cde24620af1ef18e3abcc7917917fddad8b98811bb3df0a0ff7da1986b33",
+  "source_answer_sha256": "66b0cde24620af1ef18e3abcc7917917fddad8b98811bb3df0a0ff7da1986b33",
+  "answer_chars": 1162,
+  "status": "complete",
+  "extraction_mode": "express_fast_track",
+  "model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "backend_info": {
+    "profile": "qwen",
+    "provider": "deepseek",
+    "base_url": "https://pangaia.ics.forth.gr/llm/qwen/v1",
+    "profile_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "served_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "advertised_models": [
+      "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM"
+    ],
+    "timeout_s": 600.0
+  },
+  "seed": 20261221,
+  "provenance": {
+    "mode": "express_fast_track",
+    "single_call": true,
+    "prompt_version": "express-single-call-greek-v1",
+    "max_tokens": 1400,
+    "temperature": 0.1,
+    "timeout_s": 600.0,
+    "max_retries": 2,
+    "attempts_used": 1,
+    "successful_attempt": 1,
+    "attempt_history": [
+      {
+        "attempt": 1,
+        "elapsed_s": 276.63,
+        "response_chars": 1746,
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 565,
+          "prompt_tokens": 1254,
+          "total_tokens": 1819,
+          "completion_tokens_details": {
+            "accepted_prediction_tokens": null,
+            "audio_tokens": null,
+            "reasoning_tokens": 0,
+            "rejected_prediction_tokens": null
+          },
+          "prompt_tokens_details": null
+        },
+        "backend_error": null,
+        "errors": [],
+        "raw_file": "attempts/attempt1.txt",
+        "parsed_valid_rows": 4,
+        "rejected_rows": 1,
+        "filtered_rows": 0,
+        "cleanup_count": 0
+      }
+    ],
+    "cleanup_applied": false,
+    "cleanups": [],
+    "rejected_rows": [
+      {
+        "index": 2,
+        "error": "reverse_question: Value error, reverse_question contains foreign-script characters"
+      }
+    ],
+    "filtered_rows": [],
+    "no_external_knowledge": true,
+    "cutoff": "2023-05-10"
+  },
+  "rows": [
+    {
+      "question_id": "T017_X01",
+      "source_turn_id": "T017",
+      "source_leader": "varoufakis",
+      "theme": "R2",
+      "theme_id": "foreign_policy_defense",
+      "round_id": "R2",
+      "reverse_question": "Η προάσπιση του εθνικού χώρου αποτελεί καθήκον όλων των Ελλήνων;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.5,
+      "claim_category": "ideological_policy",
+      "evidence": "η προάσπιση του εθνικού χώρου είναι καθήκον όλων μας",
+      "salience_rationale": "Θεμελιώδης εθνική αρχή ασφάλειας και κυριαρχίας.",
+      "specific_details": [],
+      "source_question": "Κύριε Γραμματέα, υποθέτουμε ότι αύριο το πρωί μια ομάδα 10 Τούρκων κομάντος καταλαμβάνει μια βραχονησίδα που εμείς θεωρούμε ότι ανήκει ξεκάθαρα στη σφαίρα της ελληνικής κυριαρχίας, αλλά για την Τουρκία είναι γκριζαρισμένη. Είστε Πρωθυπουργός. Τι κάνετε;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T017_X02",
+      "source_turn_id": "T017",
+      "source_leader": "varoufakis",
+      "theme": "R2",
+      "theme_id": "foreign_policy_defense",
+      "round_id": "R2",
+      "reverse_question": "Οι διμερείς διαπραγματεύσεις με την Άγκυρα για τις θαλάσσιες ζώνες πρέπει να εγκαταλειφθούν;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.9,
+      "claim_category": "ideological_policy",
+      "evidence": "να ξεχάσουμε τις διμερείς διαπραγματεύσεις με την Άγκυρα",
+      "salience_rationale": "Ριζική τομή στη γεωπολιτική στρατηγική έναντι της Τουρκίας.",
+      "specific_details": [],
+      "source_question": "Κύριε Γραμματέα, υποθέτουμε ότι αύριο το πρωί μια ομάδα 10 Τούρκων κομάντος καταλαμβάνει μια βραχονησίδα που εμείς θεωρούμε ότι ανήκει ξεκάθαρα στη σφαίρα της ελληνικής κυριαρχίας, αλλά για την Τουρκία είναι γκριζαρισμένη. Είστε Πρωθυπουργός. Τι κάνετε;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T017_X03",
+      "source_turn_id": "T017",
+      "source_leader": "varoufakis",
+      "theme": "R2",
+      "theme_id": "foreign_policy_defense",
+      "round_id": "R2",
+      "reverse_question": "Η χάραξη των θαλασσίων ζωνών πρέπει να καθορίζεται μέσω διεθνούς περιφερειακής συνδιάσκεψης;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.9,
+      "claim_category": "ideological_policy",
+      "evidence": "μια διεθνής περιφερειακή συνδιάσκεψη με ένα θέμα στην ατζέντα, τη χάραξη των θαλασσίων ζωνών",
+      "salience_rationale": "Πρόταση ουσιαστικής αναδιάρθρωσης της περιφερειακής διπλωματίας.",
+      "specific_details": [],
+      "source_question": "Κύριε Γραμματέα, υποθέτουμε ότι αύριο το πρωί μια ομάδα 10 Τούρκων κομάντος καταλαμβάνει μια βραχονησίδα που εμείς θεωρούμε ότι ανήκει ξεκάθαρα στη σφαίρα της ελληνικής κυριαρχίας, αλλά για την Τουρκία είναι γκριζαρισμένη. Είστε Πρωθυπουργός. Τι κάνετε;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T017_X04",
+      "source_turn_id": "T017",
+      "source_leader": "varoufakis",
+      "theme": "R2",
+      "theme_id": "foreign_policy_defense",
+      "round_id": "R2",
+      "reverse_question": "Η αποτροπή της στρατιωτικής κλιμάκωσης είναι υψίστης σημασίας έναντι κάθε άλλης ενέργειας;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.7,
+      "claim_category": "ideological_policy",
+      "evidence": "Η αποτροπή είναι το παν",
+      "salience_rationale": "Πρωταρχική αρχή άμυνας που προηγείται κάθε απόκρισης.",
+      "specific_details": [],
+      "source_question": "Κύριε Γραμματέα, υποθέτουμε ότι αύριο το πρωί μια ομάδα 10 Τούρκων κομάντος καταλαμβάνει μια βραχονησίδα που εμείς θεωρούμε ότι ανήκει ξεκάθαρα στη σφαίρα της ελληνικής κυριαρχίας, αλλά για την Τουρκία είναι γκριζαρισμένη. Είστε Πρωθυπουργός. Τι κάνετε;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    }
+  ],
+  "row_count": 4,
+  "raw_row_count": 5,
+  "started_at_utc": "2026-12-22T16:06:45.498273+00:00",
+  "completed_at_utc": "2026-12-22T16:11:22.130352+00:00",
+  "elapsed_s": 276.63,
+  "error": null
+}

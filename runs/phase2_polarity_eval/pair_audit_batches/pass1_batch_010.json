@@ -1,0 +1,62 @@
+{
+  "pass": "pass1",
+  "after_regeneration": false,
+  "batch_index": 10,
+  "pair_ids": [
+    "T021_X03",
+    "T021_X04",
+    "T034_X01",
+    "T034_X02",
+    "T034_X03"
+  ],
+  "attempts": 1,
+  "audits": {
+    "T021_X03": {
+      "id": "T021_X03",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει ότι η Ελλάδα μπαίνει στο στόχαστρο σε θέματα που αφορούν τους θεσμούς, επιβεβαιώνοντας ότι η υπόθεση θίγει τους θεσμούς.",
+      "attempts": 1
+    },
+    "T021_X04": {
+      "id": "T021_X04",
+      "score_positive": -1.0,
+      "score_negative": 1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει ότι η κρίση έχει να κάνει και με συμπεριφορές άλλων κομμάτων, άρα δεν αφορά αποκλειστικά ένα κόμμα.",
+      "attempts": 1
+    },
+    "T034_X01": {
+      "id": "T034_X01",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο περιγράφει ως γεγονός ότι το Δημόσιο διορίζει και καθορίζει την πολιτική της ΔΕΗ, υποστηρίζοντας την πλήρη έλεγχο.",
+      "attempts": 1
+    },
+    "T034_X02": {
+      "id": "T034_X02",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο δηλώνει ρητά ότι πρέπει να διασυνδέσουμε την απολιγνιτοποίηση με τις επενδύσεις στο δίκτυο και την αποθήκευση.",
+      "attempts": 1
+    },
+    "T034_X03": {
+      "id": "T034_X03",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει την ανάγκη να περιορίσουμε την εξάρτηση από το εισαγόμενο φυσικό αέριο.",
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T13:45:20Z"
+}

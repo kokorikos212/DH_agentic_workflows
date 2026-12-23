@@ -1,0 +1,54 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__velopoulos__R3__llm__14ec2d10b4fa",
+  "mode": "self_only",
+  "target_twin": "velopoulos",
+  "theme": "R3",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T024_X05__POS"
+  ],
+  "created_at_utc": "2026-12-23T14:35:37Z",
+  "results": [
+    {
+      "question_id": "T024_X05__POS",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R3",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Το ακαταδίωκτο καταστρέφει τη δικαιοσύνη",
+      "rag_ids": [
+        "grpar-20220928-4af7ab45-t0171-c02-s03",
+        "grpar-20211208-9881d39a-t0093-c03-s03"
+      ],
+      "retrieval_max_score": 0.551556,
+      "mode": "self_only",
+      "retrieval_query": "Η ενότητα μιας πολιτικής δύναμης μπορεί να επιτευχθεί μέσω ακαταδίωκτου και διαφάνειας ταυτόχρονα;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:35:37Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 94.93,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

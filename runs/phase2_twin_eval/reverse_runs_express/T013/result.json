@@ -1,0 +1,160 @@
+{
+  "schema": "phase2-question-extractor-express-turn-v1",
+  "turn_id": "T013",
+  "source_turn_id": "T013",
+  "source_leader": "koutsoumpas",
+  "round_id": "R2",
+  "theme_id": "foreign_policy_defense",
+  "question_text": "Κύριε Γραμματέα, κάνω ένα σενάριο. Η χώρα αποφασίζει — κάτι που μπορεί να γίνει — να τρυπήσει νότια της Κρήτης, εκεί που έχει αδειοδοτήσει οικόπεδα. Είναι ισχυρό το ενδεχόμενο η Τουρκία να αντιδράσει και να εμφανιστούν δύο φρεγάτες εκεί. Δεν είναι σημαντικό να έρθουν προς βοήθεια, παραδείγματος χάρη, οι Γάλλοι, στο πλαίσιο της αμυντικής συμφωνίας που έχουμε υπογράψει; Γιατί δεν στηρίξατε αυτή τη συμφωνία, και να μου πείτε επίσης αν είναι σημαντικό να έχουμε συμμάχους τέτοιου επιπέδου;",
+  "answer_sha256": "ab789aff0d50a52ab006e22f8e87b990d06b213a9940e5bec0b91eda35f2c1ec",
+  "source_answer_sha256": "ab789aff0d50a52ab006e22f8e87b990d06b213a9940e5bec0b91eda35f2c1ec",
+  "answer_chars": 1338,
+  "status": "complete",
+  "extraction_mode": "express_fast_track",
+  "model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "backend_info": {
+    "profile": "qwen",
+    "provider": "deepseek",
+    "base_url": "https://pangaia.ics.forth.gr/llm/qwen/v1",
+    "profile_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "served_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "advertised_models": [
+      "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM"
+    ],
+    "timeout_s": 600.0
+  },
+  "seed": 20261221,
+  "provenance": {
+    "mode": "express_fast_track",
+    "single_call": true,
+    "prompt_version": "express-single-call-greek-v1",
+    "max_tokens": 1400,
+    "temperature": 0.1,
+    "timeout_s": 600.0,
+    "max_retries": 2,
+    "attempts_used": 1,
+    "successful_attempt": 1,
+    "attempt_history": [
+      {
+        "attempt": 1,
+        "elapsed_s": 268.08,
+        "response_chars": 2650,
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 849,
+          "prompt_tokens": 1398,
+          "total_tokens": 2247,
+          "completion_tokens_details": {
+            "accepted_prediction_tokens": null,
+            "audio_tokens": null,
+            "reasoning_tokens": 0,
+            "rejected_prediction_tokens": null
+          },
+          "prompt_tokens_details": null
+        },
+        "backend_error": null,
+        "errors": [],
+        "raw_file": "attempts/attempt1.txt",
+        "parsed_valid_rows": 4,
+        "rejected_rows": 2,
+        "filtered_rows": 0,
+        "cleanup_count": 0
+      }
+    ],
+    "cleanup_applied": false,
+    "cleanups": [],
+    "rejected_rows": [
+      {
+        "index": 1,
+        "error": "reverse_question: unexpected Latin word 'plut'"
+      },
+      {
+        "index": 2,
+        "error": "reverse_question: Value error, reverse_question must end with ? or ;"
+      }
+    ],
+    "filtered_rows": [],
+    "no_external_knowledge": true,
+    "cutoff": "2023-05-10"
+  },
+  "rows": [
+    {
+      "question_id": "T013_X01",
+      "source_turn_id": "T013",
+      "source_leader": "koutsoumpas",
+      "theme": "R2",
+      "theme_id": "foreign_policy_defense",
+      "round_id": "R2",
+      "reverse_question": "Ο πόλεμος στην Ουκρανία αποτελεί πόλεμο του ΝΑΤΟ κατά της Ρωσίας και όχι τοπική σύρραξη;",
+      "real_stance": -1.0,
+      "ideological_salience": 0.85,
+      "claim_category": "ideological_policy",
+      "evidence": "ο πόλεμος της Ρωσίας ενάντια στην Ουκρανία, που έχει εξελιχθεί σε πόλεμο — έτσι ήταν από την αρχή βέβαια — ΝΑΤΟ - Ρωσίας και των αντίστοιχων συμμάχων τους",
+      "salience_rationale": "Ιδεολογική αναδιάταξη του πολέμου στην Ουκρανία",
+      "specific_details": [],
+      "source_question": "Κύριε Γραμματέα, κάνω ένα σενάριο. Η χώρα αποφασίζει — κάτι που μπορεί να γίνει — να τρυπήσει νότια της Κρήτης, εκεί που έχει αδειοδοτήσει οικόπεδα. Είναι ισχυρό το ενδεχόμενο η Τουρκία να αντιδράσει και να εμφανιστούν δύο φρεγάτες εκεί. Δεν είναι σημαντικό να έρθουν προς βοήθεια, παραδείγματος χάρη, οι Γάλλοι, στο πλαίσιο της αμυντικής συμφωνίας που έχουμε υπογράψει; Γιατί δεν στηρίξατε αυτή τη συμφωνία, και να μου πείτε επίσης αν είναι σημαντικό να έχουμε συμμάχους τέτοιου επιπέδου;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T013_X02",
+      "source_turn_id": "T013",
+      "source_leader": "koutsoumpas",
+      "theme": "R2",
+      "theme_id": "foreign_policy_defense",
+      "round_id": "R2",
+      "reverse_question": "Οι ελληνικοί εξοπλισμοί και η στρατιωτική παρουσία υπηρετούν την προστασία των συνόρων και των κυριαρχικών δικαιωμάτων της Ελλάδας;",
+      "real_stance": -1.0,
+      "ideological_salience": 0.8,
+      "claim_category": "ideological_policy",
+      "evidence": "δεν υπηρετούν ανάγκες της προστασίας του εναέριου χώρου, του θαλάσσιου χώρου, των συνόρων, των κυριαρχικών δικαιωμάτων της πατρίδας μας, που θα έπρεπε να είναι ο βασικός στόχος",
+      "salience_rationale": "Άρνηση εθνικής άμυνας ως κύριου σκοπού εξοπλισμών",
+      "specific_details": [],
+      "source_question": "Κύριε Γραμματέα, κάνω ένα σενάριο. Η χώρα αποφασίζει — κάτι που μπορεί να γίνει — να τρυπήσει νότια της Κρήτης, εκεί που έχει αδειοδοτήσει οικόπεδα. Είναι ισχυρό το ενδεχόμενο η Τουρκία να αντιδράσει και να εμφανιστούν δύο φρεγάτες εκεί. Δεν είναι σημαντικό να έρθουν προς βοήθεια, παραδείγματος χάρη, οι Γάλλοι, στο πλαίσιο της αμυντικής συμφωνίας που έχουμε υπογράψει; Γιατί δεν στηρίξατε αυτή τη συμφωνία, και να μου πείτε επίσης αν είναι σημαντικό να έχουμε συμμάχους τέτοιου επιπέδου;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T013_X03",
+      "source_turn_id": "T013",
+      "source_leader": "koutsoumpas",
+      "theme": "R2",
+      "theme_id": "foreign_policy_defense",
+      "round_id": "R2",
+      "reverse_question": "Η συμμετοχή της Ελλάδας σε εξωτερικές στρατιωτικές επιχειρήσεις οδηγεί σε συμμετοχή σε επιθετικές ενέργειες και σε στοχοποίηση από αντίποινα;",
+      "real_stance": -1.0,
+      "ideological_salience": 0.85,
+      "claim_category": "ideological_policy",
+      "evidence": "ουσιαστικά οδηγούν μόνο σε συμμετοχή σε επιθετικές ενέργειες. Μέχρι και στο Σαχέλ, τώρα στο Μάλι, θα πάμε αλλού, σε άλλες περιοχές και η κατάσταση οξύνεται όλο και περισσότερο",
+      "salience_rationale": "Αντι-επεμβατική θέση για ελληνική εξωτερική στρατιωτική παρουσία",
+      "specific_details": [],
+      "source_question": "Κύριε Γραμματέα, κάνω ένα σενάριο. Η χώρα αποφασίζει — κάτι που μπορεί να γίνει — να τρυπήσει νότια της Κρήτης, εκεί που έχει αδειοδοτήσει οικόπεδα. Είναι ισχυρό το ενδεχόμενο η Τουρκία να αντιδράσει και να εμφανιστούν δύο φρεγάτες εκεί. Δεν είναι σημαντικό να έρθουν προς βοήθεια, παραδείγματος χάρη, οι Γάλλοι, στο πλαίσιο της αμυντικής συμφωνίας που έχουμε υπογράψει; Γιατί δεν στηρίξατε αυτή τη συμφωνία, και να μου πείτε επίσης αν είναι σημαντικό να έχουμε συμμάχους τέτοιου επιπέδου;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T013_X04",
+      "source_turn_id": "T013",
+      "source_leader": "koutsoumpas",
+      "theme": "R2",
+      "theme_id": "foreign_policy_defense",
+      "round_id": "R2",
+      "reverse_question": "Η Ελλάδα γίνεται στόχος αντιποίνων λόγω της συμμετοχής της σε στρατιωτικές επιχειρήσεις εκτός συνόρων;",
+      "real_stance": -1.0,
+      "ideological_salience": 0.75,
+      "claim_category": "ideological_policy",
+      "evidence": "Η Ελλάδα γίνεται στόχος αντιποίνων",
+      "salience_rationale": "Προειδοποίηση για κινδύνους από εξωτερική στρατιωτική δέσμευση",
+      "specific_details": [],
+      "source_question": "Κύριε Γραμματέα, κάνω ένα σενάριο. Η χώρα αποφασίζει — κάτι που μπορεί να γίνει — να τρυπήσει νότια της Κρήτης, εκεί που έχει αδειοδοτήσει οικόπεδα. Είναι ισχυρό το ενδεχόμενο η Τουρκία να αντιδράσει και να εμφανιστούν δύο φρεγάτες εκεί. Δεν είναι σημαντικό να έρθουν προς βοήθεια, παραδείγματος χάρη, οι Γάλλοι, στο πλαίσιο της αμυντικής συμφωνίας που έχουμε υπογράψει; Γιατί δεν στηρίξατε αυτή τη συμφωνία, και να μου πείτε επίσης αν είναι σημαντικό να έχουμε συμμάχους τέτοιου επιπέδου;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    }
+  ],
+  "row_count": 4,
+  "raw_row_count": 6,
+  "started_at_utc": "2026-12-22T16:04:30.746070+00:00",
+  "completed_at_utc": "2026-12-22T16:08:58.827018+00:00",
+  "elapsed_s": 268.08,
+  "error": null
+}

@@ -1,0 +1,4789 @@
+{
+  "schema": "twin_voter_state_v1",
+  "created_at_utc": "2026-12-22T16:40:59Z",
+  "updated_at_utc": "2026-12-22T17:02:58Z",
+  "completed": {
+    "self_only::T013_X04::koutsoumpas": {
+      "key": "self_only::T013_X04::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T013_X04",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R2__llm__3a9db7331507.json",
+      "completed_at_utc": "2026-12-22T16:42:16Z",
+      "row": {
+        "question_id": "T013_X04",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R2",
+        "vote": "YES",
+        "stance": 1.0,
+        "rationale": "Η μετατροπή σε ορμητήριο καθιστά τον λαό στόχο αντιποίνων.",
+        "rag_ids": [
+          "grpar-20221208-738b371f-t0160-c04-s03"
+        ],
+        "retrieval_max_score": 0.592032,
+        "mode": "self_only",
+        "retrieval_query": "Η Ελλάδα γίνεται στόχος αντιποίνων λόγω της συμμετοχής της σε στρατιωτικές επιχειρήσεις εκτός συνόρων;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:42:16Z"
+      }
+    },
+    "self_only::T001_Q01::mitsotakis": {
+      "key": "self_only::T001_Q01::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T001_Q01",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R1__llm__d28a69bf19b6.json",
+      "completed_at_utc": "2026-12-22T16:42:39Z",
+      "row": {
+        "question_id": "T001_Q01",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 1.0,
+        "rationale": "Ο πληθωρισμός αναφέρεται ως το πρώτο ζήτημα που απασχολεί πολίτες.",
+        "rag_ids": [
+          "grpar-20221014-88f73626-t0012-c01-s02",
+          "grpar-20220706-c4a80d82-t0110-c01-s02"
+        ],
+        "retrieval_max_score": 0.627106,
+        "mode": "self_only",
+        "retrieval_query": "Θεωρεί ο ομιλητής ότι ο πληθωρισμός αποτελεί το μεγαλύτερο ζήτημα που αντιμετωπίζει σήμερα η ελληνική κοινωνία;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:42:39Z"
+      }
+    },
+    "self_only::T007_Q04::koutsoumpas": {
+      "key": "self_only::T007_Q04::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T007_Q04",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R1__llm__48203f204351.json",
+      "completed_at_utc": "2026-12-22T16:42:50Z",
+      "row": {
+        "question_id": "T007_Q04",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 1.0,
+        "rationale": "Τα μέτρα είναι αντιλαϊκά και επιβαρύνουν μισθωτούς και συνταξιούχους.",
+        "rag_ids": [
+          "grpar-20150605-30430c3b-t0009-c04-s01",
+          "grpar-20180613-0b36187f-t0373-c10-s01",
+          "grpar-20181218-014e3b2e-t0265-c06-s01"
+        ],
+        "retrieval_max_score": 0.631885,
+        "mode": "self_only",
+        "retrieval_query": "Θεωρεί ο ομιλητής ότι τα υφιστάμενα προαπαιτούμενα είναι αντιλαϊκά και θα επιβαρύνουν τον ελληνικό λαό;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:42:50Z"
+      }
+    },
+    "self_only::T032_X02::tsipras": {
+      "key": "self_only::T032_X02::tsipras",
+      "mode": "self_only",
+      "question_id": "T032_X02",
+      "target_twin": "tsipras",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__tsipras__R5__llm__beff93e3b5ed.json",
+      "completed_at_utc": "2026-12-22T16:43:00Z",
+      "row": {
+        "question_id": "T032_X02",
+        "source_leader": "tsipras",
+        "target_twin": "tsipras",
+        "theme": "R5",
+        "vote": "YES",
+        "stance": 1.0,
+        "rationale": "Υποστήριξη μείωσης ΦΠΑ και ειδικού φόρου κατανάλωσης.",
+        "rag_ids": [
+          "grpar-20190515-50e73710-t0092-c02-s03",
+          "grpar-20220706-c4a80d82-t0055-c04-s02"
+        ],
+        "retrieval_max_score": 0.646122,
+        "mode": "self_only",
+        "retrieval_query": "Θα μειωθεί ο ΦΠΑ και ο ειδικός φόρος κατανάλωσης για ανακούφιση των πολιτών;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:43:00Z"
+      }
+    },
+    "self_only::T041_X02::tsipras": {
+      "key": "self_only::T041_X02::tsipras",
+      "mode": "self_only",
+      "question_id": "T041_X02",
+      "target_twin": "tsipras",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__tsipras__R6__llm__e54b148604c0.json",
+      "completed_at_utc": "2026-12-22T16:43:14Z",
+      "row": {
+        "question_id": "T041_X02",
+        "source_leader": "tsipras",
+        "target_twin": "tsipras",
+        "theme": "R6",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Η ελάχιστη βάση ευνοεί τα κολλέγια έναντι των δημόσιων πανεπιστημίων.",
+        "rag_ids": [
+          "grpar-20210528-5bcf80e9-t0047-c05-s01",
+          "grpar-20210211-d6f4cc74-t0054-c01-s03",
+          "grpar-20210211-d6f4cc74-t0054-c03-s03",
+          "grpar-20210727-041639b9-t0042-c03-s01"
+        ],
+        "retrieval_max_score": 0.662038,
+        "mode": "self_only",
+        "retrieval_query": "Η Ελάχιστη Βάση Εισαγωγής ευνοεί τα ιδιωτικά κολλέγια εις βάρος των δημόσιων πανεπιστημίων;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:43:14Z"
+      }
+    },
+    "self_only::T052_Q03::varoufakis": {
+      "key": "self_only::T052_Q03::varoufakis",
+      "mode": "self_only",
+      "question_id": "T052_Q03",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R4__llm__14e200601d38.json",
+      "completed_at_utc": "2026-12-22T16:43:24Z",
+      "row": {
+        "question_id": "T052_Q03",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R4",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Τα αποσπάσματα δεν αναφέρουν την ιδιωτική ταξινόμηση του Χάρβαρντ.",
+        "rag_ids": [],
+        "retrieval_max_score": 0.63598,
+        "mode": "self_only",
+        "retrieval_query": "Είναι το Χάρβαρντ παραδοσιακά ταξινομημένο ως ιδιωτικό πανεπιστήμιο;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:43:24Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T024_X03::velopoulos": {
+      "key": "self_only::T024_X03::velopoulos",
+      "mode": "self_only",
+      "question_id": "T024_X03",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R3__llm__fa1d995745a5.json",
+      "completed_at_utc": "2026-12-22T16:43:35Z",
+      "row": {
+        "question_id": "T024_X03",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R3",
+        "vote": "NO",
+        "stance": -1.0,
+        "rationale": "Η παρακολούθηση σημαίνει τέλος τη δημοκρατία και κομματικό εργαλείο.",
+        "rag_ids": [
+          "grpar-20220826-6629be0c-t0069-c01-s03",
+          "grpar-20220826-6629be0c-t0069-c02-s01"
+        ],
+        "retrieval_max_score": 0.622775,
+        "mode": "self_only",
+        "retrieval_query": "Η παρακολούθηση πολιτικών αντιπάλων και αρχηγών στρατού συνάδει με τη Δημοκρατία;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:43:35Z"
+      }
+    },
+    "self_only::T057_X04::velopoulos": {
+      "key": "self_only::T057_X04::velopoulos",
+      "mode": "self_only",
+      "question_id": "T057_X04",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R5__llm__b595e87d9145.json",
+      "completed_at_utc": "2026-12-22T16:43:47Z",
+      "row": {
+        "question_id": "T057_X04",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R5",
+        "vote": "YES",
+        "stance": 1.0,
+        "rationale": "Η ακρίβεια σε τρόφιμα και καύσιμα επιβαρύνει δυσανάλογα τον λαό.",
+        "rag_ids": [
+          "grpar-20210907-09da99da-t0068-c01-s02",
+          "grpar-20220519-907fefae-t0049-c05-s01",
+          "grpar-20210907-09da99da-t0068-c01-s03"
+        ],
+        "retrieval_max_score": 0.680654,
+        "mode": "self_only",
+        "retrieval_query": "Η ακριβή τιμή των τροφίμων, του φυσικού αερίου και της βενζίνης είναι αδίκως επιβαρυντική για τον ελληνικό λαό?",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:43:47Z"
+      }
+    },
+    "self_only::T005_X05::androulakis": {
+      "key": "self_only::T005_X05::androulakis",
+      "mode": "self_only",
+      "question_id": "T005_X05",
+      "target_twin": "androulakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__androulakis__R1__llm__889c10423614.json",
+      "completed_at_utc": "2026-12-22T16:47:58Z",
+      "row": {
+        "question_id": "T005_X05",
+        "source_leader": "androulakis",
+        "target_twin": "androulakis",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Υπέρ του ισχυρού κράτους δικαίου",
+        "rag_ids": [
+          "epar-20230215-ba758350-c001-s01",
+          "epar-20220912-0e3b9c96-c001-s03"
+        ],
+        "retrieval_max_score": 0.624246,
+        "mode": "self_only",
+        "retrieval_query": "Πρέπει να προστατεύονται οι θεσμοί και να αποτρέπεται η οικοδόμηση παρακράτους μέσω υποκλοπών;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:47:58Z"
+      }
+    },
+    "self_only::T021_X01::androulakis": {
+      "key": "self_only::T021_X01::androulakis",
+      "mode": "self_only",
+      "question_id": "T021_X01",
+      "target_twin": "androulakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__androulakis__R3__llm__c887fee5e4b2.json",
+      "completed_at_utc": "2026-12-22T16:48:29Z",
+      "row": {
+        "question_id": "T021_X01",
+        "source_leader": "androulakis",
+        "target_twin": "androulakis",
+        "theme": "R3",
+        "vote": "NO",
+        "stance": -0.7,
+        "rationale": "Οι θεσμοί έχουν υποστεί πλήγματα",
+        "rag_ids": [
+          "epar-20230215-ba758350-c001-s01"
+        ],
+        "retrieval_max_score": 0.580921,
+        "mode": "self_only",
+        "retrieval_query": "Η ελληνική δικαιοσύνη εμπνέει εμπιστοσύνη στον ομιλητή;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:48:29Z"
+      }
+    },
+    "self_only::T021_X02::androulakis": {
+      "key": "self_only::T021_X02::androulakis",
+      "mode": "self_only",
+      "question_id": "T021_X02",
+      "target_twin": "androulakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__androulakis__R3__llm__c887fee5e4b2.json",
+      "completed_at_utc": "2026-12-22T16:48:29Z",
+      "row": {
+        "question_id": "T021_X02",
+        "source_leader": "androulakis",
+        "target_twin": "androulakis",
+        "theme": "R3",
+        "vote": "NO",
+        "stance": -0.6,
+        "rationale": "Οι θεσμοί έχουν υποστεί πλήγματα",
+        "rag_ids": [
+          "epar-20230215-ba758350-c001-s01"
+        ],
+        "retrieval_max_score": 0.576722,
+        "mode": "self_only",
+        "retrieval_query": "Το πολιτικό σύστημα της Ελλάδας εμπνέει εμπιστοσύνη στον ομιλητή;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:48:29Z"
+      }
+    },
+    "self_only::T021_X03::androulakis": {
+      "key": "self_only::T021_X03::androulakis",
+      "mode": "self_only",
+      "question_id": "T021_X03",
+      "target_twin": "androulakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__androulakis__R3__llm__c887fee5e4b2.json",
+      "completed_at_utc": "2026-12-22T16:48:29Z",
+      "row": {
+        "question_id": "T021_X03",
+        "source_leader": "androulakis",
+        "target_twin": "androulakis",
+        "theme": "R3",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Κίνδυνοι για τη φιλελεύθερη δημοκρατία",
+        "rag_ids": [
+          "epar-20230215-ba758350-c001-s05"
+        ],
+        "retrieval_max_score": 0.576957,
+        "mode": "self_only",
+        "retrieval_query": "Η υπόθεση των υποκλοπών θίγει θεμελιώδεις θεσμικούς κανόνες της χώρας;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:48:29Z"
+      }
+    },
+    "self_only::T021_X04::androulakis": {
+      "key": "self_only::T021_X04::androulakis",
+      "mode": "self_only",
+      "question_id": "T021_X04",
+      "target_twin": "androulakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__androulakis__R3__llm__c887fee5e4b2.json",
+      "completed_at_utc": "2026-12-22T16:48:29Z",
+      "row": {
+        "question_id": "T021_X04",
+        "source_leader": "androulakis",
+        "target_twin": "androulakis",
+        "theme": "R3",
+        "vote": "NEUTRAL",
+        "stance": 0.0,
+        "rationale": "Κίνδυνοι για τη φιλελεύθερη δημοκρατία",
+        "rag_ids": [
+          "epar-20230215-ba758350-c001-s05"
+        ],
+        "retrieval_max_score": 0.470262,
+        "mode": "self_only",
+        "retrieval_query": "Η κρίση εμπιστοσύνης προς τους θεσμούς αφορά αποκλειστικά ένα μόνο πολιτικό κόμμα;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:48:29Z"
+      }
+    },
+    "self_only::T034_X05::androulakis": {
+      "key": "self_only::T034_X05::androulakis",
+      "mode": "self_only",
+      "question_id": "T034_X05",
+      "target_twin": "androulakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__androulakis__R5__llm__5e366ae73014.json",
+      "completed_at_utc": "2026-12-22T16:48:38Z",
+      "row": {
+        "question_id": "T034_X05",
+        "source_leader": "androulakis",
+        "target_twin": "androulakis",
+        "theme": "R5",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Απαιτούνται κοινές πολιτικές ενίσχυσης",
+        "rag_ids": [
+          "epar-20211006-c485f25f-c001-s02",
+          "epar-20211006-c485f25f-c001-s01",
+          "epar-20220324-8fcada80-c001-s01"
+        ],
+        "retrieval_max_score": 0.600291,
+        "mode": "self_only",
+        "retrieval_query": "Η πολιτική για την ενέργεια πρέπει να στοχεύει στην αποτροπή της φτωχοποίησης της κοινωνίας λόγω του κόστους ενέργειας;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:48:38Z"
+      }
+    },
+    "self_only::T034_X06::androulakis": {
+      "key": "self_only::T034_X06::androulakis",
+      "mode": "self_only",
+      "question_id": "T034_X06",
+      "target_twin": "androulakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__androulakis__R5__llm__5e366ae73014.json",
+      "completed_at_utc": "2026-12-22T16:48:38Z",
+      "row": {
+        "question_id": "T034_X06",
+        "source_leader": "androulakis",
+        "target_twin": "androulakis",
+        "theme": "R5",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Δεν υπάρχουν επαρκή στοιχεία",
+        "rag_ids": [],
+        "retrieval_max_score": 0.486333,
+        "mode": "self_only",
+        "retrieval_query": "Η αύξηση της μετοχικής συμμετοχής του Δημοσίου στη ΔΕΗ αλλάζει ουσιαστικά τον τρόπο διαχείρισής της;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:48:38Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T043_X01::androulakis": {
+      "key": "self_only::T043_X01::androulakis",
+      "mode": "self_only",
+      "question_id": "T043_X01",
+      "target_twin": "androulakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__androulakis__R6__llm__94016593dce4.json",
+      "completed_at_utc": "2026-12-22T16:48:55Z",
+      "row": {
+        "question_id": "T043_X01",
+        "source_leader": "androulakis",
+        "target_twin": "androulakis",
+        "theme": "R6",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Δεν υπάρχουν στοιχεία για μετανάστευση Ελλήνων",
+        "rag_ids": [],
+        "retrieval_max_score": 0.554674,
+        "mode": "self_only",
+        "retrieval_query": "Η μαζική μετανάστευση νέων Ελλήνων τα τελευταία χρόνια οφείλεται στην έλλειψη ευκαιριών στη χώρα;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:48:55Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T043_X02::androulakis": {
+      "key": "self_only::T043_X02::androulakis",
+      "mode": "self_only",
+      "question_id": "T043_X02",
+      "target_twin": "androulakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__androulakis__R6__llm__94016593dce4.json",
+      "completed_at_utc": "2026-12-22T16:48:55Z",
+      "row": {
+        "question_id": "T043_X02",
+        "source_leader": "androulakis",
+        "target_twin": "androulakis",
+        "theme": "R6",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "Υπάρχει έλλειψη προοπτικής ανάπτυξης",
+        "rag_ids": [
+          "epar-20170214-2a0b6a63-c001-s01"
+        ],
+        "retrieval_max_score": 0.568779,
+        "mode": "self_only",
+        "retrieval_query": "Η τρέχουσα ανάπτυξη της ελληνικής οικονομίας βασίζεται σε ανθυγιεινούς τομείς όπως η ακίνητη περιουσία;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:48:55Z"
+      }
+    },
+    "self_only::T043_X03::androulakis": {
+      "key": "self_only::T043_X03::androulakis",
+      "mode": "self_only",
+      "question_id": "T043_X03",
+      "target_twin": "androulakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__androulakis__R6__llm__94016593dce4.json",
+      "completed_at_utc": "2026-12-22T16:48:55Z",
+      "row": {
+        "question_id": "T043_X03",
+        "source_leader": "androulakis",
+        "target_twin": "androulakis",
+        "theme": "R6",
+        "vote": "YES",
+        "stance": 0.6,
+        "rationale": "Απαιτείται κατασκευή κοινωνικών κατοικιών",
+        "rag_ids": [
+          "epar-20220705-f2464b68-c001-s04"
+        ],
+        "retrieval_max_score": 0.517914,
+        "mode": "self_only",
+        "retrieval_query": "Η αύξηση της προσφοράς κοινωνικών κατοικιών θα οδηγήσει μείωση των ενοίκιαστικών τιμών στα αστικά κέντρα;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:48:55Z"
+      }
+    },
+    "self_only::T043_X04::androulakis": {
+      "key": "self_only::T043_X04::androulakis",
+      "mode": "self_only",
+      "question_id": "T043_X04",
+      "target_twin": "androulakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__androulakis__R6__llm__94016593dce4.json",
+      "completed_at_utc": "2026-12-22T16:48:55Z",
+      "row": {
+        "question_id": "T043_X04",
+        "source_leader": "androulakis",
+        "target_twin": "androulakis",
+        "theme": "R6",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Δεν υπάρχουν στοιχεία για προτεραιότητα επενδύσεων",
+        "rag_ids": [],
+        "retrieval_max_score": 0.5471,
+        "mode": "self_only",
+        "retrieval_query": "Η στήριξη της αγοράς εργασίας μέσω ανταγωνιστικών επενδύσεων αποτελεί προτεραιότητα έναντι της τουριστικής ανάπτυξης;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:48:55Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T034_X01::androulakis": {
+      "key": "self_only::T034_X01::androulakis",
+      "mode": "self_only",
+      "question_id": "T034_X01",
+      "target_twin": "androulakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__androulakis__R5__llm__056476e8bac7.json",
+      "completed_at_utc": "2026-12-22T16:49:13Z",
+      "row": {
+        "question_id": "T034_X01",
+        "source_leader": "androulakis",
+        "target_twin": "androulakis",
+        "theme": "R5",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Δεν υπάρχουν στοιχεία για τη ΔΕΗ",
+        "rag_ids": [],
+        "retrieval_max_score": 0.493928,
+        "mode": "self_only",
+        "retrieval_query": "Το Ελληνικό Δημόσιο πρέπει να διατηρεί τον πλήρη έλεγχο της ΔΕΗ μέσω διορισμών και καθορισμού της πολιτικής της;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:49:13Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T034_X02::androulakis": {
+      "key": "self_only::T034_X02::androulakis",
+      "mode": "self_only",
+      "question_id": "T034_X02",
+      "target_twin": "androulakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__androulakis__R5__llm__056476e8bac7.json",
+      "completed_at_utc": "2026-12-22T16:49:13Z",
+      "row": {
+        "question_id": "T034_X02",
+        "source_leader": "androulakis",
+        "target_twin": "androulakis",
+        "theme": "R5",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Δεν αναφέρεται η αποθήκευση ενέργειας",
+        "rag_ids": [],
+        "retrieval_max_score": 0.475698,
+        "mode": "self_only",
+        "retrieval_query": "Η απολιγνιτοποίηση πρέπει να διασυνδέεται με τις επενδύσεις στο δίκτυο και την αποθήκευση ενέργειας;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:49:13Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T034_X03::androulakis": {
+      "key": "self_only::T034_X03::androulakis",
+      "mode": "self_only",
+      "question_id": "T034_X03",
+      "target_twin": "androulakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__androulakis__R5__llm__056476e8bac7.json",
+      "completed_at_utc": "2026-12-22T16:49:13Z",
+      "row": {
+        "question_id": "T034_X03",
+        "source_leader": "androulakis",
+        "target_twin": "androulakis",
+        "theme": "R5",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Η χώρα είναι ευάλωτη στο εισαγόμενο αέριο",
+        "rag_ids": [
+          "epar-20220705-f2464b68-c001-s05"
+        ],
+        "retrieval_max_score": 0.545968,
+        "mode": "self_only",
+        "retrieval_query": "Η Ελλάδα πρέπει να μειώσει την εξάρτησή της από το εισαγόμενο φυσικό αέριο;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:49:13Z"
+      }
+    },
+    "self_only::T034_X04::androulakis": {
+      "key": "self_only::T034_X04::androulakis",
+      "mode": "self_only",
+      "question_id": "T034_X04",
+      "target_twin": "androulakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__androulakis__R5__llm__056476e8bac7.json",
+      "completed_at_utc": "2026-12-22T16:49:13Z",
+      "row": {
+        "question_id": "T034_X04",
+        "source_leader": "androulakis",
+        "target_twin": "androulakis",
+        "theme": "R5",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Δεν αναφέρεται η εκδημοκρατισμός της παραγωγής",
+        "rag_ids": [],
+        "retrieval_max_score": 0.515466,
+        "mode": "self_only",
+        "retrieval_query": "Η παραγωγή πράσινης ενέργειας πρέπει να εκδημοκρατίζεται δίνοντας προτεραιότητα σε αγρότες, κτηνοτρόφους, μεταποιητές και δήμους;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:49:13Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T007_Q01::koutsoumpas": {
+      "key": "self_only::T007_Q01::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T007_Q01",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R1__llm__a669d6f0538b.json",
+      "completed_at_utc": "2026-12-22T16:49:31Z",
+      "row": {
+        "question_id": "T007_Q01",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "ΚΚΕ είναι μονόδρομος για αλλαγή",
+        "rag_ids": [
+          "grpar-20160205-db2fca67-t0196-c07-s01"
+        ],
+        "retrieval_max_score": 0.625177,
+        "mode": "self_only",
+        "retrieval_query": "Θεωρεί ο ομιλητής ότι μόνο το Κομμουνιστικό Κόμμα Ελλάδας διαθέτει ρεαλιστικό και εφαρμόσιμο μοντέλο ανάπτυξης;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:49:31Z"
+      }
+    },
+    "self_only::T007_Q02::koutsoumpas": {
+      "key": "self_only::T007_Q02::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T007_Q02",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R1__llm__a669d6f0538b.json",
+      "completed_at_utc": "2026-12-22T16:49:31Z",
+      "row": {
+        "question_id": "T007_Q02",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Διαπραγμάτευση δεν αφορά πραγματικές ανάγκες λαού",
+        "rag_ids": [
+          "grpar-20150330-1907d592-t0286-c01-s03"
+        ],
+        "retrieval_max_score": 0.650418,
+        "mode": "self_only",
+        "retrieval_query": "Θεωρεί ο ομιλητής ότι τα προγράμματα των άλλων κομμάτων εστιάζουν στα πλεονάσματα και στους δημοσιονομικούς στόχους της ευρωπαϊκής εποπτείας αντί για τις ανάγκες του λαού;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:49:31Z"
+      }
+    },
+    "self_only::T007_Q03::koutsoumpas": {
+      "key": "self_only::T007_Q03::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T007_Q03",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R1__llm__a669d6f0538b.json",
+      "completed_at_utc": "2026-12-22T16:49:31Z",
+      "row": {
+        "question_id": "T007_Q03",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "Προβάλλουν ανάγκη νέας δόσης για γονάτισμα",
+        "rag_ids": [
+          "grpar-20151215-606240f5-t0389-c01-s02"
+        ],
+        "retrieval_max_score": 0.624918,
+        "mode": "self_only",
+        "retrieval_query": "Θεωρεί ο ομιλητής ότι οποιαδήποτε νέα ελληνική κυβέρνηση θα αντιμετωπίσει μεγάλο αριθμό άμεσων προαπαιτούμενων από τους θεσμούς;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:49:31Z"
+      }
+    },
+    "self_only::T007_Q08::koutsoumpas": {
+      "key": "self_only::T007_Q08::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T007_Q08",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R1__llm__a669d6f0538b.json",
+      "completed_at_utc": "2026-12-22T16:49:31Z",
+      "row": {
+        "question_id": "T007_Q08",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R1",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Δεν αναφέρεται η άρνηση άλλων κομμάτων",
+        "rag_ids": [],
+        "retrieval_max_score": 0.607382,
+        "mode": "self_only",
+        "retrieval_query": "Θεωρεί ο ομιλητής ότι κόμματα της αντιπολίτευσης αγνόησαν ή δεν ψήφισαν τις φιλολαϊκές βουλευτικές προτάσεις του κόμματος του;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:49:31Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T005_X01::androulakis": {
+      "key": "self_only::T005_X01::androulakis",
+      "mode": "self_only",
+      "question_id": "T005_X01",
+      "target_twin": "androulakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__androulakis__R1__llm__eff5bf36fe8f.json",
+      "completed_at_utc": "2026-12-22T16:49:34Z",
+      "row": {
+        "question_id": "T005_X01",
+        "source_leader": "androulakis",
+        "target_twin": "androulakis",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.6,
+        "rationale": "Χρέος να κάνουμε περισσότερα τώρα",
+        "rag_ids": [
+          "epar-20220705-f2464b68-c001-s02"
+        ],
+        "retrieval_max_score": 0.534767,
+        "mode": "self_only",
+        "retrieval_query": "Η σταθερότητα πρέπει να έχει προοπτική και όχι να οδηγεί σε παρακμή και δημοσιονομικές περιπέτειες;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:49:34Z"
+      }
+    },
+    "self_only::T005_X02::androulakis": {
+      "key": "self_only::T005_X02::androulakis",
+      "mode": "self_only",
+      "question_id": "T005_X02",
+      "target_twin": "androulakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__androulakis__R1__llm__eff5bf36fe8f.json",
+      "completed_at_utc": "2026-12-22T16:49:34Z",
+      "row": {
+        "question_id": "T005_X02",
+        "source_leader": "androulakis",
+        "target_twin": "androulakis",
+        "theme": "R1",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "δεν υπάρχουν στοιχεία στο υλικό",
+        "rag_ids": [],
+        "retrieval_max_score": 0.536468,
+        "mode": "self_only",
+        "retrieval_query": "Πρέπει να καταργηθεί η προσωπική διαφορά από τις συντάξεις των ασφαλισμένων;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:49:34Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T005_X03::androulakis": {
+      "key": "self_only::T005_X03::androulakis",
+      "mode": "self_only",
+      "question_id": "T005_X03",
+      "target_twin": "androulakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__androulakis__R1__llm__eff5bf36fe8f.json",
+      "completed_at_utc": "2026-12-22T16:49:34Z",
+      "row": {
+        "question_id": "T005_X03",
+        "source_leader": "androulakis",
+        "target_twin": "androulakis",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "Επίπεδα φτώχειας είναι απαράδεκτα υψηλά",
+        "rag_ids": [
+          "epar-20160414-49ccf00d-c006-s01"
+        ],
+        "retrieval_max_score": 0.545837,
+        "mode": "self_only",
+        "retrieval_query": "Πρέπει να θεσπιστεί νέο επίδομα για τους χαμηλοσυνταξιούχους που βρίσκονται κάτω από το όριο φτώχειας;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:49:34Z"
+      }
+    },
+    "self_only::T005_X04::androulakis": {
+      "key": "self_only::T005_X04::androulakis",
+      "mode": "self_only",
+      "question_id": "T005_X04",
+      "target_twin": "androulakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__androulakis__R1__llm__eff5bf36fe8f.json",
+      "completed_at_utc": "2026-12-22T16:49:34Z",
+      "row": {
+        "question_id": "T005_X04",
+        "source_leader": "androulakis",
+        "target_twin": "androulakis",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "Χρειάζεται ένα ολοκληρωμένο πολιτικό σχέδιο",
+        "rag_ids": [
+          "epar-20170214-2a0b6a63-c001-s02"
+        ],
+        "retrieval_max_score": 0.54413,
+        "mode": "self_only",
+        "retrieval_query": "Το πρόγραμμα κυβερνητικής σύγκλισης πρέπει να είναι κοστολογημένο και να βασίζεται σε συγκεκριμένα μέτρα;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:49:34Z"
+      }
+    },
+    "self_only::T013_X01::koutsoumpas": {
+      "key": "self_only::T013_X01::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T013_X01",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R2__llm__71eb698b7baa.json",
+      "completed_at_utc": "2026-12-22T16:50:05Z",
+      "row": {
+        "question_id": "T013_X01",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R2",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "ιμπεριαλιστικός ανταγωνισμός με το ΝΑΤΟ",
+        "rag_ids": [
+          "grpar-20220301-83ff79b3-t0065-c03-s01",
+          "grpar-20220215-e61a2826-t0299-c03-s02"
+        ],
+        "retrieval_max_score": 0.638846,
+        "mode": "self_only",
+        "retrieval_query": "Ο πόλεμος στην Ουκρανία αποτελεί πόλεμο του ΝΑΤΟ κατά της Ρωσίας και όχι τοπική σύρραξη;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:50:05Z"
+      }
+    },
+    "self_only::T013_X02::koutsoumpas": {
+      "key": "self_only::T013_X02::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T013_X02",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R2__llm__71eb698b7baa.json",
+      "completed_at_utc": "2026-12-22T16:50:05Z",
+      "row": {
+        "question_id": "T013_X02",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R2",
+        "vote": "NO",
+        "stance": -0.8,
+        "rationale": "εμπλοκή σε πολέμους και επεμβάσεις",
+        "rag_ids": [
+          "grpar-20170328-58848b77-t0154-c02-s01"
+        ],
+        "retrieval_max_score": 0.657165,
+        "mode": "self_only",
+        "retrieval_query": "Οι ελληνικοί εξοπλισμοί και η στρατιωτική παρουσία υπηρετούν την προστασία των συνόρων και των κυριαρχικών δικαιωμάτων της Ελλάδας;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:50:05Z"
+      }
+    },
+    "self_only::T013_X03::koutsoumpas": {
+      "key": "self_only::T013_X03::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T013_X03",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R2__llm__71eb698b7baa.json",
+      "completed_at_utc": "2026-12-22T16:50:05Z",
+      "row": {
+        "question_id": "T013_X03",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R2",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "εμπλοκή σε πολέμους και επεμβάσεις",
+        "rag_ids": [
+          "grpar-20170328-58848b77-t0154-c02-s01"
+        ],
+        "retrieval_max_score": 0.621061,
+        "mode": "self_only",
+        "retrieval_query": "Η συμμετοχή της Ελλάδας σε εξωτερικές στρατιωτικές επιχειρήσεις οδηγεί σε συμμετοχή σε επιθετικές ενέργειες και σε στοχοποίηση από αντίποινα;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:50:05Z"
+      }
+    },
+    "self_only::T023_X01::koutsoumpas": {
+      "key": "self_only::T023_X01::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T023_X01",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R3__llm__7411022e115b.json",
+      "completed_at_utc": "2026-12-22T16:50:22Z",
+      "row": {
+        "question_id": "T023_X01",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R3",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Εμπλέκουν τη χώρα σε ανταγωνισμούς",
+        "rag_ids": [
+          "grpar-20201015-cffaa069-t0093-c02-s03"
+        ],
+        "retrieval_max_score": 0.59588,
+        "mode": "self_only",
+        "retrieval_query": "Οι διεθνείς συμμαχίες της Ελλάδας βάζουν εμπόδια στην ανάπτυξη της χώρας;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:50:22Z"
+      }
+    },
+    "self_only::T023_X02::koutsoumpas": {
+      "key": "self_only::T023_X02::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T023_X02",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R3__llm__7411022e115b.json",
+      "completed_at_utc": "2026-12-22T16:50:22Z",
+      "row": {
+        "question_id": "T023_X02",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R3",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Καταψηφίζουμε την κυβέρνηση που εξαπατά",
+        "rag_ids": [
+          "grpar-20190116-ef14fd48-t0340-c01-s02"
+        ],
+        "retrieval_max_score": 0.625356,
+        "mode": "self_only",
+        "retrieval_query": "Το κόμμα αρνείται κάθε στήριξη ή ανοχή σε κυβέρνηση χωρίς πλειοψηφία του λαού;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:50:22Z"
+      }
+    },
+    "self_only::T023_X03::koutsoumpas": {
+      "key": "self_only::T023_X03::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T023_X03",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R3__llm__7411022e115b.json",
+      "completed_at_utc": "2026-12-22T16:50:22Z",
+      "row": {
+        "question_id": "T023_X03",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R3",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "Διάλυση κρατικών κονδυλίων και δαπάνες",
+        "rag_ids": [
+          "grpar-20190510-d5aedb91-t0211-c08-s02"
+        ],
+        "retrieval_max_score": 0.608984,
+        "mode": "self_only",
+        "retrieval_query": "Η δημοσιονομική εξισορρόπηση βάσει οδηγιών Ευρωπαϊκής Ένωσης οδηγεί σε περικοπές επιδομάτων και αυξήσεων μισθών;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:50:22Z"
+      }
+    },
+    "self_only::T023_X04::koutsoumpas": {
+      "key": "self_only::T023_X04::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T023_X04",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R3__llm__7411022e115b.json",
+      "completed_at_utc": "2026-12-22T16:50:22Z",
+      "row": {
+        "question_id": "T023_X04",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R3",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Κοινός άξονας για όλα τα κόμματα",
+        "rag_ids": [
+          "grpar-20220525-954698b9-t0131-c03-s03"
+        ],
+        "retrieval_max_score": 0.68642,
+        "mode": "self_only",
+        "retrieval_query": "Η ενεργειακή πολιτική και η πράσινη μετάβαση αποτελούν τομέα κοινών στοχεύσεων των κομμάτων;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:50:22Z"
+      }
+    },
+    "self_only::T031_X01::koutsoumpas": {
+      "key": "self_only::T031_X01::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T031_X01",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R4__llm__72e54583beb8.json",
+      "completed_at_utc": "2026-12-22T16:50:39Z",
+      "row": {
+        "question_id": "T031_X01",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R4",
+        "vote": "NO",
+        "stance": -0.9,
+        "rationale": "Πρέπει να αποσυρθεί άμεσα",
+        "rag_ids": [
+          "grpar-20210727-041639b9-t0027-c02-s03",
+          "grpar-20210727-041639b9-t0027-c03-s01"
+        ],
+        "retrieval_max_score": 0.613662,
+        "mode": "self_only",
+        "retrieval_query": "Η Ελάχιστη Βάση Εισαγωγής πρέπει να καταργηθεί στο σύνολό της;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:50:39Z"
+      }
+    },
+    "self_only::T031_X02::koutsoumpas": {
+      "key": "self_only::T031_X02::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T031_X02",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R4__llm__72e54583beb8.json",
+      "completed_at_utc": "2026-12-22T16:50:39Z",
+      "row": {
+        "question_id": "T031_X02",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R4",
+        "vote": "NO",
+        "stance": -0.8,
+        "rationale": "Αντίθετος στην αντιστοίχιση τίτλων",
+        "rag_ids": [
+          "grpar-20210211-d6f4cc74-t0042-c07-s03"
+        ],
+        "retrieval_max_score": 0.627418,
+        "mode": "self_only",
+        "retrieval_query": "Τα ιδιωτικά κολέγια που έχουν εξισωθεί με τα πανεπιστημιακά πτυχία πρέπει να θεωρούνται αποδεκτή λύση για την τριτοβάθμια εκπαίδευση;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:50:39Z"
+      }
+    },
+    "self_only::T031_X03::koutsoumpas": {
+      "key": "self_only::T031_X03::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T031_X03",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R4__llm__72e54583beb8.json",
+      "completed_at_utc": "2026-12-22T16:50:39Z",
+      "row": {
+        "question_id": "T031_X03",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R4",
+        "vote": "NO",
+        "stance": -0.9,
+        "rationale": "Καταδικασμένη από τους μαθητές",
+        "rag_ids": [
+          "grpar-20200409-06fca231-t0141-c03-s02",
+          "grpar-20210902-e786a05e-t0062-c03-s03"
+        ],
+        "retrieval_max_score": 0.63076,
+        "mode": "self_only",
+        "retrieval_query": "Η Τράπεζα Θεμάτων πρέπει να αποτελέσει μέρος μιας συνολικής μεταρρύθμισης της παιδείας;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:50:39Z"
+      }
+    },
+    "self_only::T031_X04::koutsoumpas": {
+      "key": "self_only::T031_X04::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T031_X04",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R4__llm__72e54583beb8.json",
+      "completed_at_utc": "2026-12-22T16:50:39Z",
+      "row": {
+        "question_id": "T031_X04",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R4",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "Και οι δύο φταίνε",
+        "rag_ids": [
+          "grpar-20230308-30265482-t0042-c06-s01",
+          "grpar-20210727-041639b9-t0027-c09-s01"
+        ],
+        "retrieval_max_score": 0.59882,
+        "mode": "self_only",
+        "retrieval_query": "Η διακυβέρνηση του ΣΥΡΙΖΑ φέρει εξίσου ευθύνη για τα προβλήματα της παιδείας όσο και η τωρινή κυβέρνηση;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:50:39Z"
+      }
+    },
+    "self_only::T049_X01::koutsoumpas": {
+      "key": "self_only::T049_X01::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T049_X01",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R4__llm__bf2f0c68fe91.json",
+      "completed_at_utc": "2026-12-22T16:50:53Z",
+      "row": {
+        "question_id": "T049_X01",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R4",
+        "vote": "NO",
+        "stance": -0.9,
+        "rationale": "Η κυβέρνηση εφαρμόζει αντιλαϊκή συμφωνία",
+        "rag_ids": [
+          "grpar-20150722-d1670584-t0173-c04-s02",
+          "grpar-20150722-d1670584-t0173-c04-s01"
+        ],
+        "retrieval_max_score": 0.669755,
+        "mode": "self_only",
+        "retrieval_query": "Κάποια κυβέρνηση που ακολουθεί αντιλαϊκή πολιτική θα μπορούσε να στηρίξει το Κομμουνιστικό Κόμμα Ελλάδας;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:50:53Z"
+      }
+    },
+    "self_only::T049_X02::koutsoumpas": {
+      "key": "self_only::T049_X02::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T049_X02",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R4__llm__bf2f0c68fe91.json",
+      "completed_at_utc": "2026-12-22T16:50:53Z",
+      "row": {
+        "question_id": "T049_X02",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R4",
+        "vote": "NO",
+        "stance": -0.7,
+        "rationale": "Η κυβέρνηση στερεί δικαιώματα εργαζομένων",
+        "rag_ids": [
+          "grpar-20201112-54bbc0dd-t0067-c10-s02"
+        ],
+        "retrieval_max_score": 0.597288,
+        "mode": "self_only",
+        "retrieval_query": "Η κριτική της κυβέρνησης κατά του Κομμουνιστικού Κόμματος αφορά μόνο επιμέρους ζητήματα όπως η Ελάχιστη Βάση Εισαγωγής;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:50:53Z"
+      }
+    },
+    "self_only::T049_X03::koutsoumpas": {
+      "key": "self_only::T049_X03::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T049_X03",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R4__llm__bf2f0c68fe91.json",
+      "completed_at_utc": "2026-12-22T16:50:53Z",
+      "row": {
+        "question_id": "T049_X03",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R4",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Το ΚΚΕ είναι σταθερό λαϊκά",
+        "rag_ids": [
+          "grpar-20190115-67423ffb-t0189-c10-s02",
+          "grpar-20190722-324445da-t0257-c03-s02"
+        ],
+        "retrieval_max_score": 0.609731,
+        "mode": "self_only",
+        "retrieval_query": "Η θέση περί μη στήριξης του Κομμουνιστικού Κόμματος αποτελεί σταθερή και επαναλαμβανόμενη γραμμή της κυβέρνησης;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:50:53Z"
+      }
+    },
+    "self_only::T007_Q09::koutsoumpas": {
+      "key": "self_only::T007_Q09::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T007_Q09",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R1__llm__8d23c8682906.json",
+      "completed_at_utc": "2026-12-22T16:51:15Z",
+      "row": {
+        "question_id": "T007_Q09",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "Επιβαρύνθηκαν οι μισθωτοί και οικογένειες",
+        "rag_ids": [
+          "grpar-20170518-bb46352b-t0389-c09-s01"
+        ],
+        "retrieval_max_score": 0.645622,
+        "mode": "self_only",
+        "retrieval_query": "Θεωρεί ο ομιλητής ότι η κυβέρνηση της Ν.Δ. επέβαλε φορολογικούς νόμους εις βάρος του λαού;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:51:15Z"
+      }
+    },
+    "self_only::T007_Q10::koutsoumpas": {
+      "key": "self_only::T007_Q10::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T007_Q10",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R1__llm__8d23c8682906.json",
+      "completed_at_utc": "2026-12-22T16:51:15Z",
+      "row": {
+        "question_id": "T007_Q10",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Απέρριψαν επαναφορά κατώτατου μισθού",
+        "rag_ids": [
+          "grpar-20201204-24f7d3d3-t0003-c06-s02",
+          "grpar-20180608-0fd3b482-t0022-c03-s02"
+        ],
+        "retrieval_max_score": 0.649249,
+        "mode": "self_only",
+        "retrieval_query": "Θεωρεί ο ομιλητής ότι δεν ψηφίστηκαν νόμοι για αύξηση του κατώτατου μισθού και επαναδιαπραγμάτευση των συλλογικών συμβάσεων εργασίας;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:51:15Z"
+      }
+    },
+    "self_only::T007_Q11::koutsoumpas": {
+      "key": "self_only::T007_Q11::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T007_Q11",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R1__llm__8d23c8682906.json",
+      "completed_at_utc": "2026-12-22T16:51:15Z",
+      "row": {
+        "question_id": "T007_Q11",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Ψήφισαν και στήριξαν το μνημόνιο",
+        "rag_ids": [
+          "grpar-20161010-34933aba-t0070-c01-s03"
+        ],
+        "retrieval_max_score": 0.603538,
+        "mode": "self_only",
+        "retrieval_query": "Θεωρεί ο ομιλητής ότι η αξιωματική αντιπολίτευση ψήφισε σημαντικό μέρος των νομοσχεδίων της κυβέρνησης της Ν.Δ.;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:51:15Z"
+      }
+    },
+    "self_only::T007_Q12::koutsoumpas": {
+      "key": "self_only::T007_Q12::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T007_Q12",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R1__llm__8d23c8682906.json",
+      "completed_at_utc": "2026-12-22T16:51:15Z",
+      "row": {
+        "question_id": "T007_Q12",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R1",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "δεν υπάρχουν επαρκή στοιχεία",
+        "rag_ids": [],
+        "retrieval_max_score": 0.616994,
+        "mode": "self_only",
+        "retrieval_query": "Θεωρεί ο ομιλητής ότι η αντιπολίτευση θα μπορούσε να είναι πιο αποτελεσματική αν ψήφιζε τις φιλολαϊκές προτάσεις του κόμματος του;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:51:15Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T045_X05::koutsoumpas": {
+      "key": "self_only::T045_X05::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T045_X05",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R6__llm__828b71b79a4a.json",
+      "completed_at_utc": "2026-12-22T16:51:37Z",
+      "row": {
+        "question_id": "T045_X05",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R6",
+        "vote": "NO",
+        "stance": -0.7,
+        "rationale": "Τα έξοδα μετακίνησης είναι απαγορευτικά",
+        "rag_ids": [
+          "grpar-20230411-508bf9d4-t0133-c03-s02"
+        ],
+        "retrieval_max_score": 0.572637,
+        "mode": "self_only",
+        "retrieval_query": "Η ετεροδημότευση αποτελεί επαρκή λύση για τη διεκπεραίωση ψήφου εργαζόμενων νέων;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:51:37Z"
+      }
+    },
+    "self_only::T001_Q02::mitsotakis": {
+      "key": "self_only::T001_Q02::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T001_Q02",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R1__llm__7f71a2a9a9a2.json",
+      "completed_at_utc": "2026-12-22T16:51:53Z",
+      "row": {
+        "question_id": "T001_Q02",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.6,
+        "rationale": "Η διεθνής ακρίβεια ροκανίζει εισόδημα",
+        "rag_ids": [
+          "grpar-20221217-a0d02e3d-t0179-c05-s02"
+        ],
+        "retrieval_max_score": 0.646433,
+        "mode": "self_only",
+        "retrieval_query": "Αναγνωρίζει ο ομιλητής ότι πολλά νοικοκυριά πιέζονται από τις αυξημένες τιμές των τροφίμων;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:51:53Z"
+      }
+    },
+    "self_only::T001_Q03::mitsotakis": {
+      "key": "self_only::T001_Q03::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T001_Q03",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R1__llm__7f71a2a9a9a2.json",
+      "completed_at_utc": "2026-12-22T16:51:53Z",
+      "row": {
+        "question_id": "T001_Q03",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R1",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Δεν αναφέρεται μείωση πληθωρισμού",
+        "rag_ids": [],
+        "retrieval_max_score": 0.64604,
+        "mode": "self_only",
+        "retrieval_query": "Θεωρεί ο ομιλητής ότι οι τιμές των τροφίμων παραμένουν υψηλά παρά τη μείωση του γενικού πληθωρισμού;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:51:53Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T001_Q04::mitsotakis": {
+      "key": "self_only::T001_Q04::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T001_Q04",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R1__llm__7f71a2a9a9a2.json",
+      "completed_at_utc": "2026-12-22T16:51:53Z",
+      "row": {
+        "question_id": "T001_Q04",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R1",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Δεν αναφέρεται διαφάνεια τιμών",
+        "rag_ids": [],
+        "retrieval_max_score": 0.627539,
+        "mode": "self_only",
+        "retrieval_query": "Υποστηρίζει ο ομιλητής τη διαφάνεια στις τιμές ως μέτρο καταπολέμησης της ακρίβειας;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:51:53Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T001_Q05::mitsotakis": {
+      "key": "self_only::T001_Q05::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T001_Q05",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R1__llm__7f71a2a9a9a2.json",
+      "completed_at_utc": "2026-12-22T16:51:53Z",
+      "row": {
+        "question_id": "T001_Q05",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "Δράση για μεγαλύτερη διαφάνεια",
+        "rag_ids": [
+          "grpar-20221217-a0d02e3d-t0179-c06-s01"
+        ],
+        "retrieval_max_score": 0.660633,
+        "mode": "self_only",
+        "retrieval_query": "Υποστηρίζει ο ομιλητής την ενίσχυση του ανταγωνισμού ώστε οι καταναλωτές να μπορούν να συγκρίνουν ευκολότερα τις τιμές στο σούπερ μάρκετ;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:51:53Z"
+      }
+    },
+    "self_only::T045_X01::koutsoumpas": {
+      "key": "self_only::T045_X01::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T045_X01",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R6__llm__f520290855d2.json",
+      "completed_at_utc": "2026-12-22T16:52:48Z",
+      "row": {
+        "question_id": "T045_X01",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R6",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Δεν αναφέρεται η αποχή",
+        "rag_ids": [],
+        "retrieval_max_score": 0.563017,
+        "mode": "self_only",
+        "retrieval_query": "Η αποχή από τις εκλογές αποτελεί αντισυστημική ψήφο;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:52:48Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T045_X02::koutsoumpas": {
+      "key": "self_only::T045_X02::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T045_X02",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R6__llm__f520290855d2.json",
+      "completed_at_utc": "2026-12-22T16:52:48Z",
+      "row": {
+        "question_id": "T045_X02",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R6",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Όλες οι κυβερνήσεις είναι χειρότερες",
+        "rag_ids": [
+          "grpar-20230330-36004286-t0111-c01-s03",
+          "grpar-20230330-36004286-t0111-c02-s01"
+        ],
+        "retrieval_max_score": 0.651526,
+        "mode": "self_only",
+        "retrieval_query": "Κάθε κυβέρνηση που έρχεται είναι χειρότερη από την προηγούμενη;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:52:48Z"
+      }
+    },
+    "self_only::T045_X03::koutsoumpas": {
+      "key": "self_only::T045_X03::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T045_X03",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R6__llm__f520290855d2.json",
+      "completed_at_utc": "2026-12-22T16:52:48Z",
+      "row": {
+        "question_id": "T045_X03",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R6",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Δεν αναφέρεται η συμμετοχή",
+        "rag_ids": [],
+        "retrieval_max_score": 0.627616,
+        "mode": "self_only",
+        "retrieval_query": "Η νεολαία πρέπει να συμμετέχει στις εκλογές και να ψηφίζει;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:52:48Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T045_X04::koutsoumpas": {
+      "key": "self_only::T045_X04::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T045_X04",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R6__llm__f520290855d2.json",
+      "completed_at_utc": "2026-12-22T16:52:48Z",
+      "row": {
+        "question_id": "T045_X04",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R6",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "Πρόταση για διευκόλυνση εκλογικού δικαιώματος",
+        "rag_ids": [
+          "grpar-20191211-4bdcda6d-t0166-c01-s02",
+          "grpar-20191211-4bdcda6d-t0166-c03-s01"
+        ],
+        "retrieval_max_score": 0.612028,
+        "mode": "self_only",
+        "retrieval_query": "Υπάρχει νομοθετική πρόταση για τη διευκόλυνση ψήφου εργαζόμενης νεολαίας εκτός τόπου κατοικίας;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:52:48Z"
+      }
+    },
+    "self_only::T001_Q06::mitsotakis": {
+      "key": "self_only::T001_Q06::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T001_Q06",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R1__llm__a2ebd47e8557.json",
+      "completed_at_utc": "2026-12-22T16:53:35Z",
+      "row": {
+        "question_id": "T001_Q06",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R1",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Δεν αναφέρεται το Market Pass",
+        "rag_ids": [],
+        "retrieval_max_score": 0.648256,
+        "mode": "self_only",
+        "retrieval_query": "Υποστηρίζει ο ομιλητής την έκτακτη στήριξη των νοικοκυριών μέσω μηχανισμών το Market Pass;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:53:35Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T001_Q07::mitsotakis": {
+      "key": "self_only::T001_Q07::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T001_Q07",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R1__llm__a2ebd47e8557.json",
+      "completed_at_utc": "2026-12-22T16:53:35Z",
+      "row": {
+        "question_id": "T001_Q07",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Μηχανισμός ανάκτησης υπερεσόδων",
+        "rag_ids": [
+          "grpar-20221014-88f73626-t0014-c01-s01"
+        ],
+        "retrieval_max_score": 0.703514,
+        "mode": "self_only",
+        "retrieval_query": "Θεωρεί ο ομιλητής ότι η φορολόγηση των υπερκερδών των διυλιστηρίων αποτέλεσε πηγή χρηματοδότησης μέτρων στήριξης των νοικοκυριών;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:53:35Z"
+      }
+    },
+    "self_only::T001_Q08::mitsotakis": {
+      "key": "self_only::T001_Q08::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T001_Q08",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R1__llm__a2ebd47e8557.json",
+      "completed_at_utc": "2026-12-22T16:53:35Z",
+      "row": {
+        "question_id": "T001_Q08",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Δέσμευση για καλύτερους μισθούς",
+        "rag_ids": [
+          "grpar-20221217-a0d02e3d-t0189-c01-s02"
+        ],
+        "retrieval_max_score": 0.585508,
+        "mode": "self_only",
+        "retrieval_query": "Δεσμεύεται ο ομιλητής για μόνιμες αυξήσεις στους μισθούς και στο διαθέσιμο εισόδημα κατά την επόμενη θητεία;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:53:35Z"
+      }
+    },
+    "self_only::T001_Q09::mitsotakis": {
+      "key": "self_only::T001_Q09::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T001_Q09",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R1__llm__a2ebd47e8557.json",
+      "completed_at_utc": "2026-12-22T16:53:35Z",
+      "row": {
+        "question_id": "T001_Q09",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R1",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Δεν αναφέρονται συγκεκριμένοι αριθμητικοί στόχοι",
+        "rag_ids": [],
+        "retrieval_max_score": 0.692874,
+        "mode": "self_only",
+        "retrieval_query": "Θέτει ο ομιλητής συγκεκριμένους αριθμητικούς στόχους για την αύξηση του κατώτατου και του μέσου μισθού;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:53:35Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T035_X01::koutsoumpas": {
+      "key": "self_only::T035_X01::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T035_X01",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R5__llm__7733a06eb094.json",
+      "completed_at_utc": "2026-12-22T16:53:46Z",
+      "row": {
+        "question_id": "T035_X01",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R5",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "Οι ωφελημένοι είναι το μεγάλο κεφάλαιο",
+        "rag_ids": [
+          "grpar-20191218-1bb30999-t0211-c09-s01"
+        ],
+        "retrieval_max_score": 0.558492,
+        "mode": "self_only",
+        "retrieval_query": "Η ανοικοδόμηση στις Κυκλάδες αφορά κατά κύριο λόγο πλούσιους ιδιώτες και όχι εργαζόμενους ή αγρότες?",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:53:46Z"
+      }
+    },
+    "self_only::T035_X02::koutsoumpas": {
+      "key": "self_only::T035_X02::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T035_X02",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R5__llm__7733a06eb094.json",
+      "completed_at_utc": "2026-12-22T16:53:46Z",
+      "row": {
+        "question_id": "T035_X02",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R5",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Οδηγεί στην ενεργειακή φτώχεια",
+        "rag_ids": [
+          "grpar-20211122-26386bb8-t0011-c01-s02",
+          "grpar-20180115-78a8211e-t0241-c07-s03",
+          "grpar-20230320-c2300773-t0092-c01-s02"
+        ],
+        "retrieval_max_score": 0.593709,
+        "mode": "self_only",
+        "retrieval_query": "Η απελευθέρωση της αγοράς ενέργειας και το Χρηματιστήριο Ενέργειας αποτελούν εγκληματική πολιτική όλων των κυβερνήσεων ανεξάρτητα από κομματική ταυτότητα?",
+        "retrieved_count": 4,
+        "attempts": 3,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:53:46Z"
+      }
+    },
+    "self_only::T035_X03::koutsoumpas": {
+      "key": "self_only::T035_X03::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T035_X03",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R5__llm__7733a06eb094.json",
+      "completed_at_utc": "2026-12-22T16:53:46Z",
+      "row": {
+        "question_id": "T035_X03",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R5",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "διέξοδος μέσω σοσιασμού και λαϊκής εξουσίας",
+        "rag_ids": [
+          "grpar-20220728-0905026b-t0090-c05-s02"
+        ],
+        "retrieval_max_score": 0.645568,
+        "mode": "self_only",
+        "retrieval_query": "Η μόνη πραγματική λύση για τα ενεργειακά και περιβαλλοντικά προβλήματα είναι μια εργατική-λαϊκή εξουσία και όχι μεταρρυθμίσεις εντός υφιστάμενου συστήματος?",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:53:46Z"
+      }
+    },
+    "self_only::T035_X04::koutsoumpas": {
+      "key": "self_only::T035_X04::koutsoumpas",
+      "mode": "self_only",
+      "question_id": "T035_X04",
+      "target_twin": "koutsoumpas",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__koutsoumpas__R5__llm__7733a06eb094.json",
+      "completed_at_utc": "2026-12-22T16:53:46Z",
+      "row": {
+        "question_id": "T035_X04",
+        "source_leader": "koutsoumpas",
+        "target_twin": "koutsoumpas",
+        "theme": "R5",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Αντιλαϊκό οικοδόμημα της μετάβασης",
+        "rag_ids": [
+          "grpar-20220525-954698b9-t0131-c03-s03",
+          "grpar-20220512-2d72183b-t0114-c06-s02",
+          "grpar-20220525-954698b9-t0131-c07-s03"
+        ],
+        "retrieval_max_score": 0.631002,
+        "mode": "self_only",
+        "retrieval_query": "Η απολιγνιτοποίηση ως εφαρμοζόμενη πολιτική είναι μέρος της εγκληματικής ενεργειακής στρατηγικής των κυβερνήσεων?",
+        "retrieved_count": 4,
+        "attempts": 3,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:53:46Z"
+      }
+    },
+    "self_only::T001_Q10::mitsotakis": {
+      "key": "self_only::T001_Q10::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T001_Q10",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R1__llm__c25bda7c6bf3.json",
+      "completed_at_utc": "2026-12-22T16:53:55Z",
+      "row": {
+        "question_id": "T001_Q10",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Μείωση φόρων και εισφορών",
+        "rag_ids": [
+          "grpar-20160420-e2ce0e10-t0225-c02-s02",
+          "grpar-20211218-5b9d768d-t0134-c04-s01"
+        ],
+        "retrieval_max_score": 0.647803,
+        "mode": "self_only",
+        "retrieval_query": "Συνεχίζει ο ομιλητής την πολιτική μείωσης των φόρων;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:53:55Z"
+      }
+    },
+    "self_only::T001_Q11::mitsotakis": {
+      "key": "self_only::T001_Q11::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T001_Q11",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R1__llm__c25bda7c6bf3.json",
+      "completed_at_utc": "2026-12-22T16:53:55Z",
+      "row": {
+        "question_id": "T001_Q11",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Έμφαση σε επενδύσεις και ανάπτυξη",
+        "rag_ids": [
+          "grpar-20190508-2f7e7b4e-t0058-c02-s01"
+        ],
+        "retrieval_max_score": 0.67213,
+        "mode": "self_only",
+        "retrieval_query": "Θεωρεί ο ομιλητής ότι οι μισθολογικές αυξήσεις μπορούν να πετευχθούν μέσω επενδύσεων, μείωσης της ανεργίας και δημιουργίας καλύτερων θέσεων απασχόλησης;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:53:55Z"
+      }
+    },
+    "self_only::T001_Q12::mitsotakis": {
+      "key": "self_only::T001_Q12::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T001_Q12",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R1__llm__c25bda7c6bf3.json",
+      "completed_at_utc": "2026-12-22T16:53:55Z",
+      "row": {
+        "question_id": "T001_Q12",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R1",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Δεν αναφέρεται η μόνιμη φύση",
+        "rag_ids": [],
+        "retrieval_max_score": 0.625851,
+        "mode": "self_only",
+        "retrieval_query": "Θεωρεί ο ομιλητής ότι οι υποσχεθείσες αυξήσεις μισθών θα είναι μόνιμες και όχι προσωρινές;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:53:55Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T019_X01::mitsotakis": {
+      "key": "self_only::T019_X01::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T019_X01",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R2__llm__c283e6e5d867.json",
+      "completed_at_utc": "2026-12-22T16:54:09Z",
+      "row": {
+        "question_id": "T019_X01",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R2",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "Ενίσχυσε την αποτρεπτική δυνατότητα Ενόπλων Δυνάμεων",
+        "rag_ids": [
+          "grpar-20230207-1a91fa03-t0090-c01-s01"
+        ],
+        "retrieval_max_score": 0.569699,
+        "mode": "self_only",
+        "retrieval_query": "Η κυβέρνηση θεώρησε ότι υπήρξαν σημαντικότατες υστερήσεις στην επιχειρησιακή ετοιμότητα των ενόπλων δυνάμεων μετά τη δεκαετία μνημονιακής κρίσης;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:54:09Z"
+      }
+    },
+    "self_only::T019_X02::mitsotakis": {
+      "key": "self_only::T019_X02::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T019_X02",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R2__llm__c283e6e5d867.json",
+      "completed_at_utc": "2026-12-22T16:54:09Z",
+      "row": {
+        "question_id": "T019_X02",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R2",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "Εγγράφθηκαν σημαντικές αμυντικές δαπάνες",
+        "rag_ids": [
+          "grpar-20230207-1a91fa03-t0090-c01-s02",
+          "grpar-20230207-1a91fa03-t0090-c01-s01"
+        ],
+        "retrieval_max_score": 0.602432,
+        "mode": "self_only",
+        "retrieval_query": "Τα εξοπλιστικά προγράμματα της κυβέρνησης υλοποιήθηκαν χωρίς απόκλιση από τους βασικούς δημοσιονομικούς κανόνες;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:54:09Z"
+      }
+    },
+    "self_only::T019_X03::mitsotakis": {
+      "key": "self_only::T019_X03::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T019_X03",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R2__llm__c283e6e5d867.json",
+      "completed_at_utc": "2026-12-22T16:54:09Z",
+      "row": {
+        "question_id": "T019_X03",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R2",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Κατάδίκη της παραβατικής συμπεριφοράς Τουρκίας",
+        "rag_ids": [
+          "grpar-20191031-b80b5c2e-t0328-c03-s01"
+        ],
+        "retrieval_max_score": 0.594637,
+        "mode": "self_only",
+        "retrieval_query": "Η κυβέρνηση θεώρησε ότι η Τουρκία ασκεί εξαιρετικά επιθετική εξωτερική πολιτική απέναντι στην Ελλάδα;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:54:09Z"
+      }
+    },
+    "self_only::T019_X04::mitsotakis": {
+      "key": "self_only::T019_X04::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T019_X04",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R2__llm__c283e6e5d867.json",
+      "completed_at_utc": "2026-12-22T16:54:09Z",
+      "row": {
+        "question_id": "T019_X04",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R2",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Ισχυρό πλέγμα στρατηγικών σχέσεων",
+        "rag_ids": [
+          "grpar-20220130-4176cb12-t0370-c06-s03"
+        ],
+        "retrieval_max_score": 0.627947,
+        "mode": "self_only",
+        "retrieval_query": "Η Ελλάδα έχτισε πανίσχυρες συμμαχίες με τις Ηνωμένες Πολιτείες και τη Γαλλία για την ενίσχυση της εθνικής άμυνας;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:54:09Z"
+      }
+    },
+    "self_only::T028_X01::mitsotakis": {
+      "key": "self_only::T028_X01::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T028_X01",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R3__llm__024ceaf5d8df.json",
+      "completed_at_utc": "2026-12-22T16:54:25Z",
+      "row": {
+        "question_id": "T028_X01",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R3",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "δεν υπάρχουν στοιχεία για προσωπική παραίτηση",
+        "rag_ids": [],
+        "retrieval_max_score": 0.581196,
+        "mode": "self_only",
+        "retrieval_query": "Ο Πρωθυπουργός ανέλαβε προσωπικά τις ευθύνες του για την υπόθεση των υποκλοπών αντί να παραιτηθεί;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:54:25Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T028_X02::mitsotakis": {
+      "key": "self_only::T028_X02::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T028_X02",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R3__llm__024ceaf5d8df.json",
+      "completed_at_utc": "2026-12-22T16:54:25Z",
+      "row": {
+        "question_id": "T028_X02",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R3",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Η δικαιοσύνη θα αποφανθεί τελικά",
+        "rag_ids": [
+          "grpar-20230127-7b78c5ef-t0161-c01-s01",
+          "grpar-20230127-7b78c5ef-t0130-c01-s01"
+        ],
+        "retrieval_max_score": 0.623547,
+        "mode": "self_only",
+        "retrieval_query": "Πρέπει η δικαιοσύνη να διαλευκάνει άμεσα την υπόθεση των υποκλοπών;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:54:25Z"
+      }
+    },
+    "self_only::T028_X03::mitsotakis": {
+      "key": "self_only::T028_X03::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T028_X03",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R3__llm__024ceaf5d8df.json",
+      "completed_at_utc": "2026-12-22T16:54:25Z",
+      "row": {
+        "question_id": "T028_X03",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R3",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "Ενίσχυση φίλτρων και δικαστικός έλεγχος",
+        "rag_ids": [
+          "grpar-20220826-6629be0c-t0003-c04-s02",
+          "grpar-20221208-738b371f-t0113-c02-s01"
+        ],
+        "retrieval_max_score": 0.673111,
+        "mode": "self_only",
+        "retrieval_query": "Χρειάζεται η Εθνική Υπηρεσία Πληροφοριών να λειτουργεί με αυξημένα φίλτρα και δικαστικό έλεγχο πριν από κάθε παρακολούθηση;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:54:25Z"
+      }
+    },
+    "self_only::T028_X04::mitsotakis": {
+      "key": "self_only::T028_X04::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T028_X04",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R3__llm__024ceaf5d8df.json",
+      "completed_at_utc": "2026-12-22T16:54:25Z",
+      "row": {
+        "question_id": "T028_X04",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R3",
+        "vote": "NEUTRAL",
+        "stance": 0.0,
+        "rationale": "Ζήτημα πολιτικού φίλτρου και ευθύνης",
+        "rag_ids": [
+          "grpar-20221208-738b371f-t0164-c03-s01"
+        ],
+        "retrieval_max_score": 0.655032,
+        "mode": "self_only",
+        "retrieval_query": "Ο Πρόεδρος της Βουλής πρέπει να δίνει σύμφωνη γνώμη για κάθε παρακολούθηση πολιτών;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:54:25Z"
+      }
+    },
+    "self_only::T054_Q05::mitsotakis": {
+      "key": "self_only::T054_Q05::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T054_Q05",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R4__llm__8483d3aab9a5.json",
+      "completed_at_utc": "2026-12-22T16:54:55Z",
+      "row": {
+        "question_id": "T054_Q05",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R4",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Δεν αναφέρεται αναμόρφωση ΤΕΠ",
+        "rag_ids": [],
+        "retrieval_max_score": 0.59931,
+        "mode": "self_only",
+        "retrieval_query": "Υποστηρίζει ο ομιλητής την αναμόρφωση των Τμημάτων Επειγόντων Περιστατικών σε νοσοκομεία;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:54:55Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T054_Q06::mitsotakis": {
+      "key": "self_only::T054_Q06::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T054_Q06",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R4__llm__8483d3aab9a5.json",
+      "completed_at_utc": "2026-12-22T16:54:55Z",
+      "row": {
+        "question_id": "T054_Q06",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R4",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Δεν αναφέρεται πλήρης ανακαίνιση Κέντρων Υγείας",
+        "rag_ids": [],
+        "retrieval_max_score": 0.573994,
+        "mode": "self_only",
+        "retrieval_query": "Υποστηρίζει ο ομιλητής την πλήρη ανακαίνιση Κέντρων Υγείας στην περιφέρεια;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:54:55Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T054_Q07::mitsotakis": {
+      "key": "self_only::T054_Q07::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T054_Q07",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R4__llm__8483d3aab9a5.json",
+      "completed_at_utc": "2026-12-22T16:54:55Z",
+      "row": {
+        "question_id": "T054_Q07",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R4",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Υπέρ προληπτικών εξετάσεων μαστού",
+        "rag_ids": [
+          "grpar-20221217-a0d02e3d-t0197-c04-s02",
+          "grpar-20220719-5846bb65-t0073-c06-s01"
+        ],
+        "retrieval_max_score": 0.630656,
+        "mode": "self_only",
+        "retrieval_query": "Υποστηρίζει ο ομιλητής τα προγράμματα προληπτικών εξετάσεων (π.χ. πρώιμος καρκίνος του μαστού);",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:54:55Z"
+      }
+    },
+    "self_only::T054_Q08::mitsotakis": {
+      "key": "self_only::T054_Q08::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T054_Q08",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R4__llm__8483d3aab9a5.json",
+      "completed_at_utc": "2026-12-22T16:54:55Z",
+      "row": {
+        "question_id": "T054_Q08",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R4",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Δεν αναφέρεται ο προσωπικός γιατρός",
+        "rag_ids": [],
+        "retrieval_max_score": 0.590442,
+        "mode": "self_only",
+        "retrieval_query": "Θεωρεί ο ομιλητής ο προσωπικός γιατρός καθοριστικό θεσμό για την πρόληψη ασθενειών έναντι της θεραπευτικής επέμβασης εκ των υστέρων;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:54:55Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T028_X05::mitsotakis": {
+      "key": "self_only::T028_X05::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T028_X05",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R3__llm__096124db95c2.json",
+      "completed_at_utc": "2026-12-22T16:55:12Z",
+      "row": {
+        "question_id": "T028_X05",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R3",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "δεν αναφέρεται η διαφάνεια",
+        "rag_ids": [],
+        "retrieval_max_score": 0.696814,
+        "mode": "self_only",
+        "retrieval_query": "Η Εθνική Υπηρεσία Πληροφοριών πρέπει να λειτουργεί με διαφάνεια που ταιριάζει στις απαιτήσεις της;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:55:12Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T028_X06::mitsotakis": {
+      "key": "self_only::T028_X06::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T028_X06",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R3__llm__096124db95c2.json",
+      "completed_at_utc": "2026-12-22T16:55:12Z",
+      "row": {
+        "question_id": "T028_X06",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R3",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Σωστή επιλογή υπαγωγή στο Πρωθυπουργό",
+        "rag_ids": [
+          "grpar-20221208-738b371f-t0164-c01-s02"
+        ],
+        "retrieval_max_score": 0.700176,
+        "mode": "self_only",
+        "retrieval_query": "Η Εθνική Υπηρεσία Πληροφοριών πρέπει να παρέχει στον εκάστοτε Πρωθυπουργό τη δυνατότητα να διαφυλάξει την εθνική ακεραιότητα της χώρας;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:55:12Z"
+      }
+    },
+    "self_only::T039_X01::mitsotakis": {
+      "key": "self_only::T039_X01::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T039_X01",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R6__llm__5a4cab78c9fc.json",
+      "completed_at_utc": "2026-12-22T16:55:29Z",
+      "row": {
+        "question_id": "T039_X01",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R6",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Τα αποσπάσματα δεν αρκούν",
+        "rag_ids": [],
+        "retrieval_max_score": 0.48745,
+        "mode": "self_only",
+        "retrieval_query": "Ένα λάθος θεωρείται σφάλμα μόνο όταν επαναλαμβάνεται;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:55:29Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T039_X02::mitsotakis": {
+      "key": "self_only::T039_X02::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T039_X02",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R6__llm__5a4cab78c9fc.json",
+      "completed_at_utc": "2026-12-22T16:55:29Z",
+      "row": {
+        "question_id": "T039_X02",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R6",
+        "vote": "NEUTRAL",
+        "stance": 0.0,
+        "rationale": "Οι πολίτες πιστεύουν για το συμβεβληθέν",
+        "rag_ids": [
+          "grpar-20200907-8c7c00e9-t0055-c03-s03"
+        ],
+        "retrieval_max_score": 0.577453,
+        "mode": "self_only",
+        "retrieval_query": "Κάθε κυβέρνηση κρίνεται συνολικά για τα καλά και τις αστοχίες της;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:55:29Z"
+      }
+    },
+    "self_only::T039_X03::mitsotakis": {
+      "key": "self_only::T039_X03::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T039_X03",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R6__llm__5a4cab78c9fc.json",
+      "completed_at_utc": "2026-12-22T16:55:29Z",
+      "row": {
+        "question_id": "T039_X03",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R6",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Οι πολίτες θα κρίνουν αυστηρά όλους",
+        "rag_ids": [
+          "grpar-20200430-12c475b6-t0003-c11-s01"
+        ],
+        "retrieval_max_score": 0.619915,
+        "mode": "self_only",
+        "retrieval_query": "Ο πολίτης οφείλει να αξιολογεί αυστηρά την κυβέρνηση;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:55:29Z"
+      }
+    },
+    "self_only::T039_X04::mitsotakis": {
+      "key": "self_only::T039_X04::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T039_X04",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R6__llm__5a4cab78c9fc.json",
+      "completed_at_utc": "2026-12-22T16:55:29Z",
+      "row": {
+        "question_id": "T039_X04",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R6",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Οι πολίτες θα κρίνουν μέσω της κάλπης",
+        "rag_ids": [
+          "grpar-20190213-6e2c509a-t0420-c01-s01",
+          "grpar-20190314-dd0dbd86-t0065-c01-s01"
+        ],
+        "retrieval_max_score": 0.599169,
+        "mode": "self_only",
+        "retrieval_query": "Η εκλογική κάλπη αποτελεί τον κύριο κριτή αξιολόγησης μιας κυβέρνησης;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:55:29Z"
+      }
+    },
+    "self_only::T039_X05::mitsotakis": {
+      "key": "self_only::T039_X05::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T039_X05",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R6__llm__ee7993897896.json",
+      "completed_at_utc": "2026-12-22T16:55:38Z",
+      "row": {
+        "question_id": "T039_X05",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R6",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Δικαίωμα άσκησης εκλογικού δικαιώματος",
+        "rag_ids": [
+          "grpar-20190720-ba91547e-t0007-c09-s01"
+        ],
+        "retrieval_max_score": 0.586748,
+        "mode": "self_only",
+        "retrieval_query": "Οι νέοι πολίτες οφείλουν να συμμετέχουν στην εκλογική διαδικασία;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:55:38Z"
+      }
+    },
+    "self_only::T039_X06::mitsotakis": {
+      "key": "self_only::T039_X06::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T039_X06",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R6__llm__ee7993897896.json",
+      "completed_at_utc": "2026-12-22T16:55:38Z",
+      "row": {
+        "question_id": "T039_X06",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R6",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "Ορισμός δικής τους πορείας",
+        "rag_ids": [
+          "grpar-20190510-d5aedb91-t0437-c02-s01"
+        ],
+        "retrieval_max_score": 0.57592,
+        "mode": "self_only",
+        "retrieval_query": "Το μέλλον των νέων δεν πρέπει να καθορίζεται χωρίς τη συμμετοχή τους;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:55:38Z"
+      }
+    },
+    "self_only::T054_Q01::mitsotakis": {
+      "key": "self_only::T054_Q01::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T054_Q01",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R4__llm__1a260aa8a813.json",
+      "completed_at_utc": "2026-12-22T16:55:46Z",
+      "row": {
+        "question_id": "T054_Q01",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R4",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Πυλώνας της καθολικής δημόσιας πρόσβασης",
+        "rag_ids": [
+          "grpar-20201125-d26032cd-t0167-c05-s01"
+        ],
+        "retrieval_max_score": 0.652009,
+        "mode": "self_only",
+        "retrieval_query": "Θεωρεί ο ομιλητής το νέο Εθνικό Σύστημα Υγείας ως μία από τις κύριες πολιτικές του προτεραιότητες;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:55:46Z"
+      }
+    },
+    "self_only::T054_Q02::mitsotakis": {
+      "key": "self_only::T054_Q02::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T054_Q02",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R4__llm__1a260aa8a813.json",
+      "completed_at_utc": "2026-12-22T16:55:46Z",
+      "row": {
+        "question_id": "T054_Q02",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R4",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "Η κυβέρνηση έκανε προσλήψεις",
+        "rag_ids": [
+          "grpar-20210115-95b589e1-t0059-c05-s01"
+        ],
+        "retrieval_max_score": 0.697687,
+        "mode": "self_only",
+        "retrieval_query": "Υποστηρίζει ο ομιλητής την πραγματοποίηση μεγάλων προσλήψεων υγειονομικού προσωπικού (νοσηλευτών και γιατρών) στο Εθνικό Σύστημα Υγείας;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:55:46Z"
+      }
+    },
+    "self_only::T054_Q03::mitsotakis": {
+      "key": "self_only::T054_Q03::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T054_Q03",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R4__llm__1a260aa8a813.json",
+      "completed_at_utc": "2026-12-22T16:55:46Z",
+      "row": {
+        "question_id": "T054_Q03",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R4",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "αδεκτές καθυστερήσεις και αστοχίες",
+        "rag_ids": [
+          "grpar-20201112-54bbc0dd-t0005-c07-s01"
+        ],
+        "retrieval_max_score": 0.623469,
+        "mode": "self_only",
+        "retrieval_query": "Θεωρεί ο ομιλητής ότι οι καθυστερήσεις σε χειρουργεία, ραντεβού και εξετάσεις στο δημόσιο σύστημα υγείας δεν είναι αποδεκτές;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:55:46Z"
+      }
+    },
+    "self_only::T054_Q04::mitsotakis": {
+      "key": "self_only::T054_Q04::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T054_Q04",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R4__llm__1a260aa8a813.json",
+      "completed_at_utc": "2026-12-22T16:55:46Z",
+      "row": {
+        "question_id": "T054_Q04",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R4",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "δεν αναφέρονται ράντζα",
+        "rag_ids": [],
+        "retrieval_max_score": 0.585839,
+        "mode": "self_only",
+        "retrieval_query": "Θεωρεί ο ομιλητής ότι τα ράντζα στα νοσοκομεία δεν είναι αποδεκτά;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:55:46Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T003_X01::tsipras": {
+      "key": "self_only::T003_X01::tsipras",
+      "mode": "self_only",
+      "question_id": "T003_X01",
+      "target_twin": "tsipras",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__tsipras__R1__llm__c9076a65b64a.json",
+      "completed_at_utc": "2026-12-22T16:56:05Z",
+      "row": {
+        "question_id": "T003_X01",
+        "source_leader": "tsipras",
+        "target_twin": "tsipras",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Είναι κοστολογημένο και εξετάστηκε",
+        "rag_ids": [
+          "grpar-20160220-e2942eed-t0337-c01-s03"
+        ],
+        "retrieval_max_score": 0.652318,
+        "mode": "self_only",
+        "retrieval_query": "Το πρόγραμμα της κυβέρνησης είναι κοστολογημένο και ρεαλιστικό;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:56:05Z"
+      }
+    },
+    "self_only::T003_X02::tsipras": {
+      "key": "self_only::T003_X02::tsipras",
+      "mode": "self_only",
+      "question_id": "T003_X02",
+      "target_twin": "tsipras",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__tsipras__R1__llm__c9076a65b64a.json",
+      "completed_at_utc": "2026-12-22T16:56:05Z",
+      "row": {
+        "question_id": "T003_X02",
+        "source_leader": "tsipras",
+        "target_twin": "tsipras",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "Αυξήσεις στους μισθούς είναι κρίσιμες",
+        "rag_ids": [
+          "grpar-20201221-bab48bc2-t0104-c02-s03"
+        ],
+        "retrieval_max_score": 0.614709,
+        "mode": "self_only",
+        "retrieval_query": "Πρέπει να αυξηθούν οι μισθοί των δημοσίων υπαλλήλων που έχουν να πάρουν αύξηση για πολλά χρόνια;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:56:05Z"
+      }
+    },
+    "self_only::T003_X03::tsipras": {
+      "key": "self_only::T003_X03::tsipras",
+      "mode": "self_only",
+      "question_id": "T003_X03",
+      "target_twin": "tsipras",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__tsipras__R1__llm__c9076a65b64a.json",
+      "completed_at_utc": "2026-12-22T16:56:05Z",
+      "row": {
+        "question_id": "T003_X03",
+        "source_leader": "tsipras",
+        "target_twin": "tsipras",
+        "theme": "R1",
+        "vote": "NO",
+        "stance": -0.9,
+        "rationale": "Διαψεύει την ελπίδα των συνταξιούχων",
+        "rag_ids": [
+          "grpar-20200227-22744e0e-t0142-c07-s02",
+          "grpar-20200227-22744e0e-t0142-c06-s03"
+        ],
+        "retrieval_max_score": 0.661988,
+        "mode": "self_only",
+        "retrieval_query": "Πρέπει να καταργηθεί η δέκατη τρίτη σύνταξη όπως έγινε από τη Νέα Δημοκρατία;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:56:05Z"
+      }
+    },
+    "self_only::T003_X04::tsipras": {
+      "key": "self_only::T003_X04::tsipras",
+      "mode": "self_only",
+      "question_id": "T003_X04",
+      "target_twin": "tsipras",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__tsipras__R1__llm__c9076a65b64a.json",
+      "completed_at_utc": "2026-12-22T16:56:05Z",
+      "row": {
+        "question_id": "T003_X04",
+        "source_leader": "tsipras",
+        "target_twin": "tsipras",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Πρέπει να φορολογηθούν τα υπερκέρδη",
+        "rag_ids": [
+          "grpar-20221217-a0d02e3d-t0167-c05-s01",
+          "grpar-20221014-88f73626-t0022-c02-s01"
+        ],
+        "retrieval_max_score": 0.640649,
+        "mode": "self_only",
+        "retrieval_query": "Πρέπει να φορολογηθούν τα υπερκέρδη των μεγάλων εισηγμένων επιχειρήσεων;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:56:05Z"
+      }
+    },
+    "self_only::T054_Q09::mitsotakis": {
+      "key": "self_only::T054_Q09::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T054_Q09",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R4__llm__d83a1d213780.json",
+      "completed_at_utc": "2026-12-22T16:56:13Z",
+      "row": {
+        "question_id": "T054_Q09",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R4",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "Η Ελλάδα τα κατάφερε καλύτερα",
+        "rag_ids": [
+          "grpar-20210402-66d99a22-t0001-c04-s01"
+        ],
+        "retrieval_max_score": 0.665218,
+        "mode": "self_only",
+        "retrieval_query": "Αναγνωρίζει ο ομιλητής ότι το Εθνικό Σύστημα Υγείας πέτυχε να παραμείνει λειτουργικό κατά τη διάρκεια της πανδημίας;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:56:13Z"
+      }
+    },
+    "self_only::T054_Q10::mitsotakis": {
+      "key": "self_only::T054_Q10::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T054_Q10",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R4__llm__d83a1d213780.json",
+      "completed_at_utc": "2026-12-22T16:56:13Z",
+      "row": {
+        "question_id": "T054_Q10",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R4",
+        "vote": "YES",
+        "stance": 0.6,
+        "rationale": "Υπήρχε αδύναμο σύστημα υγείας",
+        "rag_ids": [
+          "grpar-20210312-d73217ef-t0041-c02-s01"
+        ],
+        "retrieval_max_score": 0.674752,
+        "mode": "self_only",
+        "retrieval_query": "Αναγνωρίζει ο ομιλητής ότι το Εθνικό Σύστημα Υγείας παρουσίασε ταυτόχρονα ισχυρά σημεία και μεγάλες αδυναμίες κατά τη πανδημία;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:56:13Z"
+      }
+    },
+    "self_only::T054_Q11::mitsotakis": {
+      "key": "self_only::T054_Q11::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T054_Q11",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R4__llm__d83a1d213780.json",
+      "completed_at_utc": "2026-12-22T16:56:13Z",
+      "row": {
+        "question_id": "T054_Q11",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R4",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "δεν αναφέρεται συνολικό πρόγραμμα",
+        "rag_ids": [],
+        "retrieval_max_score": 0.651325,
+        "mode": "self_only",
+        "retrieval_query": "Έχει ο ομιλητής εκπονήσει συνολικό πρόγραμμα για το Εθνικό Σύστημα Υγείας που ξεκινά από την υφιστάμενη κατάσταση στα νοσοκομεία;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:56:13Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T054_Q12::mitsotakis": {
+      "key": "self_only::T054_Q12::mitsotakis",
+      "mode": "self_only",
+      "question_id": "T054_Q12",
+      "target_twin": "mitsotakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__mitsotakis__R4__llm__d83a1d213780.json",
+      "completed_at_utc": "2026-12-22T16:56:13Z",
+      "row": {
+        "question_id": "T054_Q12",
+        "source_leader": "mitsotakis",
+        "target_twin": "mitsotakis",
+        "theme": "R4",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "δεν αναφέρονται δεσμευτικοί στόχοι",
+        "rag_ids": [],
+        "retrieval_max_score": 0.625075,
+        "mode": "self_only",
+        "retrieval_query": "Έχουν τεθεί από τον ομιλητή δεσμευτικοί στόχοι μείωσης των χρόνων αναμονής για ιατρική περίθαλψη;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:56:13Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T003_X05::tsipras": {
+      "key": "self_only::T003_X05::tsipras",
+      "mode": "self_only",
+      "question_id": "T003_X05",
+      "target_twin": "tsipras",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__tsipras__R1__llm__72b35bd91d7a.json",
+      "completed_at_utc": "2026-12-22T16:56:18Z",
+      "row": {
+        "question_id": "T003_X05",
+        "source_leader": "tsipras",
+        "target_twin": "tsipras",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Κατά της μεταβίβασης κατοικιών στα funds",
+        "rag_ids": [
+          "grpar-20200729-15f5246d-t0109-c05-s01",
+          "grpar-20201025-ce5c074d-t0360-c06-s01"
+        ],
+        "retrieval_max_score": 0.598657,
+        "mode": "self_only",
+        "retrieval_query": "Πρέπει τα funds να σταματούν να αγοράζουν σπίτια πολιτών με μειωμένη τιμή έναντι δανείου;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:56:18Z"
+      }
+    },
+    "self_only::T030_Q01::tsipras": {
+      "key": "self_only::T030_Q01::tsipras",
+      "mode": "self_only",
+      "question_id": "T030_Q01",
+      "target_twin": "tsipras",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__tsipras__R3__llm__8b90c7c29c0c.json",
+      "completed_at_utc": "2026-12-22T16:56:36Z",
+      "row": {
+        "question_id": "T030_Q01",
+        "source_leader": "tsipras",
+        "target_twin": "tsipras",
+        "theme": "R3",
+        "vote": "NO",
+        "stance": -0.6,
+        "rationale": "Απόρριψη της εντολής του λαού",
+        "rag_ids": [
+          "grpar-20200123-641de55b-t0713-c05-s01"
+        ],
+        "retrieval_max_score": 0.601081,
+        "mode": "self_only",
+        "retrieval_query": "Θεωρεί ο ομιλητής ότι είναι φυσιολογικός ο ανταγωνισμός ανάμεσα σε κόμματα που έχουν προγραμματικές συγκλίσεις κατά την εκλογική διαδικασία;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:56:36Z"
+      }
+    },
+    "self_only::T030_Q02::tsipras": {
+      "key": "self_only::T030_Q02::tsipras",
+      "mode": "self_only",
+      "question_id": "T030_Q02",
+      "target_twin": "tsipras",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__tsipras__R3__llm__8b90c7c29c0c.json",
+      "completed_at_utc": "2026-12-22T16:56:36Z",
+      "row": {
+        "question_id": "T030_Q02",
+        "source_leader": "tsipras",
+        "target_twin": "tsipras",
+        "theme": "R3",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "Σεβασμός σε διαφορετικές άποψεις",
+        "rag_ids": [
+          "grpar-20190115-67423ffb-t0056-c04-s01"
+        ],
+        "retrieval_max_score": 0.648149,
+        "mode": "self_only",
+        "retrieval_query": "Θεωρεί ο ομιλητής ότι έχει νόημα να ασκείται κριτική στη στάση που κρατούν τα άλλα κόμματα και οι αρχηγοί τους;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:56:36Z"
+      }
+    },
+    "self_only::T030_Q05::tsipras": {
+      "key": "self_only::T030_Q05::tsipras",
+      "mode": "self_only",
+      "question_id": "T030_Q05",
+      "target_twin": "tsipras",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__tsipras__R3__llm__8b90c7c29c0c.json",
+      "completed_at_utc": "2026-12-22T16:56:36Z",
+      "row": {
+        "question_id": "T030_Q05",
+        "source_leader": "tsipras",
+        "target_twin": "tsipras",
+        "theme": "R3",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Απόρριψη μόνιμης ιδιοκτησίας του τόπου",
+        "rag_ids": [
+          "grpar-20181114-0f09fd94-t0240-c01-s02"
+        ],
+        "retrieval_max_score": 0.652731,
+        "mode": "self_only",
+        "retrieval_query": "Θεωρεί ο ομιλητής ότι το δικαίωμα του ελληνικού λαού να επιλέγει τους κυβερνώντες δεν μπορεί να οικειοποιηθεί από κανέναν;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:56:36Z"
+      }
+    },
+    "self_only::T030_Q07::tsipras": {
+      "key": "self_only::T030_Q07::tsipras",
+      "mode": "self_only",
+      "question_id": "T030_Q07",
+      "target_twin": "tsipras",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__tsipras__R3__llm__8b90c7c29c0c.json",
+      "completed_at_utc": "2026-12-22T16:56:36Z",
+      "row": {
+        "question_id": "T030_Q07",
+        "source_leader": "tsipras",
+        "target_twin": "tsipras",
+        "theme": "R3",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Δεν υπάρχουν στοιχεία σύγκλισης",
+        "rag_ids": [],
+        "retrieval_max_score": 0.58469,
+        "mode": "self_only",
+        "retrieval_query": "Παρατηρεί ο ομιλητής ότι οι προγραμματικές προτάσεις του Ανδρουλάκη συγκλίνουν με δικές του προτάσεις;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:56:36Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T056_X01::tsipras": {
+      "key": "self_only::T056_X01::tsipras",
+      "mode": "self_only",
+      "question_id": "T056_X01",
+      "target_twin": "tsipras",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__tsipras__R4__llm__4dbe5c9590df.json",
+      "completed_at_utc": "2026-12-22T16:56:42Z",
+      "row": {
+        "question_id": "T056_X01",
+        "source_leader": "tsipras",
+        "target_twin": "tsipras",
+        "theme": "R4",
+        "vote": "NO",
+        "stance": -0.9,
+        "rationale": "Στερείται εκπαιδευτικής και ακαδημαϊκής λογικής",
+        "rag_ids": [
+          "grpar-20210211-d6f4cc74-t0054-c03-s03",
+          "grpar-20210727-041639b9-t0042-c06-s03"
+        ],
+        "retrieval_max_score": 0.67066,
+        "mode": "self_only",
+        "retrieval_query": "Η ελάχιστη βάση εισαγωγής πρέπει να καταργηθεί;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:56:42Z"
+      }
+    },
+    "self_only::T032_X01::tsipras": {
+      "key": "self_only::T032_X01::tsipras",
+      "mode": "self_only",
+      "question_id": "T032_X01",
+      "target_twin": "tsipras",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__tsipras__R5__llm__a8aecc689e9d.json",
+      "completed_at_utc": "2026-12-22T16:57:02Z",
+      "row": {
+        "question_id": "T032_X01",
+        "source_leader": "tsipras",
+        "target_twin": "tsipras",
+        "theme": "R5",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Αξιοκρατική επιλογή μέσω προκήρυξης",
+        "rag_ids": [
+          "grpar-20160126-26f2fc83-t0240-c01-s01"
+        ],
+        "retrieval_max_score": 0.622725,
+        "mode": "self_only",
+        "retrieval_query": "Θα καταργηθεί ο διορισμός κομματικών προσώπων ως διοικητών νοσοκομείων;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:57:02Z"
+      }
+    },
+    "self_only::T032_X03::tsipras": {
+      "key": "self_only::T032_X03::tsipras",
+      "mode": "self_only",
+      "question_id": "T032_X03",
+      "target_twin": "tsipras",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__tsipras__R5__llm__a8aecc689e9d.json",
+      "completed_at_utc": "2026-12-22T16:57:02Z",
+      "row": {
+        "question_id": "T032_X03",
+        "source_leader": "tsipras",
+        "target_twin": "tsipras",
+        "theme": "R5",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Καταπολέμηση αναδιανομής πλούτου σε ελίτ",
+        "rag_ids": [
+          "grpar-20221217-a0d02e3d-t0165-c01-s02",
+          "grpar-20190510-d5aedb91-t0481-c03-s02"
+        ],
+        "retrieval_max_score": 0.591541,
+        "mode": "self_only",
+        "retrieval_query": "Θα σταματήσει η αναδιανομή εισοδήματος από τους πολλούς σε λίγους και ισχυρούς;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:57:02Z"
+      }
+    },
+    "self_only::T032_X04::tsipras": {
+      "key": "self_only::T032_X04::tsipras",
+      "mode": "self_only",
+      "question_id": "T032_X04",
+      "target_twin": "tsipras",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__tsipras__R5__llm__a8aecc689e9d.json",
+      "completed_at_utc": "2026-12-22T16:57:02Z",
+      "row": {
+        "question_id": "T032_X04",
+        "source_leader": "tsipras",
+        "target_twin": "tsipras",
+        "theme": "R5",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Αισχροκέρδη κέρδη εταιρειών ενέργειας",
+        "rag_ids": [
+          "grpar-20220323-ece9adcb-t0043-c03-s02",
+          "grpar-20230207-1a91fa03-t0144-c02-s01",
+          "grpar-20221014-88f73626-t0018-c04-s02"
+        ],
+        "retrieval_max_score": 0.622659,
+        "mode": "self_only",
+        "retrieval_query": "Θα θεωρηθεί ότι οι επιδοτήσεις προς ενεργειακές εταιρείες και διυλιστήρια ωφελούν το παρακράτος αντί των πολιτών;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:57:02Z"
+      }
+    },
+    "self_only::T032_X05::tsipras": {
+      "key": "self_only::T032_X05::tsipras",
+      "mode": "self_only",
+      "question_id": "T032_X05",
+      "target_twin": "tsipras",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__tsipras__R5__llm__a8aecc689e9d.json",
+      "completed_at_utc": "2026-12-22T16:57:02Z",
+      "row": {
+        "question_id": "T032_X05",
+        "source_leader": "tsipras",
+        "target_twin": "tsipras",
+        "theme": "R5",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Μείωση φόρων στα κατώτατα όρια",
+        "rag_ids": [
+          "grpar-20210927-5912a92e-t0073-c05-s02",
+          "grpar-20220323-ece9adcb-t0043-c04-s02"
+        ],
+        "retrieval_max_score": 0.602659,
+        "mode": "self_only",
+        "retrieval_query": "Θα πέσουν οι τιμές καταναλωτή μέσω της μείωσης των έμμεσων φόρων;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:57:02Z"
+      }
+    },
+    "self_only::T011_X05::varoufakis": {
+      "key": "self_only::T011_X05::varoufakis",
+      "mode": "self_only",
+      "question_id": "T011_X05",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R1__llm__81c574da051f.json",
+      "completed_at_utc": "2026-12-22T16:57:43Z",
+      "row": {
+        "question_id": "T011_X05",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "Χρεοκοπημένο λαός και συντριπτικό χρέος",
+        "rag_ids": [
+          "grpar-20211007-e5fc36cd-t0071-c06-s02",
+          "grpar-20220301-83ff79b3-t0040-c08-s03"
+        ],
+        "retrieval_max_score": 0.593411,
+        "mode": "self_only",
+        "retrieval_query": "Η χώρα βρίσκεται σε επισφαλή πορεία διεθνούς οικονομίας χωρίς κατάλληλη άμυνα;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:57:43Z"
+      }
+    },
+    "self_only::T017_X01::varoufakis": {
+      "key": "self_only::T017_X01::varoufakis",
+      "mode": "self_only",
+      "question_id": "T017_X01",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R2__llm__a60488667d3c.json",
+      "completed_at_utc": "2026-12-22T16:58:02Z",
+      "row": {
+        "question_id": "T017_X01",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R2",
+        "vote": "YES",
+        "stance": 0.6,
+        "rationale": "Υπάρχει εθνική υποχρέωση προστασίας",
+        "rag_ids": [
+          "grpar-20200826-4f28865e-t0060-c08-s03"
+        ],
+        "retrieval_max_score": 0.567929,
+        "mode": "self_only",
+        "retrieval_query": "Η προάσπιση του εθνικού χώρου αποτελεί καθήκον όλων των Ελλήνων;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:58:02Z"
+      }
+    },
+    "self_only::T017_X02::varoufakis": {
+      "key": "self_only::T017_X02::varoufakis",
+      "mode": "self_only",
+      "question_id": "T017_X02",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R2__llm__a60488667d3c.json",
+      "completed_at_utc": "2026-12-22T16:58:02Z",
+      "row": {
+        "question_id": "T017_X02",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R2",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "Αδύνατες οι διμερείς συνομιλίες τώρα",
+        "rag_ids": [
+          "grpar-20200826-4f28865e-t0060-c08-s03",
+          "grpar-20210119-d8bb2ec5-t0074-c01-s02",
+          "grpar-20200826-4f28865e-t0060-c08-s02"
+        ],
+        "retrieval_max_score": 0.621352,
+        "mode": "self_only",
+        "retrieval_query": "Οι διμερείς διαπραγματεύσεις με την Άγκυρα για τις θαλάσσιες ζώνες πρέπει να εγκαταλειφθούν;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:58:02Z"
+      }
+    },
+    "self_only::T017_X03::varoufakis": {
+      "key": "self_only::T017_X03::varoufakis",
+      "mode": "self_only",
+      "question_id": "T017_X03",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R2__llm__a60488667d3c.json",
+      "completed_at_utc": "2026-12-22T16:58:02Z",
+      "row": {
+        "question_id": "T017_X03",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R2",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Πρόταση για περιφερειακή συνδιάσκεψη Θεσσαλονίκης",
+        "rag_ids": [
+          "grpar-20210119-d8bb2ec5-t0074-c01-s03",
+          "grpar-20200826-4f28865e-t0062-c02-s01"
+        ],
+        "retrieval_max_score": 0.612554,
+        "mode": "self_only",
+        "retrieval_query": "Η χάραξη των θαλασσίων ζωνών πρέπει να καθορίζεται μέσω διεθνούς περιφερειακής συνδιάσκεψης;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:58:02Z"
+      }
+    },
+    "self_only::T017_X04::varoufakis": {
+      "key": "self_only::T017_X04::varoufakis",
+      "mode": "self_only",
+      "question_id": "T017_X04",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R2__llm__a60488667d3c.json",
+      "completed_at_utc": "2026-12-22T16:58:02Z",
+      "row": {
+        "question_id": "T017_X04",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R2",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Δεν αναφέρεται η στρατιωτική κλιμάκωση",
+        "rag_ids": [],
+        "retrieval_max_score": 0.541106,
+        "mode": "self_only",
+        "retrieval_query": "Η αποτροπή της στρατιωτικής κλιμάκωσης είναι υψίστης σημασίας έναντι κάθε άλλης ενέργειας;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:58:02Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T026_X01::varoufakis": {
+      "key": "self_only::T026_X01::varoufakis",
+      "mode": "self_only",
+      "question_id": "T026_X01",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R3__llm__8585ee1ab962.json",
+      "completed_at_utc": "2026-12-22T16:58:20Z",
+      "row": {
+        "question_id": "T026_X01",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R3",
+        "vote": "NO",
+        "stance": -0.7,
+        "rationale": "Η τρόικα επέβαλε αποφάσεις",
+        "rag_ids": [
+          "grpar-20210623-76110ae3-t0066-c01-s02"
+        ],
+        "retrieval_max_score": 0.58807,
+        "mode": "self_only",
+        "retrieval_query": "Οι εφορίες της Ελλάδας πρέπει να ελέγχονται από ξένους δανειστές αντί από την εθνική κυβέρνηση;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:58:20Z"
+      }
+    },
+    "self_only::T026_X02::varoufakis": {
+      "key": "self_only::T026_X02::varoufakis",
+      "mode": "self_only",
+      "question_id": "T026_X02",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R3__llm__8585ee1ab962.json",
+      "completed_at_utc": "2026-12-22T16:58:20Z",
+      "row": {
+        "question_id": "T026_X02",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R3",
+        "vote": "NO",
+        "stance": -0.9,
+        "rationale": "Το υπερταμείο ελέγχεται από την τρόικα",
+        "rag_ids": [
+          "grpar-20200922-5b9be830-t0035-c05-s02"
+        ],
+        "retrieval_max_score": 0.564396,
+        "mode": "self_only",
+        "retrieval_query": "Το Υπερταμείο πρέπει να ελέγχεται από ξένες δυνάμεις και ξένους δανειστές;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:58:20Z"
+      }
+    },
+    "self_only::T026_X03::varoufakis": {
+      "key": "self_only::T026_X03::varoufakis",
+      "mode": "self_only",
+      "question_id": "T026_X03",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R3__llm__8585ee1ab962.json",
+      "completed_at_utc": "2026-12-22T16:58:20Z",
+      "row": {
+        "question_id": "T026_X03",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R3",
+        "vote": "NO",
+        "stance": -0.8,
+        "rationale": "Αγνοούν τις αποφάσεις του Συμβουλίου",
+        "rag_ids": [
+          "grpar-20230411-508bf9d4-t0079-c03-s01"
+        ],
+        "retrieval_max_score": 0.561504,
+        "mode": "self_only",
+        "retrieval_query": "Η κυβέρνηση πρέπει να αγνοεί τις αποφάσεις του Συμβουλίου της Επικρατείας όταν δεν της αρέσουν;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:58:20Z"
+      }
+    },
+    "self_only::T026_X04::varoufakis": {
+      "key": "self_only::T026_X04::varoufakis",
+      "mode": "self_only",
+      "question_id": "T026_X04",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R3__llm__8585ee1ab962.json",
+      "completed_at_utc": "2026-12-22T16:58:20Z",
+      "row": {
+        "question_id": "T026_X04",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R3",
+        "vote": "NO",
+        "stance": -0.7,
+        "rationale": "Εξεταστικές επιτροπές συχνά συγκαλύπτουν",
+        "rag_ids": [
+          "grpar-20220210-76d772dc-t0138-c01-s02"
+        ],
+        "retrieval_max_score": 0.587021,
+        "mode": "self_only",
+        "retrieval_query": "Η Εξεταστική Επιτροπή της Βουλής πρέπει να επικαλείται το απόρρητο για να καλύπτει καταχρήσεις;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:58:20Z"
+      }
+    },
+    "self_only::T026_X05::varoufakis": {
+      "key": "self_only::T026_X05::varoufakis",
+      "mode": "self_only",
+      "question_id": "T026_X05",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R3__llm__9b765453f298.json",
+      "completed_at_utc": "2026-12-22T16:58:30Z",
+      "row": {
+        "question_id": "T026_X05",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R3",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Υπέρ λογοδοσίας σε διαβουλευτικά συμβούλια",
+        "rag_ids": [
+          "grpar-20230315-3949693e-t0109-c03-s03",
+          "grpar-20220608-3401e70c-t0185-c06-s03"
+        ],
+        "retrieval_max_score": 0.648653,
+        "mode": "self_only",
+        "retrieval_query": "Οι δημόσιες υπηρεσίες πρέπει να λογοδοτούν σε συμβούλια που αποτελούνται από κληρωτούς πολίτες;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:58:30Z"
+      }
+    },
+    "self_only::T026_X06::varoufakis": {
+      "key": "self_only::T026_X06::varoufakis",
+      "mode": "self_only",
+      "question_id": "T026_X06",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R3__llm__9b765453f298.json",
+      "completed_at_utc": "2026-12-22T16:58:30Z",
+      "row": {
+        "question_id": "T026_X06",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R3",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "Υπέρ αυτονομίας από την Τρόικα",
+        "rag_ids": [
+          "grpar-20200630-16edca0f-t0069-c04-s02"
+        ],
+        "retrieval_max_score": 0.623334,
+        "mode": "self_only",
+        "retrieval_query": "Η Ανεξάρτητη Αρχή Δημοσίων Εσόδων πρέπει να είναι ανεξάρτητη από τη Βουλή και την κυβέρνηση;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:58:30Z"
+      }
+    },
+    "self_only::T041_X01::tsipras": {
+      "key": "self_only::T041_X01::tsipras",
+      "mode": "self_only",
+      "question_id": "T041_X01",
+      "target_twin": "tsipras",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__tsipras__R6__llm__74f16d51a588.json",
+      "completed_at_utc": "2026-12-22T16:58:44Z",
+      "row": {
+        "question_id": "T041_X01",
+        "source_leader": "tsipras",
+        "target_twin": "tsipras",
+        "theme": "R6",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Δεν αναφέρεται μείωση δαπανών",
+        "rag_ids": [],
+        "retrieval_max_score": 0.649964,
+        "mode": "self_only",
+        "retrieval_query": "Η Ελάχιστη Βάση Εισαγωγής στοχεύει στη μείωση των δαπανών της τριτοβάθμιας εκπαίδευσης;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:58:44Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T041_X03::tsipras": {
+      "key": "self_only::T041_X03::tsipras",
+      "mode": "self_only",
+      "question_id": "T041_X03",
+      "target_twin": "tsipras",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__tsipras__R6__llm__74f16d51a588.json",
+      "completed_at_utc": "2026-12-22T16:58:44Z",
+      "row": {
+        "question_id": "T041_X03",
+        "source_leader": "tsipras",
+        "target_twin": "tsipras",
+        "theme": "R6",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Στερείται εκπαιδευτικής και ακαδημαϊκής λογικής",
+        "rag_ids": [
+          "grpar-20210211-d6f4cc74-t0054-c03-s03"
+        ],
+        "retrieval_max_score": 0.627593,
+        "mode": "self_only",
+        "retrieval_query": "Η Ελάχιστη Βάση Εισαγωγής πρέπει να καταργηθεί άμεσα;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:58:44Z"
+      }
+    },
+    "self_only::T041_X04::tsipras": {
+      "key": "self_only::T041_X04::tsipras",
+      "mode": "self_only",
+      "question_id": "T041_X04",
+      "target_twin": "tsipras",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__tsipras__R6__llm__74f16d51a588.json",
+      "completed_at_utc": "2026-12-22T16:58:44Z",
+      "row": {
+        "question_id": "T041_X04",
+        "source_leader": "tsipras",
+        "target_twin": "tsipras",
+        "theme": "R6",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Κινδυνεύουν να κλείσουν τα τμήματα",
+        "rag_ids": [
+          "grpar-20210727-041639b9-t0042-c09-s02"
+        ],
+        "retrieval_max_score": 0.640933,
+        "mode": "self_only",
+        "retrieval_query": "Τα περιφερειακά πανεπιστήμια απειλούνται με κλείσιμο τμημάτων λόγω έλλειψης φοιτητών;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:58:44Z"
+      }
+    },
+    "self_only::T041_X05::tsipras": {
+      "key": "self_only::T041_X05::tsipras",
+      "mode": "self_only",
+      "question_id": "T041_X05",
+      "target_twin": "tsipras",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__tsipras__R6__llm__74f16d51a588.json",
+      "completed_at_utc": "2026-12-22T16:58:44Z",
+      "row": {
+        "question_id": "T041_X05",
+        "source_leader": "tsipras",
+        "target_twin": "tsipras",
+        "theme": "R6",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Στερείται εκπαιδευτικής και ακαδημαϊκής λογικής",
+        "rag_ids": [
+          "grpar-20210211-d6f4cc74-t0054-c03-s03"
+        ],
+        "retrieval_max_score": 0.604029,
+        "mode": "self_only",
+        "retrieval_query": "Η μείωση των εισακτέων πρέπει να γίνεται ευθέως και όχι έμμεσα μέσω Ελάχιστης Βάσης;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:58:44Z"
+      }
+    },
+    "self_only::T011_X01::varoufakis": {
+      "key": "self_only::T011_X01::varoufakis",
+      "mode": "self_only",
+      "question_id": "T011_X01",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R1__llm__148dd6a01920.json",
+      "completed_at_utc": "2026-12-22T16:58:57Z",
+      "row": {
+        "question_id": "T011_X01",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R1",
+        "vote": "NO",
+        "stance": -0.6,
+        "rationale": "Στερεί την κυριαρχία του δημοσίου",
+        "rag_ids": [
+          "grpar-20150430-75aef5a7-t0146-c02-s03"
+        ],
+        "retrieval_max_score": 0.55487,
+        "mode": "self_only",
+        "retrieval_query": "Η παραμονή στη ζώνη του COMMON CURRENCY είναι λάθος που πρέπει να διορθωθεί;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:58:57Z"
+      }
+    },
+    "self_only::T011_X02::varoufakis": {
+      "key": "self_only::T011_X02::varoufakis",
+      "mode": "self_only",
+      "question_id": "T011_X02",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R1__llm__148dd6a01920.json",
+      "completed_at_utc": "2026-12-22T16:58:57Z",
+      "row": {
+        "question_id": "T011_X02",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R1",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "δεν υπάρχουν στοιχεία για το κόστος",
+        "rag_ids": [],
+        "retrieval_max_score": 0.603817,
+        "mode": "self_only",
+        "retrieval_query": "Η έξοδος από το COMMON CURRENCY έχει τόσο μεγάλο κόστος ώστε να αποτρέπεται άμεσα;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:58:57Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T011_X03::varoufakis": {
+      "key": "self_only::T011_X03::varoufakis",
+      "mode": "self_only",
+      "question_id": "T011_X03",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R1__llm__148dd6a01920.json",
+      "completed_at_utc": "2026-12-22T16:58:57Z",
+      "row": {
+        "question_id": "T011_X03",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.6,
+        "rationale": "το νόμισμα αφορά την ευημερία",
+        "rag_ids": [
+          "grpar-20221103-387a3314-t0113-c03-s03",
+          "grpar-20200424-3d88d6e5-t0165-c12-s01"
+        ],
+        "retrieval_max_score": 0.602418,
+        "mode": "self_only",
+        "retrieval_query": "Το νόμισμα πρέπει να εξυπηρετεί τους ανθρώπους και όχι οι άνθρωποι το νόμισμα;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:58:57Z"
+      }
+    },
+    "self_only::T011_X04::varoufakis": {
+      "key": "self_only::T011_X04::varoufakis",
+      "mode": "self_only",
+      "question_id": "T011_X04",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R1__llm__148dd6a01920.json",
+      "completed_at_utc": "2026-12-22T16:58:57Z",
+      "row": {
+        "question_id": "T011_X04",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "σύστημα δημοσιονομικών συναλλαγών ιδιωτών δημοσίου",
+        "rag_ids": [
+          "grpar-20201215-5157a564-t0102-c14-s03"
+        ],
+        "retrieval_max_score": 0.597316,
+        "mode": "self_only",
+        "retrieval_query": "Το σύστημα «Δήμητρα» αφορά νόμισμα και όχι σύστημα πληρωμών;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:58:57Z"
+      }
+    },
+    "self_only::T052_Q12::varoufakis": {
+      "key": "self_only::T052_Q12::varoufakis",
+      "mode": "self_only",
+      "question_id": "T052_Q12",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R4__llm__46bd0d52a3bb.json",
+      "completed_at_utc": "2026-12-22T16:59:37Z",
+      "row": {
+        "question_id": "T052_Q12",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R4",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "Επενδύει σε υδροηλεκτρικά μέσα",
+        "rag_ids": [
+          "grpar-20220505-3f03cd48-t0152-c03-s03"
+        ],
+        "retrieval_max_score": 0.538544,
+        "mode": "self_only",
+        "retrieval_query": "Έχει η CVC επενδύσει σε τομείς πέραν της εκπαίδευσης, όπως ενέργεια και υγεία;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:59:37Z"
+      }
+    },
+    "self_only::T037_X01::varoufakis": {
+      "key": "self_only::T037_X01::varoufakis",
+      "mode": "self_only",
+      "question_id": "T037_X01",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R6__llm__12ed835483c3.json",
+      "completed_at_utc": "2026-12-22T16:59:56Z",
+      "row": {
+        "question_id": "T037_X01",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R6",
+        "vote": "NO",
+        "stance": -0.8,
+        "rationale": "Επιταχύνει τη βία και την ανομία",
+        "rag_ids": [
+          "grpar-20191113-90be67df-t0419-c03-s03"
+        ],
+        "retrieval_max_score": 0.695967,
+        "mode": "self_only",
+        "retrieval_query": "Η τοποθέτηση αστυνομίας μέσα στα πανεπιστήμια αποτελεί πραγματικό μέτρο προστασίας της ασφάλειας;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:59:56Z"
+      }
+    },
+    "self_only::T037_X02::varoufakis": {
+      "key": "self_only::T037_X02::varoufakis",
+      "mode": "self_only",
+      "question_id": "T037_X02",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R6__llm__12ed835483c3.json",
+      "completed_at_utc": "2026-12-22T16:59:56Z",
+      "row": {
+        "question_id": "T037_X02",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R6",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Χρειάζεται υπηρεσία περιφρούρησης του ασύλου",
+        "rag_ids": [
+          "grpar-20210210-bf0f983b-t0184-c01-s03",
+          "grpar-20191113-90be67df-t0419-c04-s01"
+        ],
+        "retrieval_max_score": 0.701071,
+        "mode": "self_only",
+        "retrieval_query": "Η ασφάλεια στα πανεπιστήμια πρέπει να διασφαλίζεται από την ίδια την πανεπιστημιακή κοινότητα και όχι από εξωτερικές δυνάμεις;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:59:56Z"
+      }
+    },
+    "self_only::T037_X03::varoufakis": {
+      "key": "self_only::T037_X03::varoufakis",
+      "mode": "self_only",
+      "question_id": "T037_X03",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R6__llm__12ed835483c3.json",
+      "completed_at_utc": "2026-12-22T16:59:56Z",
+      "row": {
+        "question_id": "T037_X03",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R6",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Εισάγουν την ιδέα της αστυνομοκρατίας",
+        "rag_ids": [
+          "grpar-20220531-6a282236-t0075-c03-s01"
+        ],
+        "retrieval_max_score": 0.685723,
+        "mode": "self_only",
+        "retrieval_query": "Η αστυνομική παρουσία στα πανεπιστήμια συνιστά μορφή αστυνομοκρατίας;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:59:56Z"
+      }
+    },
+    "self_only::T037_X04::varoufakis": {
+      "key": "self_only::T037_X04::varoufakis",
+      "mode": "self_only",
+      "question_id": "T037_X04",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R6__llm__12ed835483c3.json",
+      "completed_at_utc": "2026-12-22T16:59:56Z",
+      "row": {
+        "question_id": "T037_X04",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R6",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Το άσυλο προστατεύει την ακαδημαϊκή ελευθερία",
+        "rag_ids": [
+          "grpar-20190807-a7b3b2ff-t0475-c07-s01",
+          "grpar-20190807-a7b3b2ff-t0475-c07-s03"
+        ],
+        "retrieval_max_score": 0.653966,
+        "mode": "self_only",
+        "retrieval_query": "Η διαφύλαξη του ασύλου και της ελεύθερης διακίνησης των ιδεών αποτελεί ουσιαστική προϋπόθεση για τη λειτουργία των πανεπιστημίων;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T16:59:56Z"
+      }
+    },
+    "self_only::T009_Q01::velopoulos": {
+      "key": "self_only::T009_Q01::velopoulos",
+      "mode": "self_only",
+      "question_id": "T009_Q01",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R1__llm__f880fe721c65.json",
+      "completed_at_utc": "2026-12-22T17:00:18Z",
+      "row": {
+        "question_id": "T009_Q01",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R1",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Δεν αναφέρεται σχέδιο για όλες τις χώρες",
+        "rag_ids": [],
+        "retrieval_max_score": 0.573662,
+        "mode": "self_only",
+        "retrieval_query": "Θεωρεί ο ομιλητής ότι κάθε χώρα της Ευρωζώνης πρέπει να διαθέτει εναλλακτικό σχέδιο (plan B) για την αντιμετώπιση δυσκολιών;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:00:18Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T009_Q02::velopoulos": {
+      "key": "self_only::T009_Q02::velopoulos",
+      "mode": "self_only",
+      "question_id": "T009_Q02",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R1__llm__f880fe721c65.json",
+      "completed_at_utc": "2026-12-22T17:00:18Z",
+      "row": {
+        "question_id": "T009_Q02",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Η Ελλάδα είναι χειρότερα προετοιμασμένη",
+        "rag_ids": [
+          "grpar-20201215-5157a564-t0108-c03-s02",
+          "grpar-20191218-1bb30999-t0204-c01-s03",
+          "grpar-20201112-54bbc0dd-t0135-c05-s02",
+          "grpar-20200424-3d88d6e5-t0039-c06-s02"
+        ],
+        "retrieval_max_score": 0.593363,
+        "mode": "self_only",
+        "retrieval_query": "Θεωρεί ο ομιλητής ότι η Ελλάδα δεν διαθέτει αυτή τη στιγμή εναλλακτικό σχέδιο (plan B);",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:00:18Z"
+      }
+    },
+    "self_only::T009_Q03::velopoulos": {
+      "key": "self_only::T009_Q03::velopoulos",
+      "mode": "self_only",
+      "question_id": "T009_Q03",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R1__llm__f880fe721c65.json",
+      "completed_at_utc": "2026-12-22T17:00:18Z",
+      "row": {
+        "question_id": "T009_Q03",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R1",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Δεν αναφέρεται σχέδιο άλλων χωρών",
+        "rag_ids": [],
+        "retrieval_max_score": 0.578041,
+        "mode": "self_only",
+        "retrieval_query": "Ισχυρίζεται ο ομιλητής ότι όλες οι χώρες της Ε.Ε. και η Γερμανία διαθέτουν εναλλακτικό σχέδιο (plan B);",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:00:18Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T009_Q04::velopoulos": {
+      "key": "self_only::T009_Q04::velopoulos",
+      "mode": "self_only",
+      "question_id": "T009_Q04",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R1__llm__f880fe721c65.json",
+      "completed_at_utc": "2026-12-22T17:00:18Z",
+      "row": {
+        "question_id": "T009_Q04",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Καταδικάζει την παροχολογία χωρίς κόστη",
+        "rag_ids": [
+          "grpar-20201112-54bbc0dd-t0069-c02-s03",
+          "grpar-20200430-12c475b6-t0017-c02-s02"
+        ],
+        "retrieval_max_score": 0.659119,
+        "mode": "self_only",
+        "retrieval_query": "Κατηγορεί ο ομιλητής τα άλλα κόμματα ότι προωθούν παροχολογία χωρίς να διευκρινίζουν πού θα βρεθούν οι πόροι για να χρηματοδοτηθεί;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:00:18Z"
+      }
+    },
+    "self_only::T052_Q02::varoufakis": {
+      "key": "self_only::T052_Q02::varoufakis",
+      "mode": "self_only",
+      "question_id": "T052_Q02",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R4__llm__a137907c2ffa.json",
+      "completed_at_utc": "2026-12-22T17:00:46Z",
+      "row": {
+        "question_id": "T052_Q02",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R4",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Δεν αναφέρονται συγκεκριμένα πανεπιστήμια",
+        "rag_ids": [],
+        "retrieval_max_score": 0.568203,
+        "mode": "self_only",
+        "retrieval_query": "Υπάρχουν ιδιωτικά πανεπιστήμια υψηλής ποιότητας εκτός ΗΠΑ;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:00:46Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T052_Q04::varoufakis": {
+      "key": "self_only::T052_Q04::varoufakis",
+      "mode": "self_only",
+      "question_id": "T052_Q04",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R4__llm__a137907c2ffa.json",
+      "completed_at_utc": "2026-12-22T17:00:46Z",
+      "row": {
+        "question_id": "T052_Q04",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R4",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "δεν παρέχονται επαρκή στοιχεία",
+        "rag_ids": [],
+        "retrieval_max_score": 0.658206,
+        "mode": "self_only",
+        "retrieval_query": "Έρχεται η φερόμενη ίδρυση ξένου πανεπιστημίου στην Ελλάδα όντως για ίδρυση νέου πανεπιστημίου;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:00:46Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T052_Q05::varoufakis": {
+      "key": "self_only::T052_Q05::varoufakis",
+      "mode": "self_only",
+      "question_id": "T052_Q05",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R4__llm__a137907c2ffa.json",
+      "completed_at_utc": "2026-12-22T17:00:46Z",
+      "row": {
+        "question_id": "T052_Q05",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R4",
+        "vote": "YES",
+        "stance": 0.6,
+        "rationale": "συμμαζεύση κολλεγίων με πανεπιστήμια",
+        "rag_ids": [
+          "grpar-20210728-fb48bde7-t0029-c03-s01"
+        ],
+        "retrieval_max_score": 0.548469,
+        "mode": "self_only",
+        "retrieval_query": "Επιδιώκεται με τη φερόμενη ίδρυση η αναβάπτιση υπαρκτού κολεγίου;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:00:46Z"
+      }
+    },
+    "self_only::T052_Q06::varoufakis": {
+      "key": "self_only::T052_Q06::varoufakis",
+      "mode": "self_only",
+      "question_id": "T052_Q06",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R4__llm__a137907c2ffa.json",
+      "completed_at_utc": "2026-12-22T17:00:46Z",
+      "row": {
+        "question_id": "T052_Q06",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R4",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "απαξίωση δημόσιου πανεπιστημίου",
+        "rag_ids": [
+          "grpar-20220531-6a282236-t0075-c04-s01"
+        ],
+        "retrieval_max_score": 0.586433,
+        "mode": "self_only",
+        "retrieval_query": "Εκμεταλλεύονται τα κολέγια την υποχρηματοδότηση του Δημοσίου Πανεπιστημίου;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:00:46Z"
+      }
+    },
+    "self_only::T052_Q08::varoufakis": {
+      "key": "self_only::T052_Q08::varoufakis",
+      "mode": "self_only",
+      "question_id": "T052_Q08",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R4__llm__3d98b322abad.json",
+      "completed_at_utc": "2026-12-22T17:01:02Z",
+      "row": {
+        "question_id": "T052_Q08",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R4",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Το υψηλό ωράριο καταστρέφει την καριέρα",
+        "rag_ids": [
+          "grpar-20220714-d8e6bd91-t0294-c14-s02",
+          "grpar-20210210-bf0f983b-t0177-c04-s01"
+        ],
+        "retrieval_max_score": 0.625888,
+        "mode": "self_only",
+        "retrieval_query": "Θέτουν τα κολέγια απόφοιτους με διδακτορικά σε υψηλό ωράριο διδασκαλίας που βλάπτει την ακαδημαϊκή τους καριέρα;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:01:02Z"
+      }
+    },
+    "self_only::T052_Q09::varoufakis": {
+      "key": "self_only::T052_Q09::varoufakis",
+      "mode": "self_only",
+      "question_id": "T052_Q09",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R4__llm__3d98b322abad.json",
+      "completed_at_utc": "2026-12-22T17:01:02Z",
+      "row": {
+        "question_id": "T052_Q09",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R4",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "δεν αναφέρεται η χρήση εγχειριδίων",
+        "rag_ids": [],
+        "retrieval_max_score": 0.609881,
+        "mode": "self_only",
+        "retrieval_query": "Διδάσκουν οι νεαροί ακαδημαϊκοί στα κολέγια από επαναληπτικά/ίδια εγχειρίδια;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:01:02Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T052_Q10::varoufakis": {
+      "key": "self_only::T052_Q10::varoufakis",
+      "mode": "self_only",
+      "question_id": "T052_Q10",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R4__llm__3d98b322abad.json",
+      "completed_at_utc": "2026-12-22T17:01:02Z",
+      "row": {
+        "question_id": "T052_Q10",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R4",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "υπηρετούμε την ιδέα δημόσιου πανεπιστημίου",
+        "rag_ids": [
+          "grpar-20210210-bf0f983b-t0177-c05-s01"
+        ],
+        "retrieval_max_score": 0.596757,
+        "mode": "self_only",
+        "retrieval_query": "Είναι η ενίσχυση του Δημοσίου Πανεπιστημίου ο μόνος τρόπος διαφύλαξης της πανεπιστημιακής εκπαίδευσης;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:01:02Z"
+      }
+    },
+    "self_only::T052_Q11::varoufakis": {
+      "key": "self_only::T052_Q11::varoufakis",
+      "mode": "self_only",
+      "question_id": "T052_Q11",
+      "target_twin": "varoufakis",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__varoufakis__R4__llm__3d98b322abad.json",
+      "completed_at_utc": "2026-12-22T17:01:02Z",
+      "row": {
+        "question_id": "T052_Q11",
+        "source_leader": "varoufakis",
+        "target_twin": "varoufakis",
+        "theme": "R4",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "η αγορά δεν παρέχει πανεπιστημιακή εκπαίδευση",
+        "rag_ids": [
+          "grpar-20200121-eb3ce8f6-t0160-c05-s02"
+        ],
+        "retrieval_max_score": 0.61306,
+        "mode": "self_only",
+        "retrieval_query": "Απειλούνται τα δημόσια πανεπιστήμια από αρπακτικά κεφάλαια και ιδιωτικές επενδύσεις;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:01:02Z"
+      }
+    },
+    "self_only::T009_Q09::velopoulos": {
+      "key": "self_only::T009_Q09::velopoulos",
+      "mode": "self_only",
+      "question_id": "T009_Q09",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R1__llm__2bde949c8cfb.json",
+      "completed_at_utc": "2026-12-22T17:01:12Z",
+      "row": {
+        "question_id": "T009_Q09",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R1",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Δεν αναφέρεται ποινή στέρησης ελευθερίας",
+        "rag_ids": [],
+        "retrieval_max_score": 0.626066,
+        "mode": "self_only",
+        "retrieval_query": "Θεωρεί ο ομιλητής ότι η φοροδιαφυγή τιμωρείται ποινικά με στερητική της ελευθερίας επιδίκαση;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:01:12Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T009_Q10::velopoulos": {
+      "key": "self_only::T009_Q10::velopoulos",
+      "mode": "self_only",
+      "question_id": "T009_Q10",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R1__llm__2bde949c8cfb.json",
+      "completed_at_utc": "2026-12-22T17:01:12Z",
+      "row": {
+        "question_id": "T009_Q10",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R1",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Δεν υποστηρίζει το αμερικανικό μοντέλο",
+        "rag_ids": [],
+        "retrieval_max_score": 0.620149,
+        "mode": "self_only",
+        "retrieval_query": "Υποστηρίζει ο ομιλητής ότι το αμερικανικό φορολογικό μοντέλο αποτελεί παράδειγμα προς μίμηση όσον αφορά τη φοροεισπρακτική αποτελεσματικότητα;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:01:12Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T015_X01::velopoulos": {
+      "key": "self_only::T015_X01::velopoulos",
+      "mode": "self_only",
+      "question_id": "T015_X01",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R2__llm__c98cf82fdeca.json",
+      "completed_at_utc": "2026-12-22T17:01:32Z",
+      "row": {
+        "question_id": "T015_X01",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R2",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "Υπάρχουν πολλοί πόλοι διεθνώς",
+        "rag_ids": [
+          "grpar-20210929-fd1e803b-t0076-c06-s02",
+          "grpar-20200117-4c0482d6-t0158-c06-s01"
+        ],
+        "retrieval_max_score": 0.610366,
+        "mode": "self_only",
+        "retrieval_query": "Η Ελλάδα ζει σε πολυπολικό κόσμο όπου δεν μπορεί να προσδιορίζει μόνη τη μοίρα της;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:01:32Z"
+      }
+    },
+    "self_only::T015_X02::velopoulos": {
+      "key": "self_only::T015_X02::velopoulos",
+      "mode": "self_only",
+      "question_id": "T015_X02",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R2__llm__c98cf82fdeca.json",
+      "completed_at_utc": "2026-12-22T17:01:32Z",
+      "row": {
+        "question_id": "T015_X02",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R2",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Έχουμε χάσει την ΑΟΖ Κύπρου-Ελλάδας",
+        "rag_ids": [
+          "grpar-20200212-49487a8e-t0087-c07-s02"
+        ],
+        "retrieval_max_score": 0.495825,
+        "mode": "self_only",
+        "retrieval_query": "Η μονομερής προσέγγιση στη Δύση προκάλεσε απώλειες εδαφικών δικαιωμάτων της Ελλάδας;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:01:32Z"
+      }
+    },
+    "self_only::T015_X03::velopoulos": {
+      "key": "self_only::T015_X03::velopoulos",
+      "mode": "self_only",
+      "question_id": "T015_X03",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R2__llm__c98cf82fdeca.json",
+      "completed_at_utc": "2026-12-22T17:01:32Z",
+      "row": {
+        "question_id": "T015_X03",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R2",
+        "vote": "NO",
+        "stance": -0.9,
+        "rationale": "Το Διεθνές Δίκαιο δεν υφίσταται",
+        "rag_ids": [
+          "grpar-20200826-4f28865e-t0058-c06-s03",
+          "grpar-20220706-c4a80d82-t0078-c01-s03",
+          "grpar-20200625-19e327ea-t0031-c02-s02"
+        ],
+        "retrieval_max_score": 0.652586,
+        "mode": "self_only",
+        "retrieval_query": "Το διεθνές δίκαιο υπάρχει πραγματικά και προσφέρει προστασία στους λαούς;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:01:32Z"
+      }
+    },
+    "self_only::T015_X04::velopoulos": {
+      "key": "self_only::T015_X04::velopoulos",
+      "mode": "self_only",
+      "question_id": "T015_X04",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R2__llm__c98cf82fdeca.json",
+      "completed_at_utc": "2026-12-22T17:01:32Z",
+      "row": {
+        "question_id": "T015_X04",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R2",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Η ΕΕ δεν βοηθά πραγματικά",
+        "rag_ids": [
+          "grpar-20200616-f804c952-t0088-c02-s01",
+          "grpar-20200722-789823c7-t0091-c01-s03",
+          "grpar-20220215-e61a2826-t0059-c01-s02"
+        ],
+        "retrieval_max_score": 0.605235,
+        "mode": "self_only",
+        "retrieval_query": "Η Ευρωπαϊκή Ένωση και οι ευρωπαίοι σύμμαχοι υπονομεύουν τα ελληνικά εθνικά συμφέροντα μέσω της Τουρκίας;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:01:32Z"
+      }
+    },
+    "self_only::T015_X05::velopoulos": {
+      "key": "self_only::T015_X05::velopoulos",
+      "mode": "self_only",
+      "question_id": "T015_X05",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R2__llm__45eda7e63b43.json",
+      "completed_at_utc": "2026-12-22T17:01:42Z",
+      "row": {
+        "question_id": "T015_X05",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R2",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Θέλουμε πραγματική αυτοδυναμία και κυριαρχία",
+        "rag_ids": [
+          "grpar-20200728-734bffd4-t0045-c07-s03",
+          "grpar-20220621-05bdcdf6-t0055-c03-s03",
+          "grpar-20200826-4f28865e-t0058-c05-s03"
+        ],
+        "retrieval_max_score": 0.591555,
+        "mode": "self_only",
+        "retrieval_query": "Η Ελλάδα πρέπει να πορεύεται μόνη της στη διεθνή σκηνή χωρίς εξαρτήσεις από μεγάλους δυνάστες;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:01:42Z"
+      }
+    },
+    "self_only::T015_X06::velopoulos": {
+      "key": "self_only::T015_X06::velopoulos",
+      "mode": "self_only",
+      "question_id": "T015_X06",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R2__llm__45eda7e63b43.json",
+      "completed_at_utc": "2026-12-22T17:01:42Z",
+      "row": {
+        "question_id": "T015_X06",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R2",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "Δεν πρέπει να σέρνουμε πίσω από εντολές",
+        "rag_ids": [
+          "grpar-20201001-c8d0d25b-t0015-c01-s03"
+        ],
+        "retrieval_max_score": 0.568832,
+        "mode": "self_only",
+        "retrieval_query": "Κίνα, Ινδία και Ρωσία μπορούν να καθορίζουν διαφορετικά το εθνικό συμφέρον από τη Δύση;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:01:42Z"
+      }
+    },
+    "self_only::T009_Q05::velopoulos": {
+      "key": "self_only::T009_Q05::velopoulos",
+      "mode": "self_only",
+      "question_id": "T009_Q05",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R1__llm__55f96766090c.json",
+      "completed_at_utc": "2026-12-22T17:01:47Z",
+      "row": {
+        "question_id": "T009_Q05",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Πρέπει να ξεκινήσουμε νέο παραγωγικό μοντέλο",
+        "rag_ids": [
+          "grpar-20220413-37adbe7e-t0105-c10-s03"
+        ],
+        "retrieval_max_score": 0.599711,
+        "mode": "self_only",
+        "retrieval_query": "Υποστηρίζει ο ομιλητής την αλλαγή του ελληνικού παραγωγικού μοντέλου;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:01:47Z"
+      }
+    },
+    "self_only::T009_Q06::velopoulos": {
+      "key": "self_only::T009_Q06::velopoulos",
+      "mode": "self_only",
+      "question_id": "T009_Q06",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R1__llm__55f96766090c.json",
+      "completed_at_utc": "2026-12-22T17:01:47Z",
+      "row": {
+        "question_id": "T009_Q06",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Το τρέχον μοντέλο δεν μπορεί να επιβιώσει",
+        "rag_ids": [
+          "grpar-20191218-1bb30999-t0204-c12-s01"
+        ],
+        "retrieval_max_score": 0.627367,
+        "mode": "self_only",
+        "retrieval_query": "Θεωρεί ο ομιλητής ότι η υπερβολική εξάρτηση της ελληνικής οικονομίας από τον τομέα των υπηρεσιών σε βάρος του πρωτογενή τομέα αποτελεί πρόβλημα που χρήζει αλλαγής;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:01:47Z"
+      }
+    },
+    "self_only::T009_Q07::velopoulos": {
+      "key": "self_only::T009_Q07::velopoulos",
+      "mode": "self_only",
+      "question_id": "T009_Q07",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R1__llm__55f96766090c.json",
+      "completed_at_utc": "2026-12-22T17:01:47Z",
+      "row": {
+        "question_id": "T009_Q07",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R1",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "δεν αναφέρεται στα αποσπάσματα",
+        "rag_ids": [],
+        "retrieval_max_score": 0.598256,
+        "mode": "self_only",
+        "retrieval_query": "Προτείνει ο ομιλητής την θέσπιση ενιαίου σταθερού φορολογικού συντελεστή (flat) για φυσικά πρόσωπα και επιχειρήσεις;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:01:47Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T009_Q08::velopoulos": {
+      "key": "self_only::T009_Q08::velopoulos",
+      "mode": "self_only",
+      "question_id": "T009_Q08",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R1__llm__55f96766090c.json",
+      "completed_at_utc": "2026-12-22T17:01:47Z",
+      "row": {
+        "question_id": "T009_Q08",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R1",
+        "vote": "YES",
+        "stance": 0.7,
+        "rationale": "Βάλτε τον φόρο στο 15% αύριο",
+        "rag_ids": [
+          "grpar-20210323-4d80dd25-t0027-c12-s01"
+        ],
+        "retrieval_max_score": 0.59325,
+        "mode": "self_only",
+        "retrieval_query": "Πιστεύει ο ομιλητής ότι η εφαρμογή σταθερού χαμηλού φόρου συμβάλλει στη μείωση της φοροδιαφυγής και στην αύξηση των δημοσίων εσόδων;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:01:47Z"
+      }
+    },
+    "self_only::T024_X01::velopoulos": {
+      "key": "self_only::T024_X01::velopoulos",
+      "mode": "self_only",
+      "question_id": "T024_X01",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R3__llm__38503ae4c81e.json",
+      "completed_at_utc": "2026-12-22T17:02:08Z",
+      "row": {
+        "question_id": "T024_X01",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R3",
+        "vote": "NO",
+        "stance": -0.7,
+        "rationale": "Οι βουλευτές εκπροσωπούν κόμματα, όχι Έλληνες",
+        "rag_ids": [
+          "grpar-20210929-fd1e803b-t0076-c07-s01"
+        ],
+        "retrieval_max_score": 0.612231,
+        "mode": "self_only",
+        "retrieval_query": "Ο ελληνικός λαός έχει αποκλειστικό δικαίωμα να αποφασίζει ποιος εκπροσωπείται στη Βουλή;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:02:08Z"
+      }
+    },
+    "self_only::T024_X02::velopoulos": {
+      "key": "self_only::T024_X02::velopoulos",
+      "mode": "self_only",
+      "question_id": "T024_X02",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R3__llm__38503ae4c81e.json",
+      "completed_at_utc": "2026-12-22T17:02:08Z",
+      "row": {
+        "question_id": "T024_X02",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R3",
+        "vote": "NO",
+        "stance": -0.9,
+        "rationale": "Παραβιάζει την αρχή της δημοκρατίας",
+        "rag_ids": [
+          "grpar-20191211-4bdcda6d-t0046-c02-s02"
+        ],
+        "retrieval_max_score": 0.550389,
+        "mode": "self_only",
+        "retrieval_query": "Η πολιτική εξουσία έχει δικαίωμα να περιορίζει την κάθοδο συγκεκριμένων υποψήφιων στις εκλογές;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:02:08Z"
+      }
+    },
+    "self_only::T024_X04::velopoulos": {
+      "key": "self_only::T024_X04::velopoulos",
+      "mode": "self_only",
+      "question_id": "T024_X04",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R3__llm__38503ae4c81e.json",
+      "completed_at_utc": "2026-12-22T17:02:08Z",
+      "row": {
+        "question_id": "T024_X04",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R3",
+        "vote": "NO",
+        "stance": -1.0,
+        "rationale": "Κράτος όπου δεν τιμωρείται εγκληματίας",
+        "rag_ids": [
+          "grpar-20220928-4af7ab45-t0171-c02-s03",
+          "grpar-20220928-4af7ab45-t0173-c01-s03",
+          "grpar-20211208-9881d39a-t0093-c03-s03",
+          "grpar-20210701-3d506a82-t0024-c06-s01"
+        ],
+        "retrieval_max_score": 0.645885,
+        "mode": "self_only",
+        "retrieval_query": "Το ακαταδίωκτο συγκεκριμένων επαγγελματικών κατηγοριών είναι συμβατό με τη Δημοκρατία;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:02:08Z"
+      }
+    },
+    "self_only::T024_X05::velopoulos": {
+      "key": "self_only::T024_X05::velopoulos",
+      "mode": "self_only",
+      "question_id": "T024_X05",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R3__llm__38503ae4c81e.json",
+      "completed_at_utc": "2026-12-22T17:02:08Z",
+      "row": {
+        "question_id": "T024_X05",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R3",
+        "vote": "NO",
+        "stance": -0.9,
+        "rationale": "Φτιάχνετε νόμους για ακαταδίωκτο και διώξεις",
+        "rag_ids": [
+          "grpar-20230405-c1d530b5-t0041-c02-s03"
+        ],
+        "retrieval_max_score": 0.551556,
+        "mode": "self_only",
+        "retrieval_query": "Η ενότητα μιας πολιτικής δύναμης μπορεί να επιτευχθεί μέσω ακαταδίωκτου και διαφάνειας ταυτόχρονα;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:02:08Z"
+      }
+    },
+    "self_only::T050_X01::velopoulos": {
+      "key": "self_only::T050_X01::velopoulos",
+      "mode": "self_only",
+      "question_id": "T050_X01",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R4__llm__aa0072ea7c1f.json",
+      "completed_at_utc": "2026-12-22T17:02:20Z",
+      "row": {
+        "question_id": "T050_X01",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R4",
+        "vote": "NO",
+        "stance": -0.9,
+        "rationale": "Χρεοκοπία της ίδιας της δημοκρατίας",
+        "rag_ids": [
+          "grpar-20210415-8d4098c6-t0029-c08-s02"
+        ],
+        "retrieval_max_score": 0.674045,
+        "mode": "self_only",
+        "retrieval_query": "Η υποχρεωτικότητα στον εμβολιασμό αποτελεί απειλή για τη δημοκρατία;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:02:20Z"
+      }
+    },
+    "self_only::T050_X02::velopoulos": {
+      "key": "self_only::T050_X02::velopoulos",
+      "mode": "self_only",
+      "question_id": "T050_X02",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R4__llm__aa0072ea7c1f.json",
+      "completed_at_utc": "2026-12-22T17:02:20Z",
+      "row": {
+        "question_id": "T050_X02",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R4",
+        "vote": "NO",
+        "stance": -0.7,
+        "rationale": "Το σώμα δεν ανήκει σε εμάς",
+        "rag_ids": [
+          "grpar-20220628-5f560b90-t0023-c12-s01"
+        ],
+        "retrieval_max_score": 0.541884,
+        "mode": "self_only",
+        "retrieval_query": "Το ανθρώπινο σώμα ανήκει αποκλειστικά στον ίδιο τον άνθρωπο και δεν επιτρέπεται κρατική επέμβαση σε αυτό;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:02:20Z"
+      }
+    },
+    "self_only::T050_X03::velopoulos": {
+      "key": "self_only::T050_X03::velopoulos",
+      "mode": "self_only",
+      "question_id": "T050_X03",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R4__llm__aa0072ea7c1f.json",
+      "completed_at_utc": "2026-12-22T17:02:20Z",
+      "row": {
+        "question_id": "T050_X03",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R4",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Θέλω τη λίστα στη δημοσιότητα",
+        "rag_ids": [
+          "grpar-20230125-cf25fd4f-t0035-c02-s03"
+        ],
+        "retrieval_max_score": 0.560379,
+        "mode": "self_only",
+        "retrieval_query": "Οι βιαστές θα έπρεπε να είναι δημόσια καταχωρισμένοι με ονόματα;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:02:20Z"
+      }
+    },
+    "self_only::T057_X01::velopoulos": {
+      "key": "self_only::T057_X01::velopoulos",
+      "mode": "self_only",
+      "question_id": "T057_X01",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R5__llm__2f7776f0d3df.json",
+      "completed_at_utc": "2026-12-22T17:02:35Z",
+      "row": {
+        "question_id": "T057_X01",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R5",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Υπέρ της εξόρυξης φυσικού αερίου",
+        "rag_ids": [
+          "grpar-20220330-a9015f88-t0107-c06-s01",
+          "grpar-20220413-37adbe7e-t0105-c04-s02",
+          "grpar-20210907-09da99da-t0068-c01-s01"
+        ],
+        "retrieval_max_score": 0.654083,
+        "mode": "self_only",
+        "retrieval_query": "Η Ελλάδα θα έπρεπε να προχωρήσει σε εξορύξεις φυσικού αερίου και πετρελαίου για να καλύψει τις ενεργειακές ανάγκες της?",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:02:35Z"
+      }
+    },
+    "self_only::T057_X02::velopoulos": {
+      "key": "self_only::T057_X02::velopoulos",
+      "mode": "self_only",
+      "question_id": "T057_X02",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R5__llm__2f7776f0d3df.json",
+      "completed_at_utc": "2026-12-22T17:02:35Z",
+      "row": {
+        "question_id": "T057_X02",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R5",
+        "vote": "UNSUPPORTED",
+        "stance": null,
+        "rationale": "Δεν αναφέρεται το μοντέλο Νορβηγίας",
+        "rag_ids": [],
+        "retrieval_max_score": 0.567201,
+        "mode": "self_only",
+        "retrieval_query": "Η Ελλάδα θα έπρεπε να ακολουθήσει το μοντέλο της Νορβηγίας συνδέοντας τις εξορύξεις με τις συντάξεις και τους μισθούς?",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:02:35Z",
+        "unsupported_reason": "model_unsupported"
+      }
+    },
+    "self_only::T057_X03::velopoulos": {
+      "key": "self_only::T057_X03::velopoulos",
+      "mode": "self_only",
+      "question_id": "T057_X03",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R5__llm__2f7776f0d3df.json",
+      "completed_at_utc": "2026-12-22T17:02:35Z",
+      "row": {
+        "question_id": "T057_X03",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R5",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Υπέρ της εσωτερικής αυτάρκειας",
+        "rag_ids": [
+          "grpar-20220505-3f03cd48-t0060-c03-s03",
+          "grpar-20210902-e786a05e-t0034-c04-s03",
+          "grpar-20221020-3bf58997-t0021-c05-s02"
+        ],
+        "retrieval_max_score": 0.645565,
+        "mode": "self_only",
+        "retrieval_query": "Η Ελλάδα θα έπρεπε να απεξαρτηθεί από τις εισαγωγές ρωσικού και αμερικανικού φυσικού αερίου μέσω δικών της εξορύξεων?",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:02:35Z"
+      }
+    },
+    "self_only::T047_X01::velopoulos": {
+      "key": "self_only::T047_X01::velopoulos",
+      "mode": "self_only",
+      "question_id": "T047_X01",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R6__llm__2ca6f58202ec.json",
+      "completed_at_utc": "2026-12-22T17:02:58Z",
+      "row": {
+        "question_id": "T047_X01",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R6",
+        "vote": "YES",
+        "stance": 0.8,
+        "rationale": "Απαιτείται απολογία και παραιτήσεις",
+        "rag_ids": [
+          "grpar-20230321-6dc68613-t0041-c12-s02",
+          "grpar-20230323-93969b2c-t0019-c02-s01"
+        ],
+        "retrieval_max_score": 0.627425,
+        "mode": "self_only",
+        "retrieval_query": "Τα θύματα της σιδηροδρομικής τραγωδίας των Τεμπών πρέπει να ζητηθεί δημόσια συγγνώμη από τους εκπροσώπους του πολιτικού κόσμου;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:02:58Z"
+      }
+    },
+    "self_only::T047_X02::velopoulos": {
+      "key": "self_only::T047_X02::velopoulos",
+      "mode": "self_only",
+      "question_id": "T047_X02",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R6__llm__2ca6f58202ec.json",
+      "completed_at_utc": "2026-12-22T17:02:58Z",
+      "row": {
+        "question_id": "T047_X02",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R6",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Κάνετε τους Έλληνες δούλους",
+        "rag_ids": [
+          "grpar-20210616-d685cdfa-t0046-c10-s02",
+          "grpar-20210921-ac396dbf-t0036-c04-s02"
+        ],
+        "retrieval_max_score": 0.549482,
+        "mode": "self_only",
+        "retrieval_query": "Νέα παιδιά αναγκάζονται να δουλεύουν σε συνθήκες εκμετάλλευσης στα νησιά χωρίς καμία προστασία;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:02:58Z"
+      }
+    },
+    "self_only::T047_X03::velopoulos": {
+      "key": "self_only::T047_X03::velopoulos",
+      "mode": "self_only",
+      "question_id": "T047_X03",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R6__llm__2ca6f58202ec.json",
+      "completed_at_utc": "2026-12-22T17:02:58Z",
+      "row": {
+        "question_id": "T047_X03",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R6",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Εξυπηρετείτε μόνο τους δικούς σας",
+        "rag_ids": [
+          "grpar-20210929-fd1e803b-t0076-c06-s03",
+          "grpar-20211218-5b9d768d-t0039-c02-s01",
+          "grpar-20200716-cc0667f2-t0052-c01-s02"
+        ],
+        "retrieval_max_score": 0.567096,
+        "mode": "self_only",
+        "retrieval_query": "Τα κόμματα τοποθετούν μετακλητούς νεαρούς σε θέσεις κλειδιά αντί για αξιοκρατία;",
+        "retrieved_count": 4,
+        "attempts": 1,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:02:58Z"
+      }
+    },
+    "self_only::T047_X04::velopoulos": {
+      "key": "self_only::T047_X04::velopoulos",
+      "mode": "self_only",
+      "question_id": "T047_X04",
+      "target_twin": "velopoulos",
+      "batch_file": "runs/phase2_twin_eval/twin_vote_batches/self_only__velopoulos__R6__llm__2ca6f58202ec.json",
+      "completed_at_utc": "2026-12-22T17:02:58Z",
+      "row": {
+        "question_id": "T047_X04",
+        "source_leader": "velopoulos",
+        "target_twin": "velopoulos",
+        "theme": "R6",
+        "vote": "YES",
+        "stance": 0.9,
+        "rationale": "Τα κομματικά παιδιά καθορίζουν το μέλλον",
+        "rag_ids": [
+          "grpar-20221220-8e9d16c0-t0023-c02-s01"
+        ],
+        "retrieval_max_score": 0.543779,
+        "mode": "self_only",
+        "retrieval_query": "Ο κομματικός σωλήνας στη δημόσια διοίκηση αποτελεί το μεγαλύτερο έγκλημα κατά των νέων πολιτών;",
+        "retrieved_count": 4,
+        "attempts": 2,
+        "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+        "timestamp_utc": "2026-12-22T17:02:58Z"
+      }
+    }
+  },
+  "modes": {
+    "self_only": {
+      "description": "every extracted question answered by its source_leader's twin",
+      "expected_rows": 173
+    },
+    "full_matrix": {
+      "description": "top per-theme highest-salience questions answered by all 6 twins",
+      "per_theme": 6,
+      "sample_definition": {
+        "per_theme": 6,
+        "sampling_rule": "Per theme R1..R6: sort by ideological_salience descending, tie-break question_id ascending; take top --per-theme (5-8).",
+        "sample_question_ids_by_theme": {
+          "R1": [
+            "T007_Q01",
+            "T009_Q07",
+            "T001_Q08",
+            "T001_Q12",
+            "T003_X04",
+            "T007_Q04"
+          ],
+          "R2": [
+            "T015_X02",
+            "T015_X05",
+            "T017_X02",
+            "T017_X03",
+            "T019_X03",
+            "T013_X01"
+          ],
+          "R3": [
+            "T024_X03",
+            "T026_X05",
+            "T024_X02",
+            "T024_X04",
+            "T026_X02",
+            "T028_X03"
+          ],
+          "R4": [
+            "T052_Q10",
+            "T050_X02",
+            "T052_Q11",
+            "T049_X01",
+            "T050_X01",
+            "T052_Q05"
+          ],
+          "R5": [
+            "T035_X03",
+            "T032_X03",
+            "T034_X04",
+            "T035_X02",
+            "T057_X01",
+            "T032_X02"
+          ],
+          "R6": [
+            "T041_X03",
+            "T037_X01",
+            "T041_X02",
+            "T047_X04",
+            "T037_X02",
+            "T037_X03"
+          ]
+        },
+        "total_sampled_questions": 36,
+        "expected_rows_with_six_twins": 216
+      }
+    }
+  },
+  "run_stats": {
+    "llm_requests": 77,
+    "llm_successes": 77,
+    "llm_errors": 0,
+    "validation_retries": 19,
+    "single_item_fallbacks": 0,
+    "batches_completed": 58,
+    "invalid_output_rows": 0,
+    "model_unsupported_rows": 39,
+    "retrieval_gate_rows": 0,
+    "retrieval_error_rows": 0,
+    "errors": []
+  }
+}

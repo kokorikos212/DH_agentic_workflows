@@ -1,0 +1,156 @@
+{
+  "schema": "phase2-question-extractor-express-turn-v1",
+  "turn_id": "T023",
+  "source_turn_id": "T023",
+  "source_leader": "koutsoumpas",
+  "round_id": "R3",
+  "theme_id": "state_institutions_transparency",
+  "question_text": "Ευχαριστώ. Κύριε Γραμματέα, μιλώντας για κράτος και διακυβέρνηση, είναι γνωστό ότι ο κύριος Τσίπρας σας έχει απευθύνει μια ανοιχτή πρόσκληση για μια συμμετοχή σε κυβέρνηση συνεργασίας ή και ανοχής. Αρνείστε και λέτε ότι όλοι είναι ίδιοι. Μια άλλη ανάγνωση βεβαίως εδώ είναι ότι είναι βολικό πράγμα γενικά η αντιπολίτευση, γιατί μπορεί καλύτερα να λέει αυτά τα οποία πιστεύει, χωρίς να δοκιμάζονται στην πράξη και στην πραγματικότητα. Και το ερώτημα είναι: αν θέλετε πράγματι να αλλάξετε κάτι σε αυτή τη χώρα, γιατί δεν μπαίνετε στη διαδικασία να ρισκάρετε και να μπείτε σε μια κυβέρνηση;",
+  "answer_sha256": "8f63e798825c81a7538a9499daea40a7afb74f0bac960ba34ec1cf7fc803a431",
+  "source_answer_sha256": "8f63e798825c81a7538a9499daea40a7afb74f0bac960ba34ec1cf7fc803a431",
+  "answer_chars": 1631,
+  "status": "complete",
+  "extraction_mode": "express_fast_track",
+  "model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "backend_info": {
+    "profile": "qwen",
+    "provider": "deepseek",
+    "base_url": "https://pangaia.ics.forth.gr/llm/qwen/v1",
+    "profile_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "served_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "advertised_models": [
+      "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM"
+    ],
+    "timeout_s": 600.0
+  },
+  "seed": 20261221,
+  "provenance": {
+    "mode": "express_fast_track",
+    "single_call": true,
+    "prompt_version": "express-single-call-greek-v1",
+    "max_tokens": 1400,
+    "temperature": 0.1,
+    "timeout_s": 600.0,
+    "max_retries": 2,
+    "attempts_used": 1,
+    "successful_attempt": 1,
+    "attempt_history": [
+      {
+        "attempt": 1,
+        "elapsed_s": 273.59,
+        "response_chars": 1860,
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 604,
+          "prompt_tokens": 1514,
+          "total_tokens": 2118,
+          "completion_tokens_details": {
+            "accepted_prediction_tokens": null,
+            "audio_tokens": null,
+            "reasoning_tokens": 0,
+            "rejected_prediction_tokens": null
+          },
+          "prompt_tokens_details": null
+        },
+        "backend_error": null,
+        "errors": [],
+        "raw_file": "attempts/attempt1.txt",
+        "parsed_valid_rows": 4,
+        "rejected_rows": 1,
+        "filtered_rows": 0,
+        "cleanup_count": 0
+      }
+    ],
+    "cleanup_applied": false,
+    "cleanups": [],
+    "rejected_rows": [
+      {
+        "index": 1,
+        "error": "reverse_question: unexpected Latin word 'sharing'"
+      }
+    ],
+    "filtered_rows": [],
+    "no_external_knowledge": true,
+    "cutoff": "2023-05-10"
+  },
+  "rows": [
+    {
+      "question_id": "T023_X01",
+      "source_turn_id": "T023",
+      "source_leader": "koutsoumpas",
+      "theme": "R3",
+      "theme_id": "state_institutions_transparency",
+      "round_id": "R3",
+      "reverse_question": "Οι διεθνείς συμμαχίες της Ελλάδας βάζουν εμπόδια στην ανάπτυξη της χώρας;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.8,
+      "claim_category": "ideological_policy",
+      "evidence": "είτε είναι ΝΑΤΟ είτε Ευρωπαϊκή Ένωση, βάζουν εμπόδια στην ανάπτυξη της χώρας",
+      "salience_rationale": "Κρίσιμο αντι-κομματικό/κυβερνητικό επιχείρημα για συμμαχίες.",
+      "specific_details": [],
+      "source_question": "Ευχαριστώ. Κύριε Γραμματέα, μιλώντας για κράτος και διακυβέρνηση, είναι γνωστό ότι ο κύριος Τσίπρας σας έχει απευθύνει μια ανοιχτή πρόσκληση για μια συμμετοχή σε κυβέρνηση συνεργασίας ή και ανοχής. Αρνείστε και λέτε ότι όλοι είναι ίδιοι. Μια άλλη ανάγνωση βεβαίως εδώ είναι ότι είναι βολικό πράγμα γενικά η αντιπολίτευση, γιατί μπορεί καλύτερα να λέει αυτά τα οποία πιστεύει, χωρίς να δοκιμάζονται στην πράξη και στην πραγματικότητα. Και το ερώτημα είναι: αν θέλετε πράγματι να αλλάξετε κάτι σε αυτή τη χώρα, γιατί δεν μπαίνετε στη διαδικασία να ρισκάρετε και να μπείτε σε μια κυβέρνηση;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T023_X02",
+      "source_turn_id": "T023",
+      "source_leader": "koutsoumpas",
+      "theme": "R3",
+      "theme_id": "state_institutions_transparency",
+      "round_id": "R3",
+      "reverse_question": "Το κόμμα αρνείται κάθε στήριξη ή ανοχή σε κυβέρνηση χωρίς πλειοψηφία του λαού;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.6,
+      "claim_category": "ideological_policy",
+      "evidence": "δεν δίνουμε ανοχή ή στήριξη σε μια τέτοια κυβέρνηση",
+      "salience_rationale": "Θέση για άρνηση ανοχής χωρίς λαϊκή εντολή.",
+      "specific_details": [],
+      "source_question": "Ευχαριστώ. Κύριε Γραμματέα, μιλώντας για κράτος και διακυβέρνηση, είναι γνωστό ότι ο κύριος Τσίπρας σας έχει απευθύνει μια ανοιχτή πρόσκληση για μια συμμετοχή σε κυβέρνηση συνεργασίας ή και ανοχής. Αρνείστε και λέτε ότι όλοι είναι ίδιοι. Μια άλλη ανάγνωση βεβαίως εδώ είναι ότι είναι βολικό πράγμα γενικά η αντιπολίτευση, γιατί μπορεί καλύτερα να λέει αυτά τα οποία πιστεύει, χωρίς να δοκιμάζονται στην πράξη και στην πραγματικότητα. Και το ερώτημα είναι: αν θέλετε πράγματι να αλλάξετε κάτι σε αυτή τη χώρα, γιατί δεν μπαίνετε στη διαδικασία να ρισκάρετε και να μπείτε σε μια κυβέρνηση;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T023_X03",
+      "source_turn_id": "T023",
+      "source_leader": "koutsoumpas",
+      "theme": "R3",
+      "theme_id": "state_institutions_transparency",
+      "round_id": "R3",
+      "reverse_question": "Η δημοσιονομική εξισορρόπηση βάσει οδηγιών Ευρωπαϊκής Ένωσης οδηγεί σε περικοπές επιδομάτων και αυξήσεων μισθών;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.7,
+      "claim_category": "ideological_policy",
+      "evidence": "όταν στηρίζεσαι σε αυτή με βάση τις οδηγίες της Ευρωπαϊκής Ένωσης, τότε σημαίνει ότι δίνεις ένα pass, δίνεις ένα επίδομα, το παίρνεις από φόρους",
+      "salience_rationale": "Κριτική λιτότητας ως επιβολή εξωτερικών οδηγιών.",
+      "specific_details": [],
+      "source_question": "Ευχαριστώ. Κύριε Γραμματέα, μιλώντας για κράτος και διακυβέρνηση, είναι γνωστό ότι ο κύριος Τσίπρας σας έχει απευθύνει μια ανοιχτή πρόσκληση για μια συμμετοχή σε κυβέρνηση συνεργασίας ή και ανοχής. Αρνείστε και λέτε ότι όλοι είναι ίδιοι. Μια άλλη ανάγνωση βεβαίως εδώ είναι ότι είναι βολικό πράγμα γενικά η αντιπολίτευση, γιατί μπορεί καλύτερα να λέει αυτά τα οποία πιστεύει, χωρίς να δοκιμάζονται στην πράξη και στην πραγματικότητα. Και το ερώτημα είναι: αν θέλετε πράγματι να αλλάξετε κάτι σε αυτή τη χώρα, γιατί δεν μπαίνετε στη διαδικασία να ρισκάρετε και να μπείτε σε μια κυβέρνηση;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T023_X04",
+      "source_turn_id": "T023",
+      "source_leader": "koutsoumpas",
+      "theme": "R3",
+      "theme_id": "state_institutions_transparency",
+      "round_id": "R3",
+      "reverse_question": "Η ενεργειακή πολιτική και η πράσινη μετάβαση αποτελούν τομέα κοινών στοχεύσεων των κομμάτων;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.6,
+      "claim_category": "ideological_policy",
+      "evidence": "Έχουν να κάνουν με την ενεργειακή πολιτική της χώρας και την ονομαζόμενη «πράσινη μετάβαση»",
+      "salience_rationale": "Ιδεολογική κριτική στην ενεργειακή πολιτική και πράσινη μετάβαση.",
+      "specific_details": [],
+      "source_question": "Ευχαριστώ. Κύριε Γραμματέα, μιλώντας για κράτος και διακυβέρνηση, είναι γνωστό ότι ο κύριος Τσίπρας σας έχει απευθύνει μια ανοιχτή πρόσκληση για μια συμμετοχή σε κυβέρνηση συνεργασίας ή και ανοχής. Αρνείστε και λέτε ότι όλοι είναι ίδιοι. Μια άλλη ανάγνωση βεβαίως εδώ είναι ότι είναι βολικό πράγμα γενικά η αντιπολίτευση, γιατί μπορεί καλύτερα να λέει αυτά τα οποία πιστεύει, χωρίς να δοκιμάζονται στην πράξη και στην πραγματικότητα. Και το ερώτημα είναι: αν θέλετε πράγματι να αλλάξετε κάτι σε αυτή τη χώρα, γιατί δεν μπαίνετε στη διαδικασία να ρισκάρετε και να μπείτε σε μια κυβέρνηση;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    }
+  ],
+  "row_count": 4,
+  "raw_row_count": 5,
+  "started_at_utc": "2026-12-22T16:10:48.456746+00:00",
+  "completed_at_utc": "2026-12-22T16:15:22.050740+00:00",
+  "elapsed_s": 273.59,
+  "error": null
+}

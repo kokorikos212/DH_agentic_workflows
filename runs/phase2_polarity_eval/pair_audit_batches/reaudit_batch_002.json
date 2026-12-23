@@ -1,0 +1,65 @@
+{
+  "pass": "reaudit",
+  "after_regeneration": true,
+  "batch_index": 2,
+  "pair_ids": [
+    "T005_X05",
+    "T043_X02",
+    "T043_X04",
+    "T023_X03",
+    "T031_X01"
+  ],
+  "attempts": 1,
+  "audits": {
+    "T005_X05": {
+      "id": "T005_X05",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο καταδικάζει την αποδομή θεσμών και τη δημιουργία παρακράτους μέσω υποκλοπών. Το q_pos ζητά προστασία θεσμών (θετικό), το q_neg ζητά εξασθένηση (αρνητικό).",
+      "attempts": 1
+    },
+    "T043_X02": {
+      "id": "T043_X02",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": true,
+      "leakage_terms": [
+        "ανθυγιεινούς",
+        "σταθερούς"
+      ],
+      "notes": "Το κείμενο περιγράφει την ανάπτυξη ως 'αναιμική' και συνδέει το real estate με τον 'αφανισμό' της οικονομίας, υποστηρίζοντας την αρνητική διάσταση (q_pos).",
+      "attempts": 1
+    },
+    "T043_X04": {
+      "id": "T043_X04",
+      "score_positive": null,
+      "score_negative": null,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει τη σημασία της ώριμης αγοράς εργασίας και των επενδύσεων, αλλά δεν κάνει σύγκριση προτεραιότητας με τον τουρισμό.",
+      "attempts": 1
+    },
+    "T023_X03": {
+      "id": "T023_X03",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει ότι η τήρηση οδηγιών ΕΕ σημαίνει ότι το επίδομα παίρνεται από φόρους (υπονοώντας επιβάρυνση/περικοπή/αναδιανομή), υποστηρίζοντας τη λογική του q_pos.",
+      "attempts": 1
+    },
+    "T031_X01": {
+      "id": "T031_X01",
+      "score_positive": null,
+      "score_negative": null,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει μόνο τη φράση 'η κατάργησή της δηλαδή' χωρίς να προσδιορίσει αν υποστηρίζει ή όχι την κατάργηση.",
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T14:11:48Z"
+}

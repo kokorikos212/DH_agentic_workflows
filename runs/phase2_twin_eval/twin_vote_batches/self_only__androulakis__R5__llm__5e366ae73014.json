@@ -1,0 +1,74 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__androulakis__R5__llm__5e366ae73014",
+  "mode": "self_only",
+  "target_twin": "androulakis",
+  "theme": "R5",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T034_X05",
+    "T034_X06"
+  ],
+  "created_at_utc": "2026-12-22T16:48:38Z",
+  "results": [
+    {
+      "question_id": "T034_X05",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R5",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Απαιτούνται κοινές πολιτικές ενίσχυσης",
+      "rag_ids": [
+        "epar-20211006-c485f25f-c001-s02",
+        "epar-20211006-c485f25f-c001-s01",
+        "epar-20220324-8fcada80-c001-s01"
+      ],
+      "retrieval_max_score": 0.600291,
+      "mode": "self_only",
+      "retrieval_query": "Η πολιτική για την ενέργεια πρέπει να στοχεύει στην αποτροπή της φτωχοποίησης της κοινωνίας λόγω του κόστους ενέργειας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:48:38Z"
+    },
+    {
+      "question_id": "T034_X06",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R5",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν υπάρχουν επαρκή στοιχεία",
+      "rag_ids": [],
+      "retrieval_max_score": 0.486333,
+      "mode": "self_only",
+      "retrieval_query": "Η αύξηση της μετοχικής συμμετοχής του Δημοσίου στη ΔΕΗ αλλάζει ουσιαστικά τον τρόπο διαχείρισής της;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:48:38Z",
+      "unsupported_reason": "model_unsupported"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 45.47,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 1
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

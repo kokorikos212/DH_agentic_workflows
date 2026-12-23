@@ -1,0 +1,62 @@
+{
+  "pass": "pass1",
+  "after_regeneration": false,
+  "batch_index": 8,
+  "pair_ids": [
+    "T041_X02",
+    "T041_X03",
+    "T041_X05",
+    "T005_X01",
+    "T005_X02"
+  ],
+  "attempts": 1,
+  "audits": {
+    "T041_X02": {
+      "id": "T041_X02",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει ότι η πολιτική αυξάνει την πελατεία των ιδιωτικών κολεγίων και το χαρακτηρίζει ανήθικο, επιβεβαιώνοντας την ευνοία προς αυτά.",
+      "attempts": 1
+    },
+    "T041_X03": {
+      "id": "T041_X03",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο δηλώνει ρητά ότι 'πρέπει να καταργηθεί'.",
+      "attempts": 1
+    },
+    "T041_X05": {
+      "id": "T041_X05",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο προτείνει τη μείωση των εισακτέων 'ευθέως, όχι εμμέσως'.",
+      "attempts": 1
+    },
+    "T005_X01": {
+      "id": "T005_X01",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Ο στόχος αναφέρεται ως σταθερότητα με προοπτική, απορρίπτοντας τη σταθερότητα με παρακμή και περιπέτειες.",
+      "attempts": 1
+    },
+    "T005_X02": {
+      "id": "T005_X02",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει ρητά την ανάγκη κατάργησης της προσωπικής διαφοράς.",
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T13:43:04Z"
+}

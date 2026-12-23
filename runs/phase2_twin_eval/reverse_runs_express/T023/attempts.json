@@ -1,0 +1,27 @@
+[
+  {
+    "attempt": 1,
+    "elapsed_s": 273.59,
+    "response_chars": 1860,
+    "finish_reason": "stop",
+    "usage": {
+      "completion_tokens": 604,
+      "prompt_tokens": 1514,
+      "total_tokens": 2118,
+      "completion_tokens_details": {
+        "accepted_prediction_tokens": null,
+        "audio_tokens": null,
+        "reasoning_tokens": 0,
+        "rejected_prediction_tokens": null
+      },
+      "prompt_tokens_details": null
+    },
+    "backend_error": null,
+    "errors": [],
+    "raw_file": "attempts/attempt1.txt",
+    "parsed_valid_rows": 4,
+    "rejected_rows": 1,
+    "filtered_rows": 0,
+    "cleanup_count": 0
+  }
+]

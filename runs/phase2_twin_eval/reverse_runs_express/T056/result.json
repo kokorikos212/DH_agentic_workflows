@@ -1,0 +1,114 @@
+{
+  "schema": "phase2-question-extractor-express-turn-v1",
+  "turn_id": "T056",
+  "source_turn_id": "T056",
+  "source_leader": "tsipras",
+  "round_id": "R4",
+  "theme_id": "health_education_social_state",
+  "question_text": "Κύριε Πρόεδρε, μπήκατε με φόρα το 2015 για να καταργήσετε τα μνημόνια με ένα νόμο και ένα άρθρο, τελικά εκείνοι που την πλήρωσαν ήταν οι συνταξιούχοι, στους οποίους επιφέρατε με το νόμο Κατρούγκαλου 22 μειώσεις. Φέρατε πολλούς από αυτούς κάτω από το όριο της επιβίωσης. Τώρα τους υπόσχεστε επαναφορά της 13ης σύνταξης, αλλά και κατάργηση της προσωπικής διαφοράς. Γιατί να σας πιστέψουν;",
+  "answer_sha256": "44943678c2d9bc1c993707ab707f38b1c7d1f809f1a778318bf213d9e3b25eaa",
+  "source_answer_sha256": "44943678c2d9bc1c993707ab707f38b1c7d1f809f1a778318bf213d9e3b25eaa",
+  "answer_chars": 1708,
+  "status": "complete",
+  "extraction_mode": "express_fast_track",
+  "model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "backend_info": {
+    "profile": "qwen",
+    "provider": "deepseek",
+    "base_url": "https://pangaia.ics.forth.gr/llm/qwen/v1",
+    "profile_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "served_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "advertised_models": [
+      "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM"
+    ],
+    "timeout_s": 600.0
+  },
+  "seed": 20261221,
+  "provenance": {
+    "mode": "express_fast_track",
+    "single_call": true,
+    "prompt_version": "express-single-call-greek-v1",
+    "max_tokens": 1400,
+    "temperature": 0.1,
+    "timeout_s": 600.0,
+    "max_retries": 2,
+    "attempts_used": 1,
+    "successful_attempt": 1,
+    "attempt_history": [
+      {
+        "attempt": 1,
+        "elapsed_s": 212.48,
+        "response_chars": 1786,
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 583,
+          "prompt_tokens": 1539,
+          "total_tokens": 2122,
+          "completion_tokens_details": {
+            "accepted_prediction_tokens": null,
+            "audio_tokens": null,
+            "reasoning_tokens": 0,
+            "rejected_prediction_tokens": null
+          },
+          "prompt_tokens_details": null
+        },
+        "backend_error": null,
+        "errors": [],
+        "raw_file": "attempts/attempt1.txt",
+        "parsed_valid_rows": 1,
+        "rejected_rows": 4,
+        "filtered_rows": 0,
+        "cleanup_count": 0
+      }
+    ],
+    "cleanup_applied": false,
+    "cleanups": [],
+    "rejected_rows": [
+      {
+        "index": 2,
+        "error": "reverse_question: Value error, reverse_question must end with ? or ;"
+      },
+      {
+        "index": 3,
+        "error": "reverse_question: Value error, reverse_question must end with ? or ;"
+      },
+      {
+        "index": 4,
+        "error": "reverse_question: Value error, reverse_question must end with ? or ;"
+      },
+      {
+        "index": 5,
+        "error": "reverse_question: Value error, reverse_question must end with ? or ;"
+      }
+    ],
+    "filtered_rows": [],
+    "no_external_knowledge": true,
+    "cutoff": "2023-05-10"
+  },
+  "rows": [
+    {
+      "question_id": "T056_X01",
+      "source_turn_id": "T056",
+      "source_leader": "tsipras",
+      "theme": "R4",
+      "theme_id": "health_education_social_state",
+      "round_id": "R4",
+      "reverse_question": "Η ελάχιστη βάση εισαγωγής πρέπει να καταργηθεί;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.8,
+      "claim_category": "ideological_policy",
+      "evidence": "η Ελάχιστη Βάση Εισαγωγής θα καταργηθεί με μια προοδευτική κυβέρνηση",
+      "salience_rationale": "Κεντρική ιδεολογική θέση για την προσβασιμότητα στην τριτοβάθμια εκπαίδευση.",
+      "specific_details": [],
+      "source_question": "Κύριε Πρόεδρε, μπήκατε με φόρα το 2015 για να καταργήσετε τα μνημόνια με ένα νόμο και ένα άρθρο, τελικά εκείνοι που την πλήρωσαν ήταν οι συνταξιούχοι, στους οποίους επιφέρατε με το νόμο Κατρούγκαλου 22 μειώσεις. Φέρατε πολλούς από αυτούς κάτω από το όριο της επιβίωσης. Τώρα τους υπόσχεστε επαναφορά της 13ης σύνταξης, αλλά και κατάργηση της προσωπικής διαφοράς. Γιατί να σας πιστέψουν;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    }
+  ],
+  "row_count": 1,
+  "raw_row_count": 5,
+  "started_at_utc": "2026-12-22T16:26:59.179695+00:00",
+  "completed_at_utc": "2026-12-22T16:30:31.669911+00:00",
+  "elapsed_s": 212.49,
+  "error": null
+}

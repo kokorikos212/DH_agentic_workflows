@@ -1,0 +1,67 @@
+{
+  "pass": "pass1",
+  "regeneration": false,
+  "batch_index": 8,
+  "pair_ids": [
+    "T041_X02",
+    "T041_X03",
+    "T041_X05",
+    "T005_X01",
+    "T005_X02"
+  ],
+  "attempts": 1,
+  "results": {
+    "T041_X02": {
+      "question_negative": "Η Ελάχιστη Βάση Εισαγωγής ευνοεί τα δημόσια πανεπιστήμια εις βάρος των ιδιωτικών κολλεγίων;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T041_X03": {
+      "question_negative": "Η Ελάχιστη Βάση Εισαγωγής πρέπει να παραμείνει σε λειτουργία;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T041_X05": {
+      "question_negative": "Η μείωση των εισακτέων πρέπει να γίνεται έμμεσα μέσω Ελάχιστης Βάσης και όχι ευθέως;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T005_X01": {
+      "question_negative": "Η σταθερότητα πρέπει να οδηγεί σε παρακμή και δημοσιονομικές περιπέτειες αντί για προοπτική;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 2,
+      "attempts": 1
+    },
+    "T005_X02": {
+      "question_negative": "Πρέπει να διατηρηθεί η προσωπική διαφορά από τις συντάξεις των ασφαλισμένων;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T12:49:58Z"
+}

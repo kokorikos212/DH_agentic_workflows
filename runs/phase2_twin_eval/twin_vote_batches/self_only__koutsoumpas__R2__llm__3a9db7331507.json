@@ -1,0 +1,51 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__koutsoumpas__R2__llm__3a9db7331507",
+  "mode": "self_only",
+  "target_twin": "koutsoumpas",
+  "theme": "R2",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T013_X04"
+  ],
+  "created_at_utc": "2026-12-22T16:42:16Z",
+  "results": [
+    {
+      "question_id": "T013_X04",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R2",
+      "vote": "YES",
+      "stance": 1.0,
+      "rationale": "Η μετατροπή σε ορμητήριο καθιστά τον λαό στόχο αντιποίνων.",
+      "rag_ids": [
+        "grpar-20221208-738b371f-t0160-c04-s03"
+      ],
+      "retrieval_max_score": 0.592032,
+      "mode": "self_only",
+      "retrieval_query": "Η Ελλάδα γίνεται στόχος αντιποίνων λόγω της συμμετοχής της σε στρατιωτικές επιχειρήσεις εκτός συνόρων;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:42:16Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 9.93,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows"
+  }
+}

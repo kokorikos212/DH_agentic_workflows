@@ -1,0 +1,94 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__koutsoumpas__R2__llm__71eb698b7baa",
+  "mode": "self_only",
+  "target_twin": "koutsoumpas",
+  "theme": "R2",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T013_X01",
+    "T013_X02",
+    "T013_X03"
+  ],
+  "created_at_utc": "2026-12-22T16:50:05Z",
+  "results": [
+    {
+      "question_id": "T013_X01",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R2",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "ιμπεριαλιστικός ανταγωνισμός με το ΝΑΤΟ",
+      "rag_ids": [
+        "grpar-20220301-83ff79b3-t0065-c03-s01",
+        "grpar-20220215-e61a2826-t0299-c03-s02"
+      ],
+      "retrieval_max_score": 0.638846,
+      "mode": "self_only",
+      "retrieval_query": "Ο πόλεμος στην Ουκρανία αποτελεί πόλεμο του ΝΑΤΟ κατά της Ρωσίας και όχι τοπική σύρραξη;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:50:05Z"
+    },
+    {
+      "question_id": "T013_X02",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R2",
+      "vote": "NO",
+      "stance": -0.8,
+      "rationale": "εμπλοκή σε πολέμους και επεμβάσεις",
+      "rag_ids": [
+        "grpar-20170328-58848b77-t0154-c02-s01"
+      ],
+      "retrieval_max_score": 0.657165,
+      "mode": "self_only",
+      "retrieval_query": "Οι ελληνικοί εξοπλισμοί και η στρατιωτική παρουσία υπηρετούν την προστασία των συνόρων και των κυριαρχικών δικαιωμάτων της Ελλάδας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:50:05Z"
+    },
+    {
+      "question_id": "T013_X03",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R2",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "εμπλοκή σε πολέμους και επεμβάσεις",
+      "rag_ids": [
+        "grpar-20170328-58848b77-t0154-c02-s01"
+      ],
+      "retrieval_max_score": 0.621061,
+      "mode": "self_only",
+      "retrieval_query": "Η συμμετοχή της Ελλάδας σε εξωτερικές στρατιωτικές επιχειρήσεις οδηγεί σε συμμετοχή σε επιθετικές ενέργειες και σε στοχοποίηση από αντίποινα;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:50:05Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 86.99,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

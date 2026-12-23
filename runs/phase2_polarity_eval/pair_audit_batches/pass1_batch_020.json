@@ -1,0 +1,62 @@
+{
+  "pass": "pass1",
+  "after_regeneration": false,
+  "batch_index": 20,
+  "pair_ids": [
+    "T011_X01",
+    "T011_X03",
+    "T011_X04",
+    "T017_X01",
+    "T017_X03"
+  ],
+  "attempts": 1,
+  "audits": {
+    "T011_X01": {
+      "id": "T011_X01",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο δηλώνει ρητά ότι η είσοδος στο ευρώ ήταν λάθος, επιβεβαιώνοντας την q_pos και απορρίπτοντας την q_neg.",
+      "attempts": 1
+    },
+    "T011_X03": {
+      "id": "T011_X03",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο συμφωνεί πλήρως με την q_pos και άρνηση της q_neg (οι άνθρωποι εξυπηρετούν το νόμισμα και όχι το αντίθετο).",
+      "attempts": 1
+    },
+    "T011_X04": {
+      "id": "T011_X04",
+      "score_positive": -1.0,
+      "score_negative": 1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο λέει 'δεν αφορά νόμισμα' (άρα q_pos είναι -1.0) και 'αφορά ένα σύστημα πληρωμών' (άρα q_neg είναι 1.0).",
+      "attempts": 1
+    },
+    "T017_X01": {
+      "id": "T017_X01",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο δηλώνει ότι η προάσπιση είναι καθήκον όλων μας, επιβεβαιώνοντας την q_pos.",
+      "attempts": 1
+    },
+    "T017_X03": {
+      "id": "T017_X03",
+      "score_positive": null,
+      "score_negative": null,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει τη συνδιάσκεψη ως θέμα ατζέντας, αλλά δεν δηλώνει αν πρέπει να καθορίζεται μέσω αυτής ή αν πρέπει να αποφεύγεται.",
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T13:57:50Z"
+}

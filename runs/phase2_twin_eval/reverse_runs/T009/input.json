@@ -1,0 +1,17 @@
+{
+  "turn_id": "T009",
+  "source_turn_id": "T009",
+  "source_leader": "velopoulos",
+  "round_id": "R1",
+  "theme_id": "economy_development",
+  "question_text": "Λοιπόν, κύριε Πρόεδρε, θέλω να σας πάω σε μια συζήτηση που είναι πολύ της μόδας τις τελευταίες μέρες και δεν είναι άλλη από εκείνη για τα παράλληλα νομίσματα.",
+  "source_answer_sha256": "e75f82c63c1c906c94248c8a8ac6887b7d99a21c37db07fc0acb297b2cdc6ce2",
+  "source_answer_chars": 1127,
+  "pipeline_answer_sha256": "e75f82c63c1c906c94248c8a8ac6887b7d99a21c37db07fc0acb297b2cdc6ce2",
+  "pipeline_answer_chars": 1127,
+  "followup_context": {
+    "used": false,
+    "reason": "substantive_main_answer_chars=1127",
+    "followup_pairs_available": 1
+  }
+}

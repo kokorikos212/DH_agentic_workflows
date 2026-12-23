@@ -1,0 +1,114 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__tsipras__R6__llm__74f16d51a588",
+  "mode": "self_only",
+  "target_twin": "tsipras",
+  "theme": "R6",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T041_X01",
+    "T041_X03",
+    "T041_X04",
+    "T041_X05"
+  ],
+  "created_at_utc": "2026-12-22T16:58:44Z",
+  "results": [
+    {
+      "question_id": "T041_X01",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R6",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν αναφέρεται μείωση δαπανών",
+      "rag_ids": [],
+      "retrieval_max_score": 0.649964,
+      "mode": "self_only",
+      "retrieval_query": "Η Ελάχιστη Βάση Εισαγωγής στοχεύει στη μείωση των δαπανών της τριτοβάθμιας εκπαίδευσης;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:58:44Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T041_X03",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R6",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Στερείται εκπαιδευτικής και ακαδημαϊκής λογικής",
+      "rag_ids": [
+        "grpar-20210211-d6f4cc74-t0054-c03-s03"
+      ],
+      "retrieval_max_score": 0.627593,
+      "mode": "self_only",
+      "retrieval_query": "Η Ελάχιστη Βάση Εισαγωγής πρέπει να καταργηθεί άμεσα;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:58:44Z"
+    },
+    {
+      "question_id": "T041_X04",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R6",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Κινδυνεύουν να κλείσουν τα τμήματα",
+      "rag_ids": [
+        "grpar-20210727-041639b9-t0042-c09-s02"
+      ],
+      "retrieval_max_score": 0.640933,
+      "mode": "self_only",
+      "retrieval_query": "Τα περιφερειακά πανεπιστήμια απειλούνται με κλείσιμο τμημάτων λόγω έλλειψης φοιτητών;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:58:44Z"
+    },
+    {
+      "question_id": "T041_X05",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R6",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Στερείται εκπαιδευτικής και ακαδημαϊκής λογικής",
+      "rag_ids": [
+        "grpar-20210211-d6f4cc74-t0054-c03-s03"
+      ],
+      "retrieval_max_score": 0.604029,
+      "mode": "self_only",
+      "retrieval_query": "Η μείωση των εισακτέων πρέπει να γίνεται ευθέως και όχι έμμεσα μέσω Ελάχιστης Βάσης;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:58:44Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 158.59,
+    "stats": {
+      "llm_requests": 2,
+      "llm_successes": 2,
+      "llm_errors": 0,
+      "validation_retries": 1,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 1
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": [
+      "T041_X03: missing answer in model output; T041_X04: missing answer in model output; T041_X05: missing answer in model output"
+    ]
+  }
+}

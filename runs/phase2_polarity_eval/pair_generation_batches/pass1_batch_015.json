@@ -1,0 +1,69 @@
+{
+  "pass": "pass1",
+  "regeneration": false,
+  "batch_index": 15,
+  "pair_ids": [
+    "T049_X02",
+    "T035_X01",
+    "T035_X04",
+    "T045_X01",
+    "T045_X03"
+  ],
+  "attempts": 3,
+  "results": {
+    "T049_X02": {
+      "question_negative": "Η κριτική της κυβέρνησης κατά του Κομμουνιστικού Κόμματος αφορά θεμελιώδη πολιτικά ζητήματα και όχι μόνο επιμέρους θέματα όπως η Ελάχιστη Βάση Εισαγωγής;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": -1.0,
+      "target_stance_negative": 1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 5,
+      "attempts": 3
+    },
+    "T035_X01": {
+      "question_negative": "Η ανοικοδόμηση στις Κυκλάδες αφορά κατά κύριο λόγο εργαζόμενους ή αγρότες και όχι πλούσιους ιδιώτες;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 3
+    },
+    "T035_X04": {
+      "question_negative": "Η απολιγνιτοποίηση ως εφαρμοζόμενη πολιτική είναι μέρος της στρατηγικής των κυβερνήσεων;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [
+        "εγκληματικ"
+      ],
+      "length_delta_words": 2,
+      "attempts": 3
+    },
+    "T045_X01": {
+      "question_negative": "Η αποχή από τις εκλογές αποτελεί συστημική ψήφο;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": -1.0,
+      "target_stance_negative": 1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 3
+    },
+    "T045_X03": {
+      "question_negative": "Η νεολαία πρέπει να αποφεύγει τη συμμετοχή στις εκλογές και να μην ψηφίζει;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 3,
+      "attempts": 3
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T13:09:12Z"
+}

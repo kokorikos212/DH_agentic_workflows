@@ -1,0 +1,74 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__varoufakis__R3__llm__9b765453f298",
+  "mode": "self_only",
+  "target_twin": "varoufakis",
+  "theme": "R3",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T026_X05",
+    "T026_X06"
+  ],
+  "created_at_utc": "2026-12-22T16:58:30Z",
+  "results": [
+    {
+      "question_id": "T026_X05",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R3",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Υπέρ λογοδοσίας σε διαβουλευτικά συμβούλια",
+      "rag_ids": [
+        "grpar-20230315-3949693e-t0109-c03-s03",
+        "grpar-20220608-3401e70c-t0185-c06-s03"
+      ],
+      "retrieval_max_score": 0.648653,
+      "mode": "self_only",
+      "retrieval_query": "Οι δημόσιες υπηρεσίες πρέπει να λογοδοτούν σε συμβούλια που αποτελούνται από κληρωτούς πολίτες;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:58:30Z"
+    },
+    {
+      "question_id": "T026_X06",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R3",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Υπέρ αυτονομίας από την Τρόικα",
+      "rag_ids": [
+        "grpar-20200630-16edca0f-t0069-c04-s02"
+      ],
+      "retrieval_max_score": 0.623334,
+      "mode": "self_only",
+      "retrieval_query": "Η Ανεξάρτητη Αρχή Δημοσίων Εσόδων πρέπει να είναι ανεξάρτητη από τη Βουλή και την κυβέρνηση;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:58:30Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 87.94,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

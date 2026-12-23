@@ -1,0 +1,55 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__koutsoumpas__R6__llm__78e88446fc2a",
+  "mode": "self_only",
+  "target_twin": "koutsoumpas",
+  "theme": "R6",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T045_X04__POS"
+  ],
+  "created_at_utc": "2026-12-23T14:22:06Z",
+  "results": [
+    {
+      "question_id": "T045_X04__POS",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R6",
+      "vote": "YES",
+      "stance": 0.6,
+      "rationale": "Διευκόλυνση άσκησης εκλογικού δικαιώματος",
+      "rag_ids": [
+        "grpar-20191211-4bdcda6d-t0166-c02-s03",
+        "grpar-20191211-4bdcda6d-t0166-c01-s02",
+        "grpar-20191211-4bdcda6d-t0166-c03-s01"
+      ],
+      "retrieval_max_score": 0.612028,
+      "mode": "self_only",
+      "retrieval_query": "Υπάρχει νομοθετική πρόταση για τη διευκόλυνση ψήφου εργαζόμενης νεολαίας εκτός τόπου κατοικίας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:22:06Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 67.28,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

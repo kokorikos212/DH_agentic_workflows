@@ -1,0 +1,64 @@
+{
+  "pass": "pass1",
+  "after_regeneration": false,
+  "batch_index": 9,
+  "pair_ids": [
+    "T005_X03",
+    "T005_X04",
+    "T005_X05",
+    "T021_X01",
+    "T021_X02"
+  ],
+  "attempts": 1,
+  "audits": {
+    "T005_X03": {
+      "id": "T005_X03",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το τεκμήριο αναφέρει 'Νέο ΕΚΑΣ για τους χαμηλοσυνταξιούχους', υποδηλώνοντας την πρόθεση για θεσμοθέτηση του επιδόματος.",
+      "attempts": 1
+    },
+    "T005_X04": {
+      "id": "T005_X04",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο δηλώνει ρητά 'το πρόγραμμά μας είναι κοστολογημένο'.",
+      "attempts": 1
+    },
+    "T005_X05": {
+      "id": "T005_X05",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": true,
+      "leakage_terms": [
+        "παρακράτος"
+      ],
+      "notes": "Το τεκμήριο καταδικάζει την κατασκευή παρακράτους και υποκλοπών, επιβεβαιώνοντας την ανάγκη προστασίας των θεσμών.",
+      "attempts": 1
+    },
+    "T021_X01": {
+      "id": "T021_X01",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Ο ομιλητής δηλώνει 'Εγώ εμπιστεύομαι την ελληνική δικαιοσύνη'.",
+      "attempts": 1
+    },
+    "T021_X02": {
+      "id": "T021_X02",
+      "score_positive": -1.0,
+      "score_negative": 1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Ο ομιλητής δηλώνει 'δυστυχώς δεν εμπιστεύομαι το πολιτικό σύστημα'.",
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T13:44:07Z"
+}

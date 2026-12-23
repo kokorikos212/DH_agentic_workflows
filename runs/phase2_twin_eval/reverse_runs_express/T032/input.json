@@ -1,0 +1,17 @@
+{
+  "turn_id": "T032",
+  "source_turn_id": "T032",
+  "source_leader": "tsipras",
+  "round_id": "R5",
+  "theme_id": "energy_environment",
+  "question_text": "Στο προεκλογικό σας πρόγραμμα, προτίθεστε να μειώσετε τους ειδικούς φόρους κατανάλωσης, αλλά και γενικότερα τις φορολογικές επιβαρύνσεις — παρεμβάσεις όμως που προϋποθέτουν ένα υψηλό δημοσιονομικό κόστος. Οι παρεμβάσεις αυτές θα είναι μόνιμες; Είναι κοστολογημένες, και ποια θα είναι τα αντισταθμιστικά μέτρα για να καλύψετε το δημοσιονομικό κενό που θα προκληθεί;",
+  "source_answer_sha256": "5ac2f2050fdf553e3e1da62fcc49ea6857f200b350ae64846887199ce2fb825e",
+  "source_answer_chars": 1364,
+  "extraction_mode": "express_fast_track",
+  "prompt_version": "express-single-call-greek-v1",
+  "model_id": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "profile": "qwen",
+  "max_tokens": 1400,
+  "max_retries": 2,
+  "timeout_s": 600.0
+}

@@ -1,0 +1,132 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__mitsotakis__R1__llm__c563d3237df7",
+  "mode": "self_only",
+  "target_twin": "mitsotakis",
+  "theme": "R1",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T001_Q01__NEG",
+    "T001_Q01__POS",
+    "T001_Q02__NEG",
+    "T001_Q02__POS",
+    "T001_Q06__NEG"
+  ],
+  "created_at_utc": "2026-12-23T14:22:26Z",
+  "results": [
+    {
+      "question_id": "T001_Q01__NEG",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Είναι το πρώτο ζήτημα που απασχολεί",
+      "rag_ids": [
+        "grpar-20221014-88f73626-t0012-c01-s02"
+      ],
+      "retrieval_max_score": 0.628079,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι ο πληθωρισμός δεν αποτελεί το μεγαλύτερο ζήτημα που αντιμετωπίζει σήμερα η ελληνική κοινωνία;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:22:26Z"
+    },
+    {
+      "question_id": "T001_Q01__POS",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Είναι το πρώτο ζήτημα που απασχολεί",
+      "rag_ids": [
+        "grpar-20221014-88f73626-t0012-c01-s02"
+      ],
+      "retrieval_max_score": 0.627106,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι ο πληθωρισμός αποτελεί το μεγαλύτερο ζήτημα που αντιμετωπίζει σήμερα η ελληνική κοινωνία;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:22:26Z"
+    },
+    {
+      "question_id": "T001_Q02__NEG",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.6,
+      "rationale": "Το ζήτημα αφορά ύψος λογαριασμού",
+      "rag_ids": [
+        "grpar-20211122-26386bb8-t0003-c03-s01"
+      ],
+      "retrieval_max_score": 0.623094,
+      "mode": "self_only",
+      "retrieval_query": "Αναγνωρίζει ο ομιλητής ότι τα νοικοκυριά δεν πιέζονται από τις αυξημένες τιμές των τροφίμων;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:22:26Z"
+    },
+    {
+      "question_id": "T001_Q02__POS",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Η διεθνής ακρίβεια ροκανίζει εισόδημα",
+      "rag_ids": [
+        "grpar-20221217-a0d02e3d-t0179-c05-s02"
+      ],
+      "retrieval_max_score": 0.646433,
+      "mode": "self_only",
+      "retrieval_query": "Αναγνωρίζει ο ομιλητής ότι πολλά νοικοκυριά πιέζονται από τις αυξημένες τιμές των τροφίμων;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:22:26Z"
+    },
+    {
+      "question_id": "T001_Q06__NEG",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R1",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν αναφέρεται το Market Pass",
+      "rag_ids": [],
+      "retrieval_max_score": 0.59934,
+      "mode": "self_only",
+      "retrieval_query": "Υποστηρίζει ο ομιλητής την κατάργηση της έκτακτης στήριξης των νοικοκυριών μέσω μηχανισμών το Market Pass;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:22:26Z",
+      "unsupported_reason": "model_unsupported"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 83.84,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 1
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

@@ -1,0 +1,119 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__velopoulos__R6__llm__2ca6f58202ec",
+  "mode": "self_only",
+  "target_twin": "velopoulos",
+  "theme": "R6",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T047_X01",
+    "T047_X02",
+    "T047_X03",
+    "T047_X04"
+  ],
+  "created_at_utc": "2026-12-22T17:02:58Z",
+  "results": [
+    {
+      "question_id": "T047_X01",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R6",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Απαιτείται απολογία και παραιτήσεις",
+      "rag_ids": [
+        "grpar-20230321-6dc68613-t0041-c12-s02",
+        "grpar-20230323-93969b2c-t0019-c02-s01"
+      ],
+      "retrieval_max_score": 0.627425,
+      "mode": "self_only",
+      "retrieval_query": "Τα θύματα της σιδηροδρομικής τραγωδίας των Τεμπών πρέπει να ζητηθεί δημόσια συγγνώμη από τους εκπροσώπους του πολιτικού κόσμου;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T17:02:58Z"
+    },
+    {
+      "question_id": "T047_X02",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R6",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Κάνετε τους Έλληνες δούλους",
+      "rag_ids": [
+        "grpar-20210616-d685cdfa-t0046-c10-s02",
+        "grpar-20210921-ac396dbf-t0036-c04-s02"
+      ],
+      "retrieval_max_score": 0.549482,
+      "mode": "self_only",
+      "retrieval_query": "Νέα παιδιά αναγκάζονται να δουλεύουν σε συνθήκες εκμετάλλευσης στα νησιά χωρίς καμία προστασία;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T17:02:58Z"
+    },
+    {
+      "question_id": "T047_X03",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R6",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Εξυπηρετείτε μόνο τους δικούς σας",
+      "rag_ids": [
+        "grpar-20210929-fd1e803b-t0076-c06-s03",
+        "grpar-20211218-5b9d768d-t0039-c02-s01",
+        "grpar-20200716-cc0667f2-t0052-c01-s02"
+      ],
+      "retrieval_max_score": 0.567096,
+      "mode": "self_only",
+      "retrieval_query": "Τα κόμματα τοποθετούν μετακλητούς νεαρούς σε θέσεις κλειδιά αντί για αξιοκρατία;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T17:02:58Z"
+    },
+    {
+      "question_id": "T047_X04",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R6",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Τα κομματικά παιδιά καθορίζουν το μέλλον",
+      "rag_ids": [
+        "grpar-20221220-8e9d16c0-t0023-c02-s01"
+      ],
+      "retrieval_max_score": 0.543779,
+      "mode": "self_only",
+      "retrieval_query": "Ο κομματικός σωλήνας στη δημόσια διοίκηση αποτελεί το μεγαλύτερο έγκλημα κατά των νέων πολιτών;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T17:02:58Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 86.5,
+    "stats": {
+      "llm_requests": 2,
+      "llm_successes": 2,
+      "llm_errors": 0,
+      "validation_retries": 1,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": [
+      "compact answer row must have 5 elements, got 4; T047_X04: missing answer in model output"
+    ]
+  }
+}

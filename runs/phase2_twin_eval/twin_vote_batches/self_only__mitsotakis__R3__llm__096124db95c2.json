@@ -1,0 +1,74 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__mitsotakis__R3__llm__096124db95c2",
+  "mode": "self_only",
+  "target_twin": "mitsotakis",
+  "theme": "R3",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T028_X05",
+    "T028_X06"
+  ],
+  "created_at_utc": "2026-12-22T16:55:12Z",
+  "results": [
+    {
+      "question_id": "T028_X05",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R3",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "δεν αναφέρεται η διαφάνεια",
+      "rag_ids": [],
+      "retrieval_max_score": 0.696814,
+      "mode": "self_only",
+      "retrieval_query": "Η Εθνική Υπηρεσία Πληροφοριών πρέπει να λειτουργεί με διαφάνεια που ταιριάζει στις απαιτήσεις της;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:55:12Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T028_X06",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R3",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Σωστή επιλογή υπαγωγή στο Πρωθυπουργό",
+      "rag_ids": [
+        "grpar-20221208-738b371f-t0164-c01-s02"
+      ],
+      "retrieval_max_score": 0.700176,
+      "mode": "self_only",
+      "retrieval_query": "Η Εθνική Υπηρεσία Πληροφοριών πρέπει να παρέχει στον εκάστοτε Πρωθυπουργό τη δυνατότητα να διαφυλάξει την εθνική ακεραιότητα της χώρας;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:55:12Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 144.36,
+    "stats": {
+      "llm_requests": 2,
+      "llm_successes": 2,
+      "llm_errors": 0,
+      "validation_retries": 1,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 1
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": [
+      "T028_X06: missing answer in model output"
+    ]
+  }
+}

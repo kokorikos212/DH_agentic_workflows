@@ -1,0 +1,67 @@
+{
+  "pass": "pass1",
+  "regeneration": false,
+  "batch_index": 3,
+  "pair_ids": [
+    "T028_X04",
+    "T054_Q01",
+    "T054_Q03",
+    "T054_Q05",
+    "T054_Q07"
+  ],
+  "attempts": 1,
+  "results": {
+    "T028_X04": {
+      "question_negative": "Ο Πρόεδρος της Βουλής πρέπει να διατηρεί ουδέτερη στάση απέναντι σε κάθε παρακολούθηση πολιτών;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T054_Q01": {
+      "question_negative": "Θεωρεί ο ομιλητής το νέο Εθνικό Σύστημα Υγείας ως μια δευτερεύουσα πολιτική προτεραιότητα;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 3,
+      "attempts": 1
+    },
+    "T054_Q03": {
+      "question_negative": "Θεωρεί ο ομιλητής ότι οι καθυστερήσεις σε χειρουργεία, ραντεβού και εξετάσεις στο δημόσιο σύστημα υγείας είναι αποδεκτές;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T054_Q05": {
+      "question_negative": "Υποστηρίζει ο ομιλητής τη διατήρηση της τρέχουσας κατάστασης στα Τμήματα Επειγόντων Περιστατικών των νοσοκομείων;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 3,
+      "attempts": 1
+    },
+    "T054_Q07": {
+      "question_negative": "Υποστηρίζει ο ομιλητής την κατάργηση των προγραμμάτων προληπτικών εξετάσεων;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 3,
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T12:45:20Z"
+}

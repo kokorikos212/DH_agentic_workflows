@@ -1,0 +1,113 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__mitsotakis__R6__llm__5a4cab78c9fc",
+  "mode": "self_only",
+  "target_twin": "mitsotakis",
+  "theme": "R6",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T039_X01",
+    "T039_X02",
+    "T039_X03",
+    "T039_X04"
+  ],
+  "created_at_utc": "2026-12-22T16:55:29Z",
+  "results": [
+    {
+      "question_id": "T039_X01",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R6",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Τα αποσπάσματα δεν αρκούν",
+      "rag_ids": [],
+      "retrieval_max_score": 0.48745,
+      "mode": "self_only",
+      "retrieval_query": "Ένα λάθος θεωρείται σφάλμα μόνο όταν επαναλαμβάνεται;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:55:29Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T039_X02",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R6",
+      "vote": "NEUTRAL",
+      "stance": 0.0,
+      "rationale": "Οι πολίτες πιστεύουν για το συμβεβληθέν",
+      "rag_ids": [
+        "grpar-20200907-8c7c00e9-t0055-c03-s03"
+      ],
+      "retrieval_max_score": 0.577453,
+      "mode": "self_only",
+      "retrieval_query": "Κάθε κυβέρνηση κρίνεται συνολικά για τα καλά και τις αστοχίες της;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:55:29Z"
+    },
+    {
+      "question_id": "T039_X03",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R6",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Οι πολίτες θα κρίνουν αυστηρά όλους",
+      "rag_ids": [
+        "grpar-20200430-12c475b6-t0003-c11-s01"
+      ],
+      "retrieval_max_score": 0.619915,
+      "mode": "self_only",
+      "retrieval_query": "Ο πολίτης οφείλει να αξιολογεί αυστηρά την κυβέρνηση;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:55:29Z"
+    },
+    {
+      "question_id": "T039_X04",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R6",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Οι πολίτες θα κρίνουν μέσω της κάλπης",
+      "rag_ids": [
+        "grpar-20190213-6e2c509a-t0420-c01-s01",
+        "grpar-20190314-dd0dbd86-t0065-c01-s01"
+      ],
+      "retrieval_max_score": 0.599169,
+      "mode": "self_only",
+      "retrieval_query": "Η εκλογική κάλπη αποτελεί τον κύριο κριτή αξιολόγησης μιας κυβέρνησης;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:55:29Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 80.32,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 1
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

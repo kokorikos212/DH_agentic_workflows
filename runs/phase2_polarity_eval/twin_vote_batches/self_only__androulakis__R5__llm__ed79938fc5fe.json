@@ -1,0 +1,130 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__androulakis__R5__llm__ed79938fc5fe",
+  "mode": "self_only",
+  "target_twin": "androulakis",
+  "theme": "R5",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T034_X01__NEG",
+    "T034_X01__POS",
+    "T034_X02__NEG",
+    "T034_X02__POS",
+    "T034_X03__NEG"
+  ],
+  "created_at_utc": "2026-12-23T14:17:33Z",
+  "results": [
+    {
+      "question_id": "T034_X01__NEG",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R5",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "δεν υπάρχουν στοιχεία",
+      "rag_ids": [],
+      "retrieval_max_score": 0.502383,
+      "mode": "self_only",
+      "retrieval_query": "Το Ελληνικό Δημόσιο πρέπει να περιορίζει τον έλεγχο της ΔΕΗ μέσω διορισμών και καθορισμού της πολιτικής της;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:17:33Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T034_X01__POS",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R5",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "δεν υπάρχουν στοιχεία",
+      "rag_ids": [],
+      "retrieval_max_score": 0.493928,
+      "mode": "self_only",
+      "retrieval_query": "Το Ελληνικό Δημόσιο πρέπει να διατηρεί τον πλήρη έλεγχο της ΔΕΗ μέσω διορισμών και καθορισμού της πολιτικής της;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:17:33Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T034_X02__NEG",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R5",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "δεν υπάρχουν στοιχεία",
+      "rag_ids": [],
+      "retrieval_max_score": 0.469082,
+      "mode": "self_only",
+      "retrieval_query": "Η απολιγνιτοποίηση πρέπει να αποσυνδέεται από τις επενδύσεις στο δίκτυο και την αποθήκευση ενέργειας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:17:33Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T034_X02__POS",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R5",
+      "vote": "YES",
+      "stance": 0.6,
+      "rationale": "απαιτείται κοινή στρατηγική προμήθειας",
+      "rag_ids": [
+        "epar-20211006-c485f25f-c001-s02"
+      ],
+      "retrieval_max_score": 0.475698,
+      "mode": "self_only",
+      "retrieval_query": "Η απολιγνιτοποίηση πρέπει να διασυνδέεται με τις επενδύσεις στο δίκτυο και την αποθήκευση ενέργειας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:17:33Z"
+    },
+    {
+      "question_id": "T034_X03__NEG",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R5",
+      "vote": "NO",
+      "stance": -0.7,
+      "rationale": "το φυσικό αέριο προκαλεί ενεργειακή φτώχεια",
+      "rag_ids": [
+        "epar-20211006-c485f25f-c001-s01"
+      ],
+      "retrieval_max_score": 0.577673,
+      "mode": "self_only",
+      "retrieval_query": "Η Ελλάδα πρέπει να αυξήσει την εξάρτησή της από το εισαγόμενο φυσικό αέριο;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:17:33Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 69.56,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 3
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

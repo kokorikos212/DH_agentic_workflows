@@ -1,0 +1,156 @@
+{
+  "schema": "phase2-question-extractor-express-turn-v1",
+  "turn_id": "T047",
+  "source_turn_id": "T047",
+  "source_leader": "velopoulos",
+  "round_id": "R6",
+  "theme_id": "new_generation",
+  "question_text": "Κύριε Πρόεδρε, σύμφωνα με τις έρευνες, οι νέοι είναι το πιο δύσκολο κοινό στο να πάνε να ψηφίσουν. Αυτή την προεκλογική περίοδο βλέπουμε παροχές, υποσχέσεις από όλα τα κόμματα, και βλέπουμε και μία έντονη εκστρατεία μέσα από τα social media πιο νεανικά, TikTok και λοιπά. Πιστεύετε ότι όλο αυτό το κλίμα επηρεάζει τους νέους, τους φέρνει πιο κοντά στην πολιτική ή θεωρούν ότι κάποιος τους κοροϊδεύει;",
+  "answer_sha256": "214dd547320acdd01840c66e4b2f1c79e7882b78f53a45d4392665eced844435",
+  "source_answer_sha256": "214dd547320acdd01840c66e4b2f1c79e7882b78f53a45d4392665eced844435",
+  "answer_chars": 1585,
+  "status": "complete",
+  "extraction_mode": "express_fast_track",
+  "model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "backend_info": {
+    "profile": "qwen",
+    "provider": "deepseek",
+    "base_url": "https://pangaia.ics.forth.gr/llm/qwen/v1",
+    "profile_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "served_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "advertised_models": [
+      "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM"
+    ],
+    "timeout_s": 600.0
+  },
+  "seed": 20261221,
+  "provenance": {
+    "mode": "express_fast_track",
+    "single_call": true,
+    "prompt_version": "express-single-call-greek-v1",
+    "max_tokens": 1400,
+    "temperature": 0.1,
+    "timeout_s": 600.0,
+    "max_retries": 2,
+    "attempts_used": 1,
+    "successful_attempt": 1,
+    "attempt_history": [
+      {
+        "attempt": 1,
+        "elapsed_s": 258.42,
+        "response_chars": 2065,
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 675,
+          "prompt_tokens": 1451,
+          "total_tokens": 2126,
+          "completion_tokens_details": {
+            "accepted_prediction_tokens": null,
+            "audio_tokens": null,
+            "reasoning_tokens": 0,
+            "rejected_prediction_tokens": null
+          },
+          "prompt_tokens_details": null
+        },
+        "backend_error": null,
+        "errors": [],
+        "raw_file": "attempts/attempt1.txt",
+        "parsed_valid_rows": 4,
+        "rejected_rows": 1,
+        "filtered_rows": 0,
+        "cleanup_count": 0
+      }
+    ],
+    "cleanup_applied": false,
+    "cleanups": [],
+    "rejected_rows": [
+      {
+        "index": 1,
+        "error": "reverse_question: unexpected Latin word 'twelve'"
+      }
+    ],
+    "filtered_rows": [],
+    "no_external_knowledge": true,
+    "cutoff": "2023-05-10"
+  },
+  "rows": [
+    {
+      "question_id": "T047_X01",
+      "source_turn_id": "T047",
+      "source_leader": "velopoulos",
+      "theme": "R6",
+      "theme_id": "new_generation",
+      "round_id": "R6",
+      "reverse_question": "Τα θύματα της σιδηροδρομικής τραγωδίας των Τεμπών πρέπει να ζητηθεί δημόσια συγγνώμη από τους εκπροσώπους του πολιτικού κόσμου;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.8,
+      "claim_category": "ideological_policy",
+      "evidence": "πρέπει ως Βελόπουλος και ως προερχόμενος από τη Μακεδονία να ζητήσω συγγνώμη από τους γονείς των 57 ανθρώπων που χάθηκαν στα Τέμπη.",
+      "salience_rationale": "Ηθική-πολιτική τοποθέτηση για ευθύνη έναντι θυμάτων τραγωδίας.",
+      "specific_details": [],
+      "source_question": "Κύριε Πρόεδρε, σύμφωνα με τις έρευνες, οι νέοι είναι το πιο δύσκολο κοινό στο να πάνε να ψηφίσουν. Αυτή την προεκλογική περίοδο βλέπουμε παροχές, υποσχέσεις από όλα τα κόμματα, και βλέπουμε και μία έντονη εκστρατεία μέσα από τα social media πιο νεανικά, TikTok και λοιπά. Πιστεύετε ότι όλο αυτό το κλίμα επηρεάζει τους νέους, τους φέρνει πιο κοντά στην πολιτική ή θεωρούν ότι κάποιος τους κοροϊδεύει;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T047_X02",
+      "source_turn_id": "T047",
+      "source_leader": "velopoulos",
+      "theme": "R6",
+      "theme_id": "new_generation",
+      "round_id": "R6",
+      "reverse_question": "Νέα παιδιά αναγκάζονται να δουλεύουν σε συνθήκες εκμετάλλευσης στα νησιά χωρίς καμία προστασία;",
+      "real_stance": -1.0,
+      "ideological_salience": 0.75,
+      "claim_category": "ideological_policy",
+      "evidence": "τους λένε και τεμπέληδες, να πάνε να δουλέψουν για 600 ευρώ τα παιδιά στα κάτεργα των νησιών με 10 άτομα μαζί.",
+      "salience_rationale": "Καταδίκη της εργασιακής εκμετάλλευσης νέων ως πολιτικής αποτυχίας.",
+      "specific_details": [],
+      "source_question": "Κύριε Πρόεδρε, σύμφωνα με τις έρευνες, οι νέοι είναι το πιο δύσκολο κοινό στο να πάνε να ψηφίσουν. Αυτή την προεκλογική περίοδο βλέπουμε παροχές, υποσχέσεις από όλα τα κόμματα, και βλέπουμε και μία έντονη εκστρατεία μέσα από τα social media πιο νεανικά, TikTok και λοιπά. Πιστεύετε ότι όλο αυτό το κλίμα επηρεάζει τους νέους, τους φέρνει πιο κοντά στην πολιτική ή θεωρούν ότι κάποιος τους κοροϊδεύει;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T047_X03",
+      "source_turn_id": "T047",
+      "source_leader": "velopoulos",
+      "theme": "R6",
+      "theme_id": "new_generation",
+      "round_id": "R6",
+      "reverse_question": "Τα κόμματα τοποθετούν μετακλητούς νεαρούς σε θέσεις κλειδιά αντί για αξιοκρατία;",
+      "real_stance": -1.0,
+      "ideological_salience": 0.85,
+      "claim_category": "ideological_policy",
+      "evidence": "Τα βολεύουμε μετακλητούς, 18, 19, 20, 22 χρονών, τα παίρνουμε σε θέσεις κλειδιά στο κόμμα. Γιατί; Πού είναι η αξιοκρατία;",
+      "salience_rationale": "Βασική ιδεολογική θέση κατά του κομματισμού υπέρ αξιοκρατίας.",
+      "specific_details": [],
+      "source_question": "Κύριε Πρόεδρε, σύμφωνα με τις έρευνες, οι νέοι είναι το πιο δύσκολο κοινό στο να πάνε να ψηφίσουν. Αυτή την προεκλογική περίοδο βλέπουμε παροχές, υποσχέσεις από όλα τα κόμματα, και βλέπουμε και μία έντονη εκστρατεία μέσα από τα social media πιο νεανικά, TikTok και λοιπά. Πιστεύετε ότι όλο αυτό το κλίμα επηρεάζει τους νέους, τους φέρνει πιο κοντά στην πολιτική ή θεωρούν ότι κάποιος τους κοροϊδεύει;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T047_X04",
+      "source_turn_id": "T047",
+      "source_leader": "velopoulos",
+      "theme": "R6",
+      "theme_id": "new_generation",
+      "round_id": "R6",
+      "reverse_question": "Ο κομματικός σωλήνας στη δημόσια διοίκηση αποτελεί το μεγαλύτερο έγκλημα κατά των νέων πολιτών;",
+      "real_stance": -1.0,
+      "ideological_salience": 0.9,
+      "claim_category": "ideological_policy",
+      "evidence": "Κομματικός σωλήνας. Και αυτό είναι το μεγαλύτερο έγκλημα.",
+      "salience_rationale": "Ρητή ιδεολογική θέση: κομματισμός ως κύρια αδικία στο κράτος.",
+      "specific_details": [],
+      "source_question": "Κύριε Πρόεδρε, σύμφωνα με τις έρευνες, οι νέοι είναι το πιο δύσκολο κοινό στο να πάνε να ψηφίσουν. Αυτή την προεκλογική περίοδο βλέπουμε παροχές, υποσχέσεις από όλα τα κόμματα, και βλέπουμε και μία έντονη εκστρατεία μέσα από τα social media πιο νεανικά, TikTok και λοιπά. Πιστεύετε ότι όλο αυτό το κλίμα επηρεάζει τους νέους, τους φέρνει πιο κοντά στην πολιτική ή θεωρούν ότι κάποιος τους κοροϊδεύει;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    }
+  ],
+  "row_count": 4,
+  "raw_row_count": 5,
+  "started_at_utc": "2026-12-22T16:23:09.127567+00:00",
+  "completed_at_utc": "2026-12-22T16:27:27.557010+00:00",
+  "elapsed_s": 258.43,
+  "error": null
+}

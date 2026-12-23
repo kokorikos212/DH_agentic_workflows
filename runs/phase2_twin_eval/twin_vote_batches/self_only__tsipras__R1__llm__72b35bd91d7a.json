@@ -1,0 +1,54 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__tsipras__R1__llm__72b35bd91d7a",
+  "mode": "self_only",
+  "target_twin": "tsipras",
+  "theme": "R1",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T003_X05"
+  ],
+  "created_at_utc": "2026-12-22T16:56:18Z",
+  "results": [
+    {
+      "question_id": "T003_X05",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Κατά της μεταβίβασης κατοικιών στα funds",
+      "rag_ids": [
+        "grpar-20200729-15f5246d-t0109-c05-s01",
+        "grpar-20201025-ce5c074d-t0360-c06-s01"
+      ],
+      "retrieval_max_score": 0.598657,
+      "mode": "self_only",
+      "retrieval_query": "Πρέπει τα funds να σταματούν να αγοράζουν σπίτια πολιτών με μειωμένη τιμή έναντι δανείου;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:56:18Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 66.13,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

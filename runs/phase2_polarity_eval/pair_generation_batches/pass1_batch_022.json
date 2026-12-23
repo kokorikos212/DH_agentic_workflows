@@ -1,0 +1,67 @@
+{
+  "pass": "pass1",
+  "regeneration": false,
+  "batch_index": 22,
+  "pair_ids": [
+    "T052_Q03",
+    "T052_Q05",
+    "T052_Q06",
+    "T052_Q10",
+    "T052_Q11"
+  ],
+  "attempts": 1,
+  "results": {
+    "T052_Q03": {
+      "question_negative": "Είναι το Χάρβαρντ παραδοσιακά ταξινομημένο ως δημόσιο πανεπιστήμιο;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": -0.5,
+      "target_stance_negative": 0.5,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T052_Q05": {
+      "question_negative": "Επιδιώκεται με τη φερόμενη ίδρυση η κατάργηση υπαρκτού κολεγίου;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T052_Q06": {
+      "question_negative": "Δεν εκμεταλλεύονται τα κολέγια την υποχρηματοδότηση του Δημοσίου Πανεπιστημίου;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": true,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T052_Q10": {
+      "question_negative": "Είναι η μείωση της χρηματοδότησης στο Δημόσιο Πανεπιστήμιο ο μόνος τρόπος διαφύλαξης της πανεπιστημιακής εκπαίδευσης;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 2,
+      "attempts": 1
+    },
+    "T052_Q11": {
+      "question_negative": "Δεν απειλούνται τα δημόσια πανεπιστήμια από αρπακτικά κεφάλαια και ιδιωτικές επενδύσεις;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": true,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T13:11:18Z"
+}

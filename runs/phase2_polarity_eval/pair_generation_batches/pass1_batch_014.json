@@ -1,0 +1,67 @@
+{
+  "pass": "pass1",
+  "regeneration": false,
+  "batch_index": 14,
+  "pair_ids": [
+    "T023_X02",
+    "T023_X03",
+    "T031_X01",
+    "T031_X02",
+    "T049_X01"
+  ],
+  "attempts": 1,
+  "results": {
+    "T023_X02": {
+      "question_negative": "Το κόμμα αποδέχεται τη στήριξη ή την ανοχή σε κυβέρνηση χωρίς πλειοψηφία του λαού;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T023_X03": {
+      "question_negative": "Η δημοσιονομική εξισορρόπηση βάσει οδηγιών Ευρωπαϊκής Ένωσης δεν οδηγεί σε περικοπές επιδομάτων και αυξήσεις μισθών;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T031_X01": {
+      "question_negative": "Η Ελάχιστη Βάση Εισαγωγής πρέπει να διατηρηθεί στο σύνολό της;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T031_X02": {
+      "question_negative": "Τα ιδιωτικά κολέγια που έχουν εξισωθεί με τα πανεπιστημιακά πτυχία δεν πρέπει να θεωρούνται αποδεκτή λύση για την τριτοβάθμια εκπαίδευση;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": -1.0,
+      "target_stance_negative": 1.0,
+      "mechanical_negation_suspected": true,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T049_X01": {
+      "question_negative": "Κάποια κυβέρνηση που ακολουθεί λαϊκή πολιτική θα μπορούσε να στηρίξει το Κομμουνιστικό Κόμμα Ελλάδας;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": -1.0,
+      "target_stance_negative": 1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T12:57:14Z"
+}

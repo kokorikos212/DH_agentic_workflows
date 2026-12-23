@@ -1,0 +1,84 @@
+{
+  "schema": "phase2-question-extractor-state-v1",
+  "created_at_utc": "2026-12-22T14:07:21.518781+00:00",
+  "updated_at_utc": "2026-12-22T16:32:59.000370+00:00",
+  "model_id": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "profile": "qwen",
+  "endpoint_url": "https://pangaia.ics.forth.gr/llm/qwen/v1",
+  "network_policy": "local-vllm-only",
+  "max_attempts": 2,
+  "turns": {
+    "T003": {
+      "status": "failed",
+      "turn_id": "T003",
+      "error": "ReverseQuestionError: question_architect failed after 2 attempt(s): sub_axes: Input should be a valid list; id: Extra inputs are not permitted; reverse_question: Extra inputs are not permitted; rationale: Extra inputs are not permitted; question_type: Extra inputs are not permitted; specific_details: Extra inputs are not permitted",
+      "completed_at_utc": "2026-12-22T15:09:01.986963+00:00",
+      "elapsed_s": 633.52,
+      "result_path": "runs/phase2_twin_eval/reverse_runs/T003/result.json"
+    },
+    "T001": {
+      "status": "complete",
+      "turn_id": "T001",
+      "completed_at_utc": "2026-12-22T15:42:28.182352+00:00",
+      "elapsed_s": 0.03,
+      "row_count": 12,
+      "provenance_mode": "live",
+      "result_path": "runs/phase2_twin_eval/reverse_runs/T001/result.json"
+    },
+    "T052": {
+      "status": "complete",
+      "turn_id": "T052",
+      "result_path": "runs/phase2_twin_eval/reverse_runs/T052/result.json",
+      "completed_at_utc": "2026-12-22T15:08:09.467077+00:00",
+      "elapsed_s": 0.03,
+      "row_count": 12,
+      "provenance_mode": "cached_upstream+live_stance_coder",
+      "recovered_from_disk": true
+    },
+    "T054": {
+      "status": "complete",
+      "turn_id": "T054",
+      "result_path": "runs/phase2_twin_eval/reverse_runs/T054/result.json",
+      "completed_at_utc": "2026-12-22T15:08:09.476685+00:00",
+      "elapsed_s": 0.03,
+      "row_count": 12,
+      "provenance_mode": "cached_upstream+live_stance_coder",
+      "recovered_from_disk": true
+    },
+    "T005": {
+      "status": "failed",
+      "turn_id": "T005",
+      "error": "ReverseQuestionError: question_architect failed after 2 attempt(s): sub_axes[Q4].reverse_question: Greek language fidelity failed: foreign-script characters in Greek text",
+      "completed_at_utc": "2026-12-22T15:18:40.458392+00:00",
+      "elapsed_s": 700.36,
+      "result_path": "runs/phase2_twin_eval/reverse_runs/T005/result.json"
+    },
+    "T007": {
+      "status": "complete",
+      "turn_id": "T007",
+      "completed_at_utc": "2026-12-22T15:25:04.385448+00:00",
+      "elapsed_s": 0.03,
+      "row_count": 12,
+      "provenance_mode": "live",
+      "result_path": "runs/phase2_twin_eval/reverse_runs/T007/result.json"
+    },
+    "T009": {
+      "status": "complete",
+      "turn_id": "T009",
+      "completed_at_utc": "2026-12-22T15:58:08.975060+00:00",
+      "elapsed_s": 0.02,
+      "row_count": 10,
+      "provenance_mode": "live",
+      "result_path": "runs/phase2_twin_eval/reverse_runs/T009/result.json"
+    },
+    "T030": {
+      "status": "complete",
+      "turn_id": "T030",
+      "completed_at_utc": "2026-12-22T15:58:08.979987+00:00",
+      "elapsed_s": 0.01,
+      "row_count": 8,
+      "provenance_mode": "live",
+      "result_path": "runs/phase2_twin_eval/reverse_runs/T030/result.json"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "turn_id": "T049",
+  "source_turn_id": "T049",
+  "source_leader": "koutsoumpas",
+  "round_id": "R4",
+  "theme_id": "health_education_social_state",
+  "question_text": "Λοιπόν, δεν ξέρω αν κατάλαβα σωστά ότι μπορεί και να τον στηρίζατε σε αυτό το πεδίο. Να σας απευθύνω και ένα ερώτημα που αφορά μια εξαγγελία του κ. Πρωθυπουργού.\n\nΤο «καμία ανοχή» έτσι το καταλάβατε;",
+  "source_answer_sha256": "3b2f0a298ab66dd7eb628efe1a73565ba761ea4a7eef0aacfd38e7c5400523e6",
+  "source_answer_chars": 748,
+  "extraction_mode": "express_fast_track",
+  "prompt_version": "express-single-call-greek-v1",
+  "model_id": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "profile": "qwen",
+  "max_tokens": 1400,
+  "max_retries": 2,
+  "timeout_s": 600.0
+}

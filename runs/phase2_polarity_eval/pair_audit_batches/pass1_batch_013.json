@@ -1,0 +1,62 @@
+{
+  "pass": "pass1",
+  "after_regeneration": false,
+  "batch_index": 13,
+  "pair_ids": [
+    "T007_Q09",
+    "T007_Q11",
+    "T013_X01",
+    "T013_X02",
+    "T013_X04"
+  ],
+  "attempts": 1,
+  "audits": {
+    "T007_Q09": {
+      "id": "T007_Q09",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει νόμους ενάντια στη φορολογία και τη φοροληστεία του λαού, επιβεβαιώνοντας την επιβολή και απορρίπτοντας την ανακούφιση.",
+      "attempts": 1
+    },
+    "T007_Q11": {
+      "id": "T007_Q11",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει ρητά ότι η αντιπολίτευση ψήφισε το 50% των νομοσχεδίων.",
+      "attempts": 1
+    },
+    "T013_X01": {
+      "id": "T013_X01",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο δηλώνει ότι ο πόλεμος εξελίχθηκε σε πόλεμο ΝΑΤΟ-Ρωσίας από την αρχή.",
+      "attempts": 1
+    },
+    "T013_X02": {
+      "id": "T013_X02",
+      "score_positive": -1.0,
+      "score_negative": 1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει ρητά ότι οι εξοπλισμοί 'δεν υπηρετούν' τις ανάγκες προστασίας των συνόρων και των δικαιωμάτων.",
+      "attempts": 1
+    },
+    "T013_X04": {
+      "id": "T013_X04",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο επιβεβαιώνει άμεσα τη φράση 'Η Ελλάδα γίνεται στόχος αντιποίνων'.",
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T13:48:57Z"
+}

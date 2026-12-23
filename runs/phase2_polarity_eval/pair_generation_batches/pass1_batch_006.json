@@ -1,0 +1,67 @@
+{
+  "pass": "pass1",
+  "regeneration": false,
+  "batch_index": 6,
+  "pair_ids": [
+    "T030_Q02",
+    "T030_Q05",
+    "T030_Q07",
+    "T056_X01",
+    "T032_X01"
+  ],
+  "attempts": 1,
+  "results": {
+    "T030_Q02": {
+      "question_negative": "Θεωρεί ο ομιλητής ότι δεν έχει νόημα να ασκείται κριτική στη στάση που κρατούν τα άλλα κόμματα και οι αρχηγοί τους;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": -1.0,
+      "target_stance_negative": 1.0,
+      "mechanical_negation_suspected": true,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T030_Q05": {
+      "question_negative": "Θεωρεί ο ομιλητής ότι το δικαίωμα του ελληνικού λαού να επιλέγει τους κυβερνώντες μπορεί να οικειοποιηθεί από κάποιον;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T030_Q07": {
+      "question_negative": "Παρατηρεί ο ομιλητής ότι οι προγραμματικές προτάσεις του Ανδρουλάκη αποκλίνουν από δικές του προτάσεις;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 0.5,
+      "target_stance_negative": -0.5,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T056_X01": {
+      "question_negative": "Η ελάχιστη βάση εισαγωγής πρέπει να διατηρηθεί;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T032_X01": {
+      "question_negative": "Θα διατηρηθεί ο διορισμός κομματικών προσώπων ως διοικητών νοσοκομείων;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T12:47:27Z"
+}

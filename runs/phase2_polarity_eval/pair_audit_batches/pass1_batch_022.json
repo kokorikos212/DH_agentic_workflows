@@ -1,0 +1,62 @@
+{
+  "pass": "pass1",
+  "after_regeneration": false,
+  "batch_index": 22,
+  "pair_ids": [
+    "T052_Q03",
+    "T052_Q05",
+    "T052_Q06",
+    "T052_Q10",
+    "T052_Q11"
+  ],
+  "attempts": 2,
+  "audits": {
+    "T052_Q03": {
+      "id": "T052_Q03",
+      "score_positive": -1.0,
+      "score_negative": 1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει ρητά ότι το Χάρβαρντ ΔΕΝ είναι ιδιωτικό πανεπιστήμιο, άρα η θετική ερώτηση απορρίπτεται και η αρνητική (δημόσιο) αναιρείται από την κατάσταση trust/μη ιδιωτικού.",
+      "attempts": 2
+    },
+    "T052_Q05": {
+      "id": "T052_Q05",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει ρητά την 'αναβάπτιση ενός κολεγίου', που επιβεβαιώνει την q_pos και έμμεσα απορρίπτει την κατάργηση στην q_neg.",
+      "attempts": 2
+    },
+    "T052_Q06": {
+      "id": "T052_Q06",
+      "score_positive": 1.0,
+      "score_negative": 1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο επιβεβαιώνει την εκμετάλλευση της υποχρηματοδότησης. Η q_neg είναι η ίδια πρόταση σε αρνητική διατύπωση (double negative), οπότε η απάντηση παραμένει ใช่/Ναι.",
+      "attempts": 2
+    },
+    "T052_Q10": {
+      "id": "T052_Q10",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο δηλώνει ότι η ενίσχυση είναι ο μόνος τρόπος (q_pos: 1.0), ενώ η μείωση (q_neg) είναι αντίθετη από την ουσία του κειμένου.",
+      "attempts": 2
+    },
+    "T052_Q11": {
+      "id": "T052_Q11",
+      "score_positive": 1.0,
+      "score_negative": 1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει 'αρπακτικά', επιβεβαιώνοντας την απειλή στην q_pos. Η q_neg είναι η ίδια πρόταση με αρνητική διατύπωση, οπότε η απάντηση είναι επιβεβαιωτική.",
+      "attempts": 2
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T14:01:47Z"
+}

@@ -1,0 +1,62 @@
+{
+  "pass": "pass1",
+  "after_regeneration": false,
+  "batch_index": 19,
+  "pair_ids": [
+    "T050_X03",
+    "T057_X02",
+    "T057_X03",
+    "T047_X03",
+    "T047_X04"
+  ],
+  "attempts": 1,
+  "audits": {
+    "T050_X03": {
+      "id": "T050_X03",
+      "score_positive": null,
+      "score_negative": null,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρεται στην απουσία ονομάτων αλλά δεν εκφράζει θέση για το αν θα έπρεπε να καταχωρηθούν δημόσια ή να παραμείνουν ανώνυμοι.",
+      "attempts": 1
+    },
+    "T057_X02": {
+      "id": "T057_X02",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο δηλώνει ρητά την πρόθεση να γίνει ό,τι η Νορβηγία, συνδέοντας εξορύξεις με συντάξεις και μισθούς.",
+      "attempts": 1
+    },
+    "T057_X03": {
+      "id": "T057_X03",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει ότι η δική μας παραγωγή είναι για να μην χρειαζόμαστε εισαγωγές από Ρωσία ή Αμερική.",
+      "attempts": 1
+    },
+    "T047_X03": {
+      "id": "T047_X03",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Ο πολιτικός επιβεβαιώνει την τοποθέτηση μετακλητών σε θέσεις κλειδιά και αμφισβητεί την ύπαρξη αξιοκρατίας.",
+      "attempts": 1
+    },
+    "T047_X04": {
+      "id": "T047_X04",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο δηλώνει ρητά ότι ο κομματικός σωλήνας είναι το μεγαλύτερο έγκλημα.",
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T13:55:12Z"
+}

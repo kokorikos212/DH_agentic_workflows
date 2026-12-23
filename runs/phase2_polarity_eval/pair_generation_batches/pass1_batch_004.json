@@ -1,0 +1,67 @@
+{
+  "pass": "pass1",
+  "regeneration": false,
+  "batch_index": 4,
+  "pair_ids": [
+    "T054_Q12",
+    "T039_X01",
+    "T039_X03",
+    "T039_X06",
+    "T003_X01"
+  ],
+  "attempts": 1,
+  "results": {
+    "T054_Q12": {
+      "question_negative": "Έχουν τεθεί από τον ομιλητή δεσμευτικοί στόχοι αύξησης των χρόνων αναμονής για ιατρική περίθαλψη;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T039_X01": {
+      "question_negative": "Ένα λάθος θεωρείται σφάλμα μόλις συμβαίνει μία φορά;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T039_X03": {
+      "question_negative": "Ο πολίτης οφείλει να αξιολογεί χαλαρά την κυβέρνηση;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T039_X06": {
+      "question_negative": "Το μέλλον των νέων μπορεί να καθορίζεται χωρίς τη συμμετοχή τους;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T003_X01": {
+      "question_negative": "Το πρόγραμμα της κυβέρνησης είναι ακοστολόγητο και μη ρεαλιστικό;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T12:41:57Z"
+}

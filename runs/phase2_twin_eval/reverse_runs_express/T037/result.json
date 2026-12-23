@@ -1,0 +1,156 @@
+{
+  "schema": "phase2-question-extractor-express-turn-v1",
+  "turn_id": "T037",
+  "source_turn_id": "T037",
+  "source_leader": "varoufakis",
+  "round_id": "R6",
+  "theme_id": "new_generation",
+  "question_text": "Ευχαριστώ πολύ. Κύριε Γενικέ, φοιτήσατε σε ένα καλό ιδιωτικό σχολείο και σπουδάσατε σε βρετανικά και όχι ελληνικά πανεπιστήμια — επίσης, πολύ καλά κάνατε. Δεν πιστεύετε ότι και τα παιδιά που φοιτούν σε ελληνικά πανεπιστήμια έχουν το δικαίωμα να απολαμβάνουν συνθήκες ασφάλειας αντίστοιχες με αυτές που εσείς απολαύσατε;",
+  "answer_sha256": "942042efda0b6f80442af026e0383b8533db52e7e38d3713e9d555d431b43a1e",
+  "source_answer_sha256": "942042efda0b6f80442af026e0383b8533db52e7e38d3713e9d555d431b43a1e",
+  "answer_chars": 1362,
+  "status": "complete",
+  "extraction_mode": "express_fast_track",
+  "model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "backend_info": {
+    "profile": "qwen",
+    "provider": "deepseek",
+    "base_url": "https://pangaia.ics.forth.gr/llm/qwen/v1",
+    "profile_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "served_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "advertised_models": [
+      "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM"
+    ],
+    "timeout_s": 600.0
+  },
+  "seed": 20261221,
+  "provenance": {
+    "mode": "express_fast_track",
+    "single_call": true,
+    "prompt_version": "express-single-call-greek-v1",
+    "max_tokens": 1400,
+    "temperature": 0.1,
+    "timeout_s": 600.0,
+    "max_retries": 2,
+    "attempts_used": 1,
+    "successful_attempt": 1,
+    "attempt_history": [
+      {
+        "attempt": 1,
+        "elapsed_s": 229.62,
+        "response_chars": 2076,
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 673,
+          "prompt_tokens": 1358,
+          "total_tokens": 2031,
+          "completion_tokens_details": {
+            "accepted_prediction_tokens": null,
+            "audio_tokens": null,
+            "reasoning_tokens": 0,
+            "rejected_prediction_tokens": null
+          },
+          "prompt_tokens_details": null
+        },
+        "backend_error": null,
+        "errors": [],
+        "raw_file": "attempts/attempt1.txt",
+        "parsed_valid_rows": 4,
+        "rejected_rows": 1,
+        "filtered_rows": 0,
+        "cleanup_count": 0
+      }
+    ],
+    "cleanup_applied": false,
+    "cleanups": [],
+    "rejected_rows": [
+      {
+        "index": 5,
+        "error": "reverse_question: Value error, reverse_question contains foreign-script characters"
+      }
+    ],
+    "filtered_rows": [],
+    "no_external_knowledge": true,
+    "cutoff": "2023-05-10"
+  },
+  "rows": [
+    {
+      "question_id": "T037_X01",
+      "source_turn_id": "T037",
+      "source_leader": "varoufakis",
+      "theme": "R6",
+      "theme_id": "new_generation",
+      "round_id": "R6",
+      "reverse_question": "Η τοποθέτηση αστυνομίας μέσα στα πανεπιστήμια αποτελεί πραγματικό μέτρο προστασίας της ασφάλειας;",
+      "real_stance": -1.0,
+      "ideological_salience": 0.9,
+      "claim_category": "ideological_policy",
+      "evidence": "Η ιδέα ότι βάζεις την αστυνομία μέσα στο Πανεπιστήμιο και έτσι προσφέρεις ασφάλεια είναι ένα όνειρο, είναι ένα ψέμα.",
+      "salience_rationale": "Κατηγορηματική απόρριψη της πανεπιστημιακής αστυνομίας.",
+      "specific_details": [],
+      "source_question": "Ευχαριστώ πολύ. Κύριε Γενικέ, φοιτήσατε σε ένα καλό ιδιωτικό σχολείο και σπουδάσατε σε βρετανικά και όχι ελληνικά πανεπιστήμια — επίσης, πολύ καλά κάνατε. Δεν πιστεύετε ότι και τα παιδιά που φοιτούν σε ελληνικά πανεπιστήμια έχουν το δικαίωμα να απολαμβάνουν συνθήκες ασφάλειας αντίστοιχες με αυτές που εσείς απολαύσατε;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T037_X02",
+      "source_turn_id": "T037",
+      "source_leader": "varoufakis",
+      "theme": "R6",
+      "theme_id": "new_generation",
+      "round_id": "R6",
+      "reverse_question": "Η ασφάλεια στα πανεπιστήμια πρέπει να διασφαλίζεται από την ίδια την πανεπιστημιακή κοινότητα και όχι από εξωτερικές δυνάμεις;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.85,
+      "claim_category": "ideological_policy",
+      "evidence": "Σημαίνει διαφύλαξη του ασύλου, της διακίνησης των ιδεών, που να παρέχεται από το ίδιο το Πανεπιστήμιο, από την ίδια την πανεπιστημιακή κοινότητα.",
+      "salience_rationale": "Υπέρ της αυτονομίας της πανεπιστημιακής κοινότητας.",
+      "specific_details": [],
+      "source_question": "Ευχαριστώ πολύ. Κύριε Γενικέ, φοιτήσατε σε ένα καλό ιδιωτικό σχολείο και σπουδάσατε σε βρετανικά και όχι ελληνικά πανεπιστήμια — επίσης, πολύ καλά κάνατε. Δεν πιστεύετε ότι και τα παιδιά που φοιτούν σε ελληνικά πανεπιστήμια έχουν το δικαίωμα να απολαμβάνουν συνθήκες ασφάλειας αντίστοιχες με αυτές που εσείς απολαύσατε;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T037_X03",
+      "source_turn_id": "T037",
+      "source_leader": "varoufakis",
+      "theme": "R6",
+      "theme_id": "new_generation",
+      "round_id": "R6",
+      "reverse_question": "Η αστυνομική παρουσία στα πανεπιστήμια συνιστά μορφή αστυνομοκρατίας;",
+      "real_stance": -1.0,
+      "ideological_salience": 0.85,
+      "claim_category": "ideological_policy",
+      "evidence": "δεν σημαίνει πανεπιστημιακή αστυνομία τύπου Κεραμέως, δεν σημαίνει αστυνομοκρατία μέσα στο Πανεπιστήμιο.",
+      "salience_rationale": "Ρητή εξίσωση αστυνομίας με αστυνομοκρατία.",
+      "specific_details": [],
+      "source_question": "Ευχαριστώ πολύ. Κύριε Γενικέ, φοιτήσατε σε ένα καλό ιδιωτικό σχολείο και σπουδάσατε σε βρετανικά και όχι ελληνικά πανεπιστήμια — επίσης, πολύ καλά κάνατε. Δεν πιστεύετε ότι και τα παιδιά που φοιτούν σε ελληνικά πανεπιστήμια έχουν το δικαίωμα να απολαμβάνουν συνθήκες ασφάλειας αντίστοιχες με αυτές που εσείς απολαύσατε;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T037_X04",
+      "source_turn_id": "T037",
+      "source_leader": "varoufakis",
+      "theme": "R6",
+      "theme_id": "new_generation",
+      "round_id": "R6",
+      "reverse_question": "Η διαφύλαξη του ασύλου και της ελεύθερης διακίνησης των ιδεών αποτελεί ουσιαστική προϋπόθεση για τη λειτουργία των πανεπιστημίων;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.8,
+      "claim_category": "ideological_policy",
+      "evidence": "Σημαίνει διαφύλαξη του ασύλου, της διακίνησης των ιδεών",
+      "salience_rationale": "Προβολή του ασύλου ως κεντρικής πανεπιστημιακής αξίας.",
+      "specific_details": [],
+      "source_question": "Ευχαριστώ πολύ. Κύριε Γενικέ, φοιτήσατε σε ένα καλό ιδιωτικό σχολείο και σπουδάσατε σε βρετανικά και όχι ελληνικά πανεπιστήμια — επίσης, πολύ καλά κάνατε. Δεν πιστεύετε ότι και τα παιδιά που φοιτούν σε ελληνικά πανεπιστήμια έχουν το δικαίωμα να απολαμβάνουν συνθήκες ασφάλειας αντίστοιχες με αυτές που εσείς απολαύσατε;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    }
+  ],
+  "row_count": 4,
+  "raw_row_count": 5,
+  "started_at_utc": "2026-12-22T16:18:48.994097+00:00",
+  "completed_at_utc": "2026-12-22T16:22:38.618659+00:00",
+  "elapsed_s": 229.62,
+  "error": null
+}

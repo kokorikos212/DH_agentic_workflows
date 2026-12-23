@@ -1,0 +1,17 @@
+{
+  "turn_id": "T056",
+  "source_turn_id": "T056",
+  "source_leader": "tsipras",
+  "round_id": "R4",
+  "theme_id": "health_education_social_state",
+  "question_text": "Κύριε Πρόεδρε, μπήκατε με φόρα το 2015 για να καταργήσετε τα μνημόνια με ένα νόμο και ένα άρθρο, τελικά εκείνοι που την πλήρωσαν ήταν οι συνταξιούχοι, στους οποίους επιφέρατε με το νόμο Κατρούγκαλου 22 μειώσεις. Φέρατε πολλούς από αυτούς κάτω από το όριο της επιβίωσης. Τώρα τους υπόσχεστε επαναφορά της 13ης σύνταξης, αλλά και κατάργηση της προσωπικής διαφοράς. Γιατί να σας πιστέψουν;",
+  "source_answer_sha256": "44943678c2d9bc1c993707ab707f38b1c7d1f809f1a778318bf213d9e3b25eaa",
+  "source_answer_chars": 1708,
+  "extraction_mode": "express_fast_track",
+  "prompt_version": "express-single-call-greek-v1",
+  "model_id": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "profile": "qwen",
+  "max_tokens": 1400,
+  "max_retries": 2,
+  "timeout_s": 600.0
+}

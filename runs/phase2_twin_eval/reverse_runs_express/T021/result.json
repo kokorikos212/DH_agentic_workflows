@@ -1,0 +1,183 @@
+{
+  "schema": "phase2-question-extractor-express-turn-v1",
+  "turn_id": "T021",
+  "source_turn_id": "T021",
+  "source_leader": "androulakis",
+  "round_id": "R3",
+  "theme_id": "state_institutions_transparency",
+  "question_text": "Ευχαριστώ πολύ. Κύριε Πρόεδρε, σύντομα, θέλω να μου πείτε αν εμπιστεύεστε την ελληνική δικαιοσύνη να ρίξει φως στην υπόθεση των υποκλοπών.",
+  "answer_sha256": "8f283c1c05b2f56c4c8da84b2be2121f8e59aa604732bf0461abe64662a597e4",
+  "source_answer_sha256": "8f283c1c05b2f56c4c8da84b2be2121f8e59aa604732bf0461abe64662a597e4",
+  "answer_chars": 1568,
+  "status": "complete",
+  "extraction_mode": "express_fast_track",
+  "model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "backend_info": {
+    "profile": "qwen",
+    "provider": "deepseek",
+    "base_url": "https://pangaia.ics.forth.gr/llm/qwen/v1",
+    "profile_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "served_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "advertised_models": [
+      "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM"
+    ],
+    "timeout_s": 600.0
+  },
+  "seed": 20261221,
+  "provenance": {
+    "mode": "express_fast_track",
+    "single_call": true,
+    "prompt_version": "express-single-call-greek-v1",
+    "max_tokens": 1400,
+    "temperature": 0.1,
+    "timeout_s": 600.0,
+    "max_retries": 2,
+    "attempts_used": 1,
+    "successful_attempt": 1,
+    "attempt_history": [
+      {
+        "attempt": 1,
+        "elapsed_s": 265.86,
+        "response_chars": 2311,
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 737,
+          "prompt_tokens": 1327,
+          "total_tokens": 2064,
+          "completion_tokens_details": {
+            "accepted_prediction_tokens": null,
+            "audio_tokens": null,
+            "reasoning_tokens": 0,
+            "rejected_prediction_tokens": null
+          },
+          "prompt_tokens_details": null
+        },
+        "backend_error": null,
+        "errors": [],
+        "raw_file": "attempts/attempt1.txt",
+        "parsed_valid_rows": 4,
+        "rejected_rows": 2,
+        "filtered_rows": 0,
+        "cleanup_count": 2
+      }
+    ],
+    "cleanup_applied": true,
+    "cleanups": [
+      {
+        "index": 2,
+        "reverse_question": "Το πολιτικό σύστημα της Ελλάδας εμπνέει εμπιστοσύνη στον ομιλητή;",
+        "changes": [
+          {
+            "field": "salience_rationale",
+            "before_chars": 57,
+            "after_chars": 53
+          }
+        ]
+      },
+      {
+        "index": 5,
+        "reverse_question": "Η κρίση εμπιστοσύνης προς τους θεσμούς αφορά αποκλειστικά ένα μόνο πολιτικό κόμμα;",
+        "changes": [
+          {
+            "field": "salience_rationale",
+            "before_chars": 69,
+            "after_chars": 61
+          }
+        ]
+      }
+    ],
+    "rejected_rows": [
+      {
+        "index": 3,
+        "error": "evidence is not a verbatim substring of the source answer"
+      },
+      {
+        "index": 6,
+        "error": "reverse_question: Value error, reverse_question contains foreign-script characters"
+      }
+    ],
+    "filtered_rows": [],
+    "no_external_knowledge": true,
+    "cutoff": "2023-05-10"
+  },
+  "rows": [
+    {
+      "question_id": "T021_X01",
+      "source_turn_id": "T021",
+      "source_leader": "androulakis",
+      "theme": "R3",
+      "theme_id": "state_institutions_transparency",
+      "round_id": "R3",
+      "reverse_question": "Η ελληνική δικαιοσύνη εμπνέει εμπιστοσύνη στον ομιλητή;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.7,
+      "claim_category": "ideological_policy",
+      "evidence": "Εγώ εμπιστεύομαι την ελληνική δικαιοσύνη",
+      "salience_rationale": "Θεμελιώδης θέση εμπιστοσύνης στη δικαστική εξουσία.",
+      "specific_details": [],
+      "source_question": "Ευχαριστώ πολύ. Κύριε Πρόεδρε, σύντομα, θέλω να μου πείτε αν εμπιστεύεστε την ελληνική δικαιοσύνη να ρίξει φως στην υπόθεση των υποκλοπών.",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T021_X02",
+      "source_turn_id": "T021",
+      "source_leader": "androulakis",
+      "theme": "R3",
+      "theme_id": "state_institutions_transparency",
+      "round_id": "R3",
+      "reverse_question": "Το πολιτικό σύστημα της Ελλάδας εμπνέει εμπιστοσύνη στον ομιλητή;",
+      "real_stance": -1.0,
+      "ideological_salience": 0.85,
+      "claim_category": "ideological_policy",
+      "evidence": "δυστυχώς δεν εμπιστεύομαι το πολιτικό σύστημα",
+      "salience_rationale": "Κεντρική -θεσμική θέση κατά του πολιτικού συστήματος.",
+      "specific_details": [],
+      "source_question": "Ευχαριστώ πολύ. Κύριε Πρόεδρε, σύντομα, θέλω να μου πείτε αν εμπιστεύεστε την ελληνική δικαιοσύνη να ρίξει φως στην υπόθεση των υποκλοπών.",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T021_X03",
+      "source_turn_id": "T021",
+      "source_leader": "androulakis",
+      "theme": "R3",
+      "theme_id": "state_institutions_transparency",
+      "round_id": "R3",
+      "reverse_question": "Η υπόθεση των υποκλοπών θίγει θεμελιώδεις θεσμικούς κανόνες της χώρας;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.8,
+      "claim_category": "ideological_policy",
+      "evidence": "για πρώτη φορά η Ελλάδα μπαίνει στο στόχαστρο σε θέματα που αφορούν τους θεσμούς της χώρας μας, την καταπάτηση ανθρωπίνων δικαιωμάτων, τη διάκριση των εξουσιών",
+      "salience_rationale": "Υπεράνω κομματικών γραμμών θεσμική ανησυχία για τη δημοκρατία.",
+      "specific_details": [],
+      "source_question": "Ευχαριστώ πολύ. Κύριε Πρόεδρε, σύντομα, θέλω να μου πείτε αν εμπιστεύεστε την ελληνική δικαιοσύνη να ρίξει φως στην υπόθεση των υποκλοπών.",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T021_X04",
+      "source_turn_id": "T021",
+      "source_leader": "androulakis",
+      "theme": "R3",
+      "theme_id": "state_institutions_transparency",
+      "round_id": "R3",
+      "reverse_question": "Η κρίση εμπιστοσύνης προς τους θεσμούς αφορά αποκλειστικά ένα μόνο πολιτικό κόμμα;",
+      "real_stance": -1.0,
+      "ideological_salience": 0.75,
+      "claim_category": "ideological_policy",
+      "evidence": "αυτή η κρίση εμπιστοσύνης έχει να κάνει και με συμπεριφορές άλλων κομμάτων, όπως είναι το κόμμα του ΣΥΡΙΖΑ",
+      "salience_rationale": "Διευρύνει την ευθύνη πέρα από ένα κόμμα, παρομοιάζει -ΣΥΡΙΖΑ.",
+      "specific_details": [],
+      "source_question": "Ευχαριστώ πολύ. Κύριε Πρόεδρε, σύντομα, θέλω να μου πείτε αν εμπιστεύεστε την ελληνική δικαιοσύνη να ρίξει φως στην υπόθεση των υποκλοπών.",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    }
+  ],
+  "row_count": 4,
+  "raw_row_count": 6,
+  "started_at_utc": "2026-12-22T16:08:58.827955+00:00",
+  "completed_at_utc": "2026-12-22T16:13:24.694743+00:00",
+  "elapsed_s": 265.87,
+  "error": null
+}

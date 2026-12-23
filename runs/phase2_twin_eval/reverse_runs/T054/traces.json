@@ -1,0 +1,26 @@
+[
+  {
+    "stage": "reframer_a",
+    "cached": true,
+    "source": "answer_reframing_pipeline/runs/mitsotakis_2023_05_10_run1/results.json",
+    "ok": true
+  },
+  {
+    "stage": "reframer_b",
+    "cached": true,
+    "source": "answer_reframing_pipeline/runs/mitsotakis_2023_05_10_run1/results.json",
+    "ok": true
+  },
+  {
+    "stage": "question_architect",
+    "cached": true,
+    "source": "answer_reframing_pipeline/runs/mitsotakis_2023_05_10_run1/results.json",
+    "ok": true
+  },
+  {
+    "stage": "stance_coder",
+    "salvaged_existing_attempt": true,
+    "ok": true,
+    "source": "raw_attempts/stance_coder_attempt1.txt"
+  }
+]

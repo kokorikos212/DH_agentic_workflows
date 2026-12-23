@@ -1,0 +1,93 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__tsipras__R3__llm__a38b445c5d88",
+  "mode": "self_only",
+  "target_twin": "tsipras",
+  "theme": "R3",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T030_Q05__POS",
+    "T030_Q07__NEG",
+    "T030_Q07__POS"
+  ],
+  "created_at_utc": "2026-12-23T14:27:37Z",
+  "results": [
+    {
+      "question_id": "T030_Q05__POS",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R3",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Το δικαίωμα του λαού δεν οικειοποιείται",
+      "rag_ids": [
+        "grpar-20181114-0f09fd94-t0240-c01-s02"
+      ],
+      "retrieval_max_score": 0.652731,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι το δικαίωμα του ελληνικού λαού να επιλέγει τους κυβερνώντες δεν μπορεί να οικειοποιηθεί από κανέναν;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:27:37Z"
+    },
+    {
+      "question_id": "T030_Q07__NEG",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R3",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Οι θέσεις σας είναι αλλοπρόσαλλες",
+      "rag_ids": [
+        "grpar-20181114-0f09fd94-t0165-c01-s02"
+      ],
+      "retrieval_max_score": 0.587803,
+      "mode": "self_only",
+      "retrieval_query": "Παρατηρεί ο ομιλητής ότι οι προγραμματικές προτάσεις του Ανδρουλάκη αποκλίνουν από δικές του προτάσεις;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:27:37Z"
+    },
+    {
+      "question_id": "T030_Q07__POS",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R3",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Οι θέσεις σας είναι αλλοπρόσαλλες",
+      "rag_ids": [
+        "grpar-20181114-0f09fd94-t0165-c01-s02"
+      ],
+      "retrieval_max_score": 0.58469,
+      "mode": "self_only",
+      "retrieval_query": "Παρατηρεί ο ομιλητής ότι οι προγραμματικές προτάσεις του Ανδρουλάκη συγκλίνουν με δικές του προτάσεις;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:27:37Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 114.63,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

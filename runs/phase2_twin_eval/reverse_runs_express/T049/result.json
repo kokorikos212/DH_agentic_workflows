@@ -1,0 +1,142 @@
+{
+  "schema": "phase2-question-extractor-express-turn-v1",
+  "turn_id": "T049",
+  "source_turn_id": "T049",
+  "source_leader": "koutsoumpas",
+  "round_id": "R4",
+  "theme_id": "health_education_social_state",
+  "question_text": "Λοιπόν, δεν ξέρω αν κατάλαβα σωστά ότι μπορεί και να τον στηρίζατε σε αυτό το πεδίο. Να σας απευθύνω και ένα ερώτημα που αφορά μια εξαγγελία του κ. Πρωθυπουργού.\n\nΤο «καμία ανοχή» έτσι το καταλάβατε;",
+  "answer_sha256": "3b2f0a298ab66dd7eb628efe1a73565ba761ea4a7eef0aacfd38e7c5400523e6",
+  "source_answer_sha256": "3b2f0a298ab66dd7eb628efe1a73565ba761ea4a7eef0aacfd38e7c5400523e6",
+  "answer_chars": 748,
+  "status": "complete",
+  "extraction_mode": "express_fast_track",
+  "model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "backend_info": {
+    "profile": "qwen",
+    "provider": "deepseek",
+    "base_url": "https://pangaia.ics.forth.gr/llm/qwen/v1",
+    "profile_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "served_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "advertised_models": [
+      "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM"
+    ],
+    "timeout_s": 600.0
+  },
+  "seed": 20261221,
+  "provenance": {
+    "mode": "express_fast_track",
+    "single_call": true,
+    "prompt_version": "express-single-call-greek-v1",
+    "max_tokens": 1400,
+    "temperature": 0.1,
+    "timeout_s": 600.0,
+    "max_retries": 2,
+    "attempts_used": 1,
+    "successful_attempt": 1,
+    "attempt_history": [
+      {
+        "attempt": 1,
+        "elapsed_s": 216.06,
+        "response_chars": 1977,
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 613,
+          "prompt_tokens": 1068,
+          "total_tokens": 1681,
+          "completion_tokens_details": {
+            "accepted_prediction_tokens": null,
+            "audio_tokens": null,
+            "reasoning_tokens": 0,
+            "rejected_prediction_tokens": null
+          },
+          "prompt_tokens_details": null
+        },
+        "backend_error": null,
+        "errors": [],
+        "raw_file": "attempts/attempt1.txt",
+        "parsed_valid_rows": 3,
+        "rejected_rows": 2,
+        "filtered_rows": 0,
+        "cleanup_count": 0
+      }
+    ],
+    "cleanup_applied": false,
+    "cleanups": [],
+    "rejected_rows": [
+      {
+        "index": 2,
+        "error": "evidence is not a verbatim substring of the source answer"
+      },
+      {
+        "index": 4,
+        "error": "evidence is not a verbatim substring of the source answer"
+      }
+    ],
+    "filtered_rows": [],
+    "no_external_knowledge": true,
+    "cutoff": "2023-05-10"
+  },
+  "rows": [
+    {
+      "question_id": "T049_X01",
+      "source_turn_id": "T049",
+      "source_leader": "koutsoumpas",
+      "theme": "R4",
+      "theme_id": "health_education_social_state",
+      "round_id": "R4",
+      "reverse_question": "Κάποια κυβέρνηση που ακολουθεί αντιλαϊκή πολιτική θα μπορούσε να στηρίξει το Κομμουνιστικό Κόμμα Ελλάδας;",
+      "real_stance": -1.0,
+      "ideological_salience": 0.85,
+      "claim_category": "ideological_policy",
+      "evidence": "Καμιά κυβέρνηση αντιλαϊκή δεν πρόκειται να στηρίξει ή να ανεχθεί το Κομμουνιστικό Κόμμα Ελλάδας.",
+      "salience_rationale": "Κατηγορηματικός αποκλεισμός στήριξης του ΚΚΕ.",
+      "specific_details": [],
+      "source_question": "Λοιπόν, δεν ξέρω αν κατάλαβα σωστά ότι μπορεί και να τον στηρίζατε σε αυτό το πεδίο. Να σας απευθύνω και ένα ερώτημα που αφορά μια εξαγγελία του κ. Πρωθυπουργού.\n\nΤο «καμία ανοχή» έτσι το καταλάβατε;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T049_X02",
+      "source_turn_id": "T049",
+      "source_leader": "koutsoumpas",
+      "theme": "R4",
+      "theme_id": "health_education_social_state",
+      "round_id": "R4",
+      "reverse_question": "Η κριτική της κυβέρνησης κατά του Κομμουνιστικού Κόμματος αφορά μόνο επιμέρους ζητήματα όπως η Ελάχιστη Βάση Εισαγωγής;",
+      "real_stance": -1.0,
+      "ideological_salience": 0.7,
+      "claim_category": "ideological_policy",
+      "evidence": "Δεν υπάρχουν ένα, δυο ή τρία ζητηματάκια. Δεν είναι μόνο η Ελάχιστη Βάση Εισαγωγής.",
+      "salience_rationale": "Άρνηση περιορισμού κριτικής σε επιμέρους ζητήματα.",
+      "specific_details": [],
+      "source_question": "Λοιπόν, δεν ξέρω αν κατάλαβα σωστά ότι μπορεί και να τον στηρίζατε σε αυτό το πεδίο. Να σας απευθύνω και ένα ερώτημα που αφορά μια εξαγγελία του κ. Πρωθυπουργού.\n\nΤο «καμία ανοχή» έτσι το καταλάβατε;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T049_X03",
+      "source_turn_id": "T049",
+      "source_leader": "koutsoumpas",
+      "theme": "R4",
+      "theme_id": "health_education_social_state",
+      "round_id": "R4",
+      "reverse_question": "Η θέση περί μη στήριξης του Κομμουνιστικού Κόμματος αποτελεί σταθερή και επαναλαμβανόμενη γραμμή της κυβέρνησης;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.65,
+      "claim_category": "ideological_policy",
+      "evidence": "Το ξαναλέμε για πάρα πολλές φορές, το επαναλαμβάνουμε.",
+      "salience_rationale": "Έμφαση στη σταθερότητα και επανάληψη της θέσης.",
+      "specific_details": [],
+      "source_question": "Λοιπόν, δεν ξέρω αν κατάλαβα σωστά ότι μπορεί και να τον στηρίζατε σε αυτό το πεδίο. Να σας απευθύνω και ένα ερώτημα που αφορά μια εξαγγελία του κ. Πρωθυπουργού.\n\nΤο «καμία ανοχή» έτσι το καταλάβατε;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    }
+  ],
+  "row_count": 3,
+  "raw_row_count": 5,
+  "started_at_utc": "2026-12-22T16:25:25.515583+00:00",
+  "completed_at_utc": "2026-12-22T16:29:01.581436+00:00",
+  "elapsed_s": 216.07,
+  "error": null
+}

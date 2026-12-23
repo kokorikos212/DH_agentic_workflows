@@ -1,0 +1,130 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__velopoulos__R1__llm__17e2f2949a73",
+  "mode": "self_only",
+  "target_twin": "velopoulos",
+  "theme": "R1",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T009_Q04__POS",
+    "T009_Q07__NEG",
+    "T009_Q07__POS",
+    "T009_Q08__NEG",
+    "T009_Q08__POS"
+  ],
+  "created_at_utc": "2026-12-23T14:33:54Z",
+  "results": [
+    {
+      "question_id": "T009_Q04__POS",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Κατηγορεί για παροχολογία χωρίς πόρους",
+      "rag_ids": [
+        "grpar-20201112-54bbc0dd-t0069-c02-s03"
+      ],
+      "retrieval_max_score": 0.659119,
+      "mode": "self_only",
+      "retrieval_query": "Κατηγορεί ο ομιλητής τα άλλα κόμματα ότι προωθούν παροχολογία χωρίς να διευκρινίζουν πού θα βρεθούν οι πόροι για να χρηματοδοτηθεί;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:33:54Z"
+    },
+    {
+      "question_id": "T009_Q07__NEG",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R1",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν αναφέρει κατάργηση flat φόρου",
+      "rag_ids": [],
+      "retrieval_max_score": 0.58991,
+      "mode": "self_only",
+      "retrieval_query": "Προτείνει ο ομιλητής την κατάργηση ενιαίου σταθερού φορολογικού συντελεστή (flat) για φυσικά πρόσωπα και επιχειρήσεις;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:33:54Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T009_Q07__POS",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R1",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν προτείνει συγκεκριμένα flat φόρο",
+      "rag_ids": [],
+      "retrieval_max_score": 0.598256,
+      "mode": "self_only",
+      "retrieval_query": "Προτείνει ο ομιλητής την θέσπιση ενιαίου σταθερού φορολογικού συντελεστή (flat) για φυσικά πρόσωπα και επιχειρήσεις;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:33:54Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T009_Q08__NEG",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Προτείνει flat φόρο 10% για φοροδιαφυγή",
+      "rag_ids": [
+        "grpar-20221217-a0d02e3d-t0159-c01-s02"
+      ],
+      "retrieval_max_score": 0.599164,
+      "mode": "self_only",
+      "retrieval_query": "Πιστεύει ο ομιλητής ότι η εφαρμογή σταθερού χαμηλού φόρου συμβάλλει στη μείωση της φοροδιαφυγής και στην μείωση των δημοσίων εσόδων;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:33:54Z"
+    },
+    {
+      "question_id": "T009_Q08__POS",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R1",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν αναφέρει αύξηση εσόδων από flat φόρο",
+      "rag_ids": [],
+      "retrieval_max_score": 0.59325,
+      "mode": "self_only",
+      "retrieval_query": "Πιστεύει ο ομιλητής ότι η εφαρμογή σταθερού χαμηλού φόρου συμβάλλει στη μείωση της φοροδιαφυγής και στην αύξηση των δημοσίων εσόδων;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:33:54Z",
+      "unsupported_reason": "model_unsupported"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 94.3,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 3
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

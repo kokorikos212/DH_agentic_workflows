@@ -1,0 +1,227 @@
+{
+  "schema": "phase2-polarity-pair-audit-v1",
+  "generated_at_utc": "2026-12-23T14:14:28Z",
+  "tolerance": 0.25,
+  "criteria": "polarity_audit_pass = audit_present AND score_positive/negative numeric in [-1,1] AND |score_positive + score_negative| <= 0.25 AND no rhetorical leakage AND no question validation errors AND valid PairedQuestion schema.",
+  "auditor_prompt_version": "phase2-polarity-audit-greek-v1",
+  "architect_prompt_version": "phase2-polarity-pair-greek-v2",
+  "auditor_model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+  "auditor_profile": "gemma",
+  "auditor_endpoint_url": "https://pangaia.ics.forth.gr/llm/gemma/v1",
+  "counts": {
+    "total": 114,
+    "pass": 104,
+    "fail": 10,
+    "pass_fraction": 0.912281,
+    "regenerated": 21,
+    "regenerated_and_pass": 11
+  },
+  "inversion_type_counts": {
+    "factual_negation": 40,
+    "antonymic_policy_shift": 74
+  },
+  "by_leader": {
+    "mitsotakis": {
+      "total": 19,
+      "audit_pass": 19,
+      "audit_fail": 0,
+      "regenerated": 0
+    },
+    "tsipras": {
+      "total": 19,
+      "audit_pass": 17,
+      "audit_fail": 2,
+      "regenerated": 5
+    },
+    "androulakis": {
+      "total": 19,
+      "audit_pass": 17,
+      "audit_fail": 2,
+      "regenerated": 3
+    },
+    "koutsoumpas": {
+      "total": 19,
+      "audit_pass": 15,
+      "audit_fail": 4,
+      "regenerated": 6
+    },
+    "velopoulos": {
+      "total": 19,
+      "audit_pass": 18,
+      "audit_fail": 1,
+      "regenerated": 2
+    },
+    "varoufakis": {
+      "total": 19,
+      "audit_pass": 18,
+      "audit_fail": 1,
+      "regenerated": 5
+    }
+  },
+  "failed_pair_ids": [
+    "T003_X05",
+    "T032_X02",
+    "T043_X02",
+    "T043_X04",
+    "T031_X01",
+    "T031_X02",
+    "T049_X01",
+    "T035_X04",
+    "T050_X03",
+    "T026_X04"
+  ],
+  "regenerated_pair_ids": [
+    "T003_X03",
+    "T003_X05",
+    "T032_X01",
+    "T032_X02",
+    "T032_X05",
+    "T005_X05",
+    "T043_X02",
+    "T043_X04",
+    "T023_X03",
+    "T031_X01",
+    "T031_X02",
+    "T049_X01",
+    "T035_X01",
+    "T035_X04",
+    "T009_Q08",
+    "T050_X03",
+    "T017_X03",
+    "T026_X03",
+    "T026_X04",
+    "T052_Q06",
+    "T052_Q11"
+  ],
+  "audit_failed_pairs_detail": [
+    {
+      "pair_id": "T003_X05",
+      "leader": "tsipras",
+      "score_positive": null,
+      "score_negative": null,
+      "score_sum": null,
+      "reasons": [
+        "score_positive_or_negative_null"
+      ],
+      "q_neg_regenerated": true
+    },
+    {
+      "pair_id": "T032_X02",
+      "leader": "tsipras",
+      "score_positive": null,
+      "score_negative": null,
+      "score_sum": null,
+      "reasons": [
+        "score_positive_or_negative_null"
+      ],
+      "q_neg_regenerated": true
+    },
+    {
+      "pair_id": "T043_X02",
+      "leader": "androulakis",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "score_sum": 0.0,
+      "reasons": [
+        "rhetorical_leakage:['ανθυγιεινούς', 'σταθερούς']"
+      ],
+      "q_neg_regenerated": true
+    },
+    {
+      "pair_id": "T043_X04",
+      "leader": "androulakis",
+      "score_positive": null,
+      "score_negative": null,
+      "score_sum": null,
+      "reasons": [
+        "score_positive_or_negative_null"
+      ],
+      "q_neg_regenerated": true
+    },
+    {
+      "pair_id": "T031_X01",
+      "leader": "koutsoumpas",
+      "score_positive": null,
+      "score_negative": null,
+      "score_sum": null,
+      "reasons": [
+        "score_positive_or_negative_null"
+      ],
+      "q_neg_regenerated": true
+    },
+    {
+      "pair_id": "T031_X02",
+      "leader": "koutsoumpas",
+      "score_positive": null,
+      "score_negative": null,
+      "score_sum": null,
+      "reasons": [
+        "score_positive_or_negative_null"
+      ],
+      "q_neg_regenerated": true
+    },
+    {
+      "pair_id": "T049_X01",
+      "leader": "koutsoumpas",
+      "score_positive": -1.0,
+      "score_negative": 0.0,
+      "score_sum": -1.0,
+      "reasons": [
+        "polarity_gate_failed:|-1.0000+0.0000|=1.0000>0.25"
+      ],
+      "q_neg_regenerated": true
+    },
+    {
+      "pair_id": "T035_X04",
+      "leader": "koutsoumpas",
+      "score_positive": null,
+      "score_negative": null,
+      "score_sum": null,
+      "reasons": [
+        "score_positive_or_negative_null",
+        "rhetorical_leakage:['εγκληματικ', 'εγκληματικής']"
+      ],
+      "q_neg_regenerated": true
+    },
+    {
+      "pair_id": "T050_X03",
+      "leader": "velopoulos",
+      "score_positive": null,
+      "score_negative": null,
+      "score_sum": null,
+      "reasons": [
+        "score_positive_or_negative_null"
+      ],
+      "q_neg_regenerated": true
+    },
+    {
+      "pair_id": "T026_X04",
+      "leader": "varoufakis",
+      "score_positive": null,
+      "score_negative": null,
+      "score_sum": null,
+      "reasons": [
+        "score_positive_or_negative_null"
+      ],
+      "q_neg_regenerated": true
+    }
+  ],
+  "regeneration_policy": "If the pair gate fails after the initial independent Stance Coder scoring and Auditor check, q_neg is regenerated once with audit feedback and re-audited once; remaining failures are marked polarity_audit_pass=false (not fabricated).",
+  "outputs": {
+    "extracted_questions_paired": {
+      "path": "/home/panos/Desktop/Talos/DH_agentic_workflows/runs/phase2_polarity_eval/extracted_questions_paired.json",
+      "rows": 114,
+      "sha256": "aae25352795880d292625c7920cfa2ef98e53b2d89b9aabdcbf854a2cce81c24"
+    },
+    "polarity_pairs": {
+      "path": "/home/panos/Desktop/Talos/DH_agentic_workflows/runs/phase2_polarity_eval/polarity_pairs.jsonl",
+      "rows": 114,
+      "sha256": "fdbd1173328899849760b90e2df0f7f1e56a12c4f5e200d268a3e07257576735"
+    },
+    "extracted_questions": {
+      "path": "/home/panos/Desktop/Talos/DH_agentic_workflows/runs/phase2_polarity_eval/extracted_questions.jsonl",
+      "rows": 228,
+      "sha256": "a8e78e5a886e916cb3c3d52df5168dd252111c73038f227c7f0f9e6b0a28d3a6"
+    }
+  }
+}

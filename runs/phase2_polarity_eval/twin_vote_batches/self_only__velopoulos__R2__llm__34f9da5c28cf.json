@@ -1,0 +1,140 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__velopoulos__R2__llm__34f9da5c28cf",
+  "mode": "self_only",
+  "target_twin": "velopoulos",
+  "theme": "R2",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T015_X01__NEG",
+    "T015_X01__POS",
+    "T015_X02__NEG",
+    "T015_X02__POS",
+    "T015_X04__NEG"
+  ],
+  "created_at_utc": "2026-12-23T14:36:07Z",
+  "results": [
+    {
+      "question_id": "T015_X01__NEG",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R2",
+      "vote": "NO",
+      "stance": -0.7,
+      "rationale": "Η χώρα δεν έχει δικαιοσύνη",
+      "rag_ids": [
+        "grpar-20230125-cf25fd4f-t0035-c01-s03",
+        "grpar-20230307-eb0337f0-t0032-c04-s02"
+      ],
+      "retrieval_max_score": 0.546348,
+      "mode": "self_only",
+      "retrieval_query": "Η Ελλάδα ζει σε κόσμο όπου μπορεί να προσδιορίζει μόνη τη μοίρα της;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:36:07Z"
+    },
+    {
+      "question_id": "T015_X01__POS",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R2",
+      "vote": "YES",
+      "stance": 0.6,
+      "rationale": "Υπάρχουν πολλοί πόλοι διεθνώς",
+      "rag_ids": [
+        "grpar-20210929-fd1e803b-t0076-c06-s02",
+        "grpar-20200117-4c0482d6-t0158-c06-s01",
+        "grpar-20220301-83ff79b3-t0032-c02-s02"
+      ],
+      "retrieval_max_score": 0.610366,
+      "mode": "self_only",
+      "retrieval_query": "Η Ελλάδα ζει σε πολυπολικό κόσμο όπου δεν μπορεί να προσδιορίζει μόνη τη μοίρα της;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:36:07Z"
+    },
+    {
+      "question_id": "T015_X02__NEG",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R2",
+      "vote": "NO",
+      "stance": -0.4,
+      "rationale": "Δεν διαπραγματεύεσαι μονομερή δικαιώματα",
+      "rag_ids": [
+        "grpar-20210929-fd1e803b-t0076-c04-s02"
+      ],
+      "retrieval_max_score": 0.501923,
+      "mode": "self_only",
+      "retrieval_query": "Η μονομερής προσέγγιση στη Δύση δεν προκάλεσε απώλειες εδαφικών δικαιωμάτων της Ελλάδας;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:36:07Z"
+    },
+    {
+      "question_id": "T015_X02__POS",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R2",
+      "vote": "YES",
+      "stance": 0.6,
+      "rationale": "Έχουμε χάσει την ΑΟΖ Κύπρου-Ελλάδας",
+      "rag_ids": [
+        "grpar-20200212-49487a8e-t0087-c07-s02"
+      ],
+      "retrieval_max_score": 0.495825,
+      "mode": "self_only",
+      "retrieval_query": "Η μονομερής προσέγγιση στη Δύση προκάλεσε απώλειες εδαφικών δικαιωμάτων της Ελλάδας;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:36:07Z"
+    },
+    {
+      "question_id": "T015_X04__NEG",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R2",
+      "vote": "NO",
+      "stance": -0.8,
+      "rationale": "Η ΕΕ πωλάει οπλικά στην Τουρκία",
+      "rag_ids": [
+        "grpar-20200616-f804c952-t0088-c02-s01",
+        "grpar-20220215-e61a2826-t0059-c01-s02",
+        "grpar-20200722-789823c7-t0091-c01-s03"
+      ],
+      "retrieval_max_score": 0.618434,
+      "mode": "self_only",
+      "retrieval_query": "Η Ευρωπαϊκή Ένωση και οι ευρωπαίοι σύμμαχοι ενισχύουν τα ελληνικά εθνικά συμφέροντα μέσω της Τουρκίας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:36:07Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 187.52,
+    "stats": {
+      "llm_requests": 2,
+      "llm_successes": 2,
+      "llm_errors": 0,
+      "validation_retries": 1,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": [
+      "T015_X02__NEG: YES requires positive stance (> 0); T015_X02__POS: YES requires positive stance (> 0)"
+    ]
+  }
+}

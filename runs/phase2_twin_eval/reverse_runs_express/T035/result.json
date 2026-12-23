@@ -1,0 +1,160 @@
+{
+  "schema": "phase2-question-extractor-express-turn-v1",
+  "turn_id": "T035",
+  "source_turn_id": "T035",
+  "source_leader": "koutsoumpas",
+  "round_id": "R5",
+  "theme_id": "energy_environment",
+  "question_text": "Κύριε Γραμματέα, η ανοικοδόμηση σε δημοφιλή νησιά, κυρίως στις Κυκλάδες, έχει πάρει ανεξέλεγκτες διαστάσεις με προφανή περιβαλλοντικά ζητήματα. Κρατικές υπηρεσίες για δεκαετίες κάνουν τα στραβά μάτια. Πώς βλέπετε να εξελίσσεται αυτή η κατάσταση και τι θα μπορούσε να κάνει το δικό σας κόμμα για να βοηθήσει στο να μπει φρένο;",
+  "answer_sha256": "6dbd33fce09ddf8efc213f5e982025a22fd1ebea4683a479b3f200bdc93f7be0",
+  "source_answer_sha256": "6dbd33fce09ddf8efc213f5e982025a22fd1ebea4683a479b3f200bdc93f7be0",
+  "answer_chars": 1292,
+  "status": "complete",
+  "extraction_mode": "express_fast_track",
+  "model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "backend_info": {
+    "profile": "qwen",
+    "provider": "deepseek",
+    "base_url": "https://pangaia.ics.forth.gr/llm/qwen/v1",
+    "profile_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "served_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "advertised_models": [
+      "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM"
+    ],
+    "timeout_s": 600.0
+  },
+  "seed": 20261221,
+  "provenance": {
+    "mode": "express_fast_track",
+    "single_call": true,
+    "prompt_version": "express-single-call-greek-v1",
+    "max_tokens": 1400,
+    "temperature": 0.1,
+    "timeout_s": 600.0,
+    "max_retries": 2,
+    "attempts_used": 1,
+    "successful_attempt": 1,
+    "attempt_history": [
+      {
+        "attempt": 1,
+        "elapsed_s": 239.37,
+        "response_chars": 2663,
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 830,
+          "prompt_tokens": 1304,
+          "total_tokens": 2134,
+          "completion_tokens_details": {
+            "accepted_prediction_tokens": null,
+            "audio_tokens": null,
+            "reasoning_tokens": 0,
+            "rejected_prediction_tokens": null
+          },
+          "prompt_tokens_details": null
+        },
+        "backend_error": null,
+        "errors": [],
+        "raw_file": "attempts/attempt1.txt",
+        "parsed_valid_rows": 4,
+        "rejected_rows": 2,
+        "filtered_rows": 0,
+        "cleanup_count": 0
+      }
+    ],
+    "cleanup_applied": false,
+    "cleanups": [],
+    "rejected_rows": [
+      {
+        "index": 1,
+        "error": "reverse_question: unexpected Latin word 'frente'"
+      },
+      {
+        "index": 4,
+        "error": "reverse_question: unexpected Latin word 'towards'"
+      }
+    ],
+    "filtered_rows": [],
+    "no_external_knowledge": true,
+    "cutoff": "2023-05-10"
+  },
+  "rows": [
+    {
+      "question_id": "T035_X01",
+      "source_turn_id": "T035",
+      "source_leader": "koutsoumpas",
+      "theme": "R5",
+      "theme_id": "energy_environment",
+      "round_id": "R5",
+      "reverse_question": "Η ανοικοδόμηση στις Κυκλάδες αφορά κατά κύριο λόγο πλούσιους ιδιώτες και όχι εργαζόμενους ή αγρότες?",
+      "real_stance": 1.0,
+      "ideological_salience": 0.6,
+      "claim_category": "ideological_policy",
+      "evidence": "και όχι των πλουσίων, των λεφτάδων, αυτών που δεν ξέρουν τι έχουν, μιας και μιλάμε για Κυκλάδες, γιατί δεν πάνε συνήθως οι εργάτες, οι αγρότες της πατρίδας μας",
+      "salience_rationale": "Ταξική κριτική στην τουριστική ανοικοδόμηση",
+      "specific_details": [],
+      "source_question": "Κύριε Γραμματέα, η ανοικοδόμηση σε δημοφιλή νησιά, κυρίως στις Κυκλάδες, έχει πάρει ανεξέλεγκτες διαστάσεις με προφανή περιβαλλοντικά ζητήματα. Κρατικές υπηρεσίες για δεκαετίες κάνουν τα στραβά μάτια. Πώς βλέπετε να εξελίσσεται αυτή η κατάσταση και τι θα μπορούσε να κάνει το δικό σας κόμμα για να βοηθήσει στο να μπει φρένο;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T035_X02",
+      "source_turn_id": "T035",
+      "source_leader": "koutsoumpas",
+      "theme": "R5",
+      "theme_id": "energy_environment",
+      "round_id": "R5",
+      "reverse_question": "Η απελευθέρωση της αγοράς ενέργειας και το Χρηματιστήριο Ενέργειας αποτελούν εγκληματική πολιτική όλων των κυβερνήσεων ανεξάρτητα από κομματική ταυτότητα?",
+      "real_stance": 1.0,
+      "ideological_salience": 0.9,
+      "claim_category": "ideological_policy",
+      "evidence": "η εγκληματική πολιτική όλων των μέχρι σήμερα κυβερνήσεων — και της Ν.Δ. και του ΣΥΡΙΖΑ — της απελευθέρωσης της αγοράς ενέργειας",
+      "salience_rationale": "Αντικαπιταλιστική κριτική στην ενεργειακή απελευθέρωση",
+      "specific_details": [],
+      "source_question": "Κύριε Γραμματέα, η ανοικοδόμηση σε δημοφιλή νησιά, κυρίως στις Κυκλάδες, έχει πάρει ανεξέλεγκτες διαστάσεις με προφανή περιβαλλοντικά ζητήματα. Κρατικές υπηρεσίες για δεκαετίες κάνουν τα στραβά μάτια. Πώς βλέπετε να εξελίσσεται αυτή η κατάσταση και τι θα μπορούσε να κάνει το δικό σας κόμμα για να βοηθήσει στο να μπει φρένο;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T035_X03",
+      "source_turn_id": "T035",
+      "source_leader": "koutsoumpas",
+      "theme": "R5",
+      "theme_id": "energy_environment",
+      "round_id": "R5",
+      "reverse_question": "Η μόνη πραγματική λύση για τα ενεργειακά και περιβαλλοντικά προβλήματα είναι μια εργατική-λαϊκή εξουσία και όχι μεταρρυθμίσεις εντός υφιστάμενου συστήματος?",
+      "real_stance": 1.0,
+      "ideological_salience": 0.95,
+      "claim_category": "ideological_policy",
+      "evidence": "Μια πραγματική εξουσία, μια πραγματική εργατική-λαϊκή εξουσία",
+      "salience_rationale": "Ριζοσπαστικό μετασχηματισμό ως μοναδική λύση",
+      "specific_details": [],
+      "source_question": "Κύριε Γραμματέα, η ανοικοδόμηση σε δημοφιλή νησιά, κυρίως στις Κυκλάδες, έχει πάρει ανεξέλεγκτες διαστάσεις με προφανή περιβαλλοντικά ζητήματα. Κρατικές υπηρεσίες για δεκαετίες κάνουν τα στραβά μάτια. Πώς βλέπετε να εξελίσσεται αυτή η κατάσταση και τι θα μπορούσε να κάνει το δικό σας κόμμα για να βοηθήσει στο να μπει φρένο;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T035_X04",
+      "source_turn_id": "T035",
+      "source_leader": "koutsoumpas",
+      "theme": "R5",
+      "theme_id": "energy_environment",
+      "round_id": "R5",
+      "reverse_question": "Η απολιγνιτοποίηση ως εφαρμοζόμενη πολιτική είναι μέρος της εγκληματικής ενεργειακής στρατηγικής των κυβερνήσεων?",
+      "real_stance": 1.0,
+      "ideological_salience": 0.75,
+      "claim_category": "ideological_policy",
+      "evidence": "της απελευθέρωσης της αγοράς ενέργειας, της απολιγνιτοποίησης, του Χρηματιστηρίου Ενέργειας που ξεκίνησε ο κ. Τσίπρας",
+      "salience_rationale": "Κριτική στη συγκεκριμένη ενεργειακή πολιτική",
+      "specific_details": [],
+      "source_question": "Κύριε Γραμματέα, η ανοικοδόμηση σε δημοφιλή νησιά, κυρίως στις Κυκλάδες, έχει πάρει ανεξέλεγκτες διαστάσεις με προφανή περιβαλλοντικά ζητήματα. Κρατικές υπηρεσίες για δεκαετίες κάνουν τα στραβά μάτια. Πώς βλέπετε να εξελίσσεται αυτή η κατάσταση και τι θα μπορούσε να κάνει το δικό σας κόμμα για να βοηθήσει στο να μπει φρένο;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    }
+  ],
+  "row_count": 4,
+  "raw_row_count": 6,
+  "started_at_utc": "2026-12-22T16:17:40.934450+00:00",
+  "completed_at_utc": "2026-12-22T16:21:40.305753+00:00",
+  "elapsed_s": 239.37,
+  "error": null
+}

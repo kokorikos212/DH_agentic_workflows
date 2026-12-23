@@ -1,0 +1,67 @@
+{
+  "pass": "pass1",
+  "regeneration": false,
+  "batch_index": 16,
+  "pair_ids": [
+    "T045_X04",
+    "T009_Q02",
+    "T009_Q03",
+    "T009_Q04",
+    "T009_Q07"
+  ],
+  "attempts": 2,
+  "results": {
+    "T045_X04": {
+      "question_negative": "Υπάρχει νομοθετική πρόταση για τον περιορισμό της ψήφου εργαζόμενης νεολαίας εκτός τόπου κατοικίας;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 2
+    },
+    "T009_Q02": {
+      "question_negative": "Θεωρεί ο ομιλητής ότι η Ελλάδα διαθέτει αυτή τη στιγμή εναλλακτικό σχέδιο (plan B);",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 0.5,
+      "target_stance_negative": -0.5,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 2
+    },
+    "T009_Q03": {
+      "question_negative": "Ισχυρίζεται ο ομιλητής ότι κάποιες χώρες της Ε.Ε. και η Γερμανία δεν διαθέτουν εναλλακτικό σχέδιο (plan B);",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 2
+    },
+    "T009_Q04": {
+      "question_negative": "Κατηγορεί ο ομιλητής τα άλλα κόμματα ότι προωθούν πειθαρχία και διευκρινίζουν πού θα βρεθούν οι πόροι για να χρηματοδοτηθεί;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 2
+    },
+    "T009_Q07": {
+      "question_negative": "Προτείνει ο ομιλητής την κατάργηση ενιαίου σταθερού φορολογικού συντελεστή (flat) για φυσικά πρόσωπα και επιχειρήσεις;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 2
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T13:06:12Z"
+}

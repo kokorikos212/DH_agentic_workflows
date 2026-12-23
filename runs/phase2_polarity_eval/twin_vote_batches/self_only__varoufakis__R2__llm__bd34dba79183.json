@@ -1,0 +1,52 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__varoufakis__R2__llm__bd34dba79183",
+  "mode": "self_only",
+  "target_twin": "varoufakis",
+  "theme": "R2",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T017_X04__POS"
+  ],
+  "created_at_utc": "2026-12-23T14:30:38Z",
+  "results": [
+    {
+      "question_id": "T017_X04__POS",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R2",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Τα δεδομένα δεν αναφέρουν στρατιωτική κλιμάκωση",
+      "rag_ids": [],
+      "retrieval_max_score": 0.541106,
+      "mode": "self_only",
+      "retrieval_query": "Η αποτροπή της στρατιωτικής κλιμάκωσης είναι υψίστης σημασίας έναντι κάθε άλλης ενέργειας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:30:38Z",
+      "unsupported_reason": "model_unsupported"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 85.58,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 1
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

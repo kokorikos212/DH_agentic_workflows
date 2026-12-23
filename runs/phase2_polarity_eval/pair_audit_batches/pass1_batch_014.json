@@ -1,0 +1,62 @@
+{
+  "pass": "pass1",
+  "after_regeneration": false,
+  "batch_index": 14,
+  "pair_ids": [
+    "T023_X02",
+    "T023_X03",
+    "T031_X01",
+    "T031_X02",
+    "T049_X01"
+  ],
+  "attempts": 1,
+  "audits": {
+    "T023_X02": {
+      "id": "T023_X02",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο λέει ρητά 'δεν δίνουμε ανοχή ή στήριξη', άρα επιβεβαιώνει την άρνηση στη στήριξη (pos: 1.0) και απορρίπτει την αποδοχή της (neg: -1.0).",
+      "attempts": 1
+    },
+    "T023_X03": {
+      "id": "T023_X03",
+      "score_positive": null,
+      "score_negative": null,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει ότι η εξισορρόπηση συνεπάγεται επιδόματα από φόρους, αλλά δεν αναφέρει τίποτα για περικοπές ή αυξήσεις μισθών.",
+      "attempts": 1
+    },
+    "T031_X01": {
+      "id": "T031_X01",
+      "score_positive": null,
+      "score_negative": null,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει μόνο τη φράση 'η κατάργησή της δηλαδή' χωρίς να εκφράσει θέση για το αν πρέπει να γίνει ή όχι.",
+      "attempts": 1
+    },
+    "T031_X02": {
+      "id": "T031_X02",
+      "score_positive": null,
+      "score_negative": null,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο περιγράφει το φαινόμενο της εξίσωσης των ιδιωτικών κολλεγίων αλλά δεν εκφράζει άποψη για την αποδεκτότητά τους ως λύση.",
+      "attempts": 1
+    },
+    "T049_X01": {
+      "id": "T049_X01",
+      "score_positive": -1.0,
+      "score_negative": null,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο δηλώνει ότι καμία αντιλαϊκή κυβέρνηση δεν θα στηρίξει το ΚΚΕ (pos: -1.0 για την ερώτηση αν θα μπορούσε να το στηρίξει). Η ερώτηση για λαϊκή πολιτική δεν καλύπτεται από το συγκεκριμένο τεκμήριο.",
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T13:50:14Z"
+}

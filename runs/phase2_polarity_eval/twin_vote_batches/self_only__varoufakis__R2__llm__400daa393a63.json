@@ -1,0 +1,135 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__varoufakis__R2__llm__400daa393a63",
+  "mode": "self_only",
+  "target_twin": "varoufakis",
+  "theme": "R2",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T017_X01__NEG",
+    "T017_X01__POS",
+    "T017_X03__NEG",
+    "T017_X03__POS",
+    "T017_X04__NEG"
+  ],
+  "created_at_utc": "2026-12-23T14:30:33Z",
+  "results": [
+    {
+      "question_id": "T017_X01__NEG",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R2",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Υπάρχει εθνική υποχρέωση προστασίας",
+      "rag_ids": [
+        "grpar-20200826-4f28865e-t0060-c08-s03"
+      ],
+      "retrieval_max_score": 0.551405,
+      "mode": "self_only",
+      "retrieval_query": "Η προάσπιση του εθνικού χώρου δεν αποτελεί καθήκον όλων των Ελλήνων;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:30:33Z"
+    },
+    {
+      "question_id": "T017_X01__POS",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R2",
+      "vote": "YES",
+      "stance": 0.6,
+      "rationale": "Υπάρχει εθνική υποχρέωση προστασίας",
+      "rag_ids": [
+        "grpar-20200826-4f28865e-t0060-c08-s03"
+      ],
+      "retrieval_max_score": 0.567929,
+      "mode": "self_only",
+      "retrieval_query": "Η προάσπιση του εθνικού χώρου αποτελεί καθήκον όλων των Ελλήνων;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:30:33Z"
+    },
+    {
+      "question_id": "T017_X03__NEG",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R2",
+      "vote": "NO",
+      "stance": -0.7,
+      "rationale": "Προτείνεται η πολυμερής διαπραγμάτευση",
+      "rag_ids": [
+        "grpar-20210119-d8bb2ec5-t0074-c01-s03",
+        "grpar-20200826-4f28865e-t0060-c07-s02"
+      ],
+      "retrieval_max_score": 0.519939,
+      "mode": "self_only",
+      "retrieval_query": "Η χάραξη των θαλασσίων ζωνών πρέπει να καθορίζεται μέσω μονομερών αποφάσεων;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:30:33Z"
+    },
+    {
+      "question_id": "T017_X03__POS",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R2",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Προτείνεται περιφερειακή συνδιάσκεψη",
+      "rag_ids": [
+        "grpar-20210119-d8bb2ec5-t0074-c01-s03",
+        "grpar-20200826-4f28865e-t0062-c02-s01"
+      ],
+      "retrieval_max_score": 0.612554,
+      "mode": "self_only",
+      "retrieval_query": "Η χάραξη των θαλασσίων ζωνών πρέπει να καθορίζεται μέσω διεθνούς περιφερειακής συνδιάσκεψης;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:30:33Z"
+    },
+    {
+      "question_id": "T017_X04__NEG",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R2",
+      "vote": "NO",
+      "stance": -0.8,
+      "rationale": "Η αποσώβηση κλιματικής καταστροφής προτεραιότητα",
+      "rag_ids": [
+        "grpar-20190720-ba91547e-t0067-c09-s01"
+      ],
+      "retrieval_max_score": 0.558049,
+      "mode": "self_only",
+      "retrieval_query": "Η προτεραιότητα της στρατιωτικής κλιμάκωσης είναι υψίστης σημασίας έναντι κάθε άλλης ενέργειας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:30:33Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 96.24,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

@@ -1,0 +1,137 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__tsipras__R1__llm__a4d85e366adb",
+  "mode": "self_only",
+  "target_twin": "tsipras",
+  "theme": "R1",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T003_X03__POS",
+    "T003_X04__NEG",
+    "T003_X04__POS",
+    "T003_X05__NEG",
+    "T003_X05__POS"
+  ],
+  "created_at_utc": "2026-12-23T14:26:59Z",
+  "results": [
+    {
+      "question_id": "T003_X03__POS",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R1",
+      "vote": "NO",
+      "stance": -0.8,
+      "rationale": "Κατά της κατάργησης της σύνταξης",
+      "rag_ids": [
+        "grpar-20200227-22744e0e-t0142-c06-s03"
+      ],
+      "retrieval_max_score": 0.661988,
+      "mode": "self_only",
+      "retrieval_query": "Πρέπει να καταργηθεί η δέκατη τρίτη σύνταξη όπως έγινε από τη Νέα Δημοκρατία;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:26:59Z"
+    },
+    {
+      "question_id": "T003_X04__NEG",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R1",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Κατά της απαλλαγής από φορολογία",
+      "rag_ids": [
+        "grpar-20221217-a0d02e3d-t0167-c05-s01",
+        "grpar-20220526-b5497c17-t0100-c03-s01"
+      ],
+      "retrieval_max_score": 0.626619,
+      "mode": "self_only",
+      "retrieval_query": "Πρέπει να απαλλαγούν από φόρους τα υπερκέρδη των μεγάλων εισηγμένων επιχειρήσεων;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:26:59Z"
+    },
+    {
+      "question_id": "T003_X04__POS",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Υπέρ της φορολόγησης υπερκερδών",
+      "rag_ids": [
+        "grpar-20221217-a0d02e3d-t0167-c05-s01",
+        "grpar-20221014-88f73626-t0022-c02-s01"
+      ],
+      "retrieval_max_score": 0.640649,
+      "mode": "self_only",
+      "retrieval_query": "Πρέπει να φορολογηθούν τα υπερκέρδη των μεγάλων εισηγμένων επιχειρήσεων;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:26:59Z"
+    },
+    {
+      "question_id": "T003_X05__NEG",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R1",
+      "vote": "NO",
+      "stance": -0.8,
+      "rationale": "Κατά της αλλαγής ιδιοκτησίας στα funds",
+      "rag_ids": [
+        "grpar-20201025-ce5c074d-t0360-c06-s01",
+        "grpar-20201025-ce5c074d-t0360-c05-s03"
+      ],
+      "retrieval_max_score": 0.585533,
+      "mode": "self_only",
+      "retrieval_query": "Πρέπει τα funds να συνεχίσουν να αγοράζουν σπίτια πολιτών με μειωμένη τιμή έναντι δανείου;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:26:59Z"
+    },
+    {
+      "question_id": "T003_X05__POS",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Υπέρ της προστασίας κατοικίας",
+      "rag_ids": [
+        "grpar-20200729-15f5246d-t0109-c05-s01",
+        "grpar-20161010-34933aba-t0403-c01-s01"
+      ],
+      "retrieval_max_score": 0.598657,
+      "mode": "self_only",
+      "retrieval_query": "Πρέπει τα funds να σταματούν να αγοράζουν σπίτια πολιτών με μειωμένη τιμή έναντι δανείου;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:26:59Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 98.8,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

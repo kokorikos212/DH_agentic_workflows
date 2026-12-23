@@ -1,0 +1,17 @@
+{
+  "turn_id": "T028",
+  "source_turn_id": "T028",
+  "source_leader": "mitsotakis",
+  "round_id": "R3",
+  "theme_id": "state_institutions_transparency",
+  "question_text": "Κύριε Μητσοτάκη, γιατί δειλιάσατε όταν εγώ σας παρακαλούσα, σας προσκαλούσα και σας εγκαλούσα που δεν την κάνετε;",
+  "source_answer_sha256": "b227681d4a9d910de511351402526c821e8300ecb935839ff0b714f0c09405ad",
+  "source_answer_chars": 1588,
+  "extraction_mode": "express_fast_track",
+  "prompt_version": "express-single-call-greek-v1",
+  "model_id": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "profile": "qwen",
+  "max_tokens": 1400,
+  "max_retries": 2,
+  "timeout_s": 600.0
+}

@@ -1,0 +1,110 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__androulakis__R5__llm__056476e8bac7",
+  "mode": "self_only",
+  "target_twin": "androulakis",
+  "theme": "R5",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T034_X01",
+    "T034_X02",
+    "T034_X03",
+    "T034_X04"
+  ],
+  "created_at_utc": "2026-12-22T16:49:13Z",
+  "results": [
+    {
+      "question_id": "T034_X01",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R5",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν υπάρχουν στοιχεία για τη ΔΕΗ",
+      "rag_ids": [],
+      "retrieval_max_score": 0.493928,
+      "mode": "self_only",
+      "retrieval_query": "Το Ελληνικό Δημόσιο πρέπει να διατηρεί τον πλήρη έλεγχο της ΔΕΗ μέσω διορισμών και καθορισμού της πολιτικής της;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:49:13Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T034_X02",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R5",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν αναφέρεται η αποθήκευση ενέργειας",
+      "rag_ids": [],
+      "retrieval_max_score": 0.475698,
+      "mode": "self_only",
+      "retrieval_query": "Η απολιγνιτοποίηση πρέπει να διασυνδέεται με τις επενδύσεις στο δίκτυο και την αποθήκευση ενέργειας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:49:13Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T034_X03",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R5",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Η χώρα είναι ευάλωτη στο εισαγόμενο αέριο",
+      "rag_ids": [
+        "epar-20220705-f2464b68-c001-s05"
+      ],
+      "retrieval_max_score": 0.545968,
+      "mode": "self_only",
+      "retrieval_query": "Η Ελλάδα πρέπει να μειώσει την εξάρτησή της από το εισαγόμενο φυσικό αέριο;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:49:13Z"
+    },
+    {
+      "question_id": "T034_X04",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R5",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν αναφέρεται η εκδημοκρατισμός της παραγωγής",
+      "rag_ids": [],
+      "retrieval_max_score": 0.515466,
+      "mode": "self_only",
+      "retrieval_query": "Η παραγωγή πράσινης ενέργειας πρέπει να εκδημοκρατίζεται δίνοντας προτεραιότητα σε αγρότες, κτηνοτρόφους, μεταποιητές και δήμους;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:49:13Z",
+      "unsupported_reason": "model_unsupported"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 80.09,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 3
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

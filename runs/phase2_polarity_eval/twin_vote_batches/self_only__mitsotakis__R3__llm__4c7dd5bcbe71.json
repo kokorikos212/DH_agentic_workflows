@@ -1,0 +1,132 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__mitsotakis__R3__llm__4c7dd5bcbe71",
+  "mode": "self_only",
+  "target_twin": "mitsotakis",
+  "theme": "R3",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T028_X01__NEG",
+    "T028_X01__POS",
+    "T028_X02__NEG",
+    "T028_X02__POS",
+    "T028_X04__NEG"
+  ],
+  "created_at_utc": "2026-12-23T14:25:36Z",
+  "results": [
+    {
+      "question_id": "T028_X01__NEG",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R3",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "δεν υπάρχουν στοιχεία για την προσωπική ευθύνη",
+      "rag_ids": [],
+      "retrieval_max_score": 0.558694,
+      "mode": "self_only",
+      "retrieval_query": "Ο Πρωθυπουργός απέφυγε να αναλάβει προσωπικά τις ευθύνες του για την υπόθεση των υποκλοπών αντί να παραιτηθεί;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:25:36Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T028_X01__POS",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R3",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "δεν υπάρχουν στοιχεία για την παραίτηση",
+      "rag_ids": [],
+      "retrieval_max_score": 0.581196,
+      "mode": "self_only",
+      "retrieval_query": "Ο Πρωθυπουργός ανέλαβε προσωπικά τις ευθύνες του για την υπόθεση των υποκλοπών αντί να παραιτηθεί;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:25:36Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T028_X02__NEG",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R3",
+      "vote": "NO",
+      "stance": -0.8,
+      "rationale": "η υπόθεση βρίσκεται στη δικαιοσύνη",
+      "rag_ids": [
+        "grpar-20230127-7b78c5ef-t0161-c01-s01"
+      ],
+      "retrieval_max_score": 0.613086,
+      "mode": "self_only",
+      "retrieval_query": "Πρέπει η δικαιοσύνη να καθυστερήσει την διερεύνηση της υπόθεσης των υποκλοπών;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:25:36Z"
+    },
+    {
+      "question_id": "T028_X02__POS",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R3",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "η δικαιοσύνη την ερευνηά σε βάθος",
+      "rag_ids": [
+        "grpar-20230127-7b78c5ef-t0130-c01-s01"
+      ],
+      "retrieval_max_score": 0.623547,
+      "mode": "self_only",
+      "retrieval_query": "Πρέπει η δικαιοσύνη να διαλευκάνει άμεσα την υπόθεση των υποκλοπών;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:25:36Z"
+    },
+    {
+      "question_id": "T028_X04__NEG",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R3",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "δεν παρέχονται στοιχεία για τη στάση",
+      "rag_ids": [],
+      "retrieval_max_score": 0.653893,
+      "mode": "self_only",
+      "retrieval_query": "Ο Πρόεδρος της Βουλής πρέπει να διατηρεί ουδέτερη στάση απέναντι σε κάθε παρακολούθηση πολιτών;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:25:36Z",
+      "unsupported_reason": "model_unsupported"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 209.96,
+    "stats": {
+      "llm_requests": 2,
+      "llm_successes": 2,
+      "llm_errors": 0,
+      "validation_retries": 1,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 3
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": [
+      "T028_X01__POS: missing answer in model output; T028_X02__NEG: missing answer in model output; T028_X02__POS: missing answer in model output; T028_X04__NEG: missing answer in model output"
+    ]
+  }
+}

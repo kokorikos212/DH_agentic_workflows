@@ -1,0 +1,23 @@
+{
+  "pass": "pass2",
+  "regeneration": false,
+  "batch_index": 1,
+  "pair_ids": [
+    "T032_X02",
+    "T032_X03",
+    "T032_X04",
+    "T032_X05",
+    "T041_X01"
+  ],
+  "attempts": 3,
+  "results": {},
+  "errors": [
+    "T032_X02: missing question_negative",
+    "T032_X03: missing question_negative",
+    "T032_X04: missing question_negative",
+    "T032_X05: missing question_negative",
+    "T041_X01: missing question_negative",
+    "missing ids: T032_X02,T032_X03,T032_X04,T032_X05,T041_X01"
+  ],
+  "timestamp_utc": "2026-12-23T13:20:44Z"
+}

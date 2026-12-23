@@ -1,0 +1,62 @@
+{
+  "pass": "pass1",
+  "after_regeneration": false,
+  "batch_index": 7,
+  "pair_ids": [
+    "T032_X02",
+    "T032_X03",
+    "T032_X04",
+    "T032_X05",
+    "T041_X01"
+  ],
+  "attempts": 1,
+  "audits": {
+    "T032_X02": {
+      "id": "T032_X02",
+      "score_positive": null,
+      "score_negative": null,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρεται σε επιδοτήσεις που δεν φτάνουν στον πολίτη, αλλά δεν αναφέρει τίποτα για ΦΠΑ ή ειδικό φόρο κατανάλωσης.",
+      "attempts": 1
+    },
+    "T032_X03": {
+      "id": "T032_X03",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο δηλώνει ρητά 'θα σταματήσουμε αυτόν τον μηχανισμό αναδιανομής εισοδήματος από τους πολλούς σε λίγους και ισχυρούς'.",
+      "attempts": 1
+    },
+    "T032_X04": {
+      "id": "T032_X04",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει ότι τα λεφτά πάνε σε ένα 'παρακράτος' μέσω επιδοτήτων σε εταιρείες ενέργειας και διυλιστήρια.",
+      "attempts": 1
+    },
+    "T032_X05": {
+      "id": "T032_X05",
+      "score_positive": 1.0,
+      "score_negative": null,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο επιβεβαιώνει ότι 'θα πέσουν οι τιμές', αλλά δεν αναφέρει τη σχέση με τους έμμεσους φόρους.",
+      "attempts": 1
+    },
+    "T041_X01": {
+      "id": "T041_X01",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει ρητά ότι ο στόχος είναι να 'μειωθούν οι απαιτούμενες δαπάνες για την τριτοβάθμια εκπαίδευση'.",
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T13:42:01Z"
+}

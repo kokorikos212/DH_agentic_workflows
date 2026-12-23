@@ -1,0 +1,113 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__koutsoumpas__R3__llm__7411022e115b",
+  "mode": "self_only",
+  "target_twin": "koutsoumpas",
+  "theme": "R3",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T023_X01",
+    "T023_X02",
+    "T023_X03",
+    "T023_X04"
+  ],
+  "created_at_utc": "2026-12-22T16:50:22Z",
+  "results": [
+    {
+      "question_id": "T023_X01",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R3",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Εμπλέκουν τη χώρα σε ανταγωνισμούς",
+      "rag_ids": [
+        "grpar-20201015-cffaa069-t0093-c02-s03"
+      ],
+      "retrieval_max_score": 0.59588,
+      "mode": "self_only",
+      "retrieval_query": "Οι διεθνείς συμμαχίες της Ελλάδας βάζουν εμπόδια στην ανάπτυξη της χώρας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:50:22Z"
+    },
+    {
+      "question_id": "T023_X02",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R3",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Καταψηφίζουμε την κυβέρνηση που εξαπατά",
+      "rag_ids": [
+        "grpar-20190116-ef14fd48-t0340-c01-s02"
+      ],
+      "retrieval_max_score": 0.625356,
+      "mode": "self_only",
+      "retrieval_query": "Το κόμμα αρνείται κάθε στήριξη ή ανοχή σε κυβέρνηση χωρίς πλειοψηφία του λαού;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:50:22Z"
+    },
+    {
+      "question_id": "T023_X03",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R3",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Διάλυση κρατικών κονδυλίων και δαπάνες",
+      "rag_ids": [
+        "grpar-20190510-d5aedb91-t0211-c08-s02"
+      ],
+      "retrieval_max_score": 0.608984,
+      "mode": "self_only",
+      "retrieval_query": "Η δημοσιονομική εξισορρόπηση βάσει οδηγιών Ευρωπαϊκής Ένωσης οδηγεί σε περικοπές επιδομάτων και αυξήσεων μισθών;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:50:22Z"
+    },
+    {
+      "question_id": "T023_X04",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R3",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Κοινός άξονας για όλα τα κόμματα",
+      "rag_ids": [
+        "grpar-20220525-954698b9-t0131-c03-s03"
+      ],
+      "retrieval_max_score": 0.68642,
+      "mode": "self_only",
+      "retrieval_query": "Η ενεργειακή πολιτική και η πράσινη μετάβαση αποτελούν τομέα κοινών στοχεύσεων των κομμάτων;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:50:22Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 86.81,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

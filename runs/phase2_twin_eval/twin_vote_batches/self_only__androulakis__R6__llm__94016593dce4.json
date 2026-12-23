@@ -1,0 +1,111 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__androulakis__R6__llm__94016593dce4",
+  "mode": "self_only",
+  "target_twin": "androulakis",
+  "theme": "R6",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T043_X01",
+    "T043_X02",
+    "T043_X03",
+    "T043_X04"
+  ],
+  "created_at_utc": "2026-12-22T16:48:55Z",
+  "results": [
+    {
+      "question_id": "T043_X01",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R6",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν υπάρχουν στοιχεία για μετανάστευση Ελλήνων",
+      "rag_ids": [],
+      "retrieval_max_score": 0.554674,
+      "mode": "self_only",
+      "retrieval_query": "Η μαζική μετανάστευση νέων Ελλήνων τα τελευταία χρόνια οφείλεται στην έλλειψη ευκαιριών στη χώρα;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:48:55Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T043_X02",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R6",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Υπάρχει έλλειψη προοπτικής ανάπτυξης",
+      "rag_ids": [
+        "epar-20170214-2a0b6a63-c001-s01"
+      ],
+      "retrieval_max_score": 0.568779,
+      "mode": "self_only",
+      "retrieval_query": "Η τρέχουσα ανάπτυξη της ελληνικής οικονομίας βασίζεται σε ανθυγιεινούς τομείς όπως η ακίνητη περιουσία;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:48:55Z"
+    },
+    {
+      "question_id": "T043_X03",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R6",
+      "vote": "YES",
+      "stance": 0.6,
+      "rationale": "Απαιτείται κατασκευή κοινωνικών κατοικιών",
+      "rag_ids": [
+        "epar-20220705-f2464b68-c001-s04"
+      ],
+      "retrieval_max_score": 0.517914,
+      "mode": "self_only",
+      "retrieval_query": "Η αύξηση της προσφοράς κοινωνικών κατοικιών θα οδηγήσει μείωση των ενοίκιαστικών τιμών στα αστικά κέντρα;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:48:55Z"
+    },
+    {
+      "question_id": "T043_X04",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R6",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν υπάρχουν στοιχεία για προτεραιότητα επενδύσεων",
+      "rag_ids": [],
+      "retrieval_max_score": 0.5471,
+      "mode": "self_only",
+      "retrieval_query": "Η στήριξη της αγοράς εργασίας μέσω ανταγωνιστικών επενδύσεων αποτελεί προτεραιότητα έναντι της τουριστικής ανάπτυξης;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:48:55Z",
+      "unsupported_reason": "model_unsupported"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 62.64,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 2
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

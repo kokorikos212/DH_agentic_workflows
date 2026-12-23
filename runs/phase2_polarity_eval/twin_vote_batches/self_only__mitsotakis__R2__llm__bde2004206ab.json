@@ -1,0 +1,113 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__mitsotakis__R2__llm__bde2004206ab",
+  "mode": "self_only",
+  "target_twin": "mitsotakis",
+  "theme": "R2",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T019_X01__NEG",
+    "T019_X01__POS",
+    "T019_X02__NEG",
+    "T019_X02__POS"
+  ],
+  "created_at_utc": "2026-12-23T14:23:15Z",
+  "results": [
+    {
+      "question_id": "T019_X01__NEG",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R2",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Ενίσχυσε την αποτρεπτική δυνατότητα",
+      "rag_ids": [
+        "grpar-20230207-1a91fa03-t0090-c01-s01"
+      ],
+      "retrieval_max_score": 0.586668,
+      "mode": "self_only",
+      "retrieval_query": "Η κυβέρνηση θεώρησε ότι υπήρξαν σημαντικές βελτιώσεις στην επιχειρησιακή ετοιμότητα των ενόπλων δυνάμεων μετά τη δεκαετία μνημονιακής κρίσης;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:23:15Z"
+    },
+    {
+      "question_id": "T019_X01__POS",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R2",
+      "vote": "NO",
+      "stance": -0.8,
+      "rationale": "Ενίσχυσε την αποτρεπτική δυνατότητα",
+      "rag_ids": [
+        "grpar-20230207-1a91fa03-t0090-c01-s01"
+      ],
+      "retrieval_max_score": 0.569699,
+      "mode": "self_only",
+      "retrieval_query": "Η κυβέρνηση θεώρησε ότι υπήρξαν σημαντικότατες υστερήσεις στην επιχειρησιακή ετοιμότητα των ενόπλων δυνάμεων μετά τη δεκαετία μνημονιακής κρίσης;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:23:15Z"
+    },
+    {
+      "question_id": "T019_X02__NEG",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R2",
+      "vote": "YES",
+      "stance": 0.6,
+      "rationale": "Εξοπλιστικό πρόγραμμα είχε μείνει πίσω",
+      "rag_ids": [
+        "grpar-20230207-1a91fa03-t0090-c01-s02"
+      ],
+      "retrieval_max_score": 0.580172,
+      "mode": "self_only",
+      "retrieval_query": "Τα εξοπλιστικά προγράμματα της κυβέρνησης υλοποιήθηκαν με αποκλιση από τους βασικούς δημοσιονομικούς κανόνες;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:23:15Z"
+    },
+    {
+      "question_id": "T019_X02__POS",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R2",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Εγγράφησαν σημαντικές αμυντικές δαπάνες στους προϋπολογισμούς",
+      "rag_ids": [
+        "grpar-20230207-1a91fa03-t0090-c01-s02"
+      ],
+      "retrieval_max_score": 0.602432,
+      "mode": "self_only",
+      "retrieval_query": "Τα εξοπλιστικά προγράμματα της κυβέρνησης υλοποιήθηκαν χωρίς απόκλιση από τους βασικούς δημοσιονομικούς κανόνες;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:23:15Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 94.99,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "pass": "pass1",
+  "regeneration": false,
+  "batch_index": 19,
+  "pair_ids": [
+    "T050_X03",
+    "T057_X02",
+    "T057_X03",
+    "T047_X03",
+    "T047_X04"
+  ],
+  "attempts": 1,
+  "results": {
+    "T050_X03": {
+      "question_negative": "Οι βιαστές θα έπρεπε να παραμένουν ανώνυμοι;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 3,
+      "attempts": 1
+    },
+    "T057_X02": {
+      "question_negative": "Η Ελλάδα θα έπρεπε να διαχωρίσει τις εξορύξεις από τις συντάξεις και τους μισθούς;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 5,
+      "attempts": 1
+    },
+    "T057_X03": {
+      "question_negative": "Η Ελλάδα θα έπρεπε να παραμείνει εξαρτημένη από τις εισαγωγές ρωσικού και αμερικανικού φυσικού αερίου;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 3,
+      "attempts": 1
+    },
+    "T047_X03": {
+      "question_negative": "Τα κόμματα προωθούν την αξιοκρατία αντί για την τοποθέτηση μετακλητών νεαρού σε θέσεις κλειδιά;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": -1.0,
+      "target_stance_negative": 1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 3,
+      "attempts": 1
+    },
+    "T047_X04": {
+      "question_negative": "Ο κομματικός σωλήνας στη δημόσια διοίκηση δεν αποτελεί το μεγαλύτερο έγκλημα κατά των νέων πολιτών;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": -1.0,
+      "target_stance_negative": 1.0,
+      "mechanical_negation_suspected": true,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T13:07:13Z"
+}

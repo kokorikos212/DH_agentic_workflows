@@ -1,0 +1,67 @@
+{
+  "pass": "pass1",
+  "regeneration": false,
+  "batch_index": 12,
+  "pair_ids": [
+    "T043_X03",
+    "T043_X04",
+    "T007_Q01",
+    "T007_Q02",
+    "T007_Q03"
+  ],
+  "attempts": 2,
+  "results": {
+    "T043_X03": {
+      "question_negative": "Η μείωση της προσφοράς κοινωνικών κατοικιών θα οδηγήσει σε αύξηση των ενοικιαστικών τιμών στα αστικά κέντρα;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 2
+    },
+    "T043_X04": {
+      "question_negative": "Η στήριξη της τουριστικής ανάπτυξης αποτελεί προτεραιότητα έναντι της ανάπτυξης της αγοράς εργασίας μέσω επενδύσεων;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 0.5,
+      "target_stance_negative": -0.5,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 2
+    },
+    "T007_Q01": {
+      "question_negative": "Θεωρεί ο ομιλητής ότι άλλα κόμματα διαθέτουν ρεαλιστικά και εφαρμόσιμα μοντέλα ανάπτυξης αντί για το Κομμουνιστικό Κόμμα Ελλάδας;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 3,
+      "attempts": 2
+    },
+    "T007_Q02": {
+      "question_negative": "Θεωρεί ο ομιλητής ότι τα προγράμματα των άλλων κομμάτων εστιάζουν στις ανάγκες του λαού αντί για τα πλεονάσματα και τους δημοσιονομικούς στόχους της ευρωπαϊκής εποπτείας;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 2
+    },
+    "T007_Q03": {
+      "question_negative": "Θεωρεί ο ομιλητής ότι η νέα ελληνική κυβέρνηση δεν θα αντιμετωπίσει μεγάλο αριθμό άμεσων προαπαιτούμενων από τους θεσμούς;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 2
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T12:59:27Z"
+}

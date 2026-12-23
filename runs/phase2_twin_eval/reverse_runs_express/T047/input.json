@@ -1,0 +1,17 @@
+{
+  "turn_id": "T047",
+  "source_turn_id": "T047",
+  "source_leader": "velopoulos",
+  "round_id": "R6",
+  "theme_id": "new_generation",
+  "question_text": "Κύριε Πρόεδρε, σύμφωνα με τις έρευνες, οι νέοι είναι το πιο δύσκολο κοινό στο να πάνε να ψηφίσουν. Αυτή την προεκλογική περίοδο βλέπουμε παροχές, υποσχέσεις από όλα τα κόμματα, και βλέπουμε και μία έντονη εκστρατεία μέσα από τα social media πιο νεανικά, TikTok και λοιπά. Πιστεύετε ότι όλο αυτό το κλίμα επηρεάζει τους νέους, τους φέρνει πιο κοντά στην πολιτική ή θεωρούν ότι κάποιος τους κοροϊδεύει;",
+  "source_answer_sha256": "214dd547320acdd01840c66e4b2f1c79e7882b78f53a45d4392665eced844435",
+  "source_answer_chars": 1585,
+  "extraction_mode": "express_fast_track",
+  "prompt_version": "express-single-call-greek-v1",
+  "model_id": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "profile": "qwen",
+  "max_tokens": 1400,
+  "max_retries": 2,
+  "timeout_s": 600.0
+}

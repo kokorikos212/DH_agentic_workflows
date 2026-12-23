@@ -1,0 +1,432 @@
+{
+  "schema": "phase2-polarity-sampling-manifest-v1",
+  "generated_at_utc": "2026-12-23T14:14:28Z",
+  "status": "complete",
+  "source": {
+    "path": "/home/panos/Desktop/Talos/DH_agentic_workflows/runs/phase2_twin_eval/extracted_questions.jsonl",
+    "sha256": "429d625ce1d88fe55866cff5d96c7190af0bab00ed35f22bdd9481e882b6107d",
+    "rows": 173,
+    "source_extractor": {
+      "path": "/home/panos/Desktop/Talos/DH_agentic_workflows/runs/phase2_twin_eval/phase2_question_extractor.py",
+      "sha256": "6a98553746fb60bafcb7350b4ed7ed9249328349d7b05b6433fbbaf7b3f70560"
+    },
+    "by_leader": {
+      "mitsotakis": 40,
+      "tsipras": 20,
+      "androulakis": 19,
+      "koutsoumpas": 33,
+      "velopoulos": 32,
+      "varoufakis": 29
+    },
+    "by_theme": {
+      "R1": 46,
+      "R2": 18,
+      "R3": 29,
+      "R4": 33,
+      "R5": 19,
+      "R6": 28
+    },
+    "source_validation_errors": []
+  },
+  "sampling": {
+    "method": "Per leader: exactly n_per_leader=19 items. Androulakis has the fewest items (19) and contributes all; leaders with more items use stratified sampling across themes R1-R6 (Hamilton largest-remainder allocation by theme availability, minimum one per non-empty theme) with per-leader RNG seed derived from sampling_seed.",
+    "seed": 42,
+    "n_per_leader": 19,
+    "expected_pairs": 114,
+    "selected_pairs": 114,
+    "leader_allocation": {
+      "mitsotakis": {
+        "available_total": 40,
+        "selected_total": 19,
+        "available_by_theme": {
+          "R1": 12,
+          "R2": 4,
+          "R3": 6,
+          "R4": 12,
+          "R5": 0,
+          "R6": 6
+        },
+        "selected_by_theme": {
+          "R1": 6,
+          "R2": 2,
+          "R3": 3,
+          "R4": 5,
+          "R6": 3
+        },
+        "allocation": {
+          "R1": 6,
+          "R2": 2,
+          "R3": 3,
+          "R4": 5,
+          "R6": 3
+        }
+      },
+      "tsipras": {
+        "available_total": 20,
+        "selected_total": 19,
+        "available_by_theme": {
+          "R1": 5,
+          "R2": 0,
+          "R3": 4,
+          "R4": 1,
+          "R5": 5,
+          "R6": 5
+        },
+        "selected_by_theme": {
+          "R1": 5,
+          "R3": 4,
+          "R4": 1,
+          "R5": 5,
+          "R6": 4
+        },
+        "allocation": {
+          "R1": 5,
+          "R3": 4,
+          "R4": 1,
+          "R5": 5,
+          "R6": 4
+        }
+      },
+      "androulakis": {
+        "available_total": 19,
+        "selected_total": 19,
+        "available_by_theme": {
+          "R1": 5,
+          "R2": 0,
+          "R3": 4,
+          "R4": 0,
+          "R5": 6,
+          "R6": 4
+        },
+        "selected_by_theme": {
+          "R1": 5,
+          "R3": 4,
+          "R5": 6,
+          "R6": 4
+        },
+        "allocation": {
+          "R1": 5,
+          "R3": 4,
+          "R5": 6,
+          "R6": 4
+        }
+      },
+      "koutsoumpas": {
+        "available_total": 33,
+        "selected_total": 19,
+        "available_by_theme": {
+          "R1": 9,
+          "R2": 4,
+          "R3": 4,
+          "R4": 7,
+          "R5": 4,
+          "R6": 5
+        },
+        "selected_by_theme": {
+          "R1": 5,
+          "R2": 3,
+          "R3": 2,
+          "R4": 4,
+          "R5": 2,
+          "R6": 3
+        },
+        "allocation": {
+          "R1": 5,
+          "R2": 3,
+          "R3": 2,
+          "R4": 4,
+          "R5": 2,
+          "R6": 3
+        }
+      },
+      "velopoulos": {
+        "available_total": 32,
+        "selected_total": 19,
+        "available_by_theme": {
+          "R1": 10,
+          "R2": 6,
+          "R3": 5,
+          "R4": 3,
+          "R5": 4,
+          "R6": 4
+        },
+        "selected_by_theme": {
+          "R1": 6,
+          "R2": 4,
+          "R3": 3,
+          "R4": 2,
+          "R5": 2,
+          "R6": 2
+        },
+        "allocation": {
+          "R1": 6,
+          "R2": 4,
+          "R3": 3,
+          "R4": 2,
+          "R5": 2,
+          "R6": 2
+        }
+      },
+      "varoufakis": {
+        "available_total": 29,
+        "selected_total": 19,
+        "available_by_theme": {
+          "R1": 5,
+          "R2": 4,
+          "R3": 6,
+          "R4": 10,
+          "R5": 0,
+          "R6": 4
+        },
+        "selected_by_theme": {
+          "R1": 3,
+          "R2": 3,
+          "R3": 4,
+          "R4": 6,
+          "R6": 3
+        },
+        "allocation": {
+          "R1": 3,
+          "R2": 3,
+          "R3": 4,
+          "R4": 6,
+          "R6": 3
+        }
+      }
+    }
+  },
+  "paired_reframing": {
+    "prompt_version": "phase2-polarity-pair-greek-v2",
+    "schema": "phase2-polarity-pair-v2",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "profile": "gemma",
+    "endpoint_url": "https://pangaia.ics.forth.gr/llm/gemma/v1",
+    "network_policy": "local-vllm-only",
+    "cutoff_date": "2023-05-10",
+    "rules": {
+      "A": "Logical complementarity on the same issue axis",
+      "B": "Natural antonymic inversion preferred over mechanical negation",
+      "C": "No double negatives; similar length/register/neutral tone",
+      "D": "Shared de-quantification and self-containment on both phrasings"
+    },
+    "schema_fields": [
+      "question_positive",
+      "question_negative",
+      "target_stance_positive",
+      "target_stance_negative",
+      "inversion_type"
+    ],
+    "validation": "Both q_pos and q_neg are validated with the same Greek / de-quantification (no digits) / self-containment (closed ?/; <=40 words, no vague referents) / no double-negation checks; natural-antonym policy inversion is preferred; mechanical negation is allowed only as factual_negation for factual_institutional items.",
+    "generation_errors": [],
+    "failed_batches": {
+      "pass1:7": {
+        "pair_ids": [
+          "T032_X02",
+          "T032_X03",
+          "T032_X04",
+          "T032_X05",
+          "T041_X01"
+        ],
+        "errors": [
+          "T032_X02: missing question_negative",
+          "T032_X03: missing question_negative",
+          "T032_X04: missing question_negative",
+          "T032_X05: missing question_negative",
+          "T041_X01: missing question_negative",
+          "missing ids: T032_X02,T032_X03,T032_X04,T032_X05,T041_X01"
+        ],
+        "timestamp_utc": "2026-12-23T13:01:20Z"
+      },
+      "pass1:20": {
+        "pair_ids": [
+          "T011_X01",
+          "T011_X03",
+          "T011_X04",
+          "T017_X01",
+          "T017_X03"
+        ],
+        "errors": [
+          "T011_X03.question_negative: identical to q_pos",
+          "missing ids: T011_X03"
+        ],
+        "timestamp_utc": "2026-12-23T13:15:10Z"
+      },
+      "pass2:1": {
+        "pair_ids": [
+          "T032_X02",
+          "T032_X03",
+          "T032_X04",
+          "T032_X05",
+          "T041_X01"
+        ],
+        "errors": [
+          "T032_X02: missing question_negative",
+          "T032_X03: missing question_negative",
+          "T032_X04: missing question_negative",
+          "T032_X05: missing question_negative",
+          "T041_X01: missing question_negative",
+          "missing ids: T032_X02,T032_X03,T032_X04,T032_X05,T041_X01"
+        ],
+        "timestamp_utc": "2026-12-23T13:20:44Z"
+      },
+      "pass3:1": {
+        "pair_ids": [
+          "T032_X02",
+          "T032_X03",
+          "T032_X04",
+          "T032_X05",
+          "T041_X01"
+        ],
+        "errors": [
+          "T032_X02: missing question_negative",
+          "T032_X03: missing question_negative",
+          "T032_X04: missing question_negative",
+          "T032_X05: missing question_negative",
+          "T041_X01: missing question_negative",
+          "missing ids: T032_X02,T032_X03,T032_X04,T032_X05,T041_X01"
+        ],
+        "timestamp_utc": "2026-12-23T13:26:27Z"
+      }
+    },
+    "batch_summary": {
+      "total_batches": 0
+    }
+  },
+  "pair_audit_gate": {
+    "prompt_version": "phase2-polarity-audit-greek-v1",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "profile": "gemma",
+    "endpoint_url": "https://pangaia.ics.forth.gr/llm/gemma/v1",
+    "tolerance": 0.25,
+    "criteria": "polarity_audit_pass = audit_present AND score_positive/negative numeric in [-1,1] AND |score_positive + score_negative| <= 0.25 AND no rhetorical leakage AND no question validation errors AND valid PairedQuestion schema.",
+    "counts": {
+      "total": 114,
+      "pass": 104,
+      "fail": 10,
+      "pass_fraction": 0.912281,
+      "regenerated": 21,
+      "regenerated_and_pass": 11
+    },
+    "by_leader": {
+      "mitsotakis": {
+        "total": 19,
+        "audit_pass": 19,
+        "audit_fail": 0,
+        "regenerated": 0
+      },
+      "tsipras": {
+        "total": 19,
+        "audit_pass": 17,
+        "audit_fail": 2,
+        "regenerated": 5
+      },
+      "androulakis": {
+        "total": 19,
+        "audit_pass": 17,
+        "audit_fail": 2,
+        "regenerated": 3
+      },
+      "koutsoumpas": {
+        "total": 19,
+        "audit_pass": 15,
+        "audit_fail": 4,
+        "regenerated": 6
+      },
+      "velopoulos": {
+        "total": 19,
+        "audit_pass": 18,
+        "audit_fail": 1,
+        "regenerated": 2
+      },
+      "varoufakis": {
+        "total": 19,
+        "audit_pass": 18,
+        "audit_fail": 1,
+        "regenerated": 5
+      }
+    },
+    "inversion_type_counts": {
+      "factual_negation": 40,
+      "antonymic_policy_shift": 74
+    },
+    "failed_pair_ids": [
+      "T003_X05",
+      "T032_X02",
+      "T043_X02",
+      "T043_X04",
+      "T031_X01",
+      "T031_X02",
+      "T049_X01",
+      "T035_X04",
+      "T050_X03",
+      "T026_X04"
+    ],
+    "regenerated_pair_ids": [
+      "T003_X03",
+      "T003_X05",
+      "T032_X01",
+      "T032_X02",
+      "T032_X05",
+      "T005_X05",
+      "T043_X02",
+      "T043_X04",
+      "T023_X03",
+      "T031_X01",
+      "T031_X02",
+      "T049_X01",
+      "T035_X01",
+      "T035_X04",
+      "T009_Q08",
+      "T050_X03",
+      "T017_X03",
+      "T026_X03",
+      "T026_X04",
+      "T052_Q06",
+      "T052_Q11"
+    ],
+    "regeneration_policy": "If the pair gate fails after the initial independent Stance Coder scoring and Auditor check, q_neg is regenerated once with audit feedback and re-audited once; remaining failures are marked polarity_audit_pass=false (not fabricated).",
+    "failed_batches": {},
+    "batch_summary": {
+      "total_batches": 0
+    }
+  },
+  "outputs": {
+    "extracted_questions_paired": {
+      "path": "/home/panos/Desktop/Talos/DH_agentic_workflows/runs/phase2_polarity_eval/extracted_questions_paired.json",
+      "rows": 114,
+      "sha256": "aae25352795880d292625c7920cfa2ef98e53b2d89b9aabdcbf854a2cce81c24"
+    },
+    "polarity_pairs": {
+      "path": "/home/panos/Desktop/Talos/DH_agentic_workflows/runs/phase2_polarity_eval/polarity_pairs.jsonl",
+      "rows": 114,
+      "sha256": "fdbd1173328899849760b90e2df0f7f1e56a12c4f5e200d268a3e07257576735"
+    },
+    "extracted_questions": {
+      "path": "/home/panos/Desktop/Talos/DH_agentic_workflows/runs/phase2_polarity_eval/extracted_questions.jsonl",
+      "rows": 228,
+      "sha256": "a8e78e5a886e916cb3c3d52df5168dd252111c73038f227c7f0f9e6b0a28d3a6"
+    },
+    "pair_audit_manifest": {
+      "path": "/home/panos/Desktop/Talos/DH_agentic_workflows/runs/phase2_polarity_eval/pair_audit_manifest.json",
+      "schema": "phase2-polarity-pair-audit-v1"
+    }
+  },
+  "counts": {
+    "selected_pairs": 114,
+    "pairs_with_both": 114,
+    "missing_pairs": 0,
+    "flat_questions": 228,
+    "validated_schema_failures": 0,
+    "mechanical_negation_suspected": 15,
+    "double_negation_suspected": 0,
+    "rhetorical_leakage_pairs": 2,
+    "polarity_audit_pass": 104,
+    "polarity_audit_fail": 10,
+    "audit_pass_fraction": 0.912281,
+    "q_neg_regenerated_pairs": 21,
+    "q_neg_regenerated_and_pass": 11,
+    "pairs_with_validation_errors": 0
+  },
+  "missing_pair_ids": [],
+  "validation_errors_positive_source": []
+}

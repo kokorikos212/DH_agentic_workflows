@@ -1,0 +1,62 @@
+{
+  "pass": "pass1",
+  "after_regeneration": false,
+  "batch_index": 6,
+  "pair_ids": [
+    "T030_Q02",
+    "T030_Q05",
+    "T030_Q07",
+    "T056_X01",
+    "T032_X01"
+  ],
+  "attempts": 1,
+  "audits": {
+    "T030_Q02": {
+      "id": "T030_Q02",
+      "score_positive": -1.0,
+      "score_negative": 1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο λέει ρητά 'Δεν νομίζω ότι έχει νόημα να κάνω κριτική', άρα η θετική ερώτηση (που ρωτά αν έχει νόημα) είναι ψευδής (-1.0) και η αρνητική (που ρωτά αν δεν έχει νόημα) είναι αληθής (1.0).",
+      "attempts": 1
+    },
+    "T030_Q05": {
+      "id": "T030_Q05",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο επιβεβαιώνει ότι 'δεν μπορεί κανείς να το οικειοποιηθεί', επομένως η θετική ερώτηση είναι +1.0 και η αρνητική -1.0.",
+      "attempts": 1
+    },
+    "T030_Q07": {
+      "id": "T030_Q07",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Ο ομιλητής αναφέρει ότι 'υπάρχουν συγκλίσεις', άρα η θετική ερώτηση είναι +1.0 και η αρνητική (αποκλιση) είναι -1.0.",
+      "attempts": 1
+    },
+    "T056_X01": {
+      "id": "T056_X01",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο δηλώνει ότι η ΕΒΕ 'θα καταργηθεί', άρα η θετική ερώτηση είναι +1.0 και η αρνητική (διατήρηση) είναι -1.0.",
+      "attempts": 1
+    },
+    "T032_X01": {
+      "id": "T032_X01",
+      "score_positive": null,
+      "score_negative": null,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το textual_evidence 'συμφωνώ με αυτήν την πρόταση' είναι ανεπαρκές για να προσδιορίσει το περιεχόμενο της πρότασης (κατάργηση ή διατήρηση).",
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T13:40:54Z"
+}

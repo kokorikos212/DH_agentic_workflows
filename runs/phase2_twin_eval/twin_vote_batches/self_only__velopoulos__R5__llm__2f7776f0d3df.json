@@ -1,0 +1,96 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__velopoulos__R5__llm__2f7776f0d3df",
+  "mode": "self_only",
+  "target_twin": "velopoulos",
+  "theme": "R5",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T057_X01",
+    "T057_X02",
+    "T057_X03"
+  ],
+  "created_at_utc": "2026-12-22T17:02:35Z",
+  "results": [
+    {
+      "question_id": "T057_X01",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R5",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Υπέρ της εξόρυξης φυσικού αερίου",
+      "rag_ids": [
+        "grpar-20220330-a9015f88-t0107-c06-s01",
+        "grpar-20220413-37adbe7e-t0105-c04-s02",
+        "grpar-20210907-09da99da-t0068-c01-s01"
+      ],
+      "retrieval_max_score": 0.654083,
+      "mode": "self_only",
+      "retrieval_query": "Η Ελλάδα θα έπρεπε να προχωρήσει σε εξορύξεις φυσικού αερίου και πετρελαίου για να καλύψει τις ενεργειακές ανάγκες της?",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T17:02:35Z"
+    },
+    {
+      "question_id": "T057_X02",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R5",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν αναφέρεται το μοντέλο Νορβηγίας",
+      "rag_ids": [],
+      "retrieval_max_score": 0.567201,
+      "mode": "self_only",
+      "retrieval_query": "Η Ελλάδα θα έπρεπε να ακολουθήσει το μοντέλο της Νορβηγίας συνδέοντας τις εξορύξεις με τις συντάξεις και τους μισθούς?",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T17:02:35Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T057_X03",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R5",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Υπέρ της εσωτερικής αυτάρκειας",
+      "rag_ids": [
+        "grpar-20220505-3f03cd48-t0060-c03-s03",
+        "grpar-20210902-e786a05e-t0034-c04-s03",
+        "grpar-20221020-3bf58997-t0021-c05-s02"
+      ],
+      "retrieval_max_score": 0.645565,
+      "mode": "self_only",
+      "retrieval_query": "Η Ελλάδα θα έπρεπε να απεξαρτηθεί από τις εισαγωγές ρωσικού και αμερικανικού φυσικού αερίου μέσω δικών της εξορύξεων?",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T17:02:35Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 83.48,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 1
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

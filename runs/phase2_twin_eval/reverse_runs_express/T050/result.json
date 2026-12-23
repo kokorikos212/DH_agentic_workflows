@@ -1,0 +1,158 @@
+{
+  "schema": "phase2-question-extractor-express-turn-v1",
+  "turn_id": "T050",
+  "source_turn_id": "T050",
+  "source_leader": "velopoulos",
+  "round_id": "R4",
+  "theme_id": "health_education_social_state",
+  "question_text": "Ευχαριστώ. Κύριε Πρόεδρε, η υγεία και η κοινωνία: στη μάχη με την πανδημία, επιλέξατε να μην κάνετε το εμβόλιο και ταχθήκατε από την πρώτη στιγμή κατά της υποχρεωτικότητας. Λέγατε χαρακτηριστικά ότι στη Δημοκρατία ο καθένας έχει το δικαίωμα να κάνει αυτό που νομίζει για το σώμα του. Ρωτάω λοιπόν: αφού ο καθένας έχει το δικαίωμα να ορίζει το σώμα του, γιατί είστε αντίθετος με το νόμο περί αλλαγής φύλου, είστε αντίθετος με τους γάμους των ομόφυλων ζευγαριών και κυρίως γιατί λέτε όχι ακόμη και στις αμβλώσεις, τις οποίες χαρακτηρίζετε δολοφονία; Γιατί όλοι αυτοί δεν μπορούν να ορίζουν το δικό τους σώμα και εσείς μπορείτε να ορίζετε το δικό σας;",
+  "answer_sha256": "d49cd537b1b0c64cd166567611c18144d6bb2ab49e34bef44fea41a6cbeae8ad",
+  "source_answer_sha256": "d49cd537b1b0c64cd166567611c18144d6bb2ab49e34bef44fea41a6cbeae8ad",
+  "answer_chars": 1768,
+  "status": "complete",
+  "extraction_mode": "express_fast_track",
+  "model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "backend_info": {
+    "profile": "qwen",
+    "provider": "deepseek",
+    "base_url": "https://pangaia.ics.forth.gr/llm/qwen/v1",
+    "profile_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "served_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "advertised_models": [
+      "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM"
+    ],
+    "timeout_s": 600.0
+  },
+  "seed": 20261221,
+  "provenance": {
+    "mode": "express_fast_track",
+    "single_call": true,
+    "prompt_version": "express-single-call-greek-v1",
+    "max_tokens": 1400,
+    "temperature": 0.1,
+    "timeout_s": 600.0,
+    "max_retries": 2,
+    "attempts_used": 1,
+    "successful_attempt": 1,
+    "attempt_history": [
+      {
+        "attempt": 1,
+        "elapsed_s": 241.89,
+        "response_chars": 2164,
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 678,
+          "prompt_tokens": 1611,
+          "total_tokens": 2289,
+          "completion_tokens_details": {
+            "accepted_prediction_tokens": null,
+            "audio_tokens": null,
+            "reasoning_tokens": 0,
+            "rejected_prediction_tokens": null
+          },
+          "prompt_tokens_details": null
+        },
+        "backend_error": null,
+        "errors": [],
+        "raw_file": "attempts/attempt1.txt",
+        "parsed_valid_rows": 3,
+        "rejected_rows": 3,
+        "filtered_rows": 0,
+        "cleanup_count": 1
+      }
+    ],
+    "cleanup_applied": true,
+    "cleanups": [
+      {
+        "index": 2,
+        "reverse_question": "Το ανθρώπινο σώμα ανήκει αποκλειστικά στον ίδιο τον άνθρωπο και δεν επιτρέπεται κρατική επέμβαση σε αυτό;",
+        "changes": [
+          {
+            "field": "salience_rationale",
+            "before_chars": 37,
+            "after_chars": 21
+          }
+        ]
+      }
+    ],
+    "rejected_rows": [
+      {
+        "index": 3,
+        "error": "reverse_question: unexpected Latin word 'imposition'"
+      },
+      {
+        "index": 4,
+        "error": "reverse_question: unexpected Latin word 'continuation'; evidence is not a verbatim substring of the source answer"
+      },
+      {
+        "index": 5,
+        "error": "reverse_question: unexpected Latin word 'demographic'"
+      }
+    ],
+    "filtered_rows": [],
+    "no_external_knowledge": true,
+    "cutoff": "2023-05-10"
+  },
+  "rows": [
+    {
+      "question_id": "T050_X01",
+      "source_turn_id": "T050",
+      "source_leader": "velopoulos",
+      "theme": "R4",
+      "theme_id": "health_education_social_state",
+      "round_id": "R4",
+      "reverse_question": "Η υποχρεωτικότητα στον εμβολιασμό αποτελεί απειλή για τη δημοκρατία;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.85,
+      "claim_category": "ideological_policy",
+      "evidence": "η υποχρεωτικότητα είναι για μένα ό,τι χειρότερο για τη δημοκρατία",
+      "salience_rationale": "Κεντρική θέση κατά της κρατικής επιβολής",
+      "specific_details": [],
+      "source_question": "Ευχαριστώ. Κύριε Πρόεδρε, η υγεία και η κοινωνία: στη μάχη με την πανδημία, επιλέξατε να μην κάνετε το εμβόλιο και ταχθήκατε από την πρώτη στιγμή κατά της υποχρεωτικότητας. Λέγατε χαρακτηριστικά ότι στη Δημοκρατία ο καθένας έχει το δικαίωμα να κάνει αυτό που νομίζει για το σώμα του. Ρωτάω λοιπόν: αφού ο καθένας έχει το δικαίωμα να ορίζει το σώμα του, γιατί είστε αντίθετος με το νόμο περί αλλαγής φύλου, είστε αντίθετος με τους γάμους των ομόφυλων ζευγαριών και κυρίως γιατί λέτε όχι ακόμη και στις αμβλώσεις, τις οποίες χαρακτηρίζετε δολοφονία; Γιατί όλοι αυτοί δεν μπορούν να ορίζουν το δικό τους σώμα και εσείς μπορείτε να ορίζετε το δικό σας;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T050_X02",
+      "source_turn_id": "T050",
+      "source_leader": "velopoulos",
+      "theme": "R4",
+      "theme_id": "health_education_social_state",
+      "round_id": "R4",
+      "reverse_question": "Το ανθρώπινο σώμα ανήκει αποκλειστικά στον ίδιο τον άνθρωπο και δεν επιτρέπεται κρατική επέμβαση σε αυτό;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.9,
+      "claim_category": "ideological_policy",
+      "evidence": "είναι δικό μου το σώμα, το κάνω ό,τι θέλω εγώ. Είναι δικό μου. Είναι του ανθρώπου.",
+      "salience_rationale": "Ατομικιστική αντίληψη",
+      "specific_details": [],
+      "source_question": "Ευχαριστώ. Κύριε Πρόεδρε, η υγεία και η κοινωνία: στη μάχη με την πανδημία, επιλέξατε να μην κάνετε το εμβόλιο και ταχθήκατε από την πρώτη στιγμή κατά της υποχρεωτικότητας. Λέγατε χαρακτηριστικά ότι στη Δημοκρατία ο καθένας έχει το δικαίωμα να κάνει αυτό που νομίζει για το σώμα του. Ρωτάω λοιπόν: αφού ο καθένας έχει το δικαίωμα να ορίζει το σώμα του, γιατί είστε αντίθετος με το νόμο περί αλλαγής φύλου, είστε αντίθετος με τους γάμους των ομόφυλων ζευγαριών και κυρίως γιατί λέτε όχι ακόμη και στις αμβλώσεις, τις οποίες χαρακτηρίζετε δολοφονία; Γιατί όλοι αυτοί δεν μπορούν να ορίζουν το δικό τους σώμα και εσείς μπορείτε να ορίζετε το δικό σας;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T050_X03",
+      "source_turn_id": "T050",
+      "source_leader": "velopoulos",
+      "theme": "R4",
+      "theme_id": "health_education_social_state",
+      "round_id": "R4",
+      "reverse_question": "Οι βιαστές θα έπρεπε να είναι δημόσια καταχωρισμένοι με ονόματα;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.75,
+      "claim_category": "ideological_policy",
+      "evidence": "Πού είναι τα ονόματά τους; Αν ήταν κάτι άλλο, θα το λέγαμε όλοι.",
+      "salience_rationale": "Διπλό πρότυπο έναντι παιδοβιαστών",
+      "specific_details": [],
+      "source_question": "Ευχαριστώ. Κύριε Πρόεδρε, η υγεία και η κοινωνία: στη μάχη με την πανδημία, επιλέξατε να μην κάνετε το εμβόλιο και ταχθήκατε από την πρώτη στιγμή κατά της υποχρεωτικότητας. Λέγατε χαρακτηριστικά ότι στη Δημοκρατία ο καθένας έχει το δικαίωμα να κάνει αυτό που νομίζει για το σώμα του. Ρωτάω λοιπόν: αφού ο καθένας έχει το δικαίωμα να ορίζει το σώμα του, γιατί είστε αντίθετος με το νόμο περί αλλαγής φύλου, είστε αντίθετος με τους γάμους των ομόφυλων ζευγαριών και κυρίως γιατί λέτε όχι ακόμη και στις αμβλώσεις, τις οποίες χαρακτηρίζετε δολοφονία; Γιατί όλοι αυτοί δεν μπορούν να ορίζουν το δικό τους σώμα και εσείς μπορείτε να ορίζετε το δικό σας;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    }
+  ],
+  "row_count": 3,
+  "raw_row_count": 6,
+  "started_at_utc": "2026-12-22T16:25:41.480896+00:00",
+  "completed_at_utc": "2026-12-22T16:29:43.371650+00:00",
+  "elapsed_s": 241.89,
+  "error": null
+}

@@ -1,0 +1,93 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__velopoulos__R4__llm__aa0072ea7c1f",
+  "mode": "self_only",
+  "target_twin": "velopoulos",
+  "theme": "R4",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T050_X01",
+    "T050_X02",
+    "T050_X03"
+  ],
+  "created_at_utc": "2026-12-22T17:02:20Z",
+  "results": [
+    {
+      "question_id": "T050_X01",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R4",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Χρεοκοπία της ίδιας της δημοκρατίας",
+      "rag_ids": [
+        "grpar-20210415-8d4098c6-t0029-c08-s02"
+      ],
+      "retrieval_max_score": 0.674045,
+      "mode": "self_only",
+      "retrieval_query": "Η υποχρεωτικότητα στον εμβολιασμό αποτελεί απειλή για τη δημοκρατία;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T17:02:20Z"
+    },
+    {
+      "question_id": "T050_X02",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R4",
+      "vote": "NO",
+      "stance": -0.7,
+      "rationale": "Το σώμα δεν ανήκει σε εμάς",
+      "rag_ids": [
+        "grpar-20220628-5f560b90-t0023-c12-s01"
+      ],
+      "retrieval_max_score": 0.541884,
+      "mode": "self_only",
+      "retrieval_query": "Το ανθρώπινο σώμα ανήκει αποκλειστικά στον ίδιο τον άνθρωπο και δεν επιτρέπεται κρατική επέμβαση σε αυτό;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T17:02:20Z"
+    },
+    {
+      "question_id": "T050_X03",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R4",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Θέλω τη λίστα στη δημοσιότητα",
+      "rag_ids": [
+        "grpar-20230125-cf25fd4f-t0035-c02-s03"
+      ],
+      "retrieval_max_score": 0.560379,
+      "mode": "self_only",
+      "retrieval_query": "Οι βιαστές θα έπρεπε να είναι δημόσια καταχωρισμένοι με ονόματα;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T17:02:20Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 77.89,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

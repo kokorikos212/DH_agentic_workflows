@@ -1,0 +1,120 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__koutsoumpas__R5__llm__7733a06eb094",
+  "mode": "self_only",
+  "target_twin": "koutsoumpas",
+  "theme": "R5",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T035_X01",
+    "T035_X02",
+    "T035_X03",
+    "T035_X04"
+  ],
+  "created_at_utc": "2026-12-22T16:53:46Z",
+  "results": [
+    {
+      "question_id": "T035_X01",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R5",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Οι ωφελημένοι είναι το μεγάλο κεφάλαιο",
+      "rag_ids": [
+        "grpar-20191218-1bb30999-t0211-c09-s01"
+      ],
+      "retrieval_max_score": 0.558492,
+      "mode": "self_only",
+      "retrieval_query": "Η ανοικοδόμηση στις Κυκλάδες αφορά κατά κύριο λόγο πλούσιους ιδιώτες και όχι εργαζόμενους ή αγρότες?",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:53:46Z"
+    },
+    {
+      "question_id": "T035_X02",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R5",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Οδηγεί στην ενεργειακή φτώχεια",
+      "rag_ids": [
+        "grpar-20211122-26386bb8-t0011-c01-s02",
+        "grpar-20180115-78a8211e-t0241-c07-s03",
+        "grpar-20230320-c2300773-t0092-c01-s02"
+      ],
+      "retrieval_max_score": 0.593709,
+      "mode": "self_only",
+      "retrieval_query": "Η απελευθέρωση της αγοράς ενέργειας και το Χρηματιστήριο Ενέργειας αποτελούν εγκληματική πολιτική όλων των κυβερνήσεων ανεξάρτητα από κομματική ταυτότητα?",
+      "retrieved_count": 4,
+      "attempts": 3,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:53:46Z"
+    },
+    {
+      "question_id": "T035_X03",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R5",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "διέξοδος μέσω σοσιασμού και λαϊκής εξουσίας",
+      "rag_ids": [
+        "grpar-20220728-0905026b-t0090-c05-s02"
+      ],
+      "retrieval_max_score": 0.645568,
+      "mode": "self_only",
+      "retrieval_query": "Η μόνη πραγματική λύση για τα ενεργειακά και περιβαλλοντικά προβλήματα είναι μια εργατική-λαϊκή εξουσία και όχι μεταρρυθμίσεις εντός υφιστάμενου συστήματος?",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:53:46Z"
+    },
+    {
+      "question_id": "T035_X04",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R5",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Αντιλαϊκό οικοδόμημα της μετάβασης",
+      "rag_ids": [
+        "grpar-20220525-954698b9-t0131-c03-s03",
+        "grpar-20220512-2d72183b-t0114-c06-s02",
+        "grpar-20220525-954698b9-t0131-c07-s03"
+      ],
+      "retrieval_max_score": 0.631002,
+      "mode": "self_only",
+      "retrieval_query": "Η απολιγνιτοποίηση ως εφαρμοζόμενη πολιτική είναι μέρος της εγκληματικής ενεργειακής στρατηγικής των κυβερνήσεων?",
+      "retrieved_count": 4,
+      "attempts": 3,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:53:46Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 251.28,
+    "stats": {
+      "llm_requests": 3,
+      "llm_successes": 3,
+      "llm_errors": 0,
+      "validation_retries": 2,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": [
+      "T035_X02: missing answer in model output; T035_X03: missing answer in model output; T035_X04: missing answer in model output",
+      "T035_X02: YES requires positive stance (> 0); T035_X04: YES requires positive stance (> 0)"
+    ]
+  }
+}

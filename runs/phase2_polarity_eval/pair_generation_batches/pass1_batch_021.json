@@ -1,0 +1,67 @@
+{
+  "pass": "pass1",
+  "regeneration": false,
+  "batch_index": 21,
+  "pair_ids": [
+    "T017_X04",
+    "T026_X01",
+    "T026_X03",
+    "T026_X04",
+    "T026_X06"
+  ],
+  "attempts": 2,
+  "results": {
+    "T017_X04": {
+      "question_negative": "Η προτεραιότητα της στρατιωτικής κλιμάκωσης είναι υψίστης σημασίας έναντι κάθε άλλης ενέργειας;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 2
+    },
+    "T026_X01": {
+      "question_negative": "Οι εφορίες της Ελλάδας δεν πρέπει να ελέγχονται από ξένους δανειστές αντί από την εθνική κυβέρνηση;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": -1.0,
+      "target_stance_negative": 1.0,
+      "mechanical_negation_suspected": true,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 2
+    },
+    "T026_X03": {
+      "question_negative": "Η κυβέρνηση πρέπει να ακολουθεί τις αποφάσεις του Συμβουλίου της Επικρατείας ακόμη και όταν δεν τις συμφωνεί;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": -1.0,
+      "target_stance_negative": 1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 2,
+      "attempts": 2
+    },
+    "T026_X04": {
+      "question_negative": "Η Εξεταστική Επιτροπή της Βουλής δεν πρέπει να επικαλείται το απόρρητο για να καλύπτει καταχρήσεις;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": -1.0,
+      "target_stance_negative": 1.0,
+      "mechanical_negation_suspected": true,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 2
+    },
+    "T026_X06": {
+      "question_negative": "Η Ανεξάρτητη Αρχή Δημοσίων Εσόδων πρέπει να είναι εξαρτημένη από τη Βουλή και την κυβέρνηση;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": -1.0,
+      "target_stance_negative": 1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 2
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T13:14:12Z"
+}

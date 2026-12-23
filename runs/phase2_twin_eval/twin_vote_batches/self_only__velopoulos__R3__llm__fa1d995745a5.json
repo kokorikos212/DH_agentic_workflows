@@ -1,0 +1,52 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__velopoulos__R3__llm__fa1d995745a5",
+  "mode": "self_only",
+  "target_twin": "velopoulos",
+  "theme": "R3",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T024_X03"
+  ],
+  "created_at_utc": "2026-12-22T16:43:35Z",
+  "results": [
+    {
+      "question_id": "T024_X03",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R3",
+      "vote": "NO",
+      "stance": -1.0,
+      "rationale": "Η παρακολούθηση σημαίνει τέλος τη δημοκρατία και κομματικό εργαλείο.",
+      "rag_ids": [
+        "grpar-20220826-6629be0c-t0069-c01-s03",
+        "grpar-20220826-6629be0c-t0069-c02-s01"
+      ],
+      "retrieval_max_score": 0.622775,
+      "mode": "self_only",
+      "retrieval_query": "Η παρακολούθηση πολιτικών αντιπάλων και αρχηγών στρατού συνάδει με τη Δημοκρατία;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:43:35Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 21.66,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows"
+  }
+}

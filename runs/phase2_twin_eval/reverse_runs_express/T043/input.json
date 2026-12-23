@@ -1,0 +1,17 @@
+{
+  "turn_id": "T043",
+  "source_turn_id": "T043",
+  "source_leader": "androulakis",
+  "round_id": "R6",
+  "theme_id": "new_generation",
+  "question_text": "Κύριε Πρόεδρε, σύμφωνα με τα δημοσκοπικά ευρήματα, περίπου 430.000 νέοι ψηφοφόροι αποτελούν τον μεγάλο πονοκέφαλο για όλους σας σχετικά με το πού θα κατευθυνθεί η ψήφος τους. Παράλληλα οι νέοι αμφισβητούν τις πολιτικές που ακολουθούνται, ειδικά από τα «συστημικά» — όπως τα λένε — κόμματα, γιατί δεν τους εκφράζουν, έτσι λένε. Είστε ο νεότερος ηλικιακά αρχηγός κόμματος: μήπως όμως ούτε εσείς έχετε τη δυνατότητα να επικοινωνήσετε μαζί τους;",
+  "source_answer_sha256": "20ca8042ef0eff141e3615fdf5f3083d4cdbddc71e844eb653d19fb775249747",
+  "source_answer_chars": 1623,
+  "extraction_mode": "express_fast_track",
+  "prompt_version": "express-single-call-greek-v1",
+  "model_id": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "profile": "qwen",
+  "max_tokens": 1400,
+  "max_retries": 2,
+  "timeout_s": 600.0
+}

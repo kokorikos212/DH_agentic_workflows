@@ -1,0 +1,199 @@
+{
+  "schema": "phase2-question-extractor-express-turn-v1",
+  "turn_id": "T028",
+  "source_turn_id": "T028",
+  "source_leader": "mitsotakis",
+  "round_id": "R3",
+  "theme_id": "state_institutions_transparency",
+  "question_text": "Κύριε Μητσοτάκη, γιατί δειλιάσατε όταν εγώ σας παρακαλούσα, σας προσκαλούσα και σας εγκαλούσα που δεν την κάνετε;",
+  "answer_sha256": "b227681d4a9d910de511351402526c821e8300ecb935839ff0b714f0c09405ad",
+  "source_answer_sha256": "b227681d4a9d910de511351402526c821e8300ecb935839ff0b714f0c09405ad",
+  "answer_chars": 1588,
+  "status": "complete",
+  "extraction_mode": "express_fast_track",
+  "model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "backend_info": {
+    "profile": "qwen",
+    "provider": "deepseek",
+    "base_url": "https://pangaia.ics.forth.gr/llm/qwen/v1",
+    "profile_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "served_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "advertised_models": [
+      "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM"
+    ],
+    "timeout_s": 600.0
+  },
+  "seed": 20261221,
+  "provenance": {
+    "mode": "express_fast_track",
+    "single_call": true,
+    "prompt_version": "express-single-call-greek-v1",
+    "max_tokens": 1400,
+    "temperature": 0.1,
+    "timeout_s": 600.0,
+    "max_retries": 2,
+    "attempts_used": 1,
+    "successful_attempt": 1,
+    "attempt_history": [
+      {
+        "attempt": 1,
+        "elapsed_s": 256.23,
+        "response_chars": 2357,
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 752,
+          "prompt_tokens": 1321,
+          "total_tokens": 2073,
+          "completion_tokens_details": {
+            "accepted_prediction_tokens": null,
+            "audio_tokens": null,
+            "reasoning_tokens": 0,
+            "rejected_prediction_tokens": null
+          },
+          "prompt_tokens_details": null
+        },
+        "backend_error": null,
+        "errors": [],
+        "raw_file": "attempts/attempt1.txt",
+        "parsed_valid_rows": 6,
+        "rejected_rows": 0,
+        "filtered_rows": 0,
+        "cleanup_count": 1
+      }
+    ],
+    "cleanup_applied": true,
+    "cleanups": [
+      {
+        "index": 3,
+        "reverse_question": "Χρειάζεται η Εθνική Υπηρεσία Πληροφοριών να λειτουργεί με αυξημένα φίλτρα και δικαστικό έλεγχο πριν από κάθε παρακολούθηση;",
+        "changes": [
+          {
+            "field": "salience_rationale",
+            "before_chars": 53,
+            "after_chars": 41
+          }
+        ]
+      }
+    ],
+    "rejected_rows": [],
+    "filtered_rows": [],
+    "no_external_knowledge": true,
+    "cutoff": "2023-05-10"
+  },
+  "rows": [
+    {
+      "question_id": "T028_X01",
+      "source_turn_id": "T028",
+      "source_leader": "mitsotakis",
+      "theme": "R3",
+      "theme_id": "state_institutions_transparency",
+      "round_id": "R3",
+      "reverse_question": "Ο Πρωθυπουργός ανέλαβε προσωπικά τις ευθύνες του για την υπόθεση των υποκλοπών αντί να παραιτηθεί;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.7,
+      "claim_category": "ideological_policy",
+      "evidence": "ανέλαβα με θάρρος τις ευθύνες μου όταν πληροφορήθηκα την υπόθεση των υποκλοπών",
+      "salience_rationale": "Κεντρική θέση προσωπικής ευθύνης έναντι παραίτησης.",
+      "specific_details": [],
+      "source_question": "Κύριε Μητσοτάκη, γιατί δειλιάσατε όταν εγώ σας παρακαλούσα, σας προσκαλούσα και σας εγκαλούσα που δεν την κάνετε;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T028_X02",
+      "source_turn_id": "T028",
+      "source_leader": "mitsotakis",
+      "theme": "R3",
+      "theme_id": "state_institutions_transparency",
+      "round_id": "R3",
+      "reverse_question": "Πρέπει η δικαιοσύνη να διαλευκάνει άμεσα την υπόθεση των υποκλοπών;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.8,
+      "claim_category": "ideological_policy",
+      "evidence": "πρέπει να υπάρξει άμεση διαλεύκανση του θέματος αυτού από τη δικαιοσύνη",
+      "salience_rationale": "Πρώτη ρητή δέσμευση για δικαστική διερεύνηση.",
+      "specific_details": [],
+      "source_question": "Κύριε Μητσοτάκη, γιατί δειλιάσατε όταν εγώ σας παρακαλούσα, σας προσκαλούσα και σας εγκαλούσα που δεν την κάνετε;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T028_X03",
+      "source_turn_id": "T028",
+      "source_leader": "mitsotakis",
+      "theme": "R3",
+      "theme_id": "state_institutions_transparency",
+      "round_id": "R3",
+      "reverse_question": "Χρειάζεται η Εθνική Υπηρεσία Πληροφοριών να λειτουργεί με αυξημένα φίλτρα και δικαστικό έλεγχο πριν από κάθε παρακολούθηση;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.9,
+      "claim_category": "ideological_policy",
+      "evidence": "επαναφέραμε τις δύο δικαστικές αποφάσεις για να μπορέσει να επιτραπεί οποιαδήποτε παρακολούθηση",
+      "salience_rationale": "Ουσιαστική ρύθμιση ασφαλείας-δικαιωμάτων.",
+      "specific_details": [],
+      "source_question": "Κύριε Μητσοτάκη, γιατί δειλιάσατε όταν εγώ σας παρακαλούσα, σας προσκαλούσα και σας εγκαλούσα που δεν την κάνετε;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T028_X04",
+      "source_turn_id": "T028",
+      "source_leader": "mitsotakis",
+      "theme": "R3",
+      "theme_id": "state_institutions_transparency",
+      "round_id": "R3",
+      "reverse_question": "Ο Πρόεδρος της Βουλής πρέπει να δίνει σύμφωνη γνώμη για κάθε παρακολούθηση πολιτών;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.85,
+      "claim_category": "ideological_policy",
+      "evidence": "Προσθέσαμε και άλλα φίλτρα, βάλαμε και τον Πρόεδρο της Βουλής ώστε να χρειάζεται η δικιά του σύμφωνη γνώμη",
+      "salience_rationale": "Νέο θεσμικό φίλτρο που θωρακίζει τα ατομικά δικαιώματα.",
+      "specific_details": [],
+      "source_question": "Κύριε Μητσοτάκη, γιατί δειλιάσατε όταν εγώ σας παρακαλούσα, σας προσκαλούσα και σας εγκαλούσα που δεν την κάνετε;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T028_X05",
+      "source_turn_id": "T028",
+      "source_leader": "mitsotakis",
+      "theme": "R3",
+      "theme_id": "state_institutions_transparency",
+      "round_id": "R3",
+      "reverse_question": "Η Εθνική Υπηρεσία Πληροφοριών πρέπει να λειτουργεί με διαφάνεια που ταιριάζει στις απαιτήσεις της;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.75,
+      "claim_category": "ideological_policy",
+      "evidence": "μια Εθνική Υπηρεσία Πληροφοριών η οποία να λειτουργεί με τη διαφάνεια που ταιριάζει στις απαιτήσεις της",
+      "salience_rationale": "Δέσμευση διαφάνειας υπηρεσιών ασφαλείας.",
+      "specific_details": [],
+      "source_question": "Κύριε Μητσοτάκη, γιατί δειλιάσατε όταν εγώ σας παρακαλούσα, σας προσκαλούσα και σας εγκαλούσα που δεν την κάνετε;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T028_X06",
+      "source_turn_id": "T028",
+      "source_leader": "mitsotakis",
+      "theme": "R3",
+      "theme_id": "state_institutions_transparency",
+      "round_id": "R3",
+      "reverse_question": "Η Εθνική Υπηρεσία Πληροφοριών πρέπει να παρέχει στον εκάστοτε Πρωθυπουργό τη δυνατότητα να διαφυλάξει την εθνική ακεραιότητα της χώρας;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.6,
+      "claim_category": "ideological_policy",
+      "evidence": "η Εθνική Υπηρεσία Πληροφοριών θα μπορεί σταθερά να παρέχει στον εκάστοτε Πρωθυπουργό τη δυνατότητα να ασκήσει και να διαφυλάξει την εθνική ακεραιότητα της χώρας",
+      "salience_rationale": "Ισορροπία διαφάνειας και κρατικής ασφάλειας.",
+      "specific_details": [],
+      "source_question": "Κύριε Μητσοτάκη, γιατί δειλιάσατε όταν εγώ σας παρακαλούσα, σας προσκαλούσα και σας εγκαλούσα που δεν την κάνετε;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    }
+  ],
+  "row_count": 6,
+  "raw_row_count": 6,
+  "started_at_utc": "2026-12-22T16:13:24.698544+00:00",
+  "completed_at_utc": "2026-12-22T16:17:40.933780+00:00",
+  "elapsed_s": 256.24,
+  "error": null
+}

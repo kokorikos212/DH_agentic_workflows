@@ -1,0 +1,98 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__velopoulos__R2__llm__f59396afb5c7",
+  "mode": "self_only",
+  "target_twin": "velopoulos",
+  "theme": "R2",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T015_X04__POS",
+    "T015_X05__NEG",
+    "T015_X05__POS"
+  ],
+  "created_at_utc": "2026-12-23T14:36:31Z",
+  "results": [
+    {
+      "question_id": "T015_X04__POS",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R2",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Η ΕΕ δεν βοηθάει πραγματικά",
+      "rag_ids": [
+        "grpar-20200616-f804c952-t0088-c02-s01",
+        "grpar-20200722-789823c7-t0091-c01-s03",
+        "grpar-20220215-e61a2826-t0059-c01-s02"
+      ],
+      "retrieval_max_score": 0.605235,
+      "mode": "self_only",
+      "retrieval_query": "Η Ευρωπαϊκή Ένωση και οι ευρωπαίοι σύμμαχοι υπονομεύουν τα ελληνικά εθνικά συμφέροντα μέσω της Τουρκίας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:36:31Z"
+    },
+    {
+      "question_id": "T015_X05__NEG",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R2",
+      "vote": "NEUTRAL",
+      "stance": 0.0,
+      "rationale": "Απαιτείται αμοιβαιότητα στις διεθνείς σχέσεις",
+      "rag_ids": [
+        "grpar-20200924-415bda7c-t0076-c01-s02"
+      ],
+      "retrieval_max_score": 0.569746,
+      "mode": "self_only",
+      "retrieval_query": "Η Ελλάδα πρέπει να βασίζεται σε στενές συμμαχίες με μεγάλες δυνάμεις στη διεθνή σκηνή;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:36:31Z"
+    },
+    {
+      "question_id": "T015_X05__POS",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R2",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Εθνικά είμαστε μόνοι μας",
+      "rag_ids": [
+        "grpar-20200728-734bffd4-t0045-c07-s03",
+        "grpar-20220621-05bdcdf6-t0055-c03-s03"
+      ],
+      "retrieval_max_score": 0.591555,
+      "mode": "self_only",
+      "retrieval_query": "Η Ελλάδα πρέπει να πορεύεται μόνη της στη διεθνή σκηνή χωρίς εξαρτήσεις από μεγάλους δυνάστες;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:36:31Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 178.99,
+    "stats": {
+      "llm_requests": 2,
+      "llm_successes": 2,
+      "llm_errors": 0,
+      "validation_retries": 1,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": [
+      "T015_X05__NEG: NEUTRAL requires stance 0.0"
+    ]
+  }
+}

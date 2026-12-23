@@ -1,0 +1,17 @@
+{
+  "turn_id": "T037",
+  "source_turn_id": "T037",
+  "source_leader": "varoufakis",
+  "round_id": "R6",
+  "theme_id": "new_generation",
+  "question_text": "Ευχαριστώ πολύ. Κύριε Γενικέ, φοιτήσατε σε ένα καλό ιδιωτικό σχολείο και σπουδάσατε σε βρετανικά και όχι ελληνικά πανεπιστήμια — επίσης, πολύ καλά κάνατε. Δεν πιστεύετε ότι και τα παιδιά που φοιτούν σε ελληνικά πανεπιστήμια έχουν το δικαίωμα να απολαμβάνουν συνθήκες ασφάλειας αντίστοιχες με αυτές που εσείς απολαύσατε;",
+  "source_answer_sha256": "942042efda0b6f80442af026e0383b8533db52e7e38d3713e9d555d431b43a1e",
+  "source_answer_chars": 1362,
+  "extraction_mode": "express_fast_track",
+  "prompt_version": "express-single-call-greek-v1",
+  "model_id": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "profile": "qwen",
+  "max_tokens": 1400,
+  "max_retries": 2,
+  "timeout_s": 600.0
+}

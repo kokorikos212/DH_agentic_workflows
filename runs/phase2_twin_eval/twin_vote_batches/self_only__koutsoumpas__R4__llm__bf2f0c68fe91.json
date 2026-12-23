@@ -1,0 +1,95 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__koutsoumpas__R4__llm__bf2f0c68fe91",
+  "mode": "self_only",
+  "target_twin": "koutsoumpas",
+  "theme": "R4",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T049_X01",
+    "T049_X02",
+    "T049_X03"
+  ],
+  "created_at_utc": "2026-12-22T16:50:53Z",
+  "results": [
+    {
+      "question_id": "T049_X01",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R4",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Η κυβέρνηση εφαρμόζει αντιλαϊκή συμφωνία",
+      "rag_ids": [
+        "grpar-20150722-d1670584-t0173-c04-s02",
+        "grpar-20150722-d1670584-t0173-c04-s01"
+      ],
+      "retrieval_max_score": 0.669755,
+      "mode": "self_only",
+      "retrieval_query": "Κάποια κυβέρνηση που ακολουθεί αντιλαϊκή πολιτική θα μπορούσε να στηρίξει το Κομμουνιστικό Κόμμα Ελλάδας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:50:53Z"
+    },
+    {
+      "question_id": "T049_X02",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R4",
+      "vote": "NO",
+      "stance": -0.7,
+      "rationale": "Η κυβέρνηση στερεί δικαιώματα εργαζομένων",
+      "rag_ids": [
+        "grpar-20201112-54bbc0dd-t0067-c10-s02"
+      ],
+      "retrieval_max_score": 0.597288,
+      "mode": "self_only",
+      "retrieval_query": "Η κριτική της κυβέρνησης κατά του Κομμουνιστικού Κόμματος αφορά μόνο επιμέρους ζητήματα όπως η Ελάχιστη Βάση Εισαγωγής;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:50:53Z"
+    },
+    {
+      "question_id": "T049_X03",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R4",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Το ΚΚΕ είναι σταθερό λαϊκά",
+      "rag_ids": [
+        "grpar-20190115-67423ffb-t0189-c10-s02",
+        "grpar-20190722-324445da-t0257-c03-s02"
+      ],
+      "retrieval_max_score": 0.609731,
+      "mode": "self_only",
+      "retrieval_query": "Η θέση περί μη στήριξης του Κομμουνιστικού Κόμματος αποτελεί σταθερή και επαναλαμβανόμενη γραμμή της κυβέρνησης;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:50:53Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 82.41,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

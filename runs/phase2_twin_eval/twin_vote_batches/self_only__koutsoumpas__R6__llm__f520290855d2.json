@@ -1,0 +1,115 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__koutsoumpas__R6__llm__f520290855d2",
+  "mode": "self_only",
+  "target_twin": "koutsoumpas",
+  "theme": "R6",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T045_X01",
+    "T045_X02",
+    "T045_X03",
+    "T045_X04"
+  ],
+  "created_at_utc": "2026-12-22T16:52:48Z",
+  "results": [
+    {
+      "question_id": "T045_X01",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R6",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν αναφέρεται η αποχή",
+      "rag_ids": [],
+      "retrieval_max_score": 0.563017,
+      "mode": "self_only",
+      "retrieval_query": "Η αποχή από τις εκλογές αποτελεί αντισυστημική ψήφο;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:52:48Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T045_X02",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R6",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Όλες οι κυβερνήσεις είναι χειρότερες",
+      "rag_ids": [
+        "grpar-20230330-36004286-t0111-c01-s03",
+        "grpar-20230330-36004286-t0111-c02-s01"
+      ],
+      "retrieval_max_score": 0.651526,
+      "mode": "self_only",
+      "retrieval_query": "Κάθε κυβέρνηση που έρχεται είναι χειρότερη από την προηγούμενη;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:52:48Z"
+    },
+    {
+      "question_id": "T045_X03",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R6",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν αναφέρεται η συμμετοχή",
+      "rag_ids": [],
+      "retrieval_max_score": 0.627616,
+      "mode": "self_only",
+      "retrieval_query": "Η νεολαία πρέπει να συμμετέχει στις εκλογές και να ψηφίζει;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:52:48Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T045_X04",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R6",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Πρόταση για διευκόλυνση εκλογικού δικαιώματος",
+      "rag_ids": [
+        "grpar-20191211-4bdcda6d-t0166-c01-s02",
+        "grpar-20191211-4bdcda6d-t0166-c03-s01"
+      ],
+      "retrieval_max_score": 0.612028,
+      "mode": "self_only",
+      "retrieval_query": "Υπάρχει νομοθετική πρόταση για τη διευκόλυνση ψήφου εργαζόμενης νεολαίας εκτός τόπου κατοικίας;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:52:48Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 162.74,
+    "stats": {
+      "llm_requests": 2,
+      "llm_successes": 2,
+      "llm_errors": 0,
+      "validation_retries": 1,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 2
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": [
+      "T045_X02: missing answer in model output; T045_X03: missing answer in model output; T045_X04: missing answer in model output"
+    ]
+  }
+}

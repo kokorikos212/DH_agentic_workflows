@@ -1,0 +1,62 @@
+{
+  "pass": "pass1",
+  "after_regeneration": false,
+  "batch_index": 4,
+  "pair_ids": [
+    "T054_Q12",
+    "T039_X01",
+    "T039_X03",
+    "T039_X06",
+    "T003_X01"
+  ],
+  "attempts": 1,
+  "audits": {
+    "T054_Q12": {
+      "id": "T054_Q12",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει συγκεκριμένους δεσμευτικούς στόχους για παροχή υγείας σε 'πολύ πιο σύντομο χρονικό διάστημα', επιβεβαιώνοντας τη μείωση και απορρίπτοντας την αύξηση.",
+      "attempts": 1
+    },
+    "T039_X01": {
+      "id": "T039_X01",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο δηλώνει ρητά ότι 'ένα λάθος γίνεται σφάλμα μόνο όταν επαναλαμβάνεται'.",
+      "attempts": 1
+    },
+    "T039_X03": {
+      "id": "T039_X03",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Ο ομιλητής αναφέρει ότι οι πολίτες πρέπει να αξιολογήσουν την κυβέρνηση 'αυστηρά'.",
+      "attempts": 1
+    },
+    "T039_X06": {
+      "id": "T039_X06",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει ρητά ότι 'δεν πρέπει το μέλλον τους να καθορίζεται χωρίς τη δικιά τους συμμετοχή'.",
+      "attempts": 1
+    },
+    "T003_X01": {
+      "id": "T003_X01",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο δηλώνει ότι το πρόγραμμα είναι 'απόλυτα κοστολογημένο, ρεαλιστικό'.",
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T13:34:58Z"
+}

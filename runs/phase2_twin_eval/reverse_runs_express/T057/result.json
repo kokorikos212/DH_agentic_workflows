@@ -1,0 +1,168 @@
+{
+  "schema": "phase2-question-extractor-express-turn-v1",
+  "turn_id": "T057",
+  "source_turn_id": "T057",
+  "source_leader": "velopoulos",
+  "round_id": "R5",
+  "theme_id": "energy_environment",
+  "question_text": "Ευχαριστώ ξανά. Κύριε Πρόεδρε, η Ελλάδα, όπως και άλλες ευρωπαϊκές χώρες, είδαν το ενεργειακό κόστος να εκτοξεύεται ως συνέπεια κατά βάση των δυτικών εμπάργκο στη Ρωσία. Θέλω να σας ζητήσω να μας πείτε ευθέως αν πιστεύετε ότι η χώρα μας έπρεπε να απέχει από αυτά.",
+  "answer_sha256": "2cd7b66afed384383b5ea8e3e5f88c0a2b4d47f7755be0669f80618972d5cd7a",
+  "source_answer_sha256": "2cd7b66afed384383b5ea8e3e5f88c0a2b4d47f7755be0669f80618972d5cd7a",
+  "answer_chars": 1633,
+  "status": "complete",
+  "extraction_mode": "express_fast_track",
+  "model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "backend_info": {
+    "profile": "qwen",
+    "provider": "deepseek",
+    "base_url": "https://pangaia.ics.forth.gr/llm/qwen/v1",
+    "profile_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "served_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "advertised_models": [
+      "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM"
+    ],
+    "timeout_s": 600.0
+  },
+  "seed": 20261221,
+  "provenance": {
+    "mode": "express_fast_track",
+    "single_call": true,
+    "prompt_version": "express-single-call-greek-v1",
+    "max_tokens": 1400,
+    "temperature": 0.1,
+    "timeout_s": 600.0,
+    "max_retries": 2,
+    "attempts_used": 1,
+    "successful_attempt": 1,
+    "attempt_history": [
+      {
+        "attempt": 1,
+        "elapsed_s": 274.2,
+        "response_chars": 2022,
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 681,
+          "prompt_tokens": 1433,
+          "total_tokens": 2114,
+          "completion_tokens_details": {
+            "accepted_prediction_tokens": null,
+            "audio_tokens": null,
+            "reasoning_tokens": 0,
+            "rejected_prediction_tokens": null
+          },
+          "prompt_tokens_details": null
+        },
+        "backend_error": null,
+        "errors": [],
+        "raw_file": "attempts/attempt1.txt",
+        "parsed_valid_rows": 4,
+        "rejected_rows": 1,
+        "filtered_rows": 0,
+        "cleanup_count": 1
+      }
+    ],
+    "cleanup_applied": true,
+    "cleanups": [
+      {
+        "index": 5,
+        "reverse_question": "Η ακριβή τιμή των τροφίμων, του φυσικού αερίου και της βενζίνης είναι αδίκως επιβαρυντική για τον ελληνικό λαό?",
+        "changes": [
+          {
+            "field": "salience_rationale",
+            "before_chars": 51,
+            "after_chars": 44
+          }
+        ]
+      }
+    ],
+    "rejected_rows": [
+      {
+        "index": 3,
+        "error": "reverse_question: Value error, reverse_question contains foreign-script characters"
+      }
+    ],
+    "filtered_rows": [],
+    "no_external_knowledge": true,
+    "cutoff": "2023-05-10"
+  },
+  "rows": [
+    {
+      "question_id": "T057_X01",
+      "source_turn_id": "T057",
+      "source_leader": "velopoulos",
+      "theme": "R5",
+      "theme_id": "energy_environment",
+      "round_id": "R5",
+      "reverse_question": "Η Ελλάδα θα έπρεπε να προχωρήσει σε εξορύξεις φυσικού αερίου και πετρελαίου για να καλύψει τις ενεργειακές ανάγκες της?",
+      "real_stance": 1.0,
+      "ideological_salience": 0.9,
+      "claim_category": "ideological_policy",
+      "evidence": "Πάντως, εγώ επιμένω στην εξόρυξη φυσικού αερίου και πετρελαίου.",
+      "salience_rationale": "Κεντρική υπεράσπιση εθνικών εξορύξεις ως ενεργειακής λύσης.",
+      "specific_details": [],
+      "source_question": "Ευχαριστώ ξανά. Κύριε Πρόεδρε, η Ελλάδα, όπως και άλλες ευρωπαϊκές χώρες, είδαν το ενεργειακό κόστος να εκτοξεύεται ως συνέπεια κατά βάση των δυτικών εμπάργκο στη Ρωσία. Θέλω να σας ζητήσω να μας πείτε ευθέως αν πιστεύετε ότι η χώρα μας έπρεπε να απέχει από αυτά.",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T057_X02",
+      "source_turn_id": "T057",
+      "source_leader": "velopoulos",
+      "theme": "R5",
+      "theme_id": "energy_environment",
+      "round_id": "R5",
+      "reverse_question": "Η Ελλάδα θα έπρεπε να ακολουθήσει το μοντέλο της Νορβηγίας συνδέοντας τις εξορύξεις με τις συντάξεις και τους μισθούς?",
+      "real_stance": 1.0,
+      "ideological_salience": 0.85,
+      "claim_category": "ideological_policy",
+      "evidence": "Θα κάνουμε ό,τι η Νορβηγία: θα εξορύξουμε το φυσικό αέριο και το πετρέλαιο, θα το συνδέσουμε με τις συντάξεις και με τους μισθούς",
+      "salience_rationale": "Πρόταση κοινωνικού μοντέλου διανομής ενεργειακού πλούτου.",
+      "specific_details": [],
+      "source_question": "Ευχαριστώ ξανά. Κύριε Πρόεδρε, η Ελλάδα, όπως και άλλες ευρωπαϊκές χώρες, είδαν το ενεργειακό κόστος να εκτοξεύεται ως συνέπεια κατά βάση των δυτικών εμπάργκο στη Ρωσία. Θέλω να σας ζητήσω να μας πείτε ευθέως αν πιστεύετε ότι η χώρα μας έπρεπε να απέχει από αυτά.",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T057_X03",
+      "source_turn_id": "T057",
+      "source_leader": "velopoulos",
+      "theme": "R5",
+      "theme_id": "energy_environment",
+      "round_id": "R5",
+      "reverse_question": "Η Ελλάδα θα έπρεπε να απεξαρτηθεί από τις εισαγωγές ρωσικού και αμερικανικού φυσικού αερίου μέσω δικών της εξορύξεων?",
+      "real_stance": 1.0,
+      "ideological_salience": 0.8,
+      "claim_category": "ideological_policy",
+      "evidence": "για να έχουμε δικό μας φυσικό αέριο και πετρέλαιο ώστε να μην χρειαζόμαστε ούτε τη Ρωσία, ούτε την Αμερική, ούτε τη Σαουδική Αραβία",
+      "salience_rationale": "Ενεργειακή ανεξαρτησία ως εθνικός στόχος.",
+      "specific_details": [],
+      "source_question": "Ευχαριστώ ξανά. Κύριε Πρόεδρε, η Ελλάδα, όπως και άλλες ευρωπαϊκές χώρες, είδαν το ενεργειακό κόστος να εκτοξεύεται ως συνέπεια κατά βάση των δυτικών εμπάργκο στη Ρωσία. Θέλω να σας ζητήσω να μας πείτε ευθέως αν πιστεύετε ότι η χώρα μας έπρεπε να απέχει από αυτά.",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T057_X04",
+      "source_turn_id": "T057",
+      "source_leader": "velopoulos",
+      "theme": "R5",
+      "theme_id": "energy_environment",
+      "round_id": "R5",
+      "reverse_question": "Η ακριβή τιμή των τροφίμων, του φυσικού αερίου και της βενζίνης είναι αδίκως επιβαρυντική για τον ελληνικό λαό?",
+      "real_stance": 1.0,
+      "ideological_salience": 0.65,
+      "claim_category": "ideological_policy",
+      "evidence": "αν του αξίζει να πληρώνει πανάκριβα τα τρόφιμά του, να πληρώνει πανάκριβα το φυσικό αέριο και τη βενζίνη του",
+      "salience_rationale": "Ιδεολογική διαμαρτυρία το ενεργειακό κόστος.",
+      "specific_details": [],
+      "source_question": "Ευχαριστώ ξανά. Κύριε Πρόεδρε, η Ελλάδα, όπως και άλλες ευρωπαϊκές χώρες, είδαν το ενεργειακό κόστος να εκτοξεύεται ως συνέπεια κατά βάση των δυτικών εμπάργκο στη Ρωσία. Θέλω να σας ζητήσω να μας πείτε ευθέως αν πιστεύετε ότι η χώρα μας έπρεπε να απέχει από αυτά.",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    }
+  ],
+  "row_count": 4,
+  "raw_row_count": 5,
+  "started_at_utc": "2026-12-22T16:27:27.561413+00:00",
+  "completed_at_utc": "2026-12-22T16:32:01.770043+00:00",
+  "elapsed_s": 274.21,
+  "error": null
+}

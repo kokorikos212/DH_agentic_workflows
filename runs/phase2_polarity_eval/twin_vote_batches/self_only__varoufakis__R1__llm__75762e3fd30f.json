@@ -1,0 +1,136 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__varoufakis__R1__llm__75762e3fd30f",
+  "mode": "self_only",
+  "target_twin": "varoufakis",
+  "theme": "R1",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T011_X01__NEG",
+    "T011_X01__POS",
+    "T011_X03__NEG",
+    "T011_X03__POS",
+    "T011_X04__NEG"
+  ],
+  "created_at_utc": "2026-12-23T14:31:18Z",
+  "results": [
+    {
+      "question_id": "T011_X01__NEG",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R1",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Τα δεδομένα δεν αρκούν για τη θέση",
+      "rag_ids": [],
+      "retrieval_max_score": 0.562979,
+      "mode": "self_only",
+      "retrieval_query": "Η παραμονή στη ζώνη του COMMON CURRENCY είναι σωστή πολιτική που πρέπει να διατηρηθεί;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:31:18Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T011_X01__POS",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R1",
+      "vote": "NO",
+      "stance": -0.6,
+      "rationale": "Στερήση κυριαρχίας επί των χρημάτων",
+      "rag_ids": [
+        "grpar-20150430-75aef5a7-t0146-c02-s03"
+      ],
+      "retrieval_max_score": 0.55487,
+      "mode": "self_only",
+      "retrieval_query": "Η παραμονή στη ζώνη του COMMON CURRENCY είναι λάθος που πρέπει να διορθωθεί;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:31:18Z"
+    },
+    {
+      "question_id": "T011_X03__NEG",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R1",
+      "vote": "NO",
+      "stance": -0.7,
+      "rationale": "Αποτυχία στόχων και έλλειψη ελέγχου",
+      "rag_ids": [
+        "grpar-20150209-7306da57-t0063-c05-s02"
+      ],
+      "retrieval_max_score": 0.600183,
+      "mode": "self_only",
+      "retrieval_query": "Το νόμισμα πρέπει να εξυπηρετεί τη σταθερότητα του ίδιου και όχι τους ανθρώπους;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:31:18Z"
+    },
+    {
+      "question_id": "T011_X03__POS",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Ενδιαφέρον για τους φτωχούς πολίτες",
+      "rag_ids": [
+        "grpar-20221103-387a3314-t0113-c03-s03",
+        "grpar-20200424-3d88d6e5-t0165-c12-s01"
+      ],
+      "retrieval_max_score": 0.602418,
+      "mode": "self_only",
+      "retrieval_query": "Το νόμισμα πρέπει να εξυπηρετεί τους ανθρώπους και όχι οι άνθρωποι το νόμισμα;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:31:18Z"
+    },
+    {
+      "question_id": "T011_X04__NEG",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Σύστημα δημοσιονομικών συναλλαγών ιδιωτών δημοσίου",
+      "rag_ids": [
+        "grpar-20201215-5157a564-t0102-c14-s03",
+        "grpar-20201215-5157a564-t0102-c15-s01"
+      ],
+      "retrieval_max_score": 0.611706,
+      "mode": "self_only",
+      "retrieval_query": "Το σύστημα «Δήμητρα» δεν αφορά νόμισμα αλλά σύστημα πληρωμών;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:31:18Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 212.54,
+    "stats": {
+      "llm_requests": 2,
+      "llm_successes": 2,
+      "llm_errors": 0,
+      "validation_retries": 1,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 1
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": [
+      "T011_X01__POS: missing answer in model output; T011_X03__NEG: missing answer in model output; T011_X03__POS: missing answer in model output; T011_X04__NEG: missing answer in model output"
+    ]
+  }
+}

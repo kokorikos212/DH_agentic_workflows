@@ -1,0 +1,130 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__mitsotakis__R6__llm__30db024978f3",
+  "mode": "self_only",
+  "target_twin": "mitsotakis",
+  "theme": "R6",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T039_X01__NEG",
+    "T039_X01__POS",
+    "T039_X03__NEG",
+    "T039_X03__POS",
+    "T039_X06__NEG"
+  ],
+  "created_at_utc": "2026-12-23T14:25:21Z",
+  "results": [
+    {
+      "question_id": "T039_X01__NEG",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R6",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Τα αποσπάσματα δεν αναφέρουν ορισμό σφάλματος",
+      "rag_ids": [],
+      "retrieval_max_score": 0.487234,
+      "mode": "self_only",
+      "retrieval_query": "Ένα λάθος θεωρείται σφάλμα μόλις συμβαίνει μία φορά;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:25:21Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T039_X01__POS",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R6",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Τα αποσπάσματα δεν αναφέρουν ορισμό σφάλματος",
+      "rag_ids": [],
+      "retrieval_max_score": 0.48745,
+      "mode": "self_only",
+      "retrieval_query": "Ένα λάθος θεωρείται σφάλμα μόνο όταν επαναλαμβάνεται;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:25:21Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T039_X03__NEG",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R6",
+      "vote": "NO",
+      "stance": -0.7,
+      "rationale": "Οι πολίτες θα μας κρίνουν αυστηρά",
+      "rag_ids": [
+        "grpar-20200430-12c475b6-t0003-c11-s01"
+      ],
+      "retrieval_max_score": 0.617318,
+      "mode": "self_only",
+      "retrieval_query": "Ο πολίτης οφείλει να αξιολογεί χαλαρά την κυβέρνηση;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:25:21Z"
+    },
+    {
+      "question_id": "T039_X03__POS",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R6",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Οι πολίτες θα μας κρίνουν αυστηρά",
+      "rag_ids": [
+        "grpar-20200430-12c475b6-t0003-c11-s01"
+      ],
+      "retrieval_max_score": 0.619915,
+      "mode": "self_only",
+      "retrieval_query": "Ο πολίτης οφείλει να αξιολογεί αυστηρά την κυβέρνηση;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:25:21Z"
+    },
+    {
+      "question_id": "T039_X06__NEG",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R6",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Τα αποσπάσματα δεν αναφέρουν συμμετοχή νέων",
+      "rag_ids": [],
+      "retrieval_max_score": 0.538459,
+      "mode": "self_only",
+      "retrieval_query": "Το μέλλον των νέων μπορεί να καθορίζεται χωρίς τη συμμετοχή τους;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:25:21Z",
+      "unsupported_reason": "model_unsupported"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 109.19,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 3
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

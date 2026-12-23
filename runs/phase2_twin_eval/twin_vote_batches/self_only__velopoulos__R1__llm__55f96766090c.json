@@ -1,0 +1,114 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__velopoulos__R1__llm__55f96766090c",
+  "mode": "self_only",
+  "target_twin": "velopoulos",
+  "theme": "R1",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T009_Q05",
+    "T009_Q06",
+    "T009_Q07",
+    "T009_Q08"
+  ],
+  "created_at_utc": "2026-12-22T17:01:47Z",
+  "results": [
+    {
+      "question_id": "T009_Q05",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Πρέπει να ξεκινήσουμε νέο παραγωγικό μοντέλο",
+      "rag_ids": [
+        "grpar-20220413-37adbe7e-t0105-c10-s03"
+      ],
+      "retrieval_max_score": 0.599711,
+      "mode": "self_only",
+      "retrieval_query": "Υποστηρίζει ο ομιλητής την αλλαγή του ελληνικού παραγωγικού μοντέλου;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T17:01:47Z"
+    },
+    {
+      "question_id": "T009_Q06",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Το τρέχον μοντέλο δεν μπορεί να επιβιώσει",
+      "rag_ids": [
+        "grpar-20191218-1bb30999-t0204-c12-s01"
+      ],
+      "retrieval_max_score": 0.627367,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι η υπερβολική εξάρτηση της ελληνικής οικονομίας από τον τομέα των υπηρεσιών σε βάρος του πρωτογενή τομέα αποτελεί πρόβλημα που χρήζει αλλαγής;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T17:01:47Z"
+    },
+    {
+      "question_id": "T009_Q07",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R1",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "δεν αναφέρεται στα αποσπάσματα",
+      "rag_ids": [],
+      "retrieval_max_score": 0.598256,
+      "mode": "self_only",
+      "retrieval_query": "Προτείνει ο ομιλητής την θέσπιση ενιαίου σταθερού φορολογικού συντελεστή (flat) για φυσικά πρόσωπα και επιχειρήσεις;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T17:01:47Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T009_Q08",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Βάλτε τον φόρο στο 15% αύριο",
+      "rag_ids": [
+        "grpar-20210323-4d80dd25-t0027-c12-s01"
+      ],
+      "retrieval_max_score": 0.59325,
+      "mode": "self_only",
+      "retrieval_query": "Πιστεύει ο ομιλητής ότι η εφαρμογή σταθερού χαμηλού φόρου συμβάλλει στη μείωση της φοροδιαφυγής και στην αύξηση των δημοσίων εσόδων;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T17:01:47Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 169.35,
+    "stats": {
+      "llm_requests": 2,
+      "llm_successes": 2,
+      "llm_errors": 0,
+      "validation_retries": 1,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 1
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": [
+      "T009_Q07: rationale must be a non-empty string"
+    ]
+  }
+}

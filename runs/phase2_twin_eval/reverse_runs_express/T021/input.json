@@ -1,0 +1,17 @@
+{
+  "turn_id": "T021",
+  "source_turn_id": "T021",
+  "source_leader": "androulakis",
+  "round_id": "R3",
+  "theme_id": "state_institutions_transparency",
+  "question_text": "Ευχαριστώ πολύ. Κύριε Πρόεδρε, σύντομα, θέλω να μου πείτε αν εμπιστεύεστε την ελληνική δικαιοσύνη να ρίξει φως στην υπόθεση των υποκλοπών.",
+  "source_answer_sha256": "8f283c1c05b2f56c4c8da84b2be2121f8e59aa604732bf0461abe64662a597e4",
+  "source_answer_chars": 1568,
+  "extraction_mode": "express_fast_track",
+  "prompt_version": "express-single-call-greek-v1",
+  "model_id": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "profile": "qwen",
+  "max_tokens": 1400,
+  "max_retries": 2,
+  "timeout_s": 600.0
+}

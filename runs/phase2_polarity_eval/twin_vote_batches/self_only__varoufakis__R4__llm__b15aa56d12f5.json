@@ -1,0 +1,135 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__varoufakis__R4__llm__b15aa56d12f5",
+  "mode": "self_only",
+  "target_twin": "varoufakis",
+  "theme": "R4",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T052_Q06__POS",
+    "T052_Q10__NEG",
+    "T052_Q10__POS",
+    "T052_Q11__NEG",
+    "T052_Q11__POS"
+  ],
+  "created_at_utc": "2026-12-23T14:32:19Z",
+  "results": [
+    {
+      "question_id": "T052_Q06__POS",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R4",
+      "vote": "YES",
+      "stance": 0.6,
+      "rationale": "Υπάρχει εκμετάλλευση διδασκόντων",
+      "rag_ids": [
+        "grpar-20220714-d8e6bd91-t0294-c14-s02"
+      ],
+      "retrieval_max_score": 0.586433,
+      "mode": "self_only",
+      "retrieval_query": "Εκμεταλλεύονται τα κολέγια την υποχρηματοδότηση του Δημοσίου Πανεπιστημίου;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:32:19Z"
+    },
+    {
+      "question_id": "T052_Q10__NEG",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R4",
+      "vote": "NO",
+      "stance": -0.7,
+      "rationale": "Η αγορά δεν παρέχει εκπαίδευση",
+      "rag_ids": [
+        "grpar-20200121-eb3ce8f6-t0160-c05-s02"
+      ],
+      "retrieval_max_score": 0.588673,
+      "mode": "self_only",
+      "retrieval_query": "Είναι η μείωση της χρηματοδότησης στο Δημόσιο Πανεπιστήμιο ο μόνος τρόπος διαφύλαξης της πανεπιστημιακής εκπαίδευσης;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:32:19Z"
+    },
+    {
+      "question_id": "T052_Q10__POS",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R4",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Υπέρ κυρίαρχου δημόσιου πανεπιστημίου",
+      "rag_ids": [
+        "grpar-20210210-bf0f983b-t0177-c05-s01"
+      ],
+      "retrieval_max_score": 0.596757,
+      "mode": "self_only",
+      "retrieval_query": "Είναι η ενίσχυση του Δημοσίου Πανεπιστημίου ο μόνος τρόπος διαφύλαξης της πανεπιστημιακής εκπαίδευσης;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:32:19Z"
+    },
+    {
+      "question_id": "T052_Q11__NEG",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R4",
+      "vote": "NO",
+      "stance": -0.8,
+      "rationale": "Χρηματοδοτούν αρπακτικά ταμεία",
+      "rag_ids": [
+        "grpar-20210115-95b589e1-t0057-c03-s01",
+        "grpar-20201105-08dfc5a5-t0078-c01-s02"
+      ],
+      "retrieval_max_score": 0.59117,
+      "mode": "self_only",
+      "retrieval_query": "Ενισχύονται τα δημόσια πανεπιστήμια από αρπακτικά κεφάλαια και ιδιωτικές επενδύσεις;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:32:19Z"
+    },
+    {
+      "question_id": "T052_Q11__POS",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R4",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Ιδιωτικοποίηση μέσω αυξημένων βάσεων",
+      "rag_ids": [
+        "grpar-20210210-bf0f983b-t0177-c03-s02",
+        "grpar-20200121-eb3ce8f6-t0160-c05-s02"
+      ],
+      "retrieval_max_score": 0.61306,
+      "mode": "self_only",
+      "retrieval_query": "Απειλούνται τα δημόσια πανεπιστήμια από αρπακτικά κεφάλαια και ιδιωτικές επενδύσεις;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:32:19Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 105.98,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

@@ -1,0 +1,111 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__mitsotakis__R1__llm__7f71a2a9a9a2",
+  "mode": "self_only",
+  "target_twin": "mitsotakis",
+  "theme": "R1",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T001_Q02",
+    "T001_Q03",
+    "T001_Q04",
+    "T001_Q05"
+  ],
+  "created_at_utc": "2026-12-22T16:51:53Z",
+  "results": [
+    {
+      "question_id": "T001_Q02",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.6,
+      "rationale": "Η διεθνής ακρίβεια ροκανίζει εισόδημα",
+      "rag_ids": [
+        "grpar-20221217-a0d02e3d-t0179-c05-s02"
+      ],
+      "retrieval_max_score": 0.646433,
+      "mode": "self_only",
+      "retrieval_query": "Αναγνωρίζει ο ομιλητής ότι πολλά νοικοκυριά πιέζονται από τις αυξημένες τιμές των τροφίμων;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:51:53Z"
+    },
+    {
+      "question_id": "T001_Q03",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R1",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν αναφέρεται μείωση πληθωρισμού",
+      "rag_ids": [],
+      "retrieval_max_score": 0.64604,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι οι τιμές των τροφίμων παραμένουν υψηλά παρά τη μείωση του γενικού πληθωρισμού;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:51:53Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T001_Q04",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R1",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν αναφέρεται διαφάνεια τιμών",
+      "rag_ids": [],
+      "retrieval_max_score": 0.627539,
+      "mode": "self_only",
+      "retrieval_query": "Υποστηρίζει ο ομιλητής τη διαφάνεια στις τιμές ως μέτρο καταπολέμησης της ακρίβειας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:51:53Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T001_Q05",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Δράση για μεγαλύτερη διαφάνεια",
+      "rag_ids": [
+        "grpar-20221217-a0d02e3d-t0179-c06-s01"
+      ],
+      "retrieval_max_score": 0.660633,
+      "mode": "self_only",
+      "retrieval_query": "Υποστηρίζει ο ομιλητής την ενίσχυση του ανταγωνισμού ώστε οι καταναλωτές να μπορούν να συγκρίνουν ευκολότερα τις τιμές στο σούπερ μάρκετ;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:51:53Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 73.78,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 2
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

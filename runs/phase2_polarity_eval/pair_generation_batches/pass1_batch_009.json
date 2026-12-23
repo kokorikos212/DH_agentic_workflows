@@ -1,0 +1,67 @@
+{
+  "pass": "pass1",
+  "regeneration": false,
+  "batch_index": 9,
+  "pair_ids": [
+    "T005_X03",
+    "T005_X04",
+    "T005_X05",
+    "T021_X01",
+    "T021_X02"
+  ],
+  "attempts": 1,
+  "results": {
+    "T005_X03": {
+      "question_negative": "Πρέπει να καταργηθεί το νέο επίδομα για τους χαμηλοσυνταξιούχους που βρίσκονται κάτω από το όριο φτώχειας;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T005_X04": {
+      "question_negative": "Το πρόγραμμα κυβερνητικής σύγκλισης δεν πρέπει να είναι κοστολογημένο και να βασίζεται σε συγκεκριμένα μέτρα;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": true,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T005_X05": {
+      "question_negative": "Πρέπει να αποδυναμώνονται οι θεσμοί και να επιτρέπεται η οικοδόμηση παρακράτους μέσω υποκλοπών;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T021_X01": {
+      "question_negative": "Η ελληνική δικαιοσύνη δεν εμπνέει εμπιστοσύνη στον ομιλητή;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": true,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T021_X02": {
+      "question_negative": "Το πολιτικό σύστημα της Ελλάδας δεν εμπνέει εμπιστοσύνη στον ομιλητή;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": -1.0,
+      "target_stance_negative": 1.0,
+      "mechanical_negation_suspected": true,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T12:50:58Z"
+}

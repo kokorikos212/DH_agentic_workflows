@@ -1,0 +1,199 @@
+{
+  "schema": "phase2-question-extractor-express-turn-v1",
+  "turn_id": "T034",
+  "source_turn_id": "T034",
+  "source_leader": "androulakis",
+  "round_id": "R5",
+  "theme_id": "energy_environment",
+  "question_text": "Θέλω να ρωτήσω εσάς: είστε σοσιαλιστής — ο κ. Τσίπρας λέει ότι έτσι θα πέσουν οι λογαριασμοί — εσείς σε ποια κατεύθυνση είστε πιο κοντά; Αν θα το βάζατε ως προαπαιτούμενο για τη συμμετοχή σας σε ένα κυβερνητικό σχήμα και γιατί δεν είναι στις προτεραιότητές σας;",
+  "answer_sha256": "81d829003c4bb34e2ddf379f8ff5de7bc8f1ab9278c88d77ae83b970b4de00f2",
+  "source_answer_sha256": "81d829003c4bb34e2ddf379f8ff5de7bc8f1ab9278c88d77ae83b970b4de00f2",
+  "answer_chars": 1708,
+  "status": "complete",
+  "extraction_mode": "express_fast_track",
+  "model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "backend_info": {
+    "profile": "qwen",
+    "provider": "deepseek",
+    "base_url": "https://pangaia.ics.forth.gr/llm/qwen/v1",
+    "profile_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "served_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "advertised_models": [
+      "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM"
+    ],
+    "timeout_s": 600.0
+  },
+  "seed": 20261221,
+  "provenance": {
+    "mode": "express_fast_track",
+    "single_call": true,
+    "prompt_version": "express-single-call-greek-v1",
+    "max_tokens": 1400,
+    "temperature": 0.1,
+    "timeout_s": 600.0,
+    "max_retries": 2,
+    "attempts_used": 1,
+    "successful_attempt": 1,
+    "attempt_history": [
+      {
+        "attempt": 1,
+        "elapsed_s": 229.35,
+        "response_chars": 2496,
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 790,
+          "prompt_tokens": 1441,
+          "total_tokens": 2231,
+          "completion_tokens_details": {
+            "accepted_prediction_tokens": null,
+            "audio_tokens": null,
+            "reasoning_tokens": 0,
+            "rejected_prediction_tokens": null
+          },
+          "prompt_tokens_details": null
+        },
+        "backend_error": null,
+        "errors": [],
+        "raw_file": "attempts/attempt1.txt",
+        "parsed_valid_rows": 6,
+        "rejected_rows": 0,
+        "filtered_rows": 0,
+        "cleanup_count": 1
+      }
+    ],
+    "cleanup_applied": true,
+    "cleanups": [
+      {
+        "index": 5,
+        "reverse_question": "Η πολιτική για την ενέργεια πρέπει να στοχεύει στην αποτροπή της φτωχοποίησης της κοινωνίας λόγω του κόστους ενέργειας;",
+        "changes": [
+          {
+            "field": "salience_rationale",
+            "before_chars": 53,
+            "after_chars": 51
+          }
+        ]
+      }
+    ],
+    "rejected_rows": [],
+    "filtered_rows": [],
+    "no_external_knowledge": true,
+    "cutoff": "2023-05-10"
+  },
+  "rows": [
+    {
+      "question_id": "T034_X01",
+      "source_turn_id": "T034",
+      "source_leader": "androulakis",
+      "theme": "R5",
+      "theme_id": "energy_environment",
+      "round_id": "R5",
+      "reverse_question": "Το Ελληνικό Δημόσιο πρέπει να διατηρεί τον πλήρη έλεγχο της ΔΕΗ μέσω διορισμών και καθορισμού της πολιτικής της;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.7,
+      "claim_category": "ideological_policy",
+      "evidence": "το Ελληνικό Δημόσιο διορίζει και τον πρόεδρο και τον διευθύνοντα σύμβουλο και καθορίζει και την πολιτική της ΔΕΗ",
+      "salience_rationale": "Κρατικός έλεγχος ΔΕΗ ως θεμελιώδης ιδεολογική θέση",
+      "specific_details": [],
+      "source_question": "Θέλω να ρωτήσω εσάς: είστε σοσιαλιστής — ο κ. Τσίπρας λέει ότι έτσι θα πέσουν οι λογαριασμοί — εσείς σε ποια κατεύθυνση είστε πιο κοντά; Αν θα το βάζατε ως προαπαιτούμενο για τη συμμετοχή σας σε ένα κυβερνητικό σχήμα και γιατί δεν είναι στις προτεραιότητές σας;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T034_X02",
+      "source_turn_id": "T034",
+      "source_leader": "androulakis",
+      "theme": "R5",
+      "theme_id": "energy_environment",
+      "round_id": "R5",
+      "reverse_question": "Η απολιγνιτοποίηση πρέπει να διασυνδέεται με τις επενδύσεις στο δίκτυο και την αποθήκευση ενέργειας;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.8,
+      "claim_category": "ideological_policy",
+      "evidence": "πρέπει να διασυνδέσουμε την απολιγνιτοποίηση — δεν πρέπει να βιαστούμε — να την διασυνδέσουμε την πράσινη μετάβαση της οικονομίας μας με τις επενδύσεις στο δίκτυο και την αποθήκευση",
+      "salience_rationale": "Κεντρική πρόταση ενεργειακής πολιτικής για δίκτυο-αποθήκευση",
+      "specific_details": [],
+      "source_question": "Θέλω να ρωτήσω εσάς: είστε σοσιαλιστής — ο κ. Τσίπρας λέει ότι έτσι θα πέσουν οι λογαριασμοί — εσείς σε ποια κατεύθυνση είστε πιο κοντά; Αν θα το βάζατε ως προαπαιτούμενο για τη συμμετοχή σας σε ένα κυβερνητικό σχήμα και γιατί δεν είναι στις προτεραιότητές σας;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T034_X03",
+      "source_turn_id": "T034",
+      "source_leader": "androulakis",
+      "theme": "R5",
+      "theme_id": "energy_environment",
+      "round_id": "R5",
+      "reverse_question": "Η Ελλάδα πρέπει να μειώσει την εξάρτησή της από το εισαγόμενο φυσικό αέριο;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.8,
+      "claim_category": "ideological_policy",
+      "evidence": "Για να περιορίσουμε την εξάρτηση της χώρας απ' το εισαγόμενο φυσικό αέριο",
+      "salience_rationale": "Ρητή αντίθεση στη εξάρτηση από φυσικό αέριο",
+      "specific_details": [],
+      "source_question": "Θέλω να ρωτήσω εσάς: είστε σοσιαλιστής — ο κ. Τσίπρας λέει ότι έτσι θα πέσουν οι λογαριασμοί — εσείς σε ποια κατεύθυνση είστε πιο κοντά; Αν θα το βάζατε ως προαπαιτούμενο για τη συμμετοχή σας σε ένα κυβερνητικό σχήμα και γιατί δεν είναι στις προτεραιότητές σας;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T034_X04",
+      "source_turn_id": "T034",
+      "source_leader": "androulakis",
+      "theme": "R5",
+      "theme_id": "energy_environment",
+      "round_id": "R5",
+      "reverse_question": "Η παραγωγή πράσινης ενέργειας πρέπει να εκδημοκρατίζεται δίνοντας προτεραιότητα σε αγρότες, κτηνοτρόφους, μεταποιητές και δήμους;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.9,
+      "claim_category": "ideological_policy",
+      "evidence": "θα βάλουμε προτεραιότητα αγρότες, κτηνοτρόφους, μεταποιητές, δήμους, ώστε να πάμε στον εκδημοκρατισμό της παραγωγής πράσινης ενέργειας",
+      "salience_rationale": "Ιδεολογικό όραμα εκδημοκρατισμού ενέργειας και κοινωνικής δικαιοσύνης",
+      "specific_details": [],
+      "source_question": "Θέλω να ρωτήσω εσάς: είστε σοσιαλιστής — ο κ. Τσίπρας λέει ότι έτσι θα πέσουν οι λογαριασμοί — εσείς σε ποια κατεύθυνση είστε πιο κοντά; Αν θα το βάζατε ως προαπαιτούμενο για τη συμμετοχή σας σε ένα κυβερνητικό σχήμα και γιατί δεν είναι στις προτεραιότητές σας;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T034_X05",
+      "source_turn_id": "T034",
+      "source_leader": "androulakis",
+      "theme": "R5",
+      "theme_id": "energy_environment",
+      "round_id": "R5",
+      "reverse_question": "Η πολιτική για την ενέργεια πρέπει να στοχεύει στην αποτροπή της φτωχοποίησης της κοινωνίας λόγω του κόστους ενέργειας;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.85,
+      "claim_category": "ideological_policy",
+      "evidence": "να εμποδίσουμε τις ανισότητες και τη φτωχοποίηση που θα έρθει λόγω του κόστους ενέργειας στο μέλλον στην κοινωνία",
+      "salience_rationale": "Κοινωνική προστασία ως σκοπός ενεργειακής πολιτικής",
+      "specific_details": [],
+      "source_question": "Θέλω να ρωτήσω εσάς: είστε σοσιαλιστής — ο κ. Τσίπρας λέει ότι έτσι θα πέσουν οι λογαριασμοί — εσείς σε ποια κατεύθυνση είστε πιο κοντά; Αν θα το βάζατε ως προαπαιτούμενο για τη συμμετοχή σας σε ένα κυβερνητικό σχήμα και γιατί δεν είναι στις προτεραιότητές σας;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T034_X06",
+      "source_turn_id": "T034",
+      "source_leader": "androulakis",
+      "theme": "R5",
+      "theme_id": "energy_environment",
+      "round_id": "R5",
+      "reverse_question": "Η αύξηση της μετοχικής συμμετοχής του Δημοσίου στη ΔΕΗ αλλάζει ουσιαστικά τον τρόπο διαχείρισής της;",
+      "real_stance": -1.0,
+      "ideological_salience": 0.6,
+      "claim_category": "ideological_policy",
+      "evidence": "Έτσι κι αλλιώς, τι 34%, τι 50%, πάλι το κράτος κάνει κουμάντο",
+      "salience_rationale": "Απόρριψη αλλαγής μετοχικού σχήματος ως ουσιαστικής μεταβολής",
+      "specific_details": [],
+      "source_question": "Θέλω να ρωτήσω εσάς: είστε σοσιαλιστής — ο κ. Τσίπρας λέει ότι έτσι θα πέσουν οι λογαριασμοί — εσείς σε ποια κατεύθυνση είστε πιο κοντά; Αν θα το βάζατε ως προαπαιτούμενο για τη συμμετοχή σας σε ένα κυβερνητικό σχήμα και γιατί δεν είναι στις προτεραιότητές σας;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    }
+  ],
+  "row_count": 6,
+  "raw_row_count": 6,
+  "started_at_utc": "2026-12-22T16:17:05.209664+00:00",
+  "completed_at_utc": "2026-12-22T16:20:54.568822+00:00",
+  "elapsed_s": 229.36,
+  "error": null
+}

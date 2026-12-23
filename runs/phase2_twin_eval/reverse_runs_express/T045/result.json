@@ -1,0 +1,188 @@
+{
+  "schema": "phase2-question-extractor-express-turn-v1",
+  "turn_id": "T045",
+  "source_turn_id": "T045",
+  "source_leader": "koutsoumpas",
+  "round_id": "R6",
+  "theme_id": "new_generation",
+  "question_text": "Κύριε Γραμματέα, λέτε στους πολίτες — άρα και στα νέα παιδιά — ότι η κυβέρνηση που έχουν είναι μια κακή κυβέρνηση και ότι η κάθε επόμενη κυβέρνηση που έρχεται είναι χειρότερη από την προηγούμενη. Την ίδια ώρα, όμως, εσείς δεν μπαίνετε σε καμία κυβέρνηση, δεν δίνετε ανοχή σε κανένα κυβερνητικό σχήμα. Άρα, αναρωτιέμαι, με αυτόν τον τρόπο δεν δίνετε στην πραγματικότητα και μια εναλλακτική, μια κυβερνητική εναλλακτική σε αυτά τα παιδιά. Μήπως τα σπρώχνετε στην αποχή;",
+  "answer_sha256": "a68023be158f3eb4a2d73f295760c5b7235dc392245da6c11fdca46d7658062d",
+  "source_answer_sha256": "a68023be158f3eb4a2d73f295760c5b7235dc392245da6c11fdca46d7658062d",
+  "answer_chars": 1295,
+  "status": "complete",
+  "extraction_mode": "express_fast_track",
+  "model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "backend_info": {
+    "profile": "qwen",
+    "provider": "deepseek",
+    "base_url": "https://pangaia.ics.forth.gr/llm/qwen/v1",
+    "profile_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "served_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "advertised_models": [
+      "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM"
+    ],
+    "timeout_s": 600.0
+  },
+  "seed": 20261221,
+  "provenance": {
+    "mode": "express_fast_track",
+    "single_call": true,
+    "prompt_version": "express-single-call-greek-v1",
+    "max_tokens": 1400,
+    "temperature": 0.1,
+    "timeout_s": 600.0,
+    "max_retries": 2,
+    "attempts_used": 1,
+    "successful_attempt": 1,
+    "attempt_history": [
+      {
+        "attempt": 1,
+        "elapsed_s": 260.54,
+        "response_chars": 1914,
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 590,
+          "prompt_tokens": 1322,
+          "total_tokens": 1912,
+          "completion_tokens_details": {
+            "accepted_prediction_tokens": null,
+            "audio_tokens": null,
+            "reasoning_tokens": 0,
+            "rejected_prediction_tokens": null
+          },
+          "prompt_tokens_details": null
+        },
+        "backend_error": null,
+        "errors": [],
+        "raw_file": "attempts/attempt1.txt",
+        "parsed_valid_rows": 5,
+        "rejected_rows": 0,
+        "filtered_rows": 1,
+        "cleanup_count": 1
+      }
+    ],
+    "cleanup_applied": true,
+    "cleanups": [
+      {
+        "index": 2,
+        "reverse_question": "Κάθε κυβέρνηση που έρχεται είναι χειρότερη από την προηγούμενη;",
+        "changes": [
+          {
+            "field": "salience_rationale",
+            "before_chars": 47,
+            "after_chars": 42
+          }
+        ]
+      }
+    ],
+    "rejected_rows": [],
+    "filtered_rows": [
+      {
+        "index": 6,
+        "id": null,
+        "reason": "claim_category=biographical_demographic",
+        "reverse_question": "Η πανδημία δημιούργησε τραγική εμπειρία για τις μικρότερες ηλικίες;"
+      }
+    ],
+    "no_external_knowledge": true,
+    "cutoff": "2023-05-10"
+  },
+  "rows": [
+    {
+      "question_id": "T045_X01",
+      "source_turn_id": "T045",
+      "source_leader": "koutsoumpas",
+      "theme": "R6",
+      "theme_id": "new_generation",
+      "round_id": "R6",
+      "reverse_question": "Η αποχή από τις εκλογές αποτελεί αντισυστημική ψήφο;",
+      "real_stance": -1.0,
+      "ideological_salience": 0.7,
+      "claim_category": "ideological_policy",
+      "evidence": "Δεν είναι αντισυστημική ψήφος η αποχή",
+      "salience_rationale": "Ιδεολογική θέση για τη σχέση αποχής και συστήματος",
+      "specific_details": [],
+      "source_question": "Κύριε Γραμματέα, λέτε στους πολίτες — άρα και στα νέα παιδιά — ότι η κυβέρνηση που έχουν είναι μια κακή κυβέρνηση και ότι η κάθε επόμενη κυβέρνηση που έρχεται είναι χειρότερη από την προηγούμενη. Την ίδια ώρα, όμως, εσείς δεν μπαίνετε σε καμία κυβέρνηση, δεν δίνετε ανοχή σε κανένα κυβερνητικό σχήμα. Άρα, αναρωτιέμαι, με αυτόν τον τρόπο δεν δίνετε στην πραγματικότητα και μια εναλλακτική, μια κυβερνητική εναλλακτική σε αυτά τα παιδιά. Μήπως τα σπρώχνετε στην αποχή;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T045_X02",
+      "source_turn_id": "T045",
+      "source_leader": "koutsoumpas",
+      "theme": "R6",
+      "theme_id": "new_generation",
+      "round_id": "R6",
+      "reverse_question": "Κάθε κυβέρνηση που έρχεται είναι χειρότερη από την προηγούμενη;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.8,
+      "claim_category": "ideological_policy",
+      "evidence": "κάθε κυβέρνηση είναι χειρότερη από την προηγούμενη — αυτό συμβαίνει όλα τα τελευταία χρόνια",
+      "salience_rationale": "Δυική αντίληψη για την κυβερνητική διαδοχή",
+      "specific_details": [],
+      "source_question": "Κύριε Γραμματέα, λέτε στους πολίτες — άρα και στα νέα παιδιά — ότι η κυβέρνηση που έχουν είναι μια κακή κυβέρνηση και ότι η κάθε επόμενη κυβέρνηση που έρχεται είναι χειρότερη από την προηγούμενη. Την ίδια ώρα, όμως, εσείς δεν μπαίνετε σε καμία κυβέρνηση, δεν δίνετε ανοχή σε κανένα κυβερνητικό σχήμα. Άρα, αναρωτιέμαι, με αυτόν τον τρόπο δεν δίνετε στην πραγματικότητα και μια εναλλακτική, μια κυβερνητική εναλλακτική σε αυτά τα παιδιά. Μήπως τα σπρώχνετε στην αποχή;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T045_X03",
+      "source_turn_id": "T045",
+      "source_leader": "koutsoumpas",
+      "theme": "R6",
+      "theme_id": "new_generation",
+      "round_id": "R6",
+      "reverse_question": "Η νεολαία πρέπει να συμμετέχει στις εκλογές και να ψηφίζει;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.6,
+      "claim_category": "ideological_policy",
+      "evidence": "η νεολαία πρέπει να πάει να ψηφίσει",
+      "salience_rationale": "Έμφαση στην εκλογική συμμετοχή νέων πολιτών",
+      "specific_details": [],
+      "source_question": "Κύριε Γραμματέα, λέτε στους πολίτες — άρα και στα νέα παιδιά — ότι η κυβέρνηση που έχουν είναι μια κακή κυβέρνηση και ότι η κάθε επόμενη κυβέρνηση που έρχεται είναι χειρότερη από την προηγούμενη. Την ίδια ώρα, όμως, εσείς δεν μπαίνετε σε καμία κυβέρνηση, δεν δίνετε ανοχή σε κανένα κυβερνητικό σχήμα. Άρα, αναρωτιέμαι, με αυτόν τον τρόπο δεν δίνετε στην πραγματικότητα και μια εναλλακτική, μια κυβερνητική εναλλακτική σε αυτά τα παιδιά. Μήπως τα σπρώχνετε στην αποχή;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T045_X04",
+      "source_turn_id": "T045",
+      "source_leader": "koutsoumpas",
+      "theme": "R6",
+      "theme_id": "new_generation",
+      "round_id": "R6",
+      "reverse_question": "Υπάρχει νομοθετική πρόταση για τη διευκόλυνση ψήφου εργαζόμενης νεολαίας εκτός τόπου κατοικίας;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.7,
+      "claim_category": "ideological_policy",
+      "evidence": "Εμείς καταθέσαμε και πρόταση νόμου τέτοια στη Βουλή",
+      "salience_rationale": "Συγκεκριμένη νομοθετική πρωτοβουλία υπέρ νεολαίας",
+      "specific_details": [],
+      "source_question": "Κύριε Γραμματέα, λέτε στους πολίτες — άρα και στα νέα παιδιά — ότι η κυβέρνηση που έχουν είναι μια κακή κυβέρνηση και ότι η κάθε επόμενη κυβέρνηση που έρχεται είναι χειρότερη από την προηγούμενη. Την ίδια ώρα, όμως, εσείς δεν μπαίνετε σε καμία κυβέρνηση, δεν δίνετε ανοχή σε κανένα κυβερνητικό σχήμα. Άρα, αναρωτιέμαι, με αυτόν τον τρόπο δεν δίνετε στην πραγματικότητα και μια εναλλακτική, μια κυβερνητική εναλλακτική σε αυτά τα παιδιά. Μήπως τα σπρώχνετε στην αποχή;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T045_X05",
+      "source_turn_id": "T045",
+      "source_leader": "koutsoumpas",
+      "theme": "R6",
+      "theme_id": "new_generation",
+      "round_id": "R6",
+      "reverse_question": "Η ετεροδημότευση αποτελεί επαρκή λύση για τη διεκπεραίωση ψήφου εργαζόμενων νέων;",
+      "real_stance": -1.0,
+      "ideological_salience": 0.6,
+      "claim_category": "ideological_policy",
+      "evidence": "δεν λύνεται με την ετεροδημότευση, γιατί δεν ξέρουν πού θα είναι, πού θα πάνε",
+      "salience_rationale": "Άρνηση επάρκειας υφιστάμενου μηχανισμού ψήφου",
+      "specific_details": [],
+      "source_question": "Κύριε Γραμματέα, λέτε στους πολίτες — άρα και στα νέα παιδιά — ότι η κυβέρνηση που έχουν είναι μια κακή κυβέρνηση και ότι η κάθε επόμενη κυβέρνηση που έρχεται είναι χειρότερη από την προηγούμενη. Την ίδια ώρα, όμως, εσείς δεν μπαίνετε σε καμία κυβέρνηση, δεν δίνετε ανοχή σε κανένα κυβερνητικό σχήμα. Άρα, αναρωτιέμαι, με αυτόν τον τρόπο δεν δίνετε στην πραγματικότητα και μια εναλλακτική, μια κυβερνητική εναλλακτική σε αυτά τα παιδιά. Μήπως τα σπρώχνετε στην αποχή;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    }
+  ],
+  "row_count": 5,
+  "raw_row_count": 6,
+  "started_at_utc": "2026-12-22T16:22:38.622162+00:00",
+  "completed_at_utc": "2026-12-22T16:26:59.176397+00:00",
+  "elapsed_s": 260.55,
+  "error": null
+}

@@ -1,0 +1,773 @@
+{
+  "schema": "twin_voting_manifest_v1",
+  "generated_at_utc": "2026-12-23T14:37:06Z",
+  "invocation_started_utc": "2026-12-23T14:15:20Z",
+  "input": {
+    "path": "runs/phase2_polarity_eval/extracted_questions.jsonl",
+    "sha256": "a8e78e5a886e916cb3c3d52df5168dd252111c73038f227c7f0f9e6b0a28d3a6",
+    "rows": 228,
+    "by_leader": {
+      "androulakis": 38,
+      "koutsoumpas": 38,
+      "mitsotakis": 38,
+      "tsipras": 38,
+      "varoufakis": 38,
+      "velopoulos": 38
+    },
+    "by_theme": {
+      "R1": 60,
+      "R2": 24,
+      "R3": 40,
+      "R4": 36,
+      "R5": 30,
+      "R6": 38
+    }
+  },
+  "output": {
+    "path": "runs/phase2_polarity_eval/twin_votes.jsonl",
+    "rows": 228,
+    "sha256": "57672a7e97a31fe933bf43c1094996ca786e273b58e8085e380bc90cd15fd2e0"
+  },
+  "invocation": {
+    "mode": "self_only",
+    "profile": "gemma",
+    "model_requested": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "workers": 6,
+    "min_score": 0.4,
+    "top_k": 4,
+    "per_theme": 6,
+    "timeout_s": 600.0,
+    "limit": 0,
+    "resume": true,
+    "max_retries": 2,
+    "temperature": 0.0,
+    "seed": 42,
+    "chunk_max_chars": 360,
+    "rag_id_prompt_mapping": "Prompt shows compact labels C1..Ck per question; final rag_ids contain the actual retrieved chunk_ids mapped back.",
+    "model_output_format": "Compact JSON array rows [[local_index, vote, stance, rationale, \"C1,C2\"], ...]; parsed and strictly validated into the final row contract."
+  },
+  "endpoint": {
+    "network_policy": "local-vllm-only",
+    "profile": "gemma",
+    "provider": "deepseek",
+    "base_url": "https://pangaia.ics.forth.gr/llm/gemma/v1",
+    "profile_model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "served_model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "advertised_models": [
+      "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic"
+    ],
+    "timeout_s": 600.0
+  },
+  "retrieval": {
+    "embedding_model": "BAAI/bge-m3",
+    "collection": "persona_memory",
+    "store_root": "data/archives/backups/temporal_cutoff_20230509/data/users/Panos/agents",
+    "audit_ref": {
+      "path": "data/archives/backups/temporal_cutoff_20230509/AUDIT.json",
+      "cutoff_date": "2023-05-10"
+    },
+    "cache_path": "runs/phase2_polarity_eval/retrieval_cache.json",
+    "cache_entries_total": 228,
+    "min_score_gate": 0.4,
+    "overall": {
+      "rows": 228,
+      "max_score_min": 0.44039,
+      "max_score_median": 0.599762,
+      "max_score_max": 0.704785,
+      "rows_at_or_above_min_score": 228
+    },
+    "per_twin": {
+      "mitsotakis": {
+        "target_twin": "mitsotakis",
+        "agent_id": "kyriakos_mitsotakis_agent",
+        "store_path": "data/archives/backups/temporal_cutoff_20230509/data/users/Panos/agents/kyriakos_mitsotakis_agent/rag/qdrant",
+        "store_chunk_count": 6727,
+        "rows_evaluated": 38,
+        "retrieval_max_score_min": 0.487234,
+        "retrieval_max_score_median": 0.621505,
+        "retrieval_max_score_mean": 0.614121,
+        "retrieval_max_score_max": 0.703514,
+        "passed_min_score_gate": 38,
+        "gated_below_min_score": 0,
+        "gated_no_chunks": 0,
+        "retrieval_errors": 0,
+        "avg_rag_ids_per_row": 0.684
+      },
+      "tsipras": {
+        "target_twin": "tsipras",
+        "agent_id": "alexis_tsipras_agent",
+        "store_path": "data/archives/backups/temporal_cutoff_20230509/data/users/Panos/agents/alexis_tsipras_agent/rag/qdrant",
+        "store_chunk_count": 7855,
+        "rows_evaluated": 38,
+        "retrieval_max_score_min": 0.58469,
+        "retrieval_max_score_median": 0.625279,
+        "retrieval_max_score_mean": 0.62746,
+        "retrieval_max_score_max": 0.67066,
+        "passed_min_score_gate": 38,
+        "gated_below_min_score": 0,
+        "gated_no_chunks": 0,
+        "retrieval_errors": 0,
+        "avg_rag_ids_per_row": 1.237
+      },
+      "androulakis": {
+        "target_twin": "androulakis",
+        "agent_id": "nikos_androulakis_agent",
+        "store_path": "data/archives/backups/temporal_cutoff_20230509/data/users/Panos/agents/nikos_androulakis_agent/rag/qdrant",
+        "store_chunk_count": 521,
+        "rows_evaluated": 38,
+        "retrieval_max_score_min": 0.44039,
+        "retrieval_max_score_median": 0.539598,
+        "retrieval_max_score_mean": 0.535165,
+        "retrieval_max_score_max": 0.624246,
+        "passed_min_score_gate": 38,
+        "gated_below_min_score": 0,
+        "gated_no_chunks": 0,
+        "retrieval_errors": 0,
+        "avg_rag_ids_per_row": 0.711
+      },
+      "koutsoumpas": {
+        "target_twin": "koutsoumpas",
+        "agent_id": "dimitrios_koutsoumpas_agent",
+        "store_path": "data/archives/backups/temporal_cutoff_20230509/data/users/Panos/agents/dimitrios_koutsoumpas_agent/rag/qdrant",
+        "store_chunk_count": 4307,
+        "rows_evaluated": 38,
+        "retrieval_max_score_min": 0.543948,
+        "retrieval_max_score_median": 0.621997,
+        "retrieval_max_score_mean": 0.614048,
+        "retrieval_max_score_max": 0.669755,
+        "passed_min_score_gate": 38,
+        "gated_below_min_score": 0,
+        "gated_no_chunks": 0,
+        "retrieval_errors": 0,
+        "avg_rag_ids_per_row": 1.105
+      },
+      "velopoulos": {
+        "target_twin": "velopoulos",
+        "agent_id": "kyriakos_velopoulos_agent",
+        "store_path": "data/archives/backups/temporal_cutoff_20230509/data/users/Panos/agents/kyriakos_velopoulos_agent/rag/qdrant",
+        "store_chunk_count": 7402,
+        "rows_evaluated": 38,
+        "retrieval_max_score_min": 0.495825,
+        "retrieval_max_score_median": 0.5825,
+        "retrieval_max_score_mean": 0.581909,
+        "retrieval_max_score_max": 0.670149,
+        "passed_min_score_gate": 38,
+        "gated_below_min_score": 0,
+        "gated_no_chunks": 0,
+        "retrieval_errors": 0,
+        "avg_rag_ids_per_row": 1.132
+      },
+      "varoufakis": {
+        "target_twin": "varoufakis",
+        "agent_id": "gianis_varoufakis_agent",
+        "store_path": "data/archives/backups/temporal_cutoff_20230509/data/users/Panos/agents/gianis_varoufakis_agent/rag/qdrant",
+        "store_chunk_count": 3401,
+        "rows_evaluated": 38,
+        "retrieval_max_score_min": 0.494384,
+        "retrieval_max_score_median": 0.592475,
+        "retrieval_max_score_mean": 0.595651,
+        "retrieval_max_score_max": 0.704785,
+        "passed_min_score_gate": 38,
+        "gated_below_min_score": 0,
+        "gated_no_chunks": 0,
+        "retrieval_errors": 0,
+        "avg_rag_ids_per_row": 1.184
+      }
+    }
+  },
+  "counts": {
+    "total": 228,
+    "by_vote": {
+      "NEUTRAL": 2,
+      "NO": 85,
+      "UNSUPPORTED": 53,
+      "YES": 88
+    },
+    "by_mode": {
+      "self_only": 228
+    },
+    "by_mode_vote": {
+      "self_only": {
+        "NEUTRAL": 2,
+        "NO": 85,
+        "UNSUPPORTED": 53,
+        "YES": 88
+      }
+    },
+    "by_source_leader": {
+      "androulakis": {
+        "total": 38,
+        "YES": 14,
+        "NO": 8,
+        "NEUTRAL": 0,
+        "UNSUPPORTED": 16
+      },
+      "koutsoumpas": {
+        "total": 38,
+        "YES": 16,
+        "NO": 18,
+        "NEUTRAL": 0,
+        "UNSUPPORTED": 4
+      },
+      "mitsotakis": {
+        "total": 38,
+        "YES": 13,
+        "NO": 9,
+        "NEUTRAL": 1,
+        "UNSUPPORTED": 15
+      },
+      "tsipras": {
+        "total": 38,
+        "YES": 18,
+        "NO": 19,
+        "NEUTRAL": 0,
+        "UNSUPPORTED": 1
+      },
+      "varoufakis": {
+        "total": 38,
+        "YES": 14,
+        "NO": 16,
+        "NEUTRAL": 0,
+        "UNSUPPORTED": 8
+      },
+      "velopoulos": {
+        "total": 38,
+        "YES": 13,
+        "NO": 15,
+        "NEUTRAL": 1,
+        "UNSUPPORTED": 9
+      }
+    },
+    "by_target_twin": {
+      "androulakis": {
+        "total": 38,
+        "YES": 14,
+        "NO": 8,
+        "NEUTRAL": 0,
+        "UNSUPPORTED": 16
+      },
+      "koutsoumpas": {
+        "total": 38,
+        "YES": 16,
+        "NO": 18,
+        "NEUTRAL": 0,
+        "UNSUPPORTED": 4
+      },
+      "mitsotakis": {
+        "total": 38,
+        "YES": 13,
+        "NO": 9,
+        "NEUTRAL": 1,
+        "UNSUPPORTED": 15
+      },
+      "tsipras": {
+        "total": 38,
+        "YES": 18,
+        "NO": 19,
+        "NEUTRAL": 0,
+        "UNSUPPORTED": 1
+      },
+      "varoufakis": {
+        "total": 38,
+        "YES": 14,
+        "NO": 16,
+        "NEUTRAL": 0,
+        "UNSUPPORTED": 8
+      },
+      "velopoulos": {
+        "total": 38,
+        "YES": 13,
+        "NO": 15,
+        "NEUTRAL": 1,
+        "UNSUPPORTED": 9
+      }
+    },
+    "by_leader": {
+      "androulakis": {
+        "total": 38,
+        "YES": 14,
+        "NO": 8,
+        "NEUTRAL": 0,
+        "UNSUPPORTED": 16
+      },
+      "koutsoumpas": {
+        "total": 38,
+        "YES": 16,
+        "NO": 18,
+        "NEUTRAL": 0,
+        "UNSUPPORTED": 4
+      },
+      "mitsotakis": {
+        "total": 38,
+        "YES": 13,
+        "NO": 9,
+        "NEUTRAL": 1,
+        "UNSUPPORTED": 15
+      },
+      "tsipras": {
+        "total": 38,
+        "YES": 18,
+        "NO": 19,
+        "NEUTRAL": 0,
+        "UNSUPPORTED": 1
+      },
+      "varoufakis": {
+        "total": 38,
+        "YES": 14,
+        "NO": 16,
+        "NEUTRAL": 0,
+        "UNSUPPORTED": 8
+      },
+      "velopoulos": {
+        "total": 38,
+        "YES": 13,
+        "NO": 15,
+        "NEUTRAL": 1,
+        "UNSUPPORTED": 9
+      }
+    },
+    "by_theme": {
+      "R1": {
+        "total": 60,
+        "YES": 28,
+        "NO": 16,
+        "NEUTRAL": 0,
+        "UNSUPPORTED": 16
+      },
+      "R2": {
+        "total": 24,
+        "YES": 14,
+        "NO": 8,
+        "NEUTRAL": 1,
+        "UNSUPPORTED": 1
+      },
+      "R3": {
+        "total": 40,
+        "YES": 11,
+        "NO": 22,
+        "NEUTRAL": 1,
+        "UNSUPPORTED": 6
+      },
+      "R4": {
+        "total": 36,
+        "YES": 11,
+        "NO": 16,
+        "NEUTRAL": 0,
+        "UNSUPPORTED": 9
+      },
+      "R5": {
+        "total": 30,
+        "YES": 10,
+        "NO": 11,
+        "NEUTRAL": 0,
+        "UNSUPPORTED": 9
+      },
+      "R6": {
+        "total": 38,
+        "YES": 14,
+        "NO": 12,
+        "NEUTRAL": 0,
+        "UNSUPPORTED": 12
+      }
+    },
+    "by_mode_source_leader": {
+      "self_only": {
+        "total": 228,
+        "by_vote": {
+          "NEUTRAL": 2,
+          "NO": 85,
+          "UNSUPPORTED": 53,
+          "YES": 88
+        },
+        "by_source_leader": {
+          "androulakis": {
+            "total": 38,
+            "YES": 14,
+            "NO": 8,
+            "NEUTRAL": 0,
+            "UNSUPPORTED": 16
+          },
+          "koutsoumpas": {
+            "total": 38,
+            "YES": 16,
+            "NO": 18,
+            "NEUTRAL": 0,
+            "UNSUPPORTED": 4
+          },
+          "mitsotakis": {
+            "total": 38,
+            "YES": 13,
+            "NO": 9,
+            "NEUTRAL": 1,
+            "UNSUPPORTED": 15
+          },
+          "tsipras": {
+            "total": 38,
+            "YES": 18,
+            "NO": 19,
+            "NEUTRAL": 0,
+            "UNSUPPORTED": 1
+          },
+          "varoufakis": {
+            "total": 38,
+            "YES": 14,
+            "NO": 16,
+            "NEUTRAL": 0,
+            "UNSUPPORTED": 8
+          },
+          "velopoulos": {
+            "total": 38,
+            "YES": 13,
+            "NO": 15,
+            "NEUTRAL": 1,
+            "UNSUPPORTED": 9
+          }
+        }
+      }
+    },
+    "by_mode_target_twin": {
+      "self_only": {
+        "total": 228,
+        "by_vote": {
+          "NEUTRAL": 2,
+          "NO": 85,
+          "UNSUPPORTED": 53,
+          "YES": 88
+        },
+        "by_target_twin": {
+          "androulakis": {
+            "total": 38,
+            "YES": 14,
+            "NO": 8,
+            "NEUTRAL": 0,
+            "UNSUPPORTED": 16
+          },
+          "koutsoumpas": {
+            "total": 38,
+            "YES": 16,
+            "NO": 18,
+            "NEUTRAL": 0,
+            "UNSUPPORTED": 4
+          },
+          "mitsotakis": {
+            "total": 38,
+            "YES": 13,
+            "NO": 9,
+            "NEUTRAL": 1,
+            "UNSUPPORTED": 15
+          },
+          "tsipras": {
+            "total": 38,
+            "YES": 18,
+            "NO": 19,
+            "NEUTRAL": 0,
+            "UNSUPPORTED": 1
+          },
+          "varoufakis": {
+            "total": 38,
+            "YES": 14,
+            "NO": 16,
+            "NEUTRAL": 0,
+            "UNSUPPORTED": 8
+          },
+          "velopoulos": {
+            "total": 38,
+            "YES": 13,
+            "NO": 15,
+            "NEUTRAL": 1,
+            "UNSUPPORTED": 9
+          }
+        }
+      }
+    },
+    "by_mode_theme": {
+      "self_only": {
+        "total": 228,
+        "by_vote": {
+          "NEUTRAL": 2,
+          "NO": 85,
+          "UNSUPPORTED": 53,
+          "YES": 88
+        },
+        "by_theme": {
+          "R1": {
+            "total": 60,
+            "YES": 28,
+            "NO": 16,
+            "NEUTRAL": 0,
+            "UNSUPPORTED": 16
+          },
+          "R2": {
+            "total": 24,
+            "YES": 14,
+            "NO": 8,
+            "NEUTRAL": 1,
+            "UNSUPPORTED": 1
+          },
+          "R3": {
+            "total": 40,
+            "YES": 11,
+            "NO": 22,
+            "NEUTRAL": 1,
+            "UNSUPPORTED": 6
+          },
+          "R4": {
+            "total": 36,
+            "YES": 11,
+            "NO": 16,
+            "NEUTRAL": 0,
+            "UNSUPPORTED": 9
+          },
+          "R5": {
+            "total": 30,
+            "YES": 10,
+            "NO": 11,
+            "NEUTRAL": 0,
+            "UNSUPPORTED": 9
+          },
+          "R6": {
+            "total": 38,
+            "YES": 14,
+            "NO": 12,
+            "NEUTRAL": 0,
+            "UNSUPPORTED": 12
+          }
+        }
+      }
+    }
+  },
+  "unsupported": {
+    "count": 53,
+    "by_reason": {
+      "model_unsupported": 53
+    },
+    "by_target_twin": {
+      "androulakis": 16,
+      "koutsoumpas": 4,
+      "mitsotakis": 15,
+      "tsipras": 1,
+      "varoufakis": 8,
+      "velopoulos": 9
+    },
+    "by_source_leader": {
+      "androulakis": 16,
+      "koutsoumpas": 4,
+      "mitsotakis": 15,
+      "tsipras": 1,
+      "varoufakis": 8,
+      "velopoulos": 9
+    },
+    "by_theme": {
+      "R1": 16,
+      "R2": 1,
+      "R3": 6,
+      "R4": 9,
+      "R5": 9,
+      "R6": 12
+    },
+    "reasons_legend": {
+      "no_retrieved_chunks": "Retrieval returned zero chunks; LLM not called.",
+      "below_min_score": "Max retrieval cosine score below --min-score; LLM not called.",
+      "retrieval_error": "Retrieval raised an error after retry; no stance fabricated.",
+      "model_unsupported": "Retrieval passed gate but twin judged evidence insufficient; stance null.",
+      "invalid_model_output_after_retries": "Model output failed strict validation after retries; no stance fabricated.",
+      "model_call_failed": "Local model call failed after retries; no stance fabricated.",
+      "worker_exception": "Unhandled worker exception; no stance fabricated."
+    }
+  },
+  "retrieval_gate": {
+    "min_score": 0.4,
+    "top_k": 4,
+    "rule": "If no chunks or retrieval_max_score < min_score => vote=UNSUPPORTED, stance=null, rag_ids=[], LLM never called; never default to NEUTRAL/0.0."
+  },
+  "run_stats": {
+    "llm_requests": 77,
+    "llm_successes": 77,
+    "llm_errors": 0,
+    "validation_retries": 18,
+    "single_item_fallbacks": 0,
+    "batches_completed": 59,
+    "invalid_output_rows": 0,
+    "model_unsupported_rows": 53,
+    "retrieval_gate_rows": 0,
+    "retrieval_error_rows": 0
+  },
+  "errors": {
+    "count": 0,
+    "recent": []
+  },
+  "full_matrix": {
+    "implemented": true,
+    "executed": false,
+    "status": "not_executed",
+    "rows": 0,
+    "sample_definition": {
+      "per_theme": 6,
+      "sampling_rule": "Per theme R1..R6: sort by ideological_salience descending, tie-break question_id ascending; take top --per-theme (5-8).",
+      "sample_question_ids_by_theme": {
+        "R1": [
+          "T007_Q01__NEG",
+          "T007_Q01__POS",
+          "T009_Q07__NEG",
+          "T009_Q07__POS",
+          "T001_Q12__NEG",
+          "T001_Q12__POS"
+        ],
+        "R2": [
+          "T015_X02__NEG",
+          "T015_X02__POS",
+          "T015_X05__NEG",
+          "T015_X05__POS",
+          "T017_X03__NEG",
+          "T017_X03__POS"
+        ],
+        "R3": [
+          "T024_X03__NEG",
+          "T024_X03__POS",
+          "T024_X02__NEG",
+          "T024_X02__POS",
+          "T021_X02__NEG",
+          "T021_X02__POS"
+        ],
+        "R4": [
+          "T052_Q10__NEG",
+          "T052_Q10__POS",
+          "T050_X02__NEG",
+          "T050_X02__POS",
+          "T052_Q11__NEG",
+          "T052_Q11__POS"
+        ],
+        "R5": [
+          "T032_X03__NEG",
+          "T032_X03__POS",
+          "T034_X04__NEG",
+          "T034_X04__POS",
+          "T032_X02__NEG",
+          "T032_X02__POS"
+        ],
+        "R6": [
+          "T041_X03__NEG",
+          "T041_X03__POS",
+          "T037_X01__NEG",
+          "T037_X01__POS",
+          "T041_X02__NEG",
+          "T041_X02__POS"
+        ]
+      },
+      "total_sampled_questions": 36,
+      "expected_rows_with_six_twins": 216
+    },
+    "expected_rows_if_complete": 216,
+    "pending_rows": 216,
+    "pending_keys": [],
+    "pending_keys_truncated": false,
+    "note": "full_matrix is implemented and resumable via '--mode full_matrix --per-theme N' (N in 5..8). It is reported as not_executed when no full_matrix rows are present (the required default run is self_only)."
+  },
+  "modes": {
+    "self_only": {
+      "rows": 228,
+      "expected_rows": 228,
+      "complete": true,
+      "pending_rows": 0
+    },
+    "full_matrix": {
+      "rows": 0,
+      "expected_rows_if_started": 216,
+      "status": "not_executed",
+      "per_theme": 6
+    }
+  },
+  "validation": {
+    "passed": true,
+    "errors": [],
+    "warnings": [],
+    "schema_invalid_rows": 0,
+    "duplicate_keys": [],
+    "rows_total": 228,
+    "modes_present": [
+      "self_only"
+    ],
+    "self_only_coverage": {
+      "expected": 228,
+      "present": 228,
+      "pending": 0,
+      "complete": true
+    },
+    "pending_self_only_keys": [],
+    "failure_rows": [],
+    "failure_row_count": 0,
+    "foreign_script_violation_rows": 0,
+    "rows_without_greek_rationale": 0,
+    "greek_query_preserved": true,
+    "requested_mode": "self_only",
+    "pending_keys": [],
+    "pending_keys_truncated": false,
+    "self_only_pending_list": [],
+    "full_matrix_pending_list": []
+  },
+  "timestamps": {
+    "state_created_utc": "2026-12-23T14:14:41Z",
+    "state_updated_utc": "2026-12-23T14:37:06Z",
+    "manifest_generated_utc": "2026-12-23T14:37:06Z"
+  },
+  "current_invocation": {
+    "mode": "self_only",
+    "tasks_selected": 228,
+    "gate_summary": {
+      "pass": 228,
+      "no_chunks": 0,
+      "below_min_score": 0,
+      "retrieval_error": 0,
+      "missing_cache": 0
+    },
+    "gate_per_twin": {
+      "mitsotakis": {
+        "tasks": 38,
+        "pass": 38,
+        "below_min_score": 0,
+        "no_chunks": 0,
+        "max_score_max": 0.7035136766378497
+      },
+      "tsipras": {
+        "tasks": 38,
+        "pass": 38,
+        "below_min_score": 0,
+        "no_chunks": 0,
+        "max_score_max": 0.6706598733710052
+      },
+      "androulakis": {
+        "tasks": 38,
+        "pass": 38,
+        "below_min_score": 0,
+        "no_chunks": 0,
+        "max_score_max": 0.6242461745053691
+      },
+      "koutsoumpas": {
+        "tasks": 38,
+        "pass": 38,
+        "below_min_score": 0,
+        "no_chunks": 0,
+        "max_score_max": 0.6697552729314752
+      },
+      "velopoulos": {
+        "tasks": 38,
+        "pass": 38,
+        "below_min_score": 0,
+        "no_chunks": 0,
+        "max_score_max": 0.6701490905679303
+      },
+      "varoufakis": {
+        "tasks": 38,
+        "pass": 38,
+        "below_min_score": 0,
+        "no_chunks": 0,
+        "max_score_max": 0.7047848624917531
+      }
+    },
+    "needs_llm": true,
+    "started_utc": "2026-12-23T14:15:20Z",
+    "finished_utc": "2026-12-23T14:37:06Z",
+    "wall_seconds": 1306.19
+  }
+}

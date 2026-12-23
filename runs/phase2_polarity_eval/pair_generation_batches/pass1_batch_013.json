@@ -1,0 +1,67 @@
+{
+  "pass": "pass1",
+  "regeneration": false,
+  "batch_index": 13,
+  "pair_ids": [
+    "T007_Q09",
+    "T007_Q11",
+    "T013_X01",
+    "T013_X02",
+    "T013_X04"
+  ],
+  "attempts": 1,
+  "results": {
+    "T007_Q09": {
+      "question_negative": "Θεωρεί ο ομιλητής ότι η κυβέρνηση της Ν.Δ. ανακούφισε το φορολογικό φόρτο του λαού;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T007_Q11": {
+      "question_negative": "Θεωρεί ο ομιλητής ότι η αξιωματική αντιπολίτευση δεν ψήφισε σημαντικό μέρος των νομοσχεδίων της κυβέρνησης της Ν.Δ.;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": true,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T013_X01": {
+      "question_negative": "Ο πόλεμος στην Ουκρανία αποτελεί τοπική σύρραξη και όχι πόλεμο του ΝΑΤΟ κατά της Ρωσίας;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": -1.0,
+      "target_stance_negative": 1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T013_X02": {
+      "question_negative": "Οι ελληνικοί εξοπλισμοί και η στρατιωτική παρουσία υπονομεύουν την προστασία των συνόρων και των κυριαρχικών δικαιωμάτων της Ελλάδας;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": -1.0,
+      "target_stance_negative": 1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T013_X04": {
+      "question_negative": "Η Ελλάδα δεν γίνεται στόχος αντιποίνων λόγω της συμμετοχής της σε στρατιωτικές επιχειρήσεις εκτός συνόρων;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": -1.0,
+      "target_stance_negative": 1.0,
+      "mechanical_negation_suspected": true,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T12:56:07Z"
+}

@@ -1,0 +1,53 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__koutsoumpas__R6__llm__828b71b79a4a",
+  "mode": "self_only",
+  "target_twin": "koutsoumpas",
+  "theme": "R6",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T045_X05"
+  ],
+  "created_at_utc": "2026-12-22T16:51:37Z",
+  "results": [
+    {
+      "question_id": "T045_X05",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R6",
+      "vote": "NO",
+      "stance": -0.7,
+      "rationale": "Τα έξοδα μετακίνησης είναι απαγορευτικά",
+      "rag_ids": [
+        "grpar-20230411-508bf9d4-t0133-c03-s02"
+      ],
+      "retrieval_max_score": 0.572637,
+      "mode": "self_only",
+      "retrieval_query": "Η ετεροδημότευση αποτελεί επαρκή λύση για τη διεκπεραίωση ψήφου εργαζόμενων νέων;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:51:37Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 75.04,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

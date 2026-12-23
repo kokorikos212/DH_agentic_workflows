@@ -1,0 +1,17 @@
+{
+  "turn_id": "T013",
+  "source_turn_id": "T013",
+  "source_leader": "koutsoumpas",
+  "round_id": "R2",
+  "theme_id": "foreign_policy_defense",
+  "question_text": "Κύριε Γραμματέα, κάνω ένα σενάριο. Η χώρα αποφασίζει — κάτι που μπορεί να γίνει — να τρυπήσει νότια της Κρήτης, εκεί που έχει αδειοδοτήσει οικόπεδα. Είναι ισχυρό το ενδεχόμενο η Τουρκία να αντιδράσει και να εμφανιστούν δύο φρεγάτες εκεί. Δεν είναι σημαντικό να έρθουν προς βοήθεια, παραδείγματος χάρη, οι Γάλλοι, στο πλαίσιο της αμυντικής συμφωνίας που έχουμε υπογράψει; Γιατί δεν στηρίξατε αυτή τη συμφωνία, και να μου πείτε επίσης αν είναι σημαντικό να έχουμε συμμάχους τέτοιου επιπέδου;",
+  "source_answer_sha256": "ab789aff0d50a52ab006e22f8e87b990d06b213a9940e5bec0b91eda35f2c1ec",
+  "source_answer_chars": 1338,
+  "extraction_mode": "express_fast_track",
+  "prompt_version": "express-single-call-greek-v1",
+  "model_id": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "profile": "qwen",
+  "max_tokens": 1400,
+  "max_retries": 2,
+  "timeout_s": 600.0
+}

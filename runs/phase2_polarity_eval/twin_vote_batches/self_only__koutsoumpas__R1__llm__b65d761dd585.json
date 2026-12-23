@@ -1,0 +1,133 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__koutsoumpas__R1__llm__b65d761dd585",
+  "mode": "self_only",
+  "target_twin": "koutsoumpas",
+  "theme": "R1",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T007_Q01__NEG",
+    "T007_Q01__POS",
+    "T007_Q02__NEG",
+    "T007_Q02__POS",
+    "T007_Q03__NEG"
+  ],
+  "created_at_utc": "2026-12-23T14:19:15Z",
+  "results": [
+    {
+      "question_id": "T007_Q01__NEG",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R1",
+      "vote": "NO",
+      "stance": -0.8,
+      "rationale": "Κανένα καπιταλιστικό μοντέλο δεν δίνει λύση",
+      "rag_ids": [
+        "grpar-20221217-a0d02e3d-t0161-c05-s01"
+      ],
+      "retrieval_max_score": 0.642201,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι άλλα κόμματα διαθέτουν ρεαλιστικά και εφαρμόσιμα μοντέλα ανάπτυξης αντί για το Κομμουνιστικό Κόμμα Ελλάδας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:19:15Z"
+    },
+    {
+      "question_id": "T007_Q01__POS",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Η λαϊκή συμμαχία είναι μονόδρομος",
+      "rag_ids": [
+        "grpar-20160205-db2fca67-t0196-c07-s01"
+      ],
+      "retrieval_max_score": 0.625177,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι μόνο το Κομμουνιστικό Κόμμα Ελλάδας διαθέτει ρεαλιστικό και εφαρμόσιμο μοντέλο ανάπτυξης;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:19:15Z"
+    },
+    {
+      "question_id": "T007_Q02__NEG",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R1",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Διαπραγμάτευση δεν αφορά πραγματικές ανάγκες",
+      "rag_ids": [
+        "grpar-20150330-1907d592-t0286-c01-s03"
+      ],
+      "retrieval_max_score": 0.667501,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι τα προγράμματα των άλλων κομμάτων εστιάζουν στις ανάγκες του λαού αντί για τα πλεονάσματα και τους δημοσιονομικούς στόχους της ευρωπαϊκής εποπτείας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:19:15Z"
+    },
+    {
+      "question_id": "T007_Q02__POS",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R1",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Διαπραγμάτευση δεν αφορά πραγματικές ανάγκες",
+      "rag_ids": [
+        "grpar-20150330-1907d592-t0286-c01-s03"
+      ],
+      "retrieval_max_score": 0.650418,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι τα προγράμματα των άλλων κομμάτων εστιάζουν στα πλεονάσματα και στους δημοσιονομικούς στόχους της ευρωπαϊκής εποπτείας αντί για τις ανάγκες του λαού;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:19:15Z"
+    },
+    {
+      "question_id": "T007_Q03__NEG",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Παζαρεύει νέες δεσμεύσεις με θεσμούς",
+      "rag_ids": [
+        "grpar-20170118-dd3cb323-t0036-c01-s02"
+      ],
+      "retrieval_max_score": 0.623932,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι η νέα ελληνική κυβέρνηση δεν θα αντιμετωπίσει μεγάλο αριθμό άμεσων προαπαιτούμενων από τους θεσμούς;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:19:15Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 82.13,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

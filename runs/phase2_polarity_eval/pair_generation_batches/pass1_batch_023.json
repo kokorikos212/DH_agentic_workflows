@@ -1,0 +1,56 @@
+{
+  "pass": "pass1",
+  "regeneration": false,
+  "batch_index": 23,
+  "pair_ids": [
+    "T052_Q12",
+    "T037_X01",
+    "T037_X02",
+    "T037_X04"
+  ],
+  "attempts": 1,
+  "results": {
+    "T052_Q12": {
+      "question_negative": "Έχει η CVC περιορίσει τις επενδύσεις της αποκλειστικά στον τομέα της εκπαίδευσης;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T037_X01": {
+      "question_negative": "Η τοποθέτηση αστυνομίας μέσα στα πανεπιστήμια αποτελεί απειλή για την ασφάλεια;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": -1.0,
+      "target_stance_negative": 1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T037_X02": {
+      "question_negative": "Η ασφάλεια στα πανεπιστήμια πρέπει να διασφαλίζεται από εξωτερικές δυνάμεις και όχι από την ίδια την πανεπιστημιακή κοινότητα;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T037_X04": {
+      "question_negative": "Η περιορισμός του ασύλου και της ελεύθερης διακίνησης των ιδεών αποτελεί προϋπόθεση για τη λειτουργία των πανεπιστημίων;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T13:12:11Z"
+}

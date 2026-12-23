@@ -1,0 +1,67 @@
+{
+  "pass": "pass1",
+  "regeneration": false,
+  "batch_index": 11,
+  "pair_ids": [
+    "T034_X04",
+    "T034_X05",
+    "T034_X06",
+    "T043_X01",
+    "T043_X02"
+  ],
+  "attempts": 1,
+  "results": {
+    "T034_X04": {
+      "question_negative": "Η παραγωγή πράσινης ενέργειας πρέπει να συγκεντρώνεται σε μεγάλους κεντρικούς φορείς και εταιρείες αντί για αγρότες, κτηνοτρόφους, μεταποιητές και δήμους;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 5,
+      "attempts": 1
+    },
+    "T034_X05": {
+      "question_negative": "Η πολιτική για την ενέργεια πρέπει να επιτρέπει την απορρόφηση του κόστους ενέργειας από τους πολίτες χωρίς να στοχεύει στην αποτροπή της φτωχοποίησης;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 5,
+      "attempts": 1
+    },
+    "T034_X06": {
+      "question_negative": "Η αύξηση της μετοχικής συμμετοχής του Δημοσίου στη ΔΕΗ δεν αλλάζει τον τρόπο διαχείρισής της;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": -1.0,
+      "target_stance_negative": 1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T043_X01": {
+      "question_negative": "Η μαζική μετανάστευση νέων Ελλήνων τα τελευταία χρόνια δεν οφείλεται στην έλλειψη ευκαιριών στη χώρα;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": true,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T043_X02": {
+      "question_negative": "Η τρέχουσα ανάπτυξη της ελληνικής οικονομίας βασίζεται σε υγιείς τομείς και όχι στην ακίνητη περιουσία;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T12:53:08Z"
+}

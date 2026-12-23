@@ -1,0 +1,62 @@
+{
+  "pass": "reaudit",
+  "after_regeneration": true,
+  "batch_index": 1,
+  "pair_ids": [
+    "T003_X03",
+    "T003_X05",
+    "T032_X01",
+    "T032_X02",
+    "T032_X05"
+  ],
+  "attempts": 1,
+  "audits": {
+    "T003_X03": {
+      "id": "T003_X03",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο επιβεβαιώνει ότι ο Μητσοτάκης κατήργησε τη 13η σύνταξη, άρα η καταργήγησή της είναι γεγονός που αναγνωρίζεται.",
+      "attempts": 1
+    },
+    "T003_X05": {
+      "id": "T003_X05",
+      "score_positive": null,
+      "score_negative": null,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρεται στις συνέπειες αν τα funds δεν πάρουν σπίτια, αλλά δεν δηλώνει θέση για το αν πρέπει να σταματήσουν ή να συνεχίσουν τις αγορές τους.",
+      "attempts": 1
+    },
+    "T032_X01": {
+      "id": "T032_X01",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Η φράση 'συμφωνώ με αυτήν την πρόταση' σε αυτό το πλαίσιο υποδηλώνει πλήρη αποδοχή της καταργής των κομματικών διορισμών.",
+      "attempts": 1
+    },
+    "T032_X02": {
+      "id": "T032_X02",
+      "score_positive": null,
+      "score_negative": null,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει ότι οι επιδοτήσεις δεν φτάνουν στον πολίτη, αλλά δεν περιέχει πληροφορία για τη μείωση ή αύξηση του ΦΠΑ.",
+      "attempts": 1
+    },
+    "T032_X05": {
+      "id": "T032_X05",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο δηλώνει ρητά ότι 'θα πέσουν οι τιμές' ως αποτέλεσμα της ενέργειας που περιγράφεται.",
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T14:10:11Z"
+}

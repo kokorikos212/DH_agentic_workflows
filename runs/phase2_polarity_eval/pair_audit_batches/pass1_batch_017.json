@@ -1,0 +1,62 @@
+{
+  "pass": "pass1",
+  "after_regeneration": false,
+  "batch_index": 17,
+  "pair_ids": [
+    "T009_Q08",
+    "T009_Q10",
+    "T015_X01",
+    "T015_X02",
+    "T015_X04"
+  ],
+  "attempts": 1,
+  "audits": {
+    "T009_Q08": {
+      "id": "T009_Q08",
+      "score_positive": null,
+      "score_negative": null,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει τη σχέση φοροδιαφυγής και εσόδων αλλά δεν διευκρινίζει αν ο φόρος πρέπει να είναι 'σταθερός χαμηλός' ή 'σταθερός υψηλός'.",
+      "attempts": 1
+    },
+    "T009_Q10": {
+      "id": "T009_Q10",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Ο ομιλητής χρησιμοποιεί το παράδειγμα των Αμερικανών ως οδηγό για την καταπολέμηση της φοροδιαφυγής.",
+      "attempts": 1
+    },
+    "T015_X01": {
+      "id": "T015_X01",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο δηλώνει ρητά ότι σε ένα πολυπολικό κόσμο δεν ορίζεις μόνη τη μοίρα σου.",
+      "attempts": 1
+    },
+    "T015_X02": {
+      "id": "T015_X02",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Ο ομιλητής συνδέει τη σχέση με τη Δύση με την απώλεια εδαφικών/ονόματων (Μακεδονία, Βόρεια Ήπειρος).",
+      "attempts": 1
+    },
+    "T015_X04": {
+      "id": "T015_X04",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Οι επενδύσεις Ευρωπαίων εταίρων στην Τουρκία περιγράφονται ως 'τροχοπέδη' στα ελληνικά συμφέροντα.",
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T13:52:53Z"
+}

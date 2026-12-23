@@ -1,0 +1,23 @@
+{
+  "pass": "pass2",
+  "regeneration": false,
+  "batch_index": 2,
+  "pair_ids": [
+    "T011_X03"
+  ],
+  "attempts": 1,
+  "results": {
+    "T011_X03": {
+      "question_negative": "Το νόμισμα πρέπει να εξυπηρετεί τη σταθερότητα του ίδιου και όχι τους ανθρώπους;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T13:15:22Z"
+}

@@ -1,0 +1,95 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__mitsotakis__R1__llm__c25bda7c6bf3",
+  "mode": "self_only",
+  "target_twin": "mitsotakis",
+  "theme": "R1",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T001_Q10",
+    "T001_Q11",
+    "T001_Q12"
+  ],
+  "created_at_utc": "2026-12-22T16:53:55Z",
+  "results": [
+    {
+      "question_id": "T001_Q10",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Μείωση φόρων και εισφορών",
+      "rag_ids": [
+        "grpar-20160420-e2ce0e10-t0225-c02-s02",
+        "grpar-20211218-5b9d768d-t0134-c04-s01"
+      ],
+      "retrieval_max_score": 0.647803,
+      "mode": "self_only",
+      "retrieval_query": "Συνεχίζει ο ομιλητής την πολιτική μείωσης των φόρων;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:53:55Z"
+    },
+    {
+      "question_id": "T001_Q11",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Έμφαση σε επενδύσεις και ανάπτυξη",
+      "rag_ids": [
+        "grpar-20190508-2f7e7b4e-t0058-c02-s01"
+      ],
+      "retrieval_max_score": 0.67213,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι οι μισθολογικές αυξήσεις μπορούν να πετευχθούν μέσω επενδύσεων, μείωσης της ανεργίας και δημιουργίας καλύτερων θέσεων απασχόλησης;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:53:55Z"
+    },
+    {
+      "question_id": "T001_Q12",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R1",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν αναφέρεται η μόνιμη φύση",
+      "rag_ids": [],
+      "retrieval_max_score": 0.625851,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι οι υποσχεθείσες αυξήσεις μισθών θα είναι μόνιμες και όχι προσωρινές;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:53:55Z",
+      "unsupported_reason": "model_unsupported"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 159.9,
+    "stats": {
+      "llm_requests": 2,
+      "llm_successes": 2,
+      "llm_errors": 0,
+      "validation_retries": 1,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 1
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": [
+      "T001_Q11: missing answer in model output; T001_Q12: missing answer in model output"
+    ]
+  }
+}

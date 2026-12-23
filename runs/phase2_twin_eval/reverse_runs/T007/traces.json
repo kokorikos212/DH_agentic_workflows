@@ -1,0 +1,23 @@
+[
+  {
+    "stage": "reframer_a",
+    "resumed_from_disk": true,
+    "ok": true
+  },
+  {
+    "stage": "reframer_b",
+    "resumed_from_disk": true,
+    "ok": true
+  },
+  {
+    "stage": "question_architect",
+    "resumed_from_disk": true,
+    "ok": true
+  },
+  {
+    "stage": "stance_coder",
+    "salvaged_existing_attempt": true,
+    "ok": true,
+    "source": "raw_attempts/stance_coder_attempt1.txt"
+  }
+]

@@ -1,0 +1,17 @@
+{
+  "turn_id": "T001",
+  "source_turn_id": "T001",
+  "source_leader": "mitsotakis",
+  "round_id": "R1",
+  "theme_id": "economy_development",
+  "question_text": "πληθωρισμού σε χαμηλό 18 μηνών, στο 3%, τα τρόφιμα στο συν 11,4%. Κοιτώντας πίσω, σας ρωτώ τι θα κάνατε διαφορετικά και τι προτίθεστε να κάνετε αν σας εμπιστευτεί ξανά ο ελληνικός λαός, ώστε οι τιμές να πέσουν.",
+  "source_answer_sha256": "c7ea64c842b7daed63142004ec5367c3fd709115e6ac87ce6d6b4f7ea832e414",
+  "source_answer_chars": 1643,
+  "pipeline_answer_sha256": "c7ea64c842b7daed63142004ec5367c3fd709115e6ac87ce6d6b4f7ea832e414",
+  "pipeline_answer_chars": 1643,
+  "followup_context": {
+    "used": false,
+    "reason": "substantive_main_answer_chars=1643",
+    "followup_pairs_available": 1
+  }
+}

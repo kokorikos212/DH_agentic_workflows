@@ -1,0 +1,133 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__tsipras__R1__llm__eec3c444d93f",
+  "mode": "self_only",
+  "target_twin": "tsipras",
+  "theme": "R1",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T003_X01__NEG",
+    "T003_X01__POS",
+    "T003_X02__NEG",
+    "T003_X02__POS",
+    "T003_X03__NEG"
+  ],
+  "created_at_utc": "2026-12-23T14:26:19Z",
+  "results": [
+    {
+      "question_id": "T003_X01__NEG",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R1",
+      "vote": "NO",
+      "stance": -0.8,
+      "rationale": "Το σχέδιο είναι αναπτυξιακό και στρατηγικό",
+      "rag_ids": [
+        "grpar-20180523-33ce3bf6-t0003-c05-s02"
+      ],
+      "retrieval_max_score": 0.596347,
+      "mode": "self_only",
+      "retrieval_query": "Το πρόγραμμα της κυβέρνησης είναι ακοστολόγητο και μη ρεαλιστικό;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:26:19Z"
+    },
+    {
+      "question_id": "T003_X01__POS",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Είναι κοστολογημένο και εξετάστηκε από θεσμούς",
+      "rag_ids": [
+        "grpar-20160220-e2942eed-t0337-c01-s03"
+      ],
+      "retrieval_max_score": 0.652318,
+      "mode": "self_only",
+      "retrieval_query": "Το πρόγραμμα της κυβέρνησης είναι κοστολογημένο και ρεαλιστικό;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:26:19Z"
+    },
+    {
+      "question_id": "T003_X02__NEG",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Ζήτησα αύξηση μισθών για γιατρούς και νοσηλευτές",
+      "rag_ids": [
+        "grpar-20201125-d26032cd-t0169-c02-s02"
+      ],
+      "retrieval_max_score": 0.590831,
+      "mode": "self_only",
+      "retrieval_query": "Πρέπει να παραμείνουν στάσιμοι οι μισθοί των δημοσίων υπαλλήλων που έχουν να πάρουν αύξηση για πολλά χρόνια;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:26:19Z"
+    },
+    {
+      "question_id": "T003_X02__POS",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Είναι κρίσιμο να αυξηθούν οι μισθοί εργαζομένων",
+      "rag_ids": [
+        "grpar-20201221-bab48bc2-t0104-c02-s03"
+      ],
+      "retrieval_max_score": 0.614709,
+      "mode": "self_only",
+      "retrieval_query": "Πρέπει να αυξηθούν οι μισθοί των δημοσίων υπαλλήλων που έχουν να πάρουν αύξηση για πολλά χρόνια;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:26:19Z"
+    },
+    {
+      "question_id": "T003_X03__NEG",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Ήταν μόνιμο μέτρο που ψηφίσατε πέρυσι",
+      "rag_ids": [
+        "grpar-20200227-22744e0e-t0142-c06-s03"
+      ],
+      "retrieval_max_score": 0.658184,
+      "mode": "self_only",
+      "retrieval_query": "Πρέπει να διατηρηθεί η δέκατη τρίτη σύνταξη;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:26:19Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 102.18,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

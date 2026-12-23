@@ -3,6 +3,8 @@
 Routes (mounted under ``/api/v1/voter-alignment``):
 
 * ``GET  /leaders``  — speaker directory read from ``config/leaders.yaml``.
+* ``GET  /template`` — preloaded template questionnaire for the UI.
+* ``POST /template/evaluate`` — alignment metrics for the template answers.
 * ``POST /search``   — speaker-scoped RAG search returning ``SpeechChunk``s.
 * ``POST /generate`` — enqueue async questionnaire generation; HTTP 202 with
   ``job_id`` immediately, deduplicating identical active requests by
@@ -14,7 +16,9 @@ Routes (mounted under ``/api/v1/voter-alignment``):
 
 from __future__ import annotations
 
+import json
 import threading
+from pathlib import Path
 from typing import Any, List, Literal, Optional
 
 from fastapi import APIRouter, HTTPException, status
@@ -32,9 +36,14 @@ from ..pipeline.job_manager import (
 )
 from ..pipeline.rag_search import RagSearchClient
 from ..schemas.evaluation import AlignmentMetrics, UserAnswer
+from ..schemas.questionnaire import Questionnaire
 from ..schemas.rag_chunk import SpeechChunk
 
 JobStatus = Literal["pending", "running", "completed", "failed"]
+_TEMPLATE_PATH = (
+    Path(__file__).resolve().parents[1] / "config"
+    / "template_questionnaire.json"
+)
 
 
 class SearchRequest(BaseModel):
@@ -69,6 +78,27 @@ class LeadersResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     leaders: List[LeaderOption]
+
+
+class TemplateResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    questionnaire: Questionnaire
+    source_chunks: List[SpeechChunk]
+
+
+class TemplateEvaluationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    answers: List[UserAnswer] = Field(default_factory=list)
+    polarity_tolerance: float = Field(
+        default=DEFAULT_POLARITY_TOLERANCE, ge=0.0, le=1.0)
+    include_rationale_similarity: bool = True
+
+
+def _load_template() -> TemplateResponse:
+    raw = json.loads(_TEMPLATE_PATH.read_text(encoding="utf-8"))
+    return TemplateResponse.model_validate(raw)
 
 
 class GenerateRequest(BaseModel):
@@ -173,6 +203,38 @@ def create_router(
             for profile in directory.values()
         ])
 
+    @router.get("/template", response_model=TemplateResponse)
+    def get_template() -> TemplateResponse:
+        try:
+            return _load_template()
+        except (OSError, ValueError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=str(exc)) from exc
+
+    @router.post("/template/evaluate", response_model=AlignmentMetrics)
+    def evaluate_template(
+        request: TemplateEvaluationRequest,
+    ) -> AlignmentMetrics:
+        try:
+            template = _load_template()
+        except (OSError, ValueError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=str(exc)) from exc
+        try:
+            return compute_metrics(
+                template.questionnaire,
+                request.answers,
+                polarity_tolerance=request.polarity_tolerance,
+                compute_rationale_similarity=(
+                    request.include_rationale_similarity),
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(exc)) from exc
+
     @router.post("/search", response_model=SearchResponse)
     def search_chunks(request: SearchRequest) -> SearchResponse:
         try:
@@ -270,6 +332,8 @@ __all__ = [
     "LeadersResponse",
     "SearchRequest",
     "SearchResponse",
+    "TemplateEvaluationRequest",
+    "TemplateResponse",
     "create_router",
     "router",
 ]

@@ -1,0 +1,65 @@
+{
+  "pass": "pass1",
+  "after_regeneration": false,
+  "batch_index": 11,
+  "pair_ids": [
+    "T034_X04",
+    "T034_X05",
+    "T034_X06",
+    "T043_X01",
+    "T043_X02"
+  ],
+  "attempts": 1,
+  "audits": {
+    "T034_X04": {
+      "id": "T034_X04",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει ρητά την προτεραιότητα σε αγρότες, κτηνοτρόφους, μεταποιητές, δήμους για τον εκδημοκρατισμό της παραγωγής.",
+      "attempts": 1
+    },
+    "T034_X05": {
+      "id": "T034_X05",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο δηλώνει την πρόθεση για εμπόδιση της φτωχοποίησης λόγω κόστους ενέργειας.",
+      "attempts": 1
+    },
+    "T034_X06": {
+      "id": "T034_X06",
+      "score_positive": -1.0,
+      "score_negative": 1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο υπονοεί ότι η αύξηση της μετοχής δεν αλλάζει την κατάσταση ('πάλι το κράτος κάνει κουμάντο'), άρα η αλλαγή δεν είναι ουσιαστική.",
+      "attempts": 1
+    },
+    "T043_X01": {
+      "id": "T043_X01",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο συνδέει άμεσα την έξοδο των Ελλήνων στο εξωτερικό με τη λιγότερες ευκαιρίες.",
+      "attempts": 1
+    },
+    "T043_X02": {
+      "id": "T043_X02",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": true,
+      "leakage_terms": [
+        "ανθυγιεινούς",
+        "αναιμική"
+      ],
+      "notes": "Το κείμενο περιγράφει την ανάπτυξη ως 'αναιμική' και συνδέει το real estate με τον αφανισμό της οικονομίας, επιβεβαιώνοντας την αρνητική/ανθυγιεινή φύση της.",
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T13:46:31Z"
+}

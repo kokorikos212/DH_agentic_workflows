@@ -1,0 +1,17 @@
+{
+  "turn_id": "T011",
+  "source_turn_id": "T011",
+  "source_leader": "varoufakis",
+  "round_id": "R1",
+  "theme_id": "economy_development",
+  "question_text": "Κύριε Γραμματέα, σε συνέντευξή σας στο voria.gr δηλώσατε πως «δεν είναι στόχος μας η έξοδος από το ευρώ, αλλά δεν θα θυσιάσουμε τη βιωσιμότητα του τόπου για οποιοδήποτε νόμισμα». Αυτή είναι μία άποψη που σε μία ενδεχόμενη κυβέρνηση κομμάτων της αριστεράς θα μπορούσε να ήταν κοινή συνισταμένη;",
+  "source_answer_sha256": "323dec70c034baccbd2866be1300465eee0bc5b5dcb1a05be48cfe083c777748",
+  "source_answer_chars": 1456,
+  "pipeline_answer_sha256": "323dec70c034baccbd2866be1300465eee0bc5b5dcb1a05be48cfe083c777748",
+  "pipeline_answer_chars": 1456,
+  "followup_context": {
+    "used": false,
+    "reason": "substantive_main_answer_chars=1456",
+    "followup_pairs_available": 0
+  }
+}

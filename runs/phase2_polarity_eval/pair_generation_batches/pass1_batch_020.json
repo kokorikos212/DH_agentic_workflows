@@ -1,0 +1,60 @@
+{
+  "pass": "pass1",
+  "regeneration": false,
+  "batch_index": 20,
+  "pair_ids": [
+    "T011_X01",
+    "T011_X03",
+    "T011_X04",
+    "T017_X01",
+    "T017_X03"
+  ],
+  "attempts": 3,
+  "results": {
+    "T011_X01": {
+      "question_negative": "Η παραμονή στη ζώνη του COMMON CURRENCY είναι σωστή πολιτική που πρέπει να διατηρηθεί;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": -0.5,
+      "target_stance_negative": 0.5,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 3
+    },
+    "T011_X04": {
+      "question_negative": "Το σύστημα «Δήμητρα» δεν αφορά νόμισμα αλλά σύστημα πληρωμών;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": -1.0,
+      "target_stance_negative": 1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 3
+    },
+    "T017_X01": {
+      "question_negative": "Η προάσπιση του εθνικού χώρου δεν αποτελεί καθήκον όλων των Ελλήνων;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": true,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 3
+    },
+    "T017_X03": {
+      "question_negative": "Η χάραξη των θαλασσίων ζωνών πρέπει να αποφεύγεται μέσω διεθνούς περιφερειακής συνδιάσκεψης;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 3
+    }
+  },
+  "errors": [
+    "T011_X03.question_negative: identical to q_pos",
+    "missing ids: T011_X03"
+  ],
+  "timestamp_utc": "2026-12-23T13:15:10Z"
+}

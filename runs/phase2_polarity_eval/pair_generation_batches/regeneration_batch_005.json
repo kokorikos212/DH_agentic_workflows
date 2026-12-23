@@ -1,0 +1,23 @@
+{
+  "pass": "regeneration",
+  "regeneration": true,
+  "batch_index": 5,
+  "pair_ids": [
+    "T052_Q11"
+  ],
+  "attempts": 1,
+  "results": {
+    "T052_Q11": {
+      "question_negative": "Ενισχύονται τα δημόσια πανεπιστήμια από αρπακτικά κεφάλαια και ιδιωτικές επενδύσεις;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T14:02:01Z"
+}

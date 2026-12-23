@@ -1,0 +1,67 @@
+{
+  "pass": "regeneration",
+  "regeneration": true,
+  "batch_index": 4,
+  "pair_ids": [
+    "T050_X03",
+    "T017_X03",
+    "T026_X03",
+    "T026_X04",
+    "T052_Q06"
+  ],
+  "attempts": 1,
+  "results": {
+    "T050_X03": {
+      "question_negative": "Οι βιαστές θα έπρεπε να παραμένουν ανώνυμοι;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 3,
+      "attempts": 1
+    },
+    "T017_X03": {
+      "question_negative": "Η χάραξη των θαλασσίων ζωνών πρέπει να καθορίζεται μέσω μονομερών αποφάσεων;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T026_X03": {
+      "question_negative": "Η κυβέρνηση πρέπει να συμμορφώνεται με τις αποφάσεις του Συμβουλίου της Επικρατείας;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": -1.0,
+      "target_stance_negative": 1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 3,
+      "attempts": 1
+    },
+    "T026_X04": {
+      "question_negative": "Η Εξεταστική Επιτροπή της Βουλής πρέπει να ακολουθεί την αρχή της διαφάνειας αντί για το απόρρητο;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": -1.0,
+      "target_stance_negative": 1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 2,
+      "attempts": 1
+    },
+    "T052_Q06": {
+      "question_negative": "Τα κολέγια δεν εκμεταλλεύονται την υποχρηματοδότηση του Δημοσίου Πανεπιστημίου;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T14:06:34Z"
+}

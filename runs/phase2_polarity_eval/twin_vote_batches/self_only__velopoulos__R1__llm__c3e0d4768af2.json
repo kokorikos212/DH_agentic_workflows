@@ -1,0 +1,133 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__velopoulos__R1__llm__c3e0d4768af2",
+  "mode": "self_only",
+  "target_twin": "velopoulos",
+  "theme": "R1",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T009_Q02__NEG",
+    "T009_Q02__POS",
+    "T009_Q03__NEG",
+    "T009_Q03__POS",
+    "T009_Q04__NEG"
+  ],
+  "created_at_utc": "2026-12-23T14:34:58Z",
+  "results": [
+    {
+      "question_id": "T009_Q02__NEG",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R1",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Η Ελλάδα είναι η χειρότερα προετοιμασμένη",
+      "rag_ids": [
+        "grpar-20201215-5157a564-t0108-c03-s02"
+      ],
+      "retrieval_max_score": 0.586959,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι η Ελλάδα διαθέτει αυτή τη στιγμή εναλλακτικό σχέδιο (plan B);",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:34:58Z"
+    },
+    {
+      "question_id": "T009_Q02__POS",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Η Ελλάδα σπαταλά χωρίς σχέδιο",
+      "rag_ids": [
+        "grpar-20201215-5157a564-t0108-c03-s02"
+      ],
+      "retrieval_max_score": 0.593363,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ότι η Ελλάδα δεν διαθέτει αυτή τη στιγμή εναλλακτικό σχέδιο (plan B);",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:34:58Z"
+    },
+    {
+      "question_id": "T009_Q03__NEG",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R1",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "δεν αναφέρεται εναλλακτικό σχέδιο",
+      "rag_ids": [],
+      "retrieval_max_score": 0.604646,
+      "mode": "self_only",
+      "retrieval_query": "Ισχυρίζεται ο ομιλητής ότι κάποιες χώρες της Ε.Ε. και η Γερμανία δεν διαθέτουν εναλλακτικό σχέδιο (plan B);",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:34:58Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T009_Q03__POS",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R1",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "δεν αναφέρεται εναλλακτικό σχέδιο",
+      "rag_ids": [],
+      "retrieval_max_score": 0.578041,
+      "mode": "self_only",
+      "retrieval_query": "Ισχυρίζεται ο ομιλητής ότι όλες οι χώρες της Ε.Ε. και η Γερμανία διαθέτουν εναλλακτικό σχέδιο (plan B);",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:34:58Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T009_Q04__NEG",
+      "source_leader": "velopoulos",
+      "target_twin": "velopoulos",
+      "theme": "R1",
+      "vote": "NO",
+      "stance": -0.7,
+      "rationale": "Κατηγορεί για οικονομικές διαφορές",
+      "rag_ids": [
+        "grpar-20200605-b0203971-t0075-c01-s01"
+      ],
+      "retrieval_max_score": 0.600412,
+      "mode": "self_only",
+      "retrieval_query": "Κατηγορεί ο ομιλητής τα άλλα κόμματα ότι προωθούν πειθαρχία και διευκρινίζουν πού θα βρεθούν οι πόροι για να χρηματοδοτηθεί;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:34:58Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 205.36,
+    "stats": {
+      "llm_requests": 2,
+      "llm_successes": 2,
+      "llm_errors": 0,
+      "validation_retries": 1,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 2
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": [
+      "T009_Q03__NEG: rationale must be a non-empty string; T009_Q03__POS: rationale must be a non-empty string"
+    ]
+  }
+}

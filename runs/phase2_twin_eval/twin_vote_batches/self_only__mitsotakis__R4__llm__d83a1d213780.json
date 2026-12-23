@@ -1,0 +1,113 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__mitsotakis__R4__llm__d83a1d213780",
+  "mode": "self_only",
+  "target_twin": "mitsotakis",
+  "theme": "R4",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T054_Q09",
+    "T054_Q10",
+    "T054_Q11",
+    "T054_Q12"
+  ],
+  "created_at_utc": "2026-12-22T16:56:13Z",
+  "results": [
+    {
+      "question_id": "T054_Q09",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R4",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Η Ελλάδα τα κατάφερε καλύτερα",
+      "rag_ids": [
+        "grpar-20210402-66d99a22-t0001-c04-s01"
+      ],
+      "retrieval_max_score": 0.665218,
+      "mode": "self_only",
+      "retrieval_query": "Αναγνωρίζει ο ομιλητής ότι το Εθνικό Σύστημα Υγείας πέτυχε να παραμείνει λειτουργικό κατά τη διάρκεια της πανδημίας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:56:13Z"
+    },
+    {
+      "question_id": "T054_Q10",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R4",
+      "vote": "YES",
+      "stance": 0.6,
+      "rationale": "Υπήρχε αδύναμο σύστημα υγείας",
+      "rag_ids": [
+        "grpar-20210312-d73217ef-t0041-c02-s01"
+      ],
+      "retrieval_max_score": 0.674752,
+      "mode": "self_only",
+      "retrieval_query": "Αναγνωρίζει ο ομιλητής ότι το Εθνικό Σύστημα Υγείας παρουσίασε ταυτόχρονα ισχυρά σημεία και μεγάλες αδυναμίες κατά τη πανδημία;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:56:13Z"
+    },
+    {
+      "question_id": "T054_Q11",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R4",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "δεν αναφέρεται συνολικό πρόγραμμα",
+      "rag_ids": [],
+      "retrieval_max_score": 0.651325,
+      "mode": "self_only",
+      "retrieval_query": "Έχει ο ομιλητής εκπονήσει συνολικό πρόγραμμα για το Εθνικό Σύστημα Υγείας που ξεκινά από την υφιστάμενη κατάσταση στα νοσοκομεία;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:56:13Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T054_Q12",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R4",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "δεν αναφέρονται δεσμευτικοί στόχοι",
+      "rag_ids": [],
+      "retrieval_max_score": 0.625075,
+      "mode": "self_only",
+      "retrieval_query": "Έχουν τεθεί από τον ομιλητή δεσμευτικοί στόχοι μείωσης των χρόνων αναμονής για ιατρική περίθαλψη;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:56:13Z",
+      "unsupported_reason": "model_unsupported"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 138.43,
+    "stats": {
+      "llm_requests": 2,
+      "llm_successes": 2,
+      "llm_errors": 0,
+      "validation_retries": 1,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 2
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": [
+      "T054_Q11: rationale must be a non-empty string; T054_Q12: rationale must be a non-empty string"
+    ]
+  }
+}

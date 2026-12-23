@@ -1,0 +1,17 @@
+{
+  "turn_id": "T041",
+  "source_turn_id": "T041",
+  "source_leader": "tsipras",
+  "round_id": "R6",
+  "theme_id": "new_generation",
+  "question_text": "Κύριε Πρόεδρε, θα μείνω στα 150 ευρώ. Σας άκουσα να λέτε ότι είναι ουσιαστικά εξαγορά των νέων αυτό — είπατε κι ένα ωραίο σύνθημα. Προσπερνώ το γεγονός ότι όλες οι κυβερνήσεις έχουν δώσει προεκλογικά, κι αν έχουν δώσει. Όμως, είπατε θα καταργήσετε άμεσα την Ελάχιστη Βάση Εισαγωγής στα πανεπιστήμια από την τρέχουσα εξεταστική περίοδο. Αυτό δεν είναι σαν να λέτε στα παιδιά «μη διαβάζετε εσείς, θα σας βάλω εγώ στα πανεπιστήμια», κι αν τους κλείνετε και το μάτι;",
+  "source_answer_sha256": "6b88b0111b779093a0c2f22569e4c9fcd038631ce419b3e35d2b5e84b979782d",
+  "source_answer_chars": 1441,
+  "extraction_mode": "express_fast_track",
+  "prompt_version": "express-single-call-greek-v1",
+  "model_id": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "profile": "qwen",
+  "max_tokens": 1400,
+  "max_retries": 2,
+  "timeout_s": 600.0
+}

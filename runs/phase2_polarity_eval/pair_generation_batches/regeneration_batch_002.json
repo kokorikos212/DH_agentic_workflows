@@ -1,0 +1,67 @@
+{
+  "pass": "regeneration",
+  "regeneration": true,
+  "batch_index": 2,
+  "pair_ids": [
+    "T005_X05",
+    "T043_X02",
+    "T043_X04",
+    "T023_X03",
+    "T031_X01"
+  ],
+  "attempts": 1,
+  "results": {
+    "T005_X05": {
+      "question_negative": "Πρέπει να εξασθεντούν οι θεσμοί και να επιτρέπεται η λειτουργία παράλληλων δομών μέσω υποκλοπών;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T043_X02": {
+      "question_negative": "Η τρέχουσα ανάπτυξη της ελληνικής οικονομίας βασίζεται σε σταθερούς τομείς όπως η ακίνητη περιουσία;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T043_X04": {
+      "question_negative": "Η στήριξη της αγοράς εργασίας μέσω ανταγωνιστικών επενδύσεων αποτελεί δευτερεύουσα προτεραιότητα έναντι της τουριστικής ανάπτυξης;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 0.5,
+      "target_stance_negative": -0.5,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T023_X03": {
+      "question_negative": "Η δημοσιονομική εξισορρόπηση βάσει οδηγιών Ευρωπαϊκής Ένωσης οδηγεί σε διατήρηση επιδομάτων και αυξήσεων μισθών;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T031_X01": {
+      "question_negative": "Η Ελάχιστη Βάση Εισαγωγής πρέπει να διατηρηθεί στο σύνολό της;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T14:05:34Z"
+}

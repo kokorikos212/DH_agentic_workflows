@@ -1,0 +1,62 @@
+{
+  "pass": "reaudit",
+  "after_regeneration": true,
+  "batch_index": 4,
+  "pair_ids": [
+    "T050_X03",
+    "T017_X03",
+    "T026_X03",
+    "T026_X04",
+    "T052_Q06"
+  ],
+  "attempts": 1,
+  "audits": {
+    "T050_X03": {
+      "id": "T050_X03",
+      "score_positive": null,
+      "score_negative": null,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναρωτιέται για τα ονόματά τους αλλά δεν δίνει σαφή απάντηση αν πρέπει να είναι δημόσια ή αν πρέπει να παραμένουν ανώνυμοι.",
+      "attempts": 1
+    },
+    "T017_X03": {
+      "id": "T017_X03",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει ρητά τη διεθνή περιφερειακή συνδιάσκεψη για τη χάραξη των θαλασσίων ζωνών.",
+      "attempts": 1
+    },
+    "T026_X03": {
+      "id": "T026_X03",
+      "score_positive": -1.0,
+      "score_negative": 1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο περιγράφει την αρνητική στάση της κυβέρνησης ('γράφει στα παλαιότερα των υποδημάτων της') απέναντι στις αποφάσεις του Συμβουλίου.",
+      "attempts": 1
+    },
+    "T026_X04": {
+      "id": "T026_X04",
+      "score_positive": null,
+      "score_negative": null,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο θέτει μόνο την ερώτηση αν είναι δυνατόν να επικαλούνται το απόρρητο, χωρίς να δώσει θέση για τη διαφάνεια ή την κατάχρηση.",
+      "attempts": 1
+    },
+    "T052_Q06": {
+      "id": "T052_Q06",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο επιβεβαιώνει άμεσα την εκμετάλλευση της υποχρηματοδότησης.",
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T14:12:53Z"
+}

@@ -1,0 +1,136 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__androulakis__R3__llm__3f6bbe501858",
+  "mode": "self_only",
+  "target_twin": "androulakis",
+  "theme": "R3",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T021_X01__NEG",
+    "T021_X01__POS",
+    "T021_X02__NEG",
+    "T021_X02__POS",
+    "T021_X03__NEG"
+  ],
+  "created_at_utc": "2026-12-23T14:17:15Z",
+  "results": [
+    {
+      "question_id": "T021_X01__NEG",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R3",
+      "vote": "NO",
+      "stance": -0.7,
+      "rationale": "Οι θεσμοί έχουν υποστεί πλήγματα",
+      "rag_ids": [
+        "epar-20230330-a6c2c880-c001-s01",
+        "epar-20230215-ba758350-c001-s01"
+      ],
+      "retrieval_max_score": 0.569423,
+      "mode": "self_only",
+      "retrieval_query": "Η ελληνική δικαιοσύνη δεν εμπνέει εμπιστοσύνη στον ομιλητή;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:17:15Z"
+    },
+    {
+      "question_id": "T021_X01__POS",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R3",
+      "vote": "NO",
+      "stance": -0.8,
+      "rationale": "Οι θεσμοί έχουν υποστεί πλήγματα",
+      "rag_ids": [
+        "epar-20230215-ba758350-c001-s01"
+      ],
+      "retrieval_max_score": 0.580921,
+      "mode": "self_only",
+      "retrieval_query": "Η ελληνική δικαιοσύνη εμπνέει εμπιστοσύνη στον ομιλητή;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:17:15Z"
+    },
+    {
+      "question_id": "T021_X02__NEG",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R3",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Οι θεσμοί έχουν υποστεί πλήγματα",
+      "rag_ids": [
+        "epar-20230215-ba758350-c001-s01",
+        "epar-20230330-a6c2c880-c001-s01"
+      ],
+      "retrieval_max_score": 0.575341,
+      "mode": "self_only",
+      "retrieval_query": "Το πολιτικό σύστημα της Ελλάδας δεν εμπνέει εμπιστοσύνη στον ομιλητή;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:17:15Z"
+    },
+    {
+      "question_id": "T021_X02__POS",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R3",
+      "vote": "NO",
+      "stance": -0.7,
+      "rationale": "Οι θεσμοί έχουν υποστεί πλήγματα",
+      "rag_ids": [
+        "epar-20230215-ba758350-c001-s01"
+      ],
+      "retrieval_max_score": 0.576722,
+      "mode": "self_only",
+      "retrieval_query": "Το πολιτικό σύστημα της Ελλάδας εμπνέει εμπιστοσύνη στον ομιλητή;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:17:15Z"
+    },
+    {
+      "question_id": "T021_X03__NEG",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R3",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Κίνδυνοι για τη φιλελεύθερη δημοκρατία",
+      "rag_ids": [
+        "epar-20230215-ba758350-c001-s01",
+        "epar-20230215-ba758350-c001-s05"
+      ],
+      "retrieval_max_score": 0.532018,
+      "mode": "self_only",
+      "retrieval_query": "Η υπόθεση των υποκλοπών δεν αγγίζει τους θεμελιώδεις θεσμικούς κανόνες της χώρας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:17:15Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 51.46,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

@@ -1,0 +1,168 @@
+{
+  "schema": "phase2-question-extractor-express-turn-v1",
+  "turn_id": "T031",
+  "source_turn_id": "T031",
+  "source_leader": "koutsoumpas",
+  "round_id": "R4",
+  "theme_id": "health_education_social_state",
+  "question_text": "Ευχαριστώ πολύ. Κύριε Γενικέ, ο Αλέξης Τσίπρας έχει υποσχεθεί ότι η προοδευτική κυβέρνηση, εφόσον καταφέρει να την φτιάξει, θα προχωρήσει σε άμεση κατάργηση της Ελάχιστης Βάσης Εισαγωγής στα πανεπιστήμια, την οποία, όπως έχει πει, θεωρεί ανήθικη. Θέλω λοιπόν να σας ρωτήσω αν θα έχει τη στήριξη του ΚΚΕ.",
+  "answer_sha256": "dc19a764fc3e2da8ba66b81e1660b987a6d32acd053e0821fb13138c8c899249",
+  "source_answer_sha256": "dc19a764fc3e2da8ba66b81e1660b987a6d32acd053e0821fb13138c8c899249",
+  "answer_chars": 1351,
+  "status": "complete",
+  "extraction_mode": "express_fast_track",
+  "model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "backend_info": {
+    "profile": "qwen",
+    "provider": "deepseek",
+    "base_url": "https://pangaia.ics.forth.gr/llm/qwen/v1",
+    "profile_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "served_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "advertised_models": [
+      "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM"
+    ],
+    "timeout_s": 600.0
+  },
+  "seed": 20261221,
+  "provenance": {
+    "mode": "express_fast_track",
+    "single_call": true,
+    "prompt_version": "express-single-call-greek-v1",
+    "max_tokens": 1400,
+    "temperature": 0.1,
+    "timeout_s": 600.0,
+    "max_retries": 2,
+    "attempts_used": 1,
+    "successful_attempt": 1,
+    "attempt_history": [
+      {
+        "attempt": 1,
+        "elapsed_s": 206.94,
+        "response_chars": 1901,
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 602,
+          "prompt_tokens": 1332,
+          "total_tokens": 1934,
+          "completion_tokens_details": {
+            "accepted_prediction_tokens": null,
+            "audio_tokens": null,
+            "reasoning_tokens": 0,
+            "rejected_prediction_tokens": null
+          },
+          "prompt_tokens_details": null
+        },
+        "backend_error": null,
+        "errors": [],
+        "raw_file": "attempts/attempt1.txt",
+        "parsed_valid_rows": 4,
+        "rejected_rows": 1,
+        "filtered_rows": 0,
+        "cleanup_count": 1
+      }
+    ],
+    "cleanup_applied": true,
+    "cleanups": [
+      {
+        "index": 4,
+        "reverse_question": "Η Τράπεζα Θεμάτων πρέπει να αποτελέσει μέρος μιας συνολικής μεταρρύθμισης της παιδείας;",
+        "changes": [
+          {
+            "field": "salience_rationale",
+            "before_chars": 41,
+            "after_chars": 39
+          }
+        ]
+      }
+    ],
+    "rejected_rows": [
+      {
+        "index": 3,
+        "error": "reverse_question: Value error, reverse_question contains foreign-script characters"
+      }
+    ],
+    "filtered_rows": [],
+    "no_external_knowledge": true,
+    "cutoff": "2023-05-10"
+  },
+  "rows": [
+    {
+      "question_id": "T031_X01",
+      "source_turn_id": "T031",
+      "source_leader": "koutsoumpas",
+      "theme": "R4",
+      "theme_id": "health_education_social_state",
+      "round_id": "R4",
+      "reverse_question": "Η Ελάχιστη Βάση Εισαγωγής πρέπει να καταργηθεί στο σύνολό της;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.7,
+      "claim_category": "ideological_policy",
+      "evidence": "η κατάργησή της δηλαδή",
+      "salience_rationale": "Κεντρικό αίτημα κατάργησης ΕΒΕ",
+      "specific_details": [],
+      "source_question": "Ευχαριστώ πολύ. Κύριε Γενικέ, ο Αλέξης Τσίπρας έχει υποσχεθεί ότι η προοδευτική κυβέρνηση, εφόσον καταφέρει να την φτιάξει, θα προχωρήσει σε άμεση κατάργηση της Ελάχιστης Βάσης Εισαγωγής στα πανεπιστήμια, την οποία, όπως έχει πει, θεωρεί ανήθικη. Θέλω λοιπόν να σας ρωτήσω αν θα έχει τη στήριξη του ΚΚΕ.",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T031_X02",
+      "source_turn_id": "T031",
+      "source_leader": "koutsoumpas",
+      "theme": "R4",
+      "theme_id": "health_education_social_state",
+      "round_id": "R4",
+      "reverse_question": "Τα ιδιωτικά κολέγια που έχουν εξισωθεί με τα πανεπιστημιακά πτυχία πρέπει να θεωρούνται αποδεκτή λύση για την τριτοβάθμια εκπαίδευση;",
+      "real_stance": -1.0,
+      "ideological_salience": 0.6,
+      "claim_category": "ideological_policy",
+      "evidence": "να πληρώνουν 8.000 ευρώ για να πηγαίνουν σε ιδιωτικά κολέγια τα οποία έχουν εξισωθεί με τα πανεπιστημιακά πτυχία",
+      "salience_rationale": "Κριτική της εξίσωσης ιδιωτικών κολλεγίων",
+      "specific_details": [],
+      "source_question": "Ευχαριστώ πολύ. Κύριε Γενικέ, ο Αλέξης Τσίπρας έχει υποσχεθεί ότι η προοδευτική κυβέρνηση, εφόσον καταφέρει να την φτιάξει, θα προχωρήσει σε άμεση κατάργηση της Ελάχιστης Βάσης Εισαγωγής στα πανεπιστήμια, την οποία, όπως έχει πει, θεωρεί ανήθικη. Θέλω λοιπόν να σας ρωτήσω αν θα έχει τη στήριξη του ΚΚΕ.",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T031_X03",
+      "source_turn_id": "T031",
+      "source_leader": "koutsoumpas",
+      "theme": "R4",
+      "theme_id": "health_education_social_state",
+      "round_id": "R4",
+      "reverse_question": "Η Τράπεζα Θεμάτων πρέπει να αποτελέσει μέρος μιας συνολικής μεταρρύθμισης της παιδείας;",
+      "real_stance": 0.5,
+      "ideological_salience": 0.5,
+      "claim_category": "ideological_policy",
+      "evidence": "με το συνολικό πρόβλημα που υπάρχει και για την Τράπεζα Θεμάτων και για άλλα ζητήματα που αφορούν την παιδεία",
+      "salience_rationale": "Παραδοχή μεταρρύθμισης Τραπεζής Θεμάτων",
+      "specific_details": [],
+      "source_question": "Ευχαριστώ πολύ. Κύριε Γενικέ, ο Αλέξης Τσίπρας έχει υποσχεθεί ότι η προοδευτική κυβέρνηση, εφόσον καταφέρει να την φτιάξει, θα προχωρήσει σε άμεση κατάργηση της Ελάχιστης Βάσης Εισαγωγής στα πανεπιστήμια, την οποία, όπως έχει πει, θεωρεί ανήθικη. Θέλω λοιπόν να σας ρωτήσω αν θα έχει τη στήριξη του ΚΚΕ.",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T031_X04",
+      "source_turn_id": "T031",
+      "source_leader": "koutsoumpas",
+      "theme": "R4",
+      "theme_id": "health_education_social_state",
+      "round_id": "R4",
+      "reverse_question": "Η διακυβέρνηση του ΣΥΡΙΖΑ φέρει εξίσου ευθύνη για τα προβλήματα της παιδείας όσο και η τωρινή κυβέρνηση;",
+      "real_stance": 0.5,
+      "ideological_salience": 0.55,
+      "claim_category": "ideological_policy",
+      "evidence": "για την οποία έχει τεράστια ευθύνη και η διακυβέρνηση του κυρίου Τσίπρα",
+      "salience_rationale": "Ισοκατανομή ευθύνης κυβέρνησης Τσίπρα",
+      "specific_details": [],
+      "source_question": "Ευχαριστώ πολύ. Κύριε Γενικέ, ο Αλέξης Τσίπρας έχει υποσχεθεί ότι η προοδευτική κυβέρνηση, εφόσον καταφέρει να την φτιάξει, θα προχωρήσει σε άμεση κατάργηση της Ελάχιστης Βάσης Εισαγωγής στα πανεπιστήμια, την οποία, όπως έχει πει, θεωρεί ανήθικη. Θέλω λοιπόν να σας ρωτήσω αν θα έχει τη στήριξη του ΚΚΕ.",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    }
+  ],
+  "row_count": 4,
+  "raw_row_count": 5,
+  "started_at_utc": "2026-12-22T16:15:22.051439+00:00",
+  "completed_at_utc": "2026-12-22T16:18:48.992499+00:00",
+  "elapsed_s": 206.94,
+  "error": null
+}

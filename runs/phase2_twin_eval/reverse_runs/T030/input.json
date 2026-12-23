@@ -1,0 +1,17 @@
+{
+  "turn_id": "T030",
+  "source_turn_id": "T030",
+  "source_leader": "tsipras",
+  "round_id": "R3",
+  "theme_id": "state_institutions_transparency",
+  "question_text": "Υπάρχει εθνικός λόγος για τον οποίο παρακολουθείτο ο κύριος Ανδρουλάκης;",
+  "source_answer_sha256": "dfcbd31f33ffd81ca4641ee870e66a311dbb2ccb3f4a369f6fc2032d1136c496",
+  "source_answer_chars": 859,
+  "pipeline_answer_sha256": "dfcbd31f33ffd81ca4641ee870e66a311dbb2ccb3f4a369f6fc2032d1136c496",
+  "pipeline_answer_chars": 859,
+  "followup_context": {
+    "used": false,
+    "reason": "substantive_main_answer_chars=859",
+    "followup_pairs_available": 0
+  }
+}

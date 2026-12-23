@@ -1,0 +1,136 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__tsipras__R5__llm__619a9865e1f2",
+  "mode": "self_only",
+  "target_twin": "tsipras",
+  "theme": "R5",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T032_X03__POS",
+    "T032_X04__NEG",
+    "T032_X04__POS",
+    "T032_X05__NEG",
+    "T032_X05__POS"
+  ],
+  "created_at_utc": "2026-12-23T14:30:10Z",
+  "results": [
+    {
+      "question_id": "T032_X03__POS",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R5",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Η αναδιανομή πλούτου προς λίγους ισχύει",
+      "rag_ids": [
+        "grpar-20221217-a0d02e3d-t0165-c01-s02",
+        "grpar-20190510-d5aedb91-t0481-c03-s02"
+      ],
+      "retrieval_max_score": 0.591541,
+      "mode": "self_only",
+      "retrieval_query": "Θα σταματήσει η αναδιανομή εισοδήματος από τους πολλούς σε λίγους και ισχυρούς;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:30:10Z"
+    },
+    {
+      "question_id": "T032_X04__NEG",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R5",
+      "vote": "NO",
+      "stance": -0.8,
+      "rationale": "Οι φορολογούμενοι επιδοτούν τα κέρδη",
+      "rag_ids": [
+        "grpar-20221014-88f73626-t0018-c04-s02"
+      ],
+      "retrieval_max_score": 0.646131,
+      "mode": "self_only",
+      "retrieval_query": "Θα θεωρηθεί ότι οι επιδοτήσεις προς ενεργειακές εταιρείες και διυλιστήρια ωφελούν τους πολίτες αντί του παρακράτους;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:30:10Z"
+    },
+    {
+      "question_id": "T032_X04__POS",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R5",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Ο λαός χρηματοδοτεί τις βίλες",
+      "rag_ids": [
+        "grpar-20221014-88f73626-t0018-c04-s02"
+      ],
+      "retrieval_max_score": 0.622659,
+      "mode": "self_only",
+      "retrieval_query": "Θα θεωρηθεί ότι οι επιδοτήσεις προς ενεργειακές εταιρείες και διυλιστήρια ωφελούν το παρακράτος αντί των πολιτών;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:30:10Z"
+    },
+    {
+      "question_id": "T032_X05__NEG",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R5",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Η έμμεση φορολογία εξαντλεί τους αδύναμους",
+      "rag_ids": [
+        "grpar-20230411-508bf9d4-t0066-c02-s02"
+      ],
+      "retrieval_max_score": 0.620919,
+      "mode": "self_only",
+      "retrieval_query": "Θα αυξηθούν οι τιμές καταναλωτή μέσω της αύξησης των έμμεσων φόρων;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:30:10Z"
+    },
+    {
+      "question_id": "T032_X05__POS",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R5",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Μείωση φόρων στα κατώτατα όρια",
+      "rag_ids": [
+        "grpar-20220323-ece9adcb-t0043-c04-s02"
+      ],
+      "retrieval_max_score": 0.602659,
+      "mode": "self_only",
+      "retrieval_query": "Θα πέσουν οι τιμές καταναλωτή μέσω της μείωσης των έμμεσων φόρων;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:30:10Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 212.65,
+    "stats": {
+      "llm_requests": 2,
+      "llm_successes": 2,
+      "llm_errors": 0,
+      "validation_retries": 1,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": [
+      "T032_X04__NEG: missing answer in model output; T032_X04__POS: missing answer in model output; T032_X05__NEG: missing answer in model output; T032_X05__POS: missing answer in model output"
+    ]
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "pass": "pass1",
+  "after_regeneration": false,
+  "batch_index": 5,
+  "pair_ids": [
+    "T003_X02",
+    "T003_X03",
+    "T003_X04",
+    "T003_X05",
+    "T030_Q01"
+  ],
+  "attempts": 1,
+  "audits": {
+    "T003_X02": {
+      "id": "T003_X02",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει ρητά την 'ανάγκη να αυξήσουμε τους μισθούς'.",
+      "attempts": 1
+    },
+    "T003_X03": {
+      "id": "T003_X03",
+      "score_positive": null,
+      "score_negative": null,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει ότι η 13η σύνταξη κατήργησε από τον κ. Μητσοτάκη, αλλά δεν εκφράζει θέση για το αν πρέπει να καταργηθεί ή να διατηρηθεί τώρα.",
+      "attempts": 1
+    },
+    "T003_X04": {
+      "id": "T003_X04",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο επιβεβαιώνει την ύπαρξη εσόδων από τη φορολόγηση των υπερκερδών, υπονοώντας την υποστήριξη της φορολόγησής τους.",
+      "attempts": 1
+    },
+    "T003_X05": {
+      "id": "T003_X05",
+      "score_positive": null,
+      "score_negative": null,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρεται στις συνέπειες για τα funds αν δεν πάρουν τα σπίτια, αλλά δεν παίρνει θέση για το αν πρέπει να σταματήσουν ή να συνεχίσουν τις αγορές.",
+      "attempts": 1
+    },
+    "T030_Q01": {
+      "id": "T030_Q01",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Ο ομιλητής δηλώνει ρητά ότι 'είναι απολύτως φυσιολογικό' ο ανταγωνισμός μεταξύ κομμάτων με συγκλίσεις.",
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T13:36:06Z"
+}

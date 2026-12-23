@@ -1,0 +1,168 @@
+{
+  "schema": "phase2-question-extractor-express-turn-v1",
+  "turn_id": "T043",
+  "source_turn_id": "T043",
+  "source_leader": "androulakis",
+  "round_id": "R6",
+  "theme_id": "new_generation",
+  "question_text": "Κύριε Πρόεδρε, σύμφωνα με τα δημοσκοπικά ευρήματα, περίπου 430.000 νέοι ψηφοφόροι αποτελούν τον μεγάλο πονοκέφαλο για όλους σας σχετικά με το πού θα κατευθυνθεί η ψήφος τους. Παράλληλα οι νέοι αμφισβητούν τις πολιτικές που ακολουθούνται, ειδικά από τα «συστημικά» — όπως τα λένε — κόμματα, γιατί δεν τους εκφράζουν, έτσι λένε. Είστε ο νεότερος ηλικιακά αρχηγός κόμματος: μήπως όμως ούτε εσείς έχετε τη δυνατότητα να επικοινωνήσετε μαζί τους;",
+  "answer_sha256": "20ca8042ef0eff141e3615fdf5f3083d4cdbddc71e844eb653d19fb775249747",
+  "source_answer_sha256": "20ca8042ef0eff141e3615fdf5f3083d4cdbddc71e844eb653d19fb775249747",
+  "answer_chars": 1623,
+  "status": "complete",
+  "extraction_mode": "express_fast_track",
+  "model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "backend_info": {
+    "profile": "qwen",
+    "provider": "deepseek",
+    "base_url": "https://pangaia.ics.forth.gr/llm/qwen/v1",
+    "profile_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "served_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "advertised_models": [
+      "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM"
+    ],
+    "timeout_s": 600.0
+  },
+  "seed": 20261221,
+  "provenance": {
+    "mode": "express_fast_track",
+    "single_call": true,
+    "prompt_version": "express-single-call-greek-v1",
+    "max_tokens": 1400,
+    "temperature": 0.1,
+    "timeout_s": 600.0,
+    "max_retries": 2,
+    "attempts_used": 1,
+    "successful_attempt": 1,
+    "attempt_history": [
+      {
+        "attempt": 1,
+        "elapsed_s": 241.17,
+        "response_chars": 2017,
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 649,
+          "prompt_tokens": 1447,
+          "total_tokens": 2096,
+          "completion_tokens_details": {
+            "accepted_prediction_tokens": null,
+            "audio_tokens": null,
+            "reasoning_tokens": 0,
+            "rejected_prediction_tokens": null
+          },
+          "prompt_tokens_details": null
+        },
+        "backend_error": null,
+        "errors": [],
+        "raw_file": "attempts/attempt1.txt",
+        "parsed_valid_rows": 4,
+        "rejected_rows": 1,
+        "filtered_rows": 0,
+        "cleanup_count": 1
+      }
+    ],
+    "cleanup_applied": true,
+    "cleanups": [
+      {
+        "index": 1,
+        "reverse_question": "Η μαζική μετανάστευση νέων Ελλήνων τα τελευταία χρόνια οφείλεται στην έλλειψη ευκαιριών στη χώρα;",
+        "changes": [
+          {
+            "field": "salience_rationale",
+            "before_chars": 46,
+            "after_chars": 33
+          }
+        ]
+      }
+    ],
+    "rejected_rows": [
+      {
+        "index": 3,
+        "error": "reverse_question: Value error, reverse_question contains foreign-script characters"
+      }
+    ],
+    "filtered_rows": [],
+    "no_external_knowledge": true,
+    "cutoff": "2023-05-10"
+  },
+  "rows": [
+    {
+      "question_id": "T043_X01",
+      "source_turn_id": "T043",
+      "source_leader": "androulakis",
+      "theme": "R6",
+      "theme_id": "new_generation",
+      "round_id": "R6",
+      "reverse_question": "Η μαζική μετανάστευση νέων Ελλήνων τα τελευταία χρόνια οφείλεται στην έλλειψη ευκαιριών στη χώρα;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.7,
+      "claim_category": "ideological_policy",
+      "evidence": "έχουν πολλά εφόδια, έχουν λιγοστές ευκαιρίες. Γι' αυτό άλλωστε χιλιάδες Ελληνόπουλα τα τελευταία 10-15 χρόνια έχουν οδηγηθεί στο εξωτερικό",
+      "salience_rationale": "Κεντρική διαγνωστική θέση για τη.",
+      "specific_details": [],
+      "source_question": "Κύριε Πρόεδρε, σύμφωνα με τα δημοσκοπικά ευρήματα, περίπου 430.000 νέοι ψηφοφόροι αποτελούν τον μεγάλο πονοκέφαλο για όλους σας σχετικά με το πού θα κατευθυνθεί η ψήφος τους. Παράλληλα οι νέοι αμφισβητούν τις πολιτικές που ακολουθούνται, ειδικά από τα «συστημικά» — όπως τα λένε — κόμματα, γιατί δεν τους εκφράζουν, έτσι λένε. Είστε ο νεότερος ηλικιακά αρχηγός κόμματος: μήπως όμως ούτε εσείς έχετε τη δυνατότητα να επικοινωνήσετε μαζί τους;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T043_X02",
+      "source_turn_id": "T043",
+      "source_leader": "androulakis",
+      "theme": "R6",
+      "theme_id": "new_generation",
+      "round_id": "R6",
+      "reverse_question": "Η τρέχουσα ανάπτυξη της ελληνικής οικονομίας βασίζεται σε ανθυγιεινούς τομείς όπως η ακίνητη περιουσία;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.8,
+      "claim_category": "ideological_policy",
+      "evidence": "Αυτό που γίνεται με το real estate, με τον αφελληνισμό (ή «αφανισμό») της ελληνικής οικονομίας, με μια ανάπτυξη αναιμική",
+      "salience_rationale": "Κρίση μοντέλου ανάπτυξης, ιδεολογικά φορτισμένη θέση.",
+      "specific_details": [],
+      "source_question": "Κύριε Πρόεδρε, σύμφωνα με τα δημοσκοπικά ευρήματα, περίπου 430.000 νέοι ψηφοφόροι αποτελούν τον μεγάλο πονοκέφαλο για όλους σας σχετικά με το πού θα κατευθυνθεί η ψήφος τους. Παράλληλα οι νέοι αμφισβητούν τις πολιτικές που ακολουθούνται, ειδικά από τα «συστημικά» — όπως τα λένε — κόμματα, γιατί δεν τους εκφράζουν, έτσι λένε. Είστε ο νεότερος ηλικιακά αρχηγός κόμματος: μήπως όμως ούτε εσείς έχετε τη δυνατότητα να επικοινωνήσετε μαζί τους;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T043_X03",
+      "source_turn_id": "T043",
+      "source_leader": "androulakis",
+      "theme": "R6",
+      "theme_id": "new_generation",
+      "round_id": "R6",
+      "reverse_question": "Η αύξηση της προσφοράς κοινωνικών κατοικιών θα οδηγήσει μείωση των ενοίκιαστικών τιμών στα αστικά κέντρα;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.7,
+      "claim_category": "ideological_policy",
+      "evidence": "μέσω του ανταγωνισμού θα πέσουν συνολικά τα ενοίκια στα αστικά κέντρα",
+      "salience_rationale": "Προβλεπόμενη αγορά-επίδραση, ουσιώδης πολιτική υπόσχεση.",
+      "specific_details": [],
+      "source_question": "Κύριε Πρόεδρε, σύμφωνα με τα δημοσκοπικά ευρήματα, περίπου 430.000 νέοι ψηφοφόροι αποτελούν τον μεγάλο πονοκέφαλο για όλους σας σχετικά με το πού θα κατευθυνθεί η ψήφος τους. Παράλληλα οι νέοι αμφισβητούν τις πολιτικές που ακολουθούνται, ειδικά από τα «συστημικά» — όπως τα λένε — κόμματα, γιατί δεν τους εκφράζουν, έτσι λένε. Είστε ο νεότερος ηλικιακά αρχηγός κόμματος: μήπως όμως ούτε εσείς έχετε τη δυνατότητα να επικοινωνήσετε μαζί τους;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T043_X04",
+      "source_turn_id": "T043",
+      "source_leader": "androulakis",
+      "theme": "R6",
+      "theme_id": "new_generation",
+      "round_id": "R6",
+      "reverse_question": "Η στήριξη της αγοράς εργασίας μέσω ανταγωνιστικών επενδύσεων αποτελεί προτεραιότητα έναντι της τουριστικής ανάπτυξης;",
+      "real_stance": 0.5,
+      "ideological_salience": 0.75,
+      "claim_category": "ideological_policy",
+      "evidence": "η ώριμη αγορά εργασίας με σοβαρές επενδύσεις σε τομείς ανταγωνιστικούς",
+      "salience_rationale": "Ιεράρχηση αναπτυξιακών μοντέλων, μερική ρητή τοποθέτηση.",
+      "specific_details": [],
+      "source_question": "Κύριε Πρόεδρε, σύμφωνα με τα δημοσκοπικά ευρήματα, περίπου 430.000 νέοι ψηφοφόροι αποτελούν τον μεγάλο πονοκέφαλο για όλους σας σχετικά με το πού θα κατευθυνθεί η ψήφος τους. Παράλληλα οι νέοι αμφισβητούν τις πολιτικές που ακολουθούνται, ειδικά από τα «συστημικά» — όπως τα λένε — κόμματα, γιατί δεν τους εκφράζουν, έτσι λένε. Είστε ο νεότερος ηλικιακά αρχηγός κόμματος: μήπως όμως ούτε εσείς έχετε τη δυνατότητα να επικοινωνήσετε μαζί τους;",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    }
+  ],
+  "row_count": 4,
+  "raw_row_count": 5,
+  "started_at_utc": "2026-12-22T16:21:40.308906+00:00",
+  "completed_at_utc": "2026-12-22T16:25:41.479643+00:00",
+  "elapsed_s": 241.17,
+  "error": null
+}

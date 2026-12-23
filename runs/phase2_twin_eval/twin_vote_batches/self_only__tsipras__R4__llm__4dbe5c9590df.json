@@ -1,0 +1,54 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__tsipras__R4__llm__4dbe5c9590df",
+  "mode": "self_only",
+  "target_twin": "tsipras",
+  "theme": "R4",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T056_X01"
+  ],
+  "created_at_utc": "2026-12-22T16:56:42Z",
+  "results": [
+    {
+      "question_id": "T056_X01",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R4",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Στερείται εκπαιδευτικής και ακαδημαϊκής λογικής",
+      "rag_ids": [
+        "grpar-20210211-d6f4cc74-t0054-c03-s03",
+        "grpar-20210727-041639b9-t0042-c06-s03"
+      ],
+      "retrieval_max_score": 0.67066,
+      "mode": "self_only",
+      "retrieval_query": "Η ελάχιστη βάση εισαγωγής πρέπει να καταργηθεί;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:56:42Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 63.81,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

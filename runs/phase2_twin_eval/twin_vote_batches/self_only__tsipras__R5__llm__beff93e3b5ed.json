@@ -1,0 +1,52 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__tsipras__R5__llm__beff93e3b5ed",
+  "mode": "self_only",
+  "target_twin": "tsipras",
+  "theme": "R5",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T032_X02"
+  ],
+  "created_at_utc": "2026-12-22T16:43:00Z",
+  "results": [
+    {
+      "question_id": "T032_X02",
+      "source_leader": "tsipras",
+      "target_twin": "tsipras",
+      "theme": "R5",
+      "vote": "YES",
+      "stance": 1.0,
+      "rationale": "Υποστήριξη μείωσης ΦΠΑ και ειδικού φόρου κατανάλωσης.",
+      "rag_ids": [
+        "grpar-20190515-50e73710-t0092-c02-s03",
+        "grpar-20220706-c4a80d82-t0055-c04-s02"
+      ],
+      "retrieval_max_score": 0.646122,
+      "mode": "self_only",
+      "retrieval_query": "Θα μειωθεί ο ΦΠΑ και ο ειδικός φόρος κατανάλωσης για ανακούφιση των πολιτών;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:43:00Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 21.73,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows"
+  }
+}

@@ -1,0 +1,133 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__androulakis__R5__llm__eceda4b712a1",
+  "mode": "self_only",
+  "target_twin": "androulakis",
+  "theme": "R5",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T034_X03__POS",
+    "T034_X04__NEG",
+    "T034_X04__POS",
+    "T034_X05__NEG",
+    "T034_X05__POS"
+  ],
+  "created_at_utc": "2026-12-23T14:16:54Z",
+  "results": [
+    {
+      "question_id": "T034_X03__POS",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R5",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Η χώρα είναι ευάλωτη στο εισαγόμενο αέριο",
+      "rag_ids": [
+        "epar-20220705-f2464b68-c001-s05"
+      ],
+      "retrieval_max_score": 0.545968,
+      "mode": "self_only",
+      "retrieval_query": "Η Ελλάδα πρέπει να μειώσει την εξάρτησή της από το εισαγόμενο φυσικό αέριο;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:16:54Z"
+    },
+    {
+      "question_id": "T034_X04__NEG",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R5",
+      "vote": "NO",
+      "stance": -0.6,
+      "rationale": "Μετάβαση από την κεντρική παραγωγή",
+      "rag_ids": [
+        "epar-20160913-09c7f5a9-c008-s01"
+      ],
+      "retrieval_max_score": 0.499827,
+      "mode": "self_only",
+      "retrieval_query": "Η παραγωγή πράσινης ενέργειας πρέπει να συγκεντρώνεται σε μεγάλους κεντρικούς φορείς και εταιρείες αντί για αγρότες, κτηνοτρόφους, μεταποιητές και δήμους;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:16:54Z"
+    },
+    {
+      "question_id": "T034_X04__POS",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R5",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Μετάβαση από την κεντρική παραγωγή",
+      "rag_ids": [
+        "epar-20160913-09c7f5a9-c008-s01"
+      ],
+      "retrieval_max_score": 0.515466,
+      "mode": "self_only",
+      "retrieval_query": "Η παραγωγή πράσινης ενέργειας πρέπει να εκδημοκρατίζεται δίνοντας προτεραιότητα σε αγρότες, κτηνοτρόφους, μεταποιητές και δήμους;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:16:54Z"
+    },
+    {
+      "question_id": "T034_X05__NEG",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R5",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Η ενεργειακή φτώχεια επηρεάζει πολλούς",
+      "rag_ids": [
+        "epar-20211006-c485f25f-c001-s01"
+      ],
+      "retrieval_max_score": 0.602782,
+      "mode": "self_only",
+      "retrieval_query": "Η πολιτική για την ενέργεια πρέπει να επιτρέπει την απορρόφηση του κόστους ενέργειας από τους πολίτες χωρίς να στοχεύει στην αποτροπή της φτωχοποίησης;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:16:54Z"
+    },
+    {
+      "question_id": "T034_X05__POS",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R5",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Θωράκιση των πολιτών από την κρίση",
+      "rag_ids": [
+        "epar-20220324-8fcada80-c001-s01"
+      ],
+      "retrieval_max_score": 0.600291,
+      "mode": "self_only",
+      "retrieval_query": "Η πολιτική για την ενέργεια πρέπει να στοχεύει στην αποτροπή της φτωχοποίησης της κοινωνίας λόγω του κόστους ενέργειας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:16:54Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 30.52,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

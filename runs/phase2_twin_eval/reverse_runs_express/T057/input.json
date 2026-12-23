@@ -1,0 +1,17 @@
+{
+  "turn_id": "T057",
+  "source_turn_id": "T057",
+  "source_leader": "velopoulos",
+  "round_id": "R5",
+  "theme_id": "energy_environment",
+  "question_text": "Ευχαριστώ ξανά. Κύριε Πρόεδρε, η Ελλάδα, όπως και άλλες ευρωπαϊκές χώρες, είδαν το ενεργειακό κόστος να εκτοξεύεται ως συνέπεια κατά βάση των δυτικών εμπάργκο στη Ρωσία. Θέλω να σας ζητήσω να μας πείτε ευθέως αν πιστεύετε ότι η χώρα μας έπρεπε να απέχει από αυτά.",
+  "source_answer_sha256": "2cd7b66afed384383b5ea8e3e5f88c0a2b4d47f7755be0669f80618972d5cd7a",
+  "source_answer_chars": 1633,
+  "extraction_mode": "express_fast_track",
+  "prompt_version": "express-single-call-greek-v1",
+  "model_id": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "profile": "qwen",
+  "max_tokens": 1400,
+  "max_retries": 2,
+  "timeout_s": 600.0
+}

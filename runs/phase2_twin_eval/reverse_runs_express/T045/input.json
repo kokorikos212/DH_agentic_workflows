@@ -1,0 +1,17 @@
+{
+  "turn_id": "T045",
+  "source_turn_id": "T045",
+  "source_leader": "koutsoumpas",
+  "round_id": "R6",
+  "theme_id": "new_generation",
+  "question_text": "Κύριε Γραμματέα, λέτε στους πολίτες — άρα και στα νέα παιδιά — ότι η κυβέρνηση που έχουν είναι μια κακή κυβέρνηση και ότι η κάθε επόμενη κυβέρνηση που έρχεται είναι χειρότερη από την προηγούμενη. Την ίδια ώρα, όμως, εσείς δεν μπαίνετε σε καμία κυβέρνηση, δεν δίνετε ανοχή σε κανένα κυβερνητικό σχήμα. Άρα, αναρωτιέμαι, με αυτόν τον τρόπο δεν δίνετε στην πραγματικότητα και μια εναλλακτική, μια κυβερνητική εναλλακτική σε αυτά τα παιδιά. Μήπως τα σπρώχνετε στην αποχή;",
+  "source_answer_sha256": "a68023be158f3eb4a2d73f295760c5b7235dc392245da6c11fdca46d7658062d",
+  "source_answer_chars": 1295,
+  "extraction_mode": "express_fast_track",
+  "prompt_version": "express-single-call-greek-v1",
+  "model_id": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "profile": "qwen",
+  "max_tokens": 1400,
+  "max_retries": 2,
+  "timeout_s": 600.0
+}

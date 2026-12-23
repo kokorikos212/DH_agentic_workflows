@@ -1,0 +1,62 @@
+{
+  "pass": "pass1",
+  "after_regeneration": false,
+  "batch_index": 16,
+  "pair_ids": [
+    "T045_X04",
+    "T009_Q02",
+    "T009_Q03",
+    "T009_Q04",
+    "T009_Q07"
+  ],
+  "attempts": 2,
+  "audits": {
+    "T045_X04": {
+      "id": "T045_X04",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο επιβεβαιώνει την κατάθεση πρότασης νόμου ('Εμείς καταθέσαμε και πρόταση νόμου τέτοια'). Η q_pos ถามει για διευκόλυνση (συνεπής με την κατάθεση) και η q_neg για περιορισμό (αντίθετη με την κατάθεση).",
+      "attempts": 2
+    },
+    "T009_Q02": {
+      "id": "T009_Q02",
+      "score_positive": -1.0,
+      "score_negative": 1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο 'Δεν μπορεί να μην έχεις plan B' υποδηλώνει ότι το plan B υπάρχει. Άρα η q_pos (ότι δεν υπάρχει) είναι ψευδής (-1.0) και η q_neg (ότι υπάρχει) είναι αληθής (1.0).",
+      "attempts": 2
+    },
+    "T009_Q03": {
+      "id": "T009_Q03",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο δηλώνει ρητά 'Όλες οι χώρες στην Ε.Ε. και η Γερμανία έχουν plan B'. Η q_pos συμφωνεί πλήρως, η q_neg είναι η άρνηση αυτής της δήλωσης.",
+      "attempts": 2
+    },
+    "T009_Q04": {
+      "id": "T009_Q04",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Ο ομιλητής αναφέρει 'παροχολογία' και 'δεν μου λένε πού θα βρουν τα λεφτά', επιβεβαιώνοντας την q_pos. Η q_neg προτείνει το αντίθετο (πειθαρχία/διευκρίνιση) που δεν αναφέρεται.",
+      "attempts": 2
+    },
+    "T009_Q07": {
+      "id": "T009_Q07",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει '15% flat, οριζόντιος φόρος', που υποστηρίζει την q_pos (θέση flat tax) και άρνηση της q_neg (κατάργηση).",
+      "attempts": 2
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T13:56:40Z"
+}

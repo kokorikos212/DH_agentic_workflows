@@ -1,0 +1,17 @@
+{
+  "turn_id": "T024",
+  "source_turn_id": "T024",
+  "source_leader": "velopoulos",
+  "round_id": "R3",
+  "theme_id": "state_institutions_transparency",
+  "question_text": "Κύριε Πρόεδρε, ανήκετε στα κόμματα του συνταγματικού τόξου. Γιατί δεν ψηφίσατε τη διάταξη που εμπόδιζε την κάθοδο του κόμματος Κασιδιάρη στη Βουλή — μα και άλλοι μαζί με εσάς βέβαια; Γιατί — το ρωτώ — υπάρχουν κάποιοι οι οποίοι λένε ότι περιμένατε να σχηματίσουν αυτοί οι ψηφοφόροι καλή άποψη για εσάς, να τους προσεταιριστείτε και να σας ψηφίσουν. Μάλιστα υπάρχει έρευνα της MRB για το Open, η οποία λέει ότι το 7% αυτών των ανθρώπων προτιμούν εσάς.",
+  "source_answer_sha256": "2b4395e9c54c56acc15477acf85dd32996a1a47618530b23f55bbce8052efa8b",
+  "source_answer_chars": 1603,
+  "extraction_mode": "express_fast_track",
+  "prompt_version": "express-single-call-greek-v1",
+  "model_id": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "profile": "qwen",
+  "max_tokens": 1400,
+  "max_retries": 2,
+  "timeout_s": 600.0
+}

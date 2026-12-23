@@ -1,0 +1,113 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__koutsoumpas__R5__llm__6e86c7ba01c6",
+  "mode": "self_only",
+  "target_twin": "koutsoumpas",
+  "theme": "R5",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T035_X01__NEG",
+    "T035_X01__POS",
+    "T035_X04__NEG",
+    "T035_X04__POS"
+  ],
+  "created_at_utc": "2026-12-23T14:21:40Z",
+  "results": [
+    {
+      "question_id": "T035_X01__NEG",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R5",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Τα δεδομένα δεν αναφέρουν Κυκλάδες",
+      "rag_ids": [],
+      "retrieval_max_score": 0.551415,
+      "mode": "self_only",
+      "retrieval_query": "Η ανοικοδόμηση στις Κυκλάδες αφορά κατά κύριο λόγο εργαζόμενους ή αγρότες και όχι πλούσιους ιδιώτες;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:21:40Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T035_X01__POS",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R5",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Τα δεδομένα δεν αναφέρουν Κυκλάδες",
+      "rag_ids": [],
+      "retrieval_max_score": 0.558492,
+      "mode": "self_only",
+      "retrieval_query": "Η ανοικοδόμηση στις Κυκλάδες αφορά κατά κύριο λόγο πλούσιους ιδιώτες και όχι εργαζόμενους ή αγρότες?",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:21:40Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T035_X04__NEG",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R5",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Είναι πολιτική απελευθέρωσης και ιδιωτικοποίησης",
+      "rag_ids": [
+        "grpar-20220525-954698b9-t0131-c08-s01",
+        "grpar-20220512-2d72183b-t0114-c06-s02"
+      ],
+      "retrieval_max_score": 0.648848,
+      "mode": "self_only",
+      "retrieval_query": "Η απολιγνιτοποίηση ως εφαρμοζόμενη πολιτική είναι μέρος μιας θετικής ενεργειακής στρατηγικής των κυβερνήσεων;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:21:40Z"
+    },
+    {
+      "question_id": "T035_X04__POS",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R5",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Είναι αντιλαϊκό οικοδόμημα της πράσινης μετάβασης",
+      "rag_ids": [
+        "grpar-20220525-954698b9-t0131-c03-s03",
+        "grpar-20220525-954698b9-t0131-c07-s03"
+      ],
+      "retrieval_max_score": 0.631002,
+      "mode": "self_only",
+      "retrieval_query": "Η απολιγνιτοποίηση ως εφαρμοζόμενη πολιτική είναι μέρος της εγκληματικής ενεργειακής στρατηγικής των κυβερνήσεων?",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:21:40Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 83.61,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 2
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

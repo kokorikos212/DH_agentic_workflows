@@ -1,0 +1,113 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__varoufakis__R4__llm__a137907c2ffa",
+  "mode": "self_only",
+  "target_twin": "varoufakis",
+  "theme": "R4",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T052_Q02",
+    "T052_Q04",
+    "T052_Q05",
+    "T052_Q06"
+  ],
+  "created_at_utc": "2026-12-22T17:00:46Z",
+  "results": [
+    {
+      "question_id": "T052_Q02",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R4",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν αναφέρονται συγκεκριμένα πανεπιστήμια",
+      "rag_ids": [],
+      "retrieval_max_score": 0.568203,
+      "mode": "self_only",
+      "retrieval_query": "Υπάρχουν ιδιωτικά πανεπιστήμια υψηλής ποιότητας εκτός ΗΠΑ;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T17:00:46Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T052_Q04",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R4",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "δεν παρέχονται επαρκή στοιχεία",
+      "rag_ids": [],
+      "retrieval_max_score": 0.658206,
+      "mode": "self_only",
+      "retrieval_query": "Έρχεται η φερόμενη ίδρυση ξένου πανεπιστημίου στην Ελλάδα όντως για ίδρυση νέου πανεπιστημίου;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T17:00:46Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T052_Q05",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R4",
+      "vote": "YES",
+      "stance": 0.6,
+      "rationale": "συμμαζεύση κολλεγίων με πανεπιστήμια",
+      "rag_ids": [
+        "grpar-20210728-fb48bde7-t0029-c03-s01"
+      ],
+      "retrieval_max_score": 0.548469,
+      "mode": "self_only",
+      "retrieval_query": "Επιδιώκεται με τη φερόμενη ίδρυση η αναβάπτιση υπαρκτού κολεγίου;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T17:00:46Z"
+    },
+    {
+      "question_id": "T052_Q06",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R4",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "απαξίωση δημόσιου πανεπιστημίου",
+      "rag_ids": [
+        "grpar-20220531-6a282236-t0075-c04-s01"
+      ],
+      "retrieval_max_score": 0.586433,
+      "mode": "self_only",
+      "retrieval_query": "Εκμεταλλεύονται τα κολέγια την υποχρηματοδότηση του Δημοσίου Πανεπιστημίου;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T17:00:46Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 183.53,
+    "stats": {
+      "llm_requests": 2,
+      "llm_successes": 2,
+      "llm_errors": 0,
+      "validation_retries": 1,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 2
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": [
+      "T052_Q04: missing answer in model output; T052_Q05: missing answer in model output; T052_Q06: missing answer in model output"
+    ]
+  }
+}

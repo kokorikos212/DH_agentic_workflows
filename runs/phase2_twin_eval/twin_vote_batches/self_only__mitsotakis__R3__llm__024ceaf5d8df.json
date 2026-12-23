@@ -1,0 +1,116 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__mitsotakis__R3__llm__024ceaf5d8df",
+  "mode": "self_only",
+  "target_twin": "mitsotakis",
+  "theme": "R3",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T028_X01",
+    "T028_X02",
+    "T028_X03",
+    "T028_X04"
+  ],
+  "created_at_utc": "2026-12-22T16:54:25Z",
+  "results": [
+    {
+      "question_id": "T028_X01",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R3",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "δεν υπάρχουν στοιχεία για προσωπική παραίτηση",
+      "rag_ids": [],
+      "retrieval_max_score": 0.581196,
+      "mode": "self_only",
+      "retrieval_query": "Ο Πρωθυπουργός ανέλαβε προσωπικά τις ευθύνες του για την υπόθεση των υποκλοπών αντί να παραιτηθεί;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:54:25Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T028_X02",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R3",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Η δικαιοσύνη θα αποφανθεί τελικά",
+      "rag_ids": [
+        "grpar-20230127-7b78c5ef-t0161-c01-s01",
+        "grpar-20230127-7b78c5ef-t0130-c01-s01"
+      ],
+      "retrieval_max_score": 0.623547,
+      "mode": "self_only",
+      "retrieval_query": "Πρέπει η δικαιοσύνη να διαλευκάνει άμεσα την υπόθεση των υποκλοπών;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:54:25Z"
+    },
+    {
+      "question_id": "T028_X03",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R3",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Ενίσχυση φίλτρων και δικαστικός έλεγχος",
+      "rag_ids": [
+        "grpar-20220826-6629be0c-t0003-c04-s02",
+        "grpar-20221208-738b371f-t0113-c02-s01"
+      ],
+      "retrieval_max_score": 0.673111,
+      "mode": "self_only",
+      "retrieval_query": "Χρειάζεται η Εθνική Υπηρεσία Πληροφοριών να λειτουργεί με αυξημένα φίλτρα και δικαστικό έλεγχο πριν από κάθε παρακολούθηση;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:54:25Z"
+    },
+    {
+      "question_id": "T028_X04",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R3",
+      "vote": "NEUTRAL",
+      "stance": 0.0,
+      "rationale": "Ζήτημα πολιτικού φίλτρου και ευθύνης",
+      "rag_ids": [
+        "grpar-20221208-738b371f-t0164-c03-s01"
+      ],
+      "retrieval_max_score": 0.655032,
+      "mode": "self_only",
+      "retrieval_query": "Ο Πρόεδρος της Βουλής πρέπει να δίνει σύμφωνη γνώμη για κάθε παρακολούθηση πολιτών;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:54:25Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 152.26,
+    "stats": {
+      "llm_requests": 2,
+      "llm_successes": 2,
+      "llm_errors": 0,
+      "validation_retries": 1,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 1
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": [
+      "T028_X02: missing answer in model output; T028_X03: missing answer in model output; T028_X04: missing answer in model output"
+    ]
+  }
+}

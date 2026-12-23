@@ -1,0 +1,136 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__androulakis__R1__llm__8ceb9cdac0de",
+  "mode": "self_only",
+  "target_twin": "androulakis",
+  "theme": "R1",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T005_X01__NEG",
+    "T005_X01__POS",
+    "T005_X02__NEG",
+    "T005_X02__POS",
+    "T005_X03__NEG"
+  ],
+  "created_at_utc": "2026-12-23T14:21:03Z",
+  "results": [
+    {
+      "question_id": "T005_X01__NEG",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R1",
+      "vote": "NO",
+      "stance": -0.7,
+      "rationale": "Χρέος να κάνουμε περισσότερα",
+      "rag_ids": [
+        "epar-20220705-f2464b68-c001-s02"
+      ],
+      "retrieval_max_score": 0.49413,
+      "mode": "self_only",
+      "retrieval_query": "Η σταθερότητα πρέπει να οδηγεί σε παρακμή και δημοσιονομικές περιπέτειες αντί για προοπτική;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:21:03Z"
+    },
+    {
+      "question_id": "T005_X01__POS",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Πρέπει να σταθούμε στο ύψος των περιστάσεων",
+      "rag_ids": [
+        "epar-20220705-f2464b68-c001-s02"
+      ],
+      "retrieval_max_score": 0.534767,
+      "mode": "self_only",
+      "retrieval_query": "Η σταθερότητα πρέπει να έχει προοπτική και όχι να οδηγεί σε παρακμή και δημοσιονομικές περιπέτειες;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:21:03Z"
+    },
+    {
+      "question_id": "T005_X02__NEG",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R1",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "δεν αναφέρεται στο υλικό",
+      "rag_ids": [],
+      "retrieval_max_score": 0.499841,
+      "mode": "self_only",
+      "retrieval_query": "Πρέπει να διατηρηθεί η προσωπική διαφορά από τις συντάξεις των ασφαλισμένων;",
+      "retrieved_count": 4,
+      "attempts": 3,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:21:03Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T005_X02__POS",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.6,
+      "rationale": "Υπέρ επιτυχίας στόχων και αποτελεσμάτων",
+      "rag_ids": [
+        "epar-20160428-97100d20-c035-s01"
+      ],
+      "retrieval_max_score": 0.536468,
+      "mode": "self_only",
+      "retrieval_query": "Πρέπει να καταργηθεί η προσωπική διαφορά από τις συντάξεις των ασφαλισμένων;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:21:03Z"
+    },
+    {
+      "question_id": "T005_X03__NEG",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Αντιμετώπιση της φτώχειας και κοινωνική δικαιοσύνη",
+      "rag_ids": [
+        "epar-20160414-49ccf00d-c006-s01",
+        "epar-20220705-f2464b68-c001-s02"
+      ],
+      "retrieval_max_score": 0.542729,
+      "mode": "self_only",
+      "retrieval_query": "Πρέπει να καταργηθεί το νέο επίδομα για τους χαμηλοσυνταξιούχους που βρίσκονται κάτω από το όριο φτώχειας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:21:03Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 279.23,
+    "stats": {
+      "llm_requests": 3,
+      "llm_successes": 3,
+      "llm_errors": 0,
+      "validation_retries": 2,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 1
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": [
+      "T005_X01__NEG: rationale must be a non-empty string; T005_X02__NEG: rationale must be a non-empty string; T005_X02__POS: rationale must be a non-empty string",
+      "T005_X02__NEG: rationale must be a non-empty string"
+    ]
+  }
+}

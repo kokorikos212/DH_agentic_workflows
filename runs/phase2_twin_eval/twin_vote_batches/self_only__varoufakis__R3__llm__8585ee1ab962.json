@@ -1,0 +1,113 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__varoufakis__R3__llm__8585ee1ab962",
+  "mode": "self_only",
+  "target_twin": "varoufakis",
+  "theme": "R3",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T026_X01",
+    "T026_X02",
+    "T026_X03",
+    "T026_X04"
+  ],
+  "created_at_utc": "2026-12-22T16:58:20Z",
+  "results": [
+    {
+      "question_id": "T026_X01",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R3",
+      "vote": "NO",
+      "stance": -0.7,
+      "rationale": "Η τρόικα επέβαλε αποφάσεις",
+      "rag_ids": [
+        "grpar-20210623-76110ae3-t0066-c01-s02"
+      ],
+      "retrieval_max_score": 0.58807,
+      "mode": "self_only",
+      "retrieval_query": "Οι εφορίες της Ελλάδας πρέπει να ελέγχονται από ξένους δανειστές αντί από την εθνική κυβέρνηση;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:58:20Z"
+    },
+    {
+      "question_id": "T026_X02",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R3",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Το υπερταμείο ελέγχεται από την τρόικα",
+      "rag_ids": [
+        "grpar-20200922-5b9be830-t0035-c05-s02"
+      ],
+      "retrieval_max_score": 0.564396,
+      "mode": "self_only",
+      "retrieval_query": "Το Υπερταμείο πρέπει να ελέγχεται από ξένες δυνάμεις και ξένους δανειστές;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:58:20Z"
+    },
+    {
+      "question_id": "T026_X03",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R3",
+      "vote": "NO",
+      "stance": -0.8,
+      "rationale": "Αγνοούν τις αποφάσεις του Συμβουλίου",
+      "rag_ids": [
+        "grpar-20230411-508bf9d4-t0079-c03-s01"
+      ],
+      "retrieval_max_score": 0.561504,
+      "mode": "self_only",
+      "retrieval_query": "Η κυβέρνηση πρέπει να αγνοεί τις αποφάσεις του Συμβουλίου της Επικρατείας όταν δεν της αρέσουν;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:58:20Z"
+    },
+    {
+      "question_id": "T026_X04",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R3",
+      "vote": "NO",
+      "stance": -0.7,
+      "rationale": "Εξεταστικές επιτροπές συχνά συγκαλύπτουν",
+      "rag_ids": [
+        "grpar-20220210-76d772dc-t0138-c01-s02"
+      ],
+      "retrieval_max_score": 0.587021,
+      "mode": "self_only",
+      "retrieval_query": "Η Εξεταστική Επιτροπή της Βουλής πρέπει να επικαλείται το απόρρητο για να καλύπτει καταχρήσεις;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:58:20Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 98.42,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

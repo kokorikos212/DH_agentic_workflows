@@ -1,0 +1,93 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__androulakis__R3__llm__824a7a13aff7",
+  "mode": "self_only",
+  "target_twin": "androulakis",
+  "theme": "R3",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T021_X03__POS",
+    "T021_X04__NEG",
+    "T021_X04__POS"
+  ],
+  "created_at_utc": "2026-12-23T14:18:16Z",
+  "results": [
+    {
+      "question_id": "T021_X03__POS",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R3",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Η δημοκρατία απαιτεί κράτος δικαίου",
+      "rag_ids": [
+        "epar-20230215-ba758350-c001-s01"
+      ],
+      "retrieval_max_score": 0.576957,
+      "mode": "self_only",
+      "retrieval_query": "Η υπόθεση των υποκλοπών θίγει θεμελιώδεις θεσμικούς κανόνες της χώρας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:18:16Z"
+    },
+    {
+      "question_id": "T021_X04__NEG",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R3",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "δεν αναφέρεται σε κόμματα",
+      "rag_ids": [],
+      "retrieval_max_score": 0.476548,
+      "mode": "self_only",
+      "retrieval_query": "Η κρίση εμπιστοσύνης προς τους θεσμούς αφορά πολλαπλά πολιτικά κόμματα;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:18:16Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T021_X04__POS",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R3",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "δεν αναφέρεται σε κόμματα",
+      "rag_ids": [],
+      "retrieval_max_score": 0.470262,
+      "mode": "self_only",
+      "retrieval_query": "Η κρίση εμπιστοσύνης προς τους θεσμούς αφορά αποκλειστικά ένα μόνο πολιτικό κόμμα;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:18:16Z",
+      "unsupported_reason": "model_unsupported"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 112.34,
+    "stats": {
+      "llm_requests": 2,
+      "llm_successes": 2,
+      "llm_errors": 0,
+      "validation_retries": 1,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 2
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": [
+      "T021_X04__NEG: rationale must be a non-empty string; T021_X04__POS: rationale must be a non-empty string"
+    ]
+  }
+}

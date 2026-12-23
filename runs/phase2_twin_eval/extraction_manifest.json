@@ -1,0 +1,2659 @@
+{
+  "schema": "phase2-question-extractor-manifest-v1",
+  "pipeline": "phase2_question_extractor",
+  "phase": "phase2_twin_eval",
+  "subagent": 1,
+  "status": "complete",
+  "mode": "live",
+  "script": {
+    "path": "runs/phase2_twin_eval/phase2_question_extractor.py",
+    "sha256": "6a98553746fb60bafcb7350b4ed7ed9249328349d7b05b6433fbbaf7b3f70560"
+  },
+  "timestamps": {
+    "started_at_utc": "2026-12-22T14:07:21.518781+00:00",
+    "completed_at_utc": "2026-12-22T16:32:59.733276+00:00",
+    "timestamp_utc": "2026-12-22T16:32:59.733276+00:00",
+    "finalize_invocation_started_at_utc": "2026-12-22T16:32:58.992590+00:00"
+  },
+  "extraction_modes": {
+    "canonical_reverse_pipeline": {
+      "label": "canonical_reverse_pipeline",
+      "description": "Canonical answer_reframing_pipeline 4-stage chain (reframer_a -> reframer_b -> question_architect -> stance_coder) with exact canonical validators and documented deterministic glitch salvage.",
+      "turns_completed": [
+        "T001",
+        "T007",
+        "T009",
+        "T030",
+        "T052",
+        "T054"
+      ]
+    },
+    "express_fast_track": {
+      "label": "express_fast_track",
+      "description": "Documented express fallback: one compact local Qwen4 call per remaining clean turn, strict Pydantic/JSON validation with max 2 retries and compact error feedback, same Phase 2 filters and verbatim-evidence / Greek / de-quantification checks.",
+      "turns_completed": [
+        "T003",
+        "T005",
+        "T011",
+        "T013",
+        "T015",
+        "T017",
+        "T019",
+        "T021",
+        "T023",
+        "T024",
+        "T026",
+        "T028",
+        "T031",
+        "T032",
+        "T034",
+        "T035",
+        "T037",
+        "T039",
+        "T041",
+        "T043",
+        "T045",
+        "T047",
+        "T049",
+        "T050",
+        "T056",
+        "T057"
+      ]
+    }
+  },
+  "inputs": {
+    "turns_chronological": {
+      "path": "runs/phase1_debate_segmentation/turns_chronological.jsonl",
+      "sha256": "9bc9fe0765487339273ab246659865a5b8ab069033eb83b2b15b9db49f4d52bc"
+    },
+    "turn_details": {
+      "path": "runs/phase1_debate_segmentation/checkpoint/turn_details.jsonl",
+      "sha256": "53816e39fada4286d8ea2e25db3184dee23bd9e9cb89e3acad3ee22a3687f777"
+    },
+    "turn_boundaries": {
+      "path": "runs/phase1_debate_segmentation/diagnostics/turn_boundaries.jsonl",
+      "sha256": "ff833799a09667ee77e357d344407cbd4ef4e0e049da8879a736e24b1202e7b8"
+    }
+  },
+  "model": {
+    "model_id": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "profile": "qwen",
+    "endpoint_url": "https://pangaia.ics.forth.gr/llm/qwen/v1",
+    "network_policy": "local-vllm-only",
+    "qdrant_accessed": false,
+    "backend_info": {
+      "profile": "qwen",
+      "provider": "deepseek",
+      "base_url": "https://pangaia.ics.forth.gr/llm/qwen/v1",
+      "profile_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+      "served_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+      "advertised_models": [
+        "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM"
+      ]
+    },
+    "seed": 20261221,
+    "max_attempts": 2
+  },
+  "canonical_completed_turns": [
+    "T001",
+    "T007",
+    "T009",
+    "T030",
+    "T052",
+    "T054"
+  ],
+  "express_completed_turns": [
+    "T003",
+    "T005",
+    "T011",
+    "T013",
+    "T015",
+    "T017",
+    "T019",
+    "T021",
+    "T023",
+    "T024",
+    "T026",
+    "T028",
+    "T031",
+    "T032",
+    "T034",
+    "T035",
+    "T037",
+    "T039",
+    "T041",
+    "T043",
+    "T045",
+    "T047",
+    "T049",
+    "T050",
+    "T056",
+    "T057"
+  ],
+  "reverse_pipeline": {
+    "applies_to": "canonical_reverse_pipeline",
+    "package": "answer_reframing_pipeline",
+    "canonical_shim": "src/core/experiment/plurals_reverse_pipeline.py",
+    "stages_executed": [
+      "reframer_a",
+      "reframer_b",
+      "question_architect",
+      "stance_coder"
+    ],
+    "stages_skipped": [
+      "reconstructor",
+      "big_picture_auditor"
+    ],
+    "stages_skipped_reason": "Extraction only requires the canonical FinalRow table (reverse_question, stance, evidence, specific_details, ideological_salience, claim_category, salience_rationale). The independent reconstruction and Big-Picture Auditor stages are not needed for Phase 2 extraction and are skipped for speed. All executed stages use the canonical prompt builders, Pydantic validators and _run_json_stage with max_attempts=2. Per-turn stage JSONs are checkpointed under reverse_runs/<turn_id>/stages/ and revalidated on resume.",
+    "dequantification_enforced": true,
+    "self_containment_enforced": true,
+    "salience_and_claim_category_enforced": true,
+    "following_up_context_policy": "Follow-up pairs are attached only when the main answer is very short (< 600 chars) or otherwise requires context; none of the clean main answers triggered this heuristic, so the pipeline received each main answer verbatim."
+  },
+  "filters": {
+    "rules": [
+      "is_followup == false",
+      "turn_id == T012 excluded (audio-cut flagged; target_leader_confidence=0.45)",
+      "turn confidence >= 0.7",
+      "detail target_leader_confidence >= 0.7",
+      "answer_text non-empty",
+      "claim_category in {ideological_policy, factual_institutional}",
+      "ideological_salience >= 0.4 and not null",
+      "reverse_question and evidence non-empty Greek",
+      "evidence verbatim substring of source answer (whitespace-collapsed)"
+    ],
+    "explicit_excluded_turns": {
+      "T012": "explicit_audio_cut_flagged_turn (target_leader_confidence=0.45; flags low_target_confidence/target_leader_ambiguous_fragment)"
+    },
+    "counts": {
+      "total_turns": 57,
+      "main_turns": 33,
+      "followup_turns": 24,
+      "excluded_main_turns": 1,
+      "clean_main_turns": 32
+    },
+    "filtered_turn_ids": [
+      "T001",
+      "T003",
+      "T005",
+      "T007",
+      "T009",
+      "T011",
+      "T013",
+      "T015",
+      "T017",
+      "T019",
+      "T021",
+      "T023",
+      "T024",
+      "T026",
+      "T028",
+      "T030",
+      "T031",
+      "T032",
+      "T034",
+      "T035",
+      "T037",
+      "T039",
+      "T041",
+      "T043",
+      "T045",
+      "T047",
+      "T049",
+      "T050",
+      "T052",
+      "T054",
+      "T056",
+      "T057"
+    ],
+    "excluded_turns": [
+      {
+        "turn_id": "T012",
+        "source_leader": "varoufakis",
+        "round_id": "R2",
+        "theme_id": "foreign_policy_defense",
+        "reasons": [
+          "explicit_audio_cut_flagged_turn (target_leader_confidence=0.45; flags low_target_confidence/target_leader_ambiguous_fragment)",
+          "target_leader_confidence_below_0.7 (target_leader_confidence=0.45)",
+          "low_target_confidence_flags=low_target_confidence,target_leader_ambiguous_fragment"
+        ],
+        "turn_confidence": 1.0,
+        "target_leader_confidence": 0.45,
+        "flags": [
+          "has_followup_prompt",
+          "low_target_confidence",
+          "retry_used",
+          "target_leader_ambiguous_fragment"
+        ]
+      }
+    ],
+    "followup_turns_excluded_count": 24,
+    "followup_turn_ids": [
+      "T002",
+      "T004",
+      "T006",
+      "T008",
+      "T010",
+      "T014",
+      "T016",
+      "T018",
+      "T020",
+      "T022",
+      "T025",
+      "T027",
+      "T029",
+      "T033",
+      "T036",
+      "T038",
+      "T040",
+      "T042",
+      "T044",
+      "T046",
+      "T048",
+      "T051",
+      "T053",
+      "T055"
+    ]
+  },
+  "cached_run_reuse": {
+    "T052": {
+      "turn_id": "T052",
+      "cached_results_path": "answer_reframing_pipeline/runs/varoufakis_2023_05_10_run2/results.json",
+      "answer_sha256_expected": "4821d14c7910323f8644a7377c61c7f5d52455ec774b5e44323c6e8ab387dd04",
+      "verified": true,
+      "stages_reused": [
+        "reframer_a",
+        "reframer_b",
+        "question_architect"
+      ],
+      "fresh_stages": [
+        "stance_coder"
+      ],
+      "rejection_reason": null,
+      "answer_sha256_cached": "4821d14c7910323f8644a7377c61c7f5d52455ec774b5e44323c6e8ab387dd04",
+      "answer_sha256_match": true,
+      "cached_manifest_timestamp_utc": "2026-12-21T14:23:57.535136+00:00",
+      "cached_manifest_answer_sha256": "4821d14c7910323f8644a7377c61c7f5d52455ec774b5e44323c6e8ab387dd04",
+      "cached_manifest_mode": "live",
+      "cached_manifest_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+      "cached_stance_coder_has_salience_schema": false,
+      "reuse_policy": "Answer SHA256 matched cached canonical run; cached reframer_a / reframer_b / question_architect objects were re-validated with the current canonical validators and reused. The cached stance_coder output predates the ideological_salience / claim_category schema and was re-run with the current canonical stance_coder prompt and validator to populate the required Phase 2 fields."
+    },
+    "T054": {
+      "turn_id": "T054",
+      "cached_results_path": "answer_reframing_pipeline/runs/mitsotakis_2023_05_10_run1/results.json",
+      "answer_sha256_expected": "b6c604e263f1309b7ab6d18c6ef45e0b57cf122b24d4738648dfda589f24194f",
+      "verified": true,
+      "stages_reused": [
+        "reframer_a",
+        "reframer_b",
+        "question_architect"
+      ],
+      "fresh_stages": [
+        "stance_coder"
+      ],
+      "rejection_reason": null,
+      "answer_sha256_cached": "b6c604e263f1309b7ab6d18c6ef45e0b57cf122b24d4738648dfda589f24194f",
+      "answer_sha256_match": true,
+      "cached_manifest_timestamp_utc": "2026-12-21T14:46:50.882833+00:00",
+      "cached_manifest_answer_sha256": "b6c604e263f1309b7ab6d18c6ef45e0b57cf122b24d4738648dfda589f24194f",
+      "cached_manifest_mode": "live",
+      "cached_manifest_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+      "cached_stance_coder_has_salience_schema": false,
+      "reuse_policy": "Answer SHA256 matched cached canonical run; cached reframer_a / reframer_b / question_architect objects were re-validated with the current canonical validators and reused. The cached stance_coder output predates the ideological_salience / claim_category schema and was re-run with the current canonical stance_coder prompt and validator to populate the required Phase 2 fields."
+    }
+  },
+  "validation_salvage": {
+    "policy": "The exact canonical pipeline validators remain the final gate. Limited deterministic glitch repair is permitted only when the canonical validator rejects a saved model attempt due to foreign-script/Latin artifacts: (a) question_architect: stray non-Greek/non-Latin script characters (e.g. a CJK codepoint) are removed from string fields before the exact canonical validator re-runs, and an invalid auxiliary excluded_rhetorical_item (non-extraction) may be pruned; (b) stance_coder: residual Latin/foreign-script characters are removed from the optional salience_rationale field, validator-only non-output fields (negated_question, rationale) are cleaned of foreign/Latin glitch tokens, and an evidence quote with an inserted ellipsis/bracket gap is trimmed to its longest contiguous verbatim fragment from the source answer. Dequantification, self-containment, duplicate, Greek-fidelity, evidence-verbatim, salience and claim_category checks are all still enforced by the exact canonical validators; no reverse_question/evidence/stance is fabricated.",
+    "salvage_used_turns": [
+      "T001",
+      "T007",
+      "T009",
+      "T030",
+      "T052",
+      "T054"
+    ],
+    "turns": {
+      "T001": {
+        "stance": {
+          "used": true,
+          "source_attempt_file": "raw_attempts/stance_coder_attempt2.txt",
+          "cleaned_fields": [
+            "evidence_verbatim_fragment",
+            "salience_rationale"
+          ],
+          "changed_rows": [
+            {
+              "id": "Q2",
+              "field": "salience_rationale",
+              "before_chars": 107,
+              "after_chars": 96
+            },
+            {
+              "id": "Q3",
+              "field": "salience_rationale",
+              "before_chars": 98,
+              "after_chars": 96
+            },
+            {
+              "id": "Q7",
+              "field": "salience_rationale",
+              "before_chars": 83,
+              "after_chars": 82
+            },
+            {
+              "id": "Q8",
+              "field": "evidence_verbatim_fragment",
+              "before_chars": 119,
+              "after_chars": 57
+            }
+          ],
+          "changed_row_count": 4,
+          "canonical_validator_passed_after_cleanup": true,
+          "note": "Canonical stance_coder output was repaired in limited ways: (a) residual Latin/foreign-script glitch characters were removed from the optional salience_rationale; (b) an evidence quote joining two answer fragments with an ellipsis was trimmed to the longest contiguous VERBATIM substring of the source answer. No text was fabricated; reverse_question, stance, ideological_salience and claim_category were preserved verbatim from the model output and the exact canonical validator was still the final gate."
+        }
+      },
+      "T007": {
+        "stance": {
+          "used": true,
+          "source_attempt_file": "raw_attempts/stance_coder_attempt1.txt",
+          "cleaned_fields": [
+            "codings[].salience_rationale"
+          ],
+          "changed_rows": [
+            {
+              "id": "Q9",
+              "before_chars": 118,
+              "after_chars": 108
+            },
+            {
+              "id": "Q10",
+              "before_chars": 125,
+              "after_chars": 123
+            }
+          ],
+          "changed_row_count": 2,
+          "canonical_validator_passed_after_cleanup": true,
+          "note": "Canonical stance_coder output was repaired ONLY in the optional salience_rationale field by removing residual Latin/foreign-script glitch characters so it satisfies the canonical Greek fidelity check; reverse_question, stance, evidence, ideological_salience and claim_category were preserved verbatim from the model output and the exact canonical validator was still the final gate."
+        }
+      },
+      "T009": {
+        "stance": {
+          "used": true,
+          "source_attempt_file": "raw_attempts/stance_coder_attempt2.txt",
+          "cleaned_fields": [
+            "negated_question.greek_cleanup",
+            "rationale.foreign_script_cleanup",
+            "salience_rationale",
+            "salience_rationale.foreign_script_cleanup"
+          ],
+          "changed_rows": [
+            {
+              "id": "Q1",
+              "field": "negated_question.greek_cleanup",
+              "before_chars": 90,
+              "after_chars": 85
+            },
+            {
+              "id": "Q2",
+              "field": "salience_rationale",
+              "before_chars": 98,
+              "after_chars": 90
+            },
+            {
+              "id": "Q2",
+              "field": "negated_question.greek_cleanup",
+              "before_chars": 72,
+              "after_chars": 67
+            },
+            {
+              "id": "Q3",
+              "field": "salience_rationale",
+              "before_chars": 104,
+              "after_chars": 84
+            },
+            {
+              "id": "Q3",
+              "field": "negated_question.greek_cleanup",
+              "before_chars": 102,
+              "after_chars": 97
+            },
+            {
+              "id": "Q6",
+              "field": "salience_rationale",
+              "before_chars": 88,
+              "after_chars": 87
+            },
+            {
+              "id": "Q7",
+              "field": "rationale.foreign_script_cleanup",
+              "before_chars": 45,
+              "after_chars": 41
+            },
+            {
+              "id": "Q7",
+              "field": "salience_rationale",
+              "before_chars": 72,
+              "after_chars": 61
+            },
+            {
+              "id": "Q7",
+              "field": "negated_question.greek_cleanup",
+              "before_chars": 82,
+              "after_chars": 78
+            },
+            {
+              "id": "Q8",
+              "field": "salience_rationale.foreign_script_cleanup",
+              "before_chars": 83,
+              "after_chars": 81
+            },
+            {
+              "id": "Q8",
+              "field": "salience_rationale",
+              "before_chars": 81,
+              "after_chars": 65
+            },
+            {
+              "id": "Q9",
+              "field": "negated_question.greek_cleanup",
+              "before_chars": 96,
+              "after_chars": 89
+            },
+            {
+              "id": "Q10",
+              "field": "salience_rationale",
+              "before_chars": 88,
+              "after_chars": 66
+            }
+          ],
+          "changed_row_count": 13,
+          "canonical_validator_passed_after_cleanup": true,
+          "note": "Canonical stance_coder output was repaired in limited ways: (a) residual Latin/foreign-script glitch characters were removed from the optional salience_rationale; (b) an evidence quote joining two answer fragments with an ellipsis was trimmed to the longest contiguous VERBATIM substring of the source answer. No text was fabricated; reverse_question, stance, ideological_salience and claim_category were preserved verbatim from the model output and the exact canonical validator was still the final gate."
+        }
+      },
+      "T030": {
+        "stance": {
+          "used": true,
+          "source_attempt_file": "raw_attempts/stance_coder_attempt1.txt",
+          "cleaned_fields": [
+            "rationale.foreign_script_cleanup",
+            "salience_rationale"
+          ],
+          "changed_rows": [
+            {
+              "id": "Q2",
+              "field": "salience_rationale",
+              "before_chars": 112,
+              "after_chars": 103
+            },
+            {
+              "id": "Q5",
+              "field": "salience_rationale",
+              "before_chars": 128,
+              "after_chars": 104
+            },
+            {
+              "id": "Q6",
+              "field": "rationale.foreign_script_cleanup",
+              "before_chars": 65,
+              "after_chars": 64
+            },
+            {
+              "id": "Q7",
+              "field": "rationale.foreign_script_cleanup",
+              "before_chars": 99,
+              "after_chars": 97
+            }
+          ],
+          "changed_row_count": 4,
+          "canonical_validator_passed_after_cleanup": true,
+          "note": "Canonical stance_coder output was repaired in limited ways: (a) residual Latin/foreign-script glitch characters were removed from the optional salience_rationale; (b) an evidence quote joining two answer fragments with an ellipsis was trimmed to the longest contiguous VERBATIM substring of the source answer. No text was fabricated; reverse_question, stance, ideological_salience and claim_category were preserved verbatim from the model output and the exact canonical validator was still the final gate."
+        }
+      },
+      "T052": {
+        "stance": {
+          "used": true,
+          "source_attempt_file": "raw_attempts/stance_coder_attempt2.txt",
+          "cleaned_fields": [
+            "codings[].salience_rationale"
+          ],
+          "changed_rows": [
+            {
+              "id": "Q7",
+              "before_chars": 86,
+              "after_chars": 85
+            }
+          ],
+          "changed_row_count": 1,
+          "canonical_validator_passed_after_cleanup": true,
+          "note": "Canonical stance_coder output was repaired ONLY in the optional salience_rationale field by removing residual Latin/foreign-script glitch characters so it satisfies the canonical Greek fidelity check; reverse_question, stance, evidence, ideological_salience and claim_category were preserved verbatim from the model output and the exact canonical validator was still the final gate."
+        }
+      },
+      "T054": {
+        "stance": {
+          "used": true,
+          "source_attempt_file": "raw_attempts/stance_coder_attempt1.txt",
+          "cleaned_fields": [
+            "codings[].salience_rationale"
+          ],
+          "changed_rows": [
+            {
+              "id": "Q9",
+              "before_chars": 87,
+              "after_chars": 74
+            }
+          ],
+          "changed_row_count": 1,
+          "canonical_validator_passed_after_cleanup": true,
+          "note": "Canonical stance_coder output was repaired ONLY in the optional salience_rationale field by removing residual Latin/foreign-script glitch characters so it satisfies the canonical Greek fidelity check; reverse_question, stance, evidence, ideological_salience and claim_category were preserved verbatim from the model output and the exact canonical validator was still the final gate."
+        }
+      }
+    }
+  },
+  "express_fallback": {
+    "enabled": true,
+    "extraction_mode": "express_fast_track",
+    "model_id": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "profile": "qwen",
+    "endpoint_url": "https://pangaia.ics.forth.gr/llm/qwen/v1",
+    "config": {
+      "workers": 4,
+      "max_tokens": 1400,
+      "max_retries": 2,
+      "timeout_s": 600.0,
+      "prompt_version": "express-single-call-greek-v1",
+      "temperature": 0.1
+    },
+    "prompt_version": "express-single-call-greek-v1",
+    "results_dir": "runs/phase2_twin_eval/reverse_runs_express",
+    "state_path": "runs/phase2_twin_eval/checkpoint/question_extractor_express_state.json",
+    "turns_completed": [
+      "T003",
+      "T005",
+      "T011",
+      "T013",
+      "T015",
+      "T017",
+      "T019",
+      "T021",
+      "T023",
+      "T024",
+      "T026",
+      "T028",
+      "T031",
+      "T032",
+      "T034",
+      "T035",
+      "T037",
+      "T039",
+      "T041",
+      "T043",
+      "T045",
+      "T047",
+      "T049",
+      "T050",
+      "T056",
+      "T057"
+    ],
+    "turns_failed": [],
+    "turns_pending": [],
+    "turns_status": {
+      "T003": "complete",
+      "T005": "complete",
+      "T011": "complete",
+      "T013": "complete",
+      "T015": "complete",
+      "T017": "complete",
+      "T019": "complete",
+      "T021": "complete",
+      "T023": "complete",
+      "T024": "complete",
+      "T026": "complete",
+      "T028": "complete",
+      "T031": "complete",
+      "T032": "complete",
+      "T034": "complete",
+      "T035": "complete",
+      "T037": "complete",
+      "T039": "complete",
+      "T041": "complete",
+      "T043": "complete",
+      "T045": "complete",
+      "T047": "complete",
+      "T049": "complete",
+      "T050": "complete",
+      "T056": "complete",
+      "T057": "complete"
+    },
+    "per_turn": {
+      "T003": {
+        "status": "complete",
+        "extraction_mode": "express_fast_track",
+        "source_leader": "tsipras",
+        "round_id": "R1",
+        "theme_id": "economy_development",
+        "raw_model_rows": 6,
+        "valid_rows_before_final_filter": 5,
+        "kept_rows": 5,
+        "rejected_rows": 1,
+        "filtered_rows": 0,
+        "rejected_row_errors": [
+          "reverse_question: Value error, reverse_question contains foreign-script characters"
+        ],
+        "filtered_row_reasons": [],
+        "attempts_used": 1,
+        "successful_attempt": 1,
+        "cleanup_applied": true,
+        "elapsed_s": 131.57,
+        "result_path": "runs/phase2_twin_eval/reverse_runs_express/T003/result.json"
+      },
+      "T005": {
+        "status": "complete",
+        "extraction_mode": "express_fast_track",
+        "source_leader": "androulakis",
+        "round_id": "R1",
+        "theme_id": "economy_development",
+        "raw_model_rows": 6,
+        "valid_rows_before_final_filter": 5,
+        "kept_rows": 5,
+        "rejected_rows": 1,
+        "filtered_rows": 0,
+        "rejected_row_errors": [
+          "evidence: Value error, evidence contains foreign-script characters"
+        ],
+        "filtered_row_reasons": [],
+        "attempts_used": 1,
+        "successful_attempt": 1,
+        "cleanup_applied": false,
+        "elapsed_s": 134.75,
+        "result_path": "runs/phase2_twin_eval/reverse_runs_express/T005/result.json"
+      },
+      "T011": {
+        "status": "complete",
+        "extraction_mode": "express_fast_track",
+        "source_leader": "varoufakis",
+        "round_id": "R1",
+        "theme_id": "economy_development",
+        "raw_model_rows": 6,
+        "valid_rows_before_final_filter": 5,
+        "kept_rows": 5,
+        "rejected_rows": 1,
+        "filtered_rows": 0,
+        "rejected_row_errors": [
+          "evidence is not a verbatim substring of the source answer"
+        ],
+        "filtered_row_reasons": [],
+        "attempts_used": 1,
+        "successful_attempt": 1,
+        "cleanup_applied": false,
+        "elapsed_s": 225.93,
+        "result_path": "runs/phase2_twin_eval/reverse_runs_express/T011/result.json"
+      },
+      "T013": {
+        "status": "complete",
+        "extraction_mode": "express_fast_track",
+        "source_leader": "koutsoumpas",
+        "round_id": "R2",
+        "theme_id": "foreign_policy_defense",
+        "raw_model_rows": 6,
+        "valid_rows_before_final_filter": 4,
+        "kept_rows": 4,
+        "rejected_rows": 2,
+        "filtered_rows": 0,
+        "rejected_row_errors": [
+          "reverse_question: unexpected Latin word 'plut'",
+          "reverse_question: Value error, reverse_question must end with ? or ;"
+        ],
+        "filtered_row_reasons": [],
+        "attempts_used": 1,
+        "successful_attempt": 1,
+        "cleanup_applied": false,
+        "elapsed_s": 268.08,
+        "result_path": "runs/phase2_twin_eval/reverse_runs_express/T013/result.json"
+      },
+      "T015": {
+        "status": "complete",
+        "extraction_mode": "express_fast_track",
+        "source_leader": "velopoulos",
+        "round_id": "R2",
+        "theme_id": "foreign_policy_defense",
+        "raw_model_rows": 6,
+        "valid_rows_before_final_filter": 6,
+        "kept_rows": 6,
+        "rejected_rows": 0,
+        "filtered_rows": 0,
+        "rejected_row_errors": [],
+        "filtered_row_reasons": [],
+        "attempts_used": 1,
+        "successful_attempt": 1,
+        "cleanup_applied": false,
+        "elapsed_s": 246.13,
+        "result_path": "runs/phase2_twin_eval/reverse_runs_express/T015/result.json"
+      },
+      "T017": {
+        "status": "complete",
+        "extraction_mode": "express_fast_track",
+        "source_leader": "varoufakis",
+        "round_id": "R2",
+        "theme_id": "foreign_policy_defense",
+        "raw_model_rows": 5,
+        "valid_rows_before_final_filter": 4,
+        "kept_rows": 4,
+        "rejected_rows": 1,
+        "filtered_rows": 0,
+        "rejected_row_errors": [
+          "reverse_question: Value error, reverse_question contains foreign-script characters"
+        ],
+        "filtered_row_reasons": [],
+        "attempts_used": 1,
+        "successful_attempt": 1,
+        "cleanup_applied": false,
+        "elapsed_s": 276.63,
+        "result_path": "runs/phase2_twin_eval/reverse_runs_express/T017/result.json"
+      },
+      "T019": {
+        "status": "complete",
+        "extraction_mode": "express_fast_track",
+        "source_leader": "mitsotakis",
+        "round_id": "R2",
+        "theme_id": "foreign_policy_defense",
+        "raw_model_rows": 6,
+        "valid_rows_before_final_filter": 4,
+        "kept_rows": 4,
+        "rejected_rows": 2,
+        "filtered_rows": 0,
+        "rejected_row_errors": [
+          "reverse_question: mixed Greek/Latin token 'πουalphaφοράουν'",
+          "reverse_question: Value error, reverse_question must be de-quantified: no digits"
+        ],
+        "filtered_row_reasons": [],
+        "attempts_used": 1,
+        "successful_attempt": 1,
+        "cleanup_applied": false,
+        "elapsed_s": 289.08,
+        "result_path": "runs/phase2_twin_eval/reverse_runs_express/T019/result.json"
+      },
+      "T021": {
+        "status": "complete",
+        "extraction_mode": "express_fast_track",
+        "source_leader": "androulakis",
+        "round_id": "R3",
+        "theme_id": "state_institutions_transparency",
+        "raw_model_rows": 6,
+        "valid_rows_before_final_filter": 4,
+        "kept_rows": 4,
+        "rejected_rows": 2,
+        "filtered_rows": 0,
+        "rejected_row_errors": [
+          "evidence is not a verbatim substring of the source answer",
+          "reverse_question: Value error, reverse_question contains foreign-script characters"
+        ],
+        "filtered_row_reasons": [],
+        "attempts_used": 1,
+        "successful_attempt": 1,
+        "cleanup_applied": true,
+        "elapsed_s": 265.87,
+        "result_path": "runs/phase2_twin_eval/reverse_runs_express/T021/result.json"
+      },
+      "T023": {
+        "status": "complete",
+        "extraction_mode": "express_fast_track",
+        "source_leader": "koutsoumpas",
+        "round_id": "R3",
+        "theme_id": "state_institutions_transparency",
+        "raw_model_rows": 5,
+        "valid_rows_before_final_filter": 4,
+        "kept_rows": 4,
+        "rejected_rows": 1,
+        "filtered_rows": 0,
+        "rejected_row_errors": [
+          "reverse_question: unexpected Latin word 'sharing'"
+        ],
+        "filtered_row_reasons": [],
+        "attempts_used": 1,
+        "successful_attempt": 1,
+        "cleanup_applied": false,
+        "elapsed_s": 273.59,
+        "result_path": "runs/phase2_twin_eval/reverse_runs_express/T023/result.json"
+      },
+      "T024": {
+        "status": "complete",
+        "extraction_mode": "express_fast_track",
+        "source_leader": "velopoulos",
+        "round_id": "R3",
+        "theme_id": "state_institutions_transparency",
+        "raw_model_rows": 5,
+        "valid_rows_before_final_filter": 5,
+        "kept_rows": 5,
+        "rejected_rows": 0,
+        "filtered_rows": 0,
+        "rejected_row_errors": [],
+        "filtered_row_reasons": [],
+        "attempts_used": 1,
+        "successful_attempt": 1,
+        "cleanup_applied": true,
+        "elapsed_s": 259.03,
+        "result_path": "runs/phase2_twin_eval/reverse_runs_express/T024/result.json"
+      },
+      "T026": {
+        "status": "complete",
+        "extraction_mode": "express_fast_track",
+        "source_leader": "varoufakis",
+        "round_id": "R3",
+        "theme_id": "state_institutions_transparency",
+        "raw_model_rows": 6,
+        "valid_rows_before_final_filter": 6,
+        "kept_rows": 6,
+        "rejected_rows": 0,
+        "filtered_rows": 0,
+        "rejected_row_errors": [],
+        "filtered_row_reasons": [],
+        "attempts_used": 1,
+        "successful_attempt": 1,
+        "cleanup_applied": false,
+        "elapsed_s": 239.44,
+        "result_path": "runs/phase2_twin_eval/reverse_runs_express/T026/result.json"
+      },
+      "T028": {
+        "status": "complete",
+        "extraction_mode": "express_fast_track",
+        "source_leader": "mitsotakis",
+        "round_id": "R3",
+        "theme_id": "state_institutions_transparency",
+        "raw_model_rows": 6,
+        "valid_rows_before_final_filter": 6,
+        "kept_rows": 6,
+        "rejected_rows": 0,
+        "filtered_rows": 0,
+        "rejected_row_errors": [],
+        "filtered_row_reasons": [],
+        "attempts_used": 1,
+        "successful_attempt": 1,
+        "cleanup_applied": true,
+        "elapsed_s": 256.24,
+        "result_path": "runs/phase2_twin_eval/reverse_runs_express/T028/result.json"
+      },
+      "T031": {
+        "status": "complete",
+        "extraction_mode": "express_fast_track",
+        "source_leader": "koutsoumpas",
+        "round_id": "R4",
+        "theme_id": "health_education_social_state",
+        "raw_model_rows": 5,
+        "valid_rows_before_final_filter": 4,
+        "kept_rows": 4,
+        "rejected_rows": 1,
+        "filtered_rows": 0,
+        "rejected_row_errors": [
+          "reverse_question: Value error, reverse_question contains foreign-script characters"
+        ],
+        "filtered_row_reasons": [],
+        "attempts_used": 1,
+        "successful_attempt": 1,
+        "cleanup_applied": true,
+        "elapsed_s": 206.94,
+        "result_path": "runs/phase2_twin_eval/reverse_runs_express/T031/result.json"
+      },
+      "T032": {
+        "status": "complete",
+        "extraction_mode": "express_fast_track",
+        "source_leader": "tsipras",
+        "round_id": "R5",
+        "theme_id": "energy_environment",
+        "raw_model_rows": 5,
+        "valid_rows_before_final_filter": 5,
+        "kept_rows": 5,
+        "rejected_rows": 0,
+        "filtered_rows": 0,
+        "rejected_row_errors": [],
+        "filtered_row_reasons": [],
+        "attempts_used": 1,
+        "successful_attempt": 1,
+        "cleanup_applied": false,
+        "elapsed_s": 208.12,
+        "result_path": "runs/phase2_twin_eval/reverse_runs_express/T032/result.json"
+      },
+      "T034": {
+        "status": "complete",
+        "extraction_mode": "express_fast_track",
+        "source_leader": "androulakis",
+        "round_id": "R5",
+        "theme_id": "energy_environment",
+        "raw_model_rows": 6,
+        "valid_rows_before_final_filter": 6,
+        "kept_rows": 6,
+        "rejected_rows": 0,
+        "filtered_rows": 0,
+        "rejected_row_errors": [],
+        "filtered_row_reasons": [],
+        "attempts_used": 1,
+        "successful_attempt": 1,
+        "cleanup_applied": true,
+        "elapsed_s": 229.36,
+        "result_path": "runs/phase2_twin_eval/reverse_runs_express/T034/result.json"
+      },
+      "T035": {
+        "status": "complete",
+        "extraction_mode": "express_fast_track",
+        "source_leader": "koutsoumpas",
+        "round_id": "R5",
+        "theme_id": "energy_environment",
+        "raw_model_rows": 6,
+        "valid_rows_before_final_filter": 4,
+        "kept_rows": 4,
+        "rejected_rows": 2,
+        "filtered_rows": 0,
+        "rejected_row_errors": [
+          "reverse_question: unexpected Latin word 'frente'",
+          "reverse_question: unexpected Latin word 'towards'"
+        ],
+        "filtered_row_reasons": [],
+        "attempts_used": 1,
+        "successful_attempt": 1,
+        "cleanup_applied": false,
+        "elapsed_s": 239.37,
+        "result_path": "runs/phase2_twin_eval/reverse_runs_express/T035/result.json"
+      },
+      "T037": {
+        "status": "complete",
+        "extraction_mode": "express_fast_track",
+        "source_leader": "varoufakis",
+        "round_id": "R6",
+        "theme_id": "new_generation",
+        "raw_model_rows": 5,
+        "valid_rows_before_final_filter": 4,
+        "kept_rows": 4,
+        "rejected_rows": 1,
+        "filtered_rows": 0,
+        "rejected_row_errors": [
+          "reverse_question: Value error, reverse_question contains foreign-script characters"
+        ],
+        "filtered_row_reasons": [],
+        "attempts_used": 1,
+        "successful_attempt": 1,
+        "cleanup_applied": false,
+        "elapsed_s": 229.62,
+        "result_path": "runs/phase2_twin_eval/reverse_runs_express/T037/result.json"
+      },
+      "T039": {
+        "status": "complete",
+        "extraction_mode": "express_fast_track",
+        "source_leader": "mitsotakis",
+        "round_id": "R6",
+        "theme_id": "new_generation",
+        "raw_model_rows": 6,
+        "valid_rows_before_final_filter": 6,
+        "kept_rows": 6,
+        "rejected_rows": 0,
+        "filtered_rows": 0,
+        "rejected_row_errors": [],
+        "filtered_row_reasons": [],
+        "attempts_used": 1,
+        "successful_attempt": 1,
+        "cleanup_applied": false,
+        "elapsed_s": 239.85,
+        "result_path": "runs/phase2_twin_eval/reverse_runs_express/T039/result.json"
+      },
+      "T041": {
+        "status": "complete",
+        "extraction_mode": "express_fast_track",
+        "source_leader": "tsipras",
+        "round_id": "R6",
+        "theme_id": "new_generation",
+        "raw_model_rows": 6,
+        "valid_rows_before_final_filter": 5,
+        "kept_rows": 5,
+        "rejected_rows": 1,
+        "filtered_rows": 0,
+        "rejected_row_errors": [
+          "reverse_question: Value error, reverse_question contains foreign-script characters"
+        ],
+        "filtered_row_reasons": [],
+        "attempts_used": 1,
+        "successful_attempt": 1,
+        "cleanup_applied": false,
+        "elapsed_s": 270.94,
+        "result_path": "runs/phase2_twin_eval/reverse_runs_express/T041/result.json"
+      },
+      "T043": {
+        "status": "complete",
+        "extraction_mode": "express_fast_track",
+        "source_leader": "androulakis",
+        "round_id": "R6",
+        "theme_id": "new_generation",
+        "raw_model_rows": 5,
+        "valid_rows_before_final_filter": 4,
+        "kept_rows": 4,
+        "rejected_rows": 1,
+        "filtered_rows": 0,
+        "rejected_row_errors": [
+          "reverse_question: Value error, reverse_question contains foreign-script characters"
+        ],
+        "filtered_row_reasons": [],
+        "attempts_used": 1,
+        "successful_attempt": 1,
+        "cleanup_applied": true,
+        "elapsed_s": 241.17,
+        "result_path": "runs/phase2_twin_eval/reverse_runs_express/T043/result.json"
+      },
+      "T045": {
+        "status": "complete",
+        "extraction_mode": "express_fast_track",
+        "source_leader": "koutsoumpas",
+        "round_id": "R6",
+        "theme_id": "new_generation",
+        "raw_model_rows": 6,
+        "valid_rows_before_final_filter": 5,
+        "kept_rows": 5,
+        "rejected_rows": 0,
+        "filtered_rows": 1,
+        "rejected_row_errors": [],
+        "filtered_row_reasons": [
+          "claim_category=biographical_demographic"
+        ],
+        "attempts_used": 1,
+        "successful_attempt": 1,
+        "cleanup_applied": true,
+        "elapsed_s": 260.55,
+        "result_path": "runs/phase2_twin_eval/reverse_runs_express/T045/result.json"
+      },
+      "T047": {
+        "status": "complete",
+        "extraction_mode": "express_fast_track",
+        "source_leader": "velopoulos",
+        "round_id": "R6",
+        "theme_id": "new_generation",
+        "raw_model_rows": 5,
+        "valid_rows_before_final_filter": 4,
+        "kept_rows": 4,
+        "rejected_rows": 1,
+        "filtered_rows": 0,
+        "rejected_row_errors": [
+          "reverse_question: unexpected Latin word 'twelve'"
+        ],
+        "filtered_row_reasons": [],
+        "attempts_used": 1,
+        "successful_attempt": 1,
+        "cleanup_applied": false,
+        "elapsed_s": 258.43,
+        "result_path": "runs/phase2_twin_eval/reverse_runs_express/T047/result.json"
+      },
+      "T049": {
+        "status": "complete",
+        "extraction_mode": "express_fast_track",
+        "source_leader": "koutsoumpas",
+        "round_id": "R4",
+        "theme_id": "health_education_social_state",
+        "raw_model_rows": 5,
+        "valid_rows_before_final_filter": 3,
+        "kept_rows": 3,
+        "rejected_rows": 2,
+        "filtered_rows": 0,
+        "rejected_row_errors": [
+          "evidence is not a verbatim substring of the source answer",
+          "evidence is not a verbatim substring of the source answer"
+        ],
+        "filtered_row_reasons": [],
+        "attempts_used": 1,
+        "successful_attempt": 1,
+        "cleanup_applied": false,
+        "elapsed_s": 216.07,
+        "result_path": "runs/phase2_twin_eval/reverse_runs_express/T049/result.json"
+      },
+      "T050": {
+        "status": "complete",
+        "extraction_mode": "express_fast_track",
+        "source_leader": "velopoulos",
+        "round_id": "R4",
+        "theme_id": "health_education_social_state",
+        "raw_model_rows": 6,
+        "valid_rows_before_final_filter": 3,
+        "kept_rows": 3,
+        "rejected_rows": 3,
+        "filtered_rows": 0,
+        "rejected_row_errors": [
+          "reverse_question: unexpected Latin word 'imposition'",
+          "reverse_question: unexpected Latin word 'continuation'; evidence is not a verbatim substring of the source answer",
+          "reverse_question: unexpected Latin word 'demographic'"
+        ],
+        "filtered_row_reasons": [],
+        "attempts_used": 1,
+        "successful_attempt": 1,
+        "cleanup_applied": true,
+        "elapsed_s": 241.89,
+        "result_path": "runs/phase2_twin_eval/reverse_runs_express/T050/result.json"
+      },
+      "T056": {
+        "status": "complete",
+        "extraction_mode": "express_fast_track",
+        "source_leader": "tsipras",
+        "round_id": "R4",
+        "theme_id": "health_education_social_state",
+        "raw_model_rows": 5,
+        "valid_rows_before_final_filter": 1,
+        "kept_rows": 1,
+        "rejected_rows": 4,
+        "filtered_rows": 0,
+        "rejected_row_errors": [
+          "reverse_question: Value error, reverse_question must end with ? or ;",
+          "reverse_question: Value error, reverse_question must end with ? or ;",
+          "reverse_question: Value error, reverse_question must end with ? or ;",
+          "reverse_question: Value error, reverse_question must end with ? or ;"
+        ],
+        "filtered_row_reasons": [],
+        "attempts_used": 1,
+        "successful_attempt": 1,
+        "cleanup_applied": false,
+        "elapsed_s": 212.49,
+        "result_path": "runs/phase2_twin_eval/reverse_runs_express/T056/result.json"
+      },
+      "T057": {
+        "status": "complete",
+        "extraction_mode": "express_fast_track",
+        "source_leader": "velopoulos",
+        "round_id": "R5",
+        "theme_id": "energy_environment",
+        "raw_model_rows": 5,
+        "valid_rows_before_final_filter": 4,
+        "kept_rows": 4,
+        "rejected_rows": 1,
+        "filtered_rows": 0,
+        "rejected_row_errors": [
+          "reverse_question: Value error, reverse_question contains foreign-script characters"
+        ],
+        "filtered_row_reasons": [],
+        "attempts_used": 1,
+        "successful_attempt": 1,
+        "cleanup_applied": true,
+        "elapsed_s": 274.21,
+        "result_path": "runs/phase2_twin_eval/reverse_runs_express/T057/result.json"
+      }
+    },
+    "totals": {
+      "raw_model_rows": 145,
+      "kept_rows": 116,
+      "rejected_rows": 28,
+      "filtered_rows": 1
+    },
+    "limitations": [
+      "Express fallback is a single-call fast path, NOT the 4-stage canonical pipeline: no reframer_a/reframer_b/question_architect/stance_coder separation and no canonical reconstructor/auditor.",
+      "Each call asks for 4-6 high-salience atomic Reverse Question rows grounded only in the verbatim Greek answer; strict Pydantic/JSON validation rejects invalid rows and retries (max 2 retries with compact error feedback), max_tokens=1400.",
+      "Enforced per row: Greek reverse_question, no digits/de-quantified, closed question, numeric stance [-1,1], ideological_salience [0,1], valid claim_category, verbatim Greek evidence substring of collapsed source answer; only claim_category in {ideological_policy, factual_institutional} and salience >= 0.4 are kept.",
+      "Deterministic cleanup only on non-evidence fields (claim_category trimming/lowercasing and salience_rationale foreign/Latin cleanup); reverse_question and evidence are rejected rather than altered; no rows are fabricated.",
+      "Express rows are tagged extraction_mode='express_fast_track' for transparency and should not be treated as equivalent to canonical_reverse_pipeline rows in provenance-sensitive use."
+    ]
+  },
+  "followup_context": {
+    "policy": "Attach followup_pairs only when needed for context (main answer < 600 chars); record followup_context_used.",
+    "heuristic_threshold_chars": 600,
+    "turns_assessed": 32,
+    "turns_using_followup_context": 0,
+    "turns_used": []
+  },
+  "per_turn_status": {
+    "T001": {
+      "status": "complete",
+      "extraction_mode": "canonical_reverse_pipeline",
+      "source_leader": "mitsotakis",
+      "round_id": "R1",
+      "theme_id": "economy_development",
+      "answer_chars": 1643,
+      "answer_sha256": "c7ea64c842b7daed63142004ec5367c3fd709115e6ac87ce6d6b4f7ea832e414",
+      "followup_context": {
+        "used": false,
+        "reason": "substantive_main_answer_chars=1643",
+        "followup_pairs_available": 1
+      },
+      "elapsed_s": 0.03,
+      "provenance_mode": "live",
+      "cached": false,
+      "resumed_stages": [
+        "reframer_a",
+        "reframer_b",
+        "question_architect"
+      ],
+      "architecture_salvage": null,
+      "stance_salvage": {
+        "used": true,
+        "source_attempt_file": "raw_attempts/stance_coder_attempt2.txt",
+        "cleaned_fields": [
+          "evidence_verbatim_fragment",
+          "salience_rationale"
+        ],
+        "changed_rows": [
+          {
+            "id": "Q2",
+            "field": "salience_rationale",
+            "before_chars": 107,
+            "after_chars": 96
+          },
+          {
+            "id": "Q3",
+            "field": "salience_rationale",
+            "before_chars": 98,
+            "after_chars": 96
+          },
+          {
+            "id": "Q7",
+            "field": "salience_rationale",
+            "before_chars": 83,
+            "after_chars": 82
+          },
+          {
+            "id": "Q8",
+            "field": "evidence_verbatim_fragment",
+            "before_chars": 119,
+            "after_chars": 57
+          }
+        ],
+        "changed_row_count": 4,
+        "canonical_validator_passed_after_cleanup": true,
+        "note": "Canonical stance_coder output was repaired in limited ways: (a) residual Latin/foreign-script glitch characters were removed from the optional salience_rationale; (b) an evidence quote joining two answer fragments with an ellipsis was trimmed to the longest contiguous VERBATIM substring of the source answer. No text was fabricated; reverse_question, stance, ideological_salience and claim_category were preserved verbatim from the model output and the exact canonical validator was still the final gate."
+      },
+      "raw_rows": 12,
+      "kept_rows": 12,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T15:42:28.182352+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs/T001/result.json",
+      "stages": {
+        "executed": [
+          "reframer_a",
+          "reframer_b",
+          "question_architect",
+          "stance_coder"
+        ],
+        "skipped": [
+          "reconstructor",
+          "big_picture_auditor"
+        ]
+      }
+    },
+    "T003": {
+      "status": "complete",
+      "extraction_mode": "express_fast_track",
+      "source_leader": "tsipras",
+      "round_id": "R1",
+      "theme_id": "economy_development",
+      "answer_chars": 1467,
+      "answer_sha256": "0e709caac866130518aa984d0a4d6dd353260195ce86b7a27fc7ce7739067909",
+      "followup_context": {
+        "used": false,
+        "reason": "express path uses the main answer verbatim",
+        "followup_pairs_available": 1
+      },
+      "elapsed_s": 131.57,
+      "provenance_mode": "express_fast_track",
+      "canonical_status": "failed",
+      "canonical_error": "ReverseQuestionError: question_architect failed after 2 attempt(s): sub_axes: Input should be a valid list; id: Extra inputs are not permitted; reverse_question: Extra inputs are not permitted; rationale: Extra inputs are not permitted; question_type: Extra inputs are not permitted; specific_details: Extra inputs are not permitted",
+      "express_attempts_used": 1,
+      "express_successful_attempt": 1,
+      "raw_model_rows": 6,
+      "rejected_rows": 1,
+      "filtered_rows": 0,
+      "raw_rows": 6,
+      "kept_rows": 5,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T16:06:42.317558+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs_express/T003/result.json",
+      "stages": {
+        "executed": [
+          "express_single_call"
+        ],
+        "skipped": []
+      }
+    },
+    "T005": {
+      "status": "complete",
+      "extraction_mode": "express_fast_track",
+      "source_leader": "androulakis",
+      "round_id": "R1",
+      "theme_id": "economy_development",
+      "answer_chars": 1440,
+      "answer_sha256": "a1e32ea6273b79761968b880bef949e6f089e65afb55c60100abb837c742497f",
+      "followup_context": {
+        "used": false,
+        "reason": "express path uses the main answer verbatim",
+        "followup_pairs_available": 1
+      },
+      "elapsed_s": 134.75,
+      "provenance_mode": "express_fast_track",
+      "canonical_status": "failed",
+      "canonical_error": "ReverseQuestionError: question_architect failed after 2 attempt(s): sub_axes[Q4].reverse_question: Greek language fidelity failed: foreign-script characters in Greek text",
+      "express_attempts_used": 1,
+      "express_successful_attempt": 1,
+      "raw_model_rows": 6,
+      "rejected_rows": 1,
+      "filtered_rows": 0,
+      "raw_rows": 6,
+      "kept_rows": 5,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T16:06:45.494013+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs_express/T005/result.json",
+      "stages": {
+        "executed": [
+          "express_single_call"
+        ],
+        "skipped": []
+      }
+    },
+    "T007": {
+      "status": "complete",
+      "extraction_mode": "canonical_reverse_pipeline",
+      "source_leader": "koutsoumpas",
+      "round_id": "R1",
+      "theme_id": "economy_development",
+      "answer_chars": 1380,
+      "answer_sha256": "9271e245b3890a143474a049d9d98cc9e517b2e0560b469d3d3f832f1c6c9b2d",
+      "followup_context": {
+        "used": false,
+        "reason": "substantive_main_answer_chars=1380",
+        "followup_pairs_available": 1
+      },
+      "elapsed_s": 0.03,
+      "provenance_mode": "live",
+      "cached": false,
+      "resumed_stages": [
+        "reframer_a",
+        "reframer_b",
+        "question_architect"
+      ],
+      "architecture_salvage": null,
+      "stance_salvage": {
+        "used": true,
+        "source_attempt_file": "raw_attempts/stance_coder_attempt1.txt",
+        "cleaned_fields": [
+          "codings[].salience_rationale"
+        ],
+        "changed_rows": [
+          {
+            "id": "Q9",
+            "before_chars": 118,
+            "after_chars": 108
+          },
+          {
+            "id": "Q10",
+            "before_chars": 125,
+            "after_chars": 123
+          }
+        ],
+        "changed_row_count": 2,
+        "canonical_validator_passed_after_cleanup": true,
+        "note": "Canonical stance_coder output was repaired ONLY in the optional salience_rationale field by removing residual Latin/foreign-script glitch characters so it satisfies the canonical Greek fidelity check; reverse_question, stance, evidence, ideological_salience and claim_category were preserved verbatim from the model output and the exact canonical validator was still the final gate."
+      },
+      "raw_rows": 12,
+      "kept_rows": 9,
+      "drops": {
+        "dropped_biographical_demographic": 3
+      },
+      "completed_at_utc": "2026-12-22T15:25:04.385448+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs/T007/result.json",
+      "stages": {
+        "executed": [
+          "reframer_a",
+          "reframer_b",
+          "question_architect",
+          "stance_coder"
+        ],
+        "skipped": [
+          "reconstructor",
+          "big_picture_auditor"
+        ]
+      }
+    },
+    "T009": {
+      "status": "complete",
+      "extraction_mode": "canonical_reverse_pipeline",
+      "source_leader": "velopoulos",
+      "round_id": "R1",
+      "theme_id": "economy_development",
+      "answer_chars": 1127,
+      "answer_sha256": "e75f82c63c1c906c94248c8a8ac6887b7d99a21c37db07fc0acb297b2cdc6ce2",
+      "followup_context": {
+        "used": false,
+        "reason": "substantive_main_answer_chars=1127",
+        "followup_pairs_available": 1
+      },
+      "elapsed_s": 0.02,
+      "provenance_mode": "live",
+      "cached": false,
+      "resumed_stages": [
+        "reframer_a",
+        "reframer_b",
+        "question_architect"
+      ],
+      "architecture_salvage": null,
+      "stance_salvage": {
+        "used": true,
+        "source_attempt_file": "raw_attempts/stance_coder_attempt2.txt",
+        "cleaned_fields": [
+          "negated_question.greek_cleanup",
+          "rationale.foreign_script_cleanup",
+          "salience_rationale",
+          "salience_rationale.foreign_script_cleanup"
+        ],
+        "changed_rows": [
+          {
+            "id": "Q1",
+            "field": "negated_question.greek_cleanup",
+            "before_chars": 90,
+            "after_chars": 85
+          },
+          {
+            "id": "Q2",
+            "field": "salience_rationale",
+            "before_chars": 98,
+            "after_chars": 90
+          },
+          {
+            "id": "Q2",
+            "field": "negated_question.greek_cleanup",
+            "before_chars": 72,
+            "after_chars": 67
+          },
+          {
+            "id": "Q3",
+            "field": "salience_rationale",
+            "before_chars": 104,
+            "after_chars": 84
+          },
+          {
+            "id": "Q3",
+            "field": "negated_question.greek_cleanup",
+            "before_chars": 102,
+            "after_chars": 97
+          },
+          {
+            "id": "Q6",
+            "field": "salience_rationale",
+            "before_chars": 88,
+            "after_chars": 87
+          },
+          {
+            "id": "Q7",
+            "field": "rationale.foreign_script_cleanup",
+            "before_chars": 45,
+            "after_chars": 41
+          },
+          {
+            "id": "Q7",
+            "field": "salience_rationale",
+            "before_chars": 72,
+            "after_chars": 61
+          },
+          {
+            "id": "Q7",
+            "field": "negated_question.greek_cleanup",
+            "before_chars": 82,
+            "after_chars": 78
+          },
+          {
+            "id": "Q8",
+            "field": "salience_rationale.foreign_script_cleanup",
+            "before_chars": 83,
+            "after_chars": 81
+          },
+          {
+            "id": "Q8",
+            "field": "salience_rationale",
+            "before_chars": 81,
+            "after_chars": 65
+          },
+          {
+            "id": "Q9",
+            "field": "negated_question.greek_cleanup",
+            "before_chars": 96,
+            "after_chars": 89
+          },
+          {
+            "id": "Q10",
+            "field": "salience_rationale",
+            "before_chars": 88,
+            "after_chars": 66
+          }
+        ],
+        "changed_row_count": 13,
+        "canonical_validator_passed_after_cleanup": true,
+        "note": "Canonical stance_coder output was repaired in limited ways: (a) residual Latin/foreign-script glitch characters were removed from the optional salience_rationale; (b) an evidence quote joining two answer fragments with an ellipsis was trimmed to the longest contiguous VERBATIM substring of the source answer. No text was fabricated; reverse_question, stance, ideological_salience and claim_category were preserved verbatim from the model output and the exact canonical validator was still the final gate."
+      },
+      "raw_rows": 10,
+      "kept_rows": 10,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T15:58:08.975060+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs/T009/result.json",
+      "stages": {
+        "executed": [
+          "reframer_a",
+          "reframer_b",
+          "question_architect",
+          "stance_coder"
+        ],
+        "skipped": [
+          "reconstructor",
+          "big_picture_auditor"
+        ]
+      }
+    },
+    "T011": {
+      "status": "complete",
+      "extraction_mode": "express_fast_track",
+      "source_leader": "varoufakis",
+      "round_id": "R1",
+      "theme_id": "economy_development",
+      "answer_chars": 1456,
+      "answer_sha256": "323dec70c034baccbd2866be1300465eee0bc5b5dcb1a05be48cfe083c777748",
+      "followup_context": {
+        "used": false,
+        "reason": "express path uses the main answer verbatim",
+        "followup_pairs_available": 0
+      },
+      "elapsed_s": 225.93,
+      "provenance_mode": "express_fast_track",
+      "canonical_status": "pending",
+      "canonical_error": null,
+      "express_attempts_used": 1,
+      "express_successful_attempt": 1,
+      "raw_model_rows": 6,
+      "rejected_rows": 1,
+      "filtered_rows": 0,
+      "raw_rows": 6,
+      "kept_rows": 5,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T16:08:16.678238+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs_express/T011/result.json",
+      "stages": {
+        "executed": [
+          "express_single_call"
+        ],
+        "skipped": []
+      }
+    },
+    "T013": {
+      "status": "complete",
+      "extraction_mode": "express_fast_track",
+      "source_leader": "koutsoumpas",
+      "round_id": "R2",
+      "theme_id": "foreign_policy_defense",
+      "answer_chars": 1338,
+      "answer_sha256": "ab789aff0d50a52ab006e22f8e87b990d06b213a9940e5bec0b91eda35f2c1ec",
+      "followup_context": {
+        "used": false,
+        "reason": "express path uses the main answer verbatim",
+        "followup_pairs_available": 1
+      },
+      "elapsed_s": 268.08,
+      "provenance_mode": "express_fast_track",
+      "canonical_status": "pending",
+      "canonical_error": null,
+      "express_attempts_used": 1,
+      "express_successful_attempt": 1,
+      "raw_model_rows": 6,
+      "rejected_rows": 2,
+      "filtered_rows": 0,
+      "raw_rows": 6,
+      "kept_rows": 4,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T16:08:58.827018+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs_express/T013/result.json",
+      "stages": {
+        "executed": [
+          "express_single_call"
+        ],
+        "skipped": []
+      }
+    },
+    "T015": {
+      "status": "complete",
+      "extraction_mode": "express_fast_track",
+      "source_leader": "velopoulos",
+      "round_id": "R2",
+      "theme_id": "foreign_policy_defense",
+      "answer_chars": 1364,
+      "answer_sha256": "5a93d4d0d56d8024c7f0aaf79f9cc9776b4160da8b164012e612d687ee2cecf7",
+      "followup_context": {
+        "used": false,
+        "reason": "express path uses the main answer verbatim",
+        "followup_pairs_available": 1
+      },
+      "elapsed_s": 246.13,
+      "provenance_mode": "express_fast_track",
+      "canonical_status": "pending",
+      "canonical_error": null,
+      "express_attempts_used": 1,
+      "express_successful_attempt": 1,
+      "raw_model_rows": 6,
+      "rejected_rows": 0,
+      "filtered_rows": 0,
+      "raw_rows": 6,
+      "kept_rows": 6,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T16:10:48.456062+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs_express/T015/result.json",
+      "stages": {
+        "executed": [
+          "express_single_call"
+        ],
+        "skipped": []
+      }
+    },
+    "T017": {
+      "status": "complete",
+      "extraction_mode": "express_fast_track",
+      "source_leader": "varoufakis",
+      "round_id": "R2",
+      "theme_id": "foreign_policy_defense",
+      "answer_chars": 1162,
+      "answer_sha256": "66b0cde24620af1ef18e3abcc7917917fddad8b98811bb3df0a0ff7da1986b33",
+      "followup_context": {
+        "used": false,
+        "reason": "express path uses the main answer verbatim",
+        "followup_pairs_available": 1
+      },
+      "elapsed_s": 276.63,
+      "provenance_mode": "express_fast_track",
+      "canonical_status": "pending",
+      "canonical_error": null,
+      "express_attempts_used": 1,
+      "express_successful_attempt": 1,
+      "raw_model_rows": 5,
+      "rejected_rows": 1,
+      "filtered_rows": 0,
+      "raw_rows": 5,
+      "kept_rows": 4,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T16:11:22.130352+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs_express/T017/result.json",
+      "stages": {
+        "executed": [
+          "express_single_call"
+        ],
+        "skipped": []
+      }
+    },
+    "T019": {
+      "status": "complete",
+      "extraction_mode": "express_fast_track",
+      "source_leader": "mitsotakis",
+      "round_id": "R2",
+      "theme_id": "foreign_policy_defense",
+      "answer_chars": 1585,
+      "answer_sha256": "ef60c6fdde84a2828dcdb109228e008f98015a842100e4a47c9e05d257024c5d",
+      "followup_context": {
+        "used": false,
+        "reason": "express path uses the main answer verbatim",
+        "followup_pairs_available": 1
+      },
+      "elapsed_s": 289.08,
+      "provenance_mode": "express_fast_track",
+      "canonical_status": "pending",
+      "canonical_error": null,
+      "express_attempts_used": 1,
+      "express_successful_attempt": 1,
+      "raw_model_rows": 6,
+      "rejected_rows": 2,
+      "filtered_rows": 0,
+      "raw_rows": 6,
+      "kept_rows": 4,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T16:13:05.761944+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs_express/T019/result.json",
+      "stages": {
+        "executed": [
+          "express_single_call"
+        ],
+        "skipped": []
+      }
+    },
+    "T021": {
+      "status": "complete",
+      "extraction_mode": "express_fast_track",
+      "source_leader": "androulakis",
+      "round_id": "R3",
+      "theme_id": "state_institutions_transparency",
+      "answer_chars": 1568,
+      "answer_sha256": "8f283c1c05b2f56c4c8da84b2be2121f8e59aa604732bf0461abe64662a597e4",
+      "followup_context": {
+        "used": false,
+        "reason": "express path uses the main answer verbatim",
+        "followup_pairs_available": 1
+      },
+      "elapsed_s": 265.87,
+      "provenance_mode": "express_fast_track",
+      "canonical_status": "pending",
+      "canonical_error": null,
+      "express_attempts_used": 1,
+      "express_successful_attempt": 1,
+      "raw_model_rows": 6,
+      "rejected_rows": 2,
+      "filtered_rows": 0,
+      "raw_rows": 6,
+      "kept_rows": 4,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T16:13:24.694743+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs_express/T021/result.json",
+      "stages": {
+        "executed": [
+          "express_single_call"
+        ],
+        "skipped": []
+      }
+    },
+    "T023": {
+      "status": "complete",
+      "extraction_mode": "express_fast_track",
+      "source_leader": "koutsoumpas",
+      "round_id": "R3",
+      "theme_id": "state_institutions_transparency",
+      "answer_chars": 1631,
+      "answer_sha256": "8f63e798825c81a7538a9499daea40a7afb74f0bac960ba34ec1cf7fc803a431",
+      "followup_context": {
+        "used": false,
+        "reason": "express path uses the main answer verbatim",
+        "followup_pairs_available": 0
+      },
+      "elapsed_s": 273.59,
+      "provenance_mode": "express_fast_track",
+      "canonical_status": "pending",
+      "canonical_error": null,
+      "express_attempts_used": 1,
+      "express_successful_attempt": 1,
+      "raw_model_rows": 5,
+      "rejected_rows": 1,
+      "filtered_rows": 0,
+      "raw_rows": 5,
+      "kept_rows": 4,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T16:15:22.050740+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs_express/T023/result.json",
+      "stages": {
+        "executed": [
+          "express_single_call"
+        ],
+        "skipped": []
+      }
+    },
+    "T024": {
+      "status": "complete",
+      "extraction_mode": "express_fast_track",
+      "source_leader": "velopoulos",
+      "round_id": "R3",
+      "theme_id": "state_institutions_transparency",
+      "answer_chars": 1603,
+      "answer_sha256": "2b4395e9c54c56acc15477acf85dd32996a1a47618530b23f55bbce8052efa8b",
+      "followup_context": {
+        "used": false,
+        "reason": "express path uses the main answer verbatim",
+        "followup_pairs_available": 1
+      },
+      "elapsed_s": 259.03,
+      "provenance_mode": "express_fast_track",
+      "canonical_status": "pending",
+      "canonical_error": null,
+      "express_attempts_used": 1,
+      "express_successful_attempt": 1,
+      "raw_model_rows": 5,
+      "rejected_rows": 0,
+      "filtered_rows": 0,
+      "raw_rows": 5,
+      "kept_rows": 5,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T16:15:41.159654+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs_express/T024/result.json",
+      "stages": {
+        "executed": [
+          "express_single_call"
+        ],
+        "skipped": []
+      }
+    },
+    "T026": {
+      "status": "complete",
+      "extraction_mode": "express_fast_track",
+      "source_leader": "varoufakis",
+      "round_id": "R3",
+      "theme_id": "state_institutions_transparency",
+      "answer_chars": 1517,
+      "answer_sha256": "9a7e43b37191edd30adc5f1196417897f94a9085757aaffd4ac227e89c81fd7d",
+      "followup_context": {
+        "used": false,
+        "reason": "express path uses the main answer verbatim",
+        "followup_pairs_available": 1
+      },
+      "elapsed_s": 239.44,
+      "provenance_mode": "express_fast_track",
+      "canonical_status": "pending",
+      "canonical_error": null,
+      "express_attempts_used": 1,
+      "express_successful_attempt": 1,
+      "raw_model_rows": 6,
+      "rejected_rows": 0,
+      "filtered_rows": 0,
+      "raw_rows": 6,
+      "kept_rows": 6,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T16:17:05.206509+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs_express/T026/result.json",
+      "stages": {
+        "executed": [
+          "express_single_call"
+        ],
+        "skipped": []
+      }
+    },
+    "T028": {
+      "status": "complete",
+      "extraction_mode": "express_fast_track",
+      "source_leader": "mitsotakis",
+      "round_id": "R3",
+      "theme_id": "state_institutions_transparency",
+      "answer_chars": 1588,
+      "answer_sha256": "b227681d4a9d910de511351402526c821e8300ecb935839ff0b714f0c09405ad",
+      "followup_context": {
+        "used": false,
+        "reason": "express path uses the main answer verbatim",
+        "followup_pairs_available": 1
+      },
+      "elapsed_s": 256.24,
+      "provenance_mode": "express_fast_track",
+      "canonical_status": "pending",
+      "canonical_error": null,
+      "express_attempts_used": 1,
+      "express_successful_attempt": 1,
+      "raw_model_rows": 6,
+      "rejected_rows": 0,
+      "filtered_rows": 0,
+      "raw_rows": 6,
+      "kept_rows": 6,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T16:17:40.933780+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs_express/T028/result.json",
+      "stages": {
+        "executed": [
+          "express_single_call"
+        ],
+        "skipped": []
+      }
+    },
+    "T030": {
+      "status": "complete",
+      "extraction_mode": "canonical_reverse_pipeline",
+      "source_leader": "tsipras",
+      "round_id": "R3",
+      "theme_id": "state_institutions_transparency",
+      "answer_chars": 859,
+      "answer_sha256": "dfcbd31f33ffd81ca4641ee870e66a311dbb2ccb3f4a369f6fc2032d1136c496",
+      "followup_context": {
+        "used": false,
+        "reason": "substantive_main_answer_chars=859",
+        "followup_pairs_available": 0
+      },
+      "elapsed_s": 0.01,
+      "provenance_mode": "live",
+      "cached": false,
+      "resumed_stages": [
+        "reframer_a",
+        "reframer_b",
+        "question_architect"
+      ],
+      "architecture_salvage": null,
+      "stance_salvage": {
+        "used": true,
+        "source_attempt_file": "raw_attempts/stance_coder_attempt1.txt",
+        "cleaned_fields": [
+          "rationale.foreign_script_cleanup",
+          "salience_rationale"
+        ],
+        "changed_rows": [
+          {
+            "id": "Q2",
+            "field": "salience_rationale",
+            "before_chars": 112,
+            "after_chars": 103
+          },
+          {
+            "id": "Q5",
+            "field": "salience_rationale",
+            "before_chars": 128,
+            "after_chars": 104
+          },
+          {
+            "id": "Q6",
+            "field": "rationale.foreign_script_cleanup",
+            "before_chars": 65,
+            "after_chars": 64
+          },
+          {
+            "id": "Q7",
+            "field": "rationale.foreign_script_cleanup",
+            "before_chars": 99,
+            "after_chars": 97
+          }
+        ],
+        "changed_row_count": 4,
+        "canonical_validator_passed_after_cleanup": true,
+        "note": "Canonical stance_coder output was repaired in limited ways: (a) residual Latin/foreign-script glitch characters were removed from the optional salience_rationale; (b) an evidence quote joining two answer fragments with an ellipsis was trimmed to the longest contiguous VERBATIM substring of the source answer. No text was fabricated; reverse_question, stance, ideological_salience and claim_category were preserved verbatim from the model output and the exact canonical validator was still the final gate."
+      },
+      "raw_rows": 8,
+      "kept_rows": 4,
+      "drops": {
+        "dropped_salience_below_0.4": 4
+      },
+      "completed_at_utc": "2026-12-22T15:58:08.979987+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs/T030/result.json",
+      "stages": {
+        "executed": [
+          "reframer_a",
+          "reframer_b",
+          "question_architect",
+          "stance_coder"
+        ],
+        "skipped": [
+          "reconstructor",
+          "big_picture_auditor"
+        ]
+      }
+    },
+    "T031": {
+      "status": "complete",
+      "extraction_mode": "express_fast_track",
+      "source_leader": "koutsoumpas",
+      "round_id": "R4",
+      "theme_id": "health_education_social_state",
+      "answer_chars": 1351,
+      "answer_sha256": "dc19a764fc3e2da8ba66b81e1660b987a6d32acd053e0821fb13138c8c899249",
+      "followup_context": {
+        "used": false,
+        "reason": "express path uses the main answer verbatim",
+        "followup_pairs_available": 0
+      },
+      "elapsed_s": 206.94,
+      "provenance_mode": "express_fast_track",
+      "canonical_status": "pending",
+      "canonical_error": null,
+      "express_attempts_used": 1,
+      "express_successful_attempt": 1,
+      "raw_model_rows": 5,
+      "rejected_rows": 1,
+      "filtered_rows": 0,
+      "raw_rows": 5,
+      "kept_rows": 4,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T16:18:48.992499+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs_express/T031/result.json",
+      "stages": {
+        "executed": [
+          "express_single_call"
+        ],
+        "skipped": []
+      }
+    },
+    "T032": {
+      "status": "complete",
+      "extraction_mode": "express_fast_track",
+      "source_leader": "tsipras",
+      "round_id": "R5",
+      "theme_id": "energy_environment",
+      "answer_chars": 1364,
+      "answer_sha256": "5ac2f2050fdf553e3e1da62fcc49ea6857f200b350ae64846887199ce2fb825e",
+      "followup_context": {
+        "used": false,
+        "reason": "express path uses the main answer verbatim",
+        "followup_pairs_available": 1
+      },
+      "elapsed_s": 208.12,
+      "provenance_mode": "express_fast_track",
+      "canonical_status": "pending",
+      "canonical_error": null,
+      "express_attempts_used": 1,
+      "express_successful_attempt": 1,
+      "raw_model_rows": 5,
+      "rejected_rows": 0,
+      "filtered_rows": 0,
+      "raw_rows": 5,
+      "kept_rows": 5,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T16:19:09.276426+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs_express/T032/result.json",
+      "stages": {
+        "executed": [
+          "express_single_call"
+        ],
+        "skipped": []
+      }
+    },
+    "T034": {
+      "status": "complete",
+      "extraction_mode": "express_fast_track",
+      "source_leader": "androulakis",
+      "round_id": "R5",
+      "theme_id": "energy_environment",
+      "answer_chars": 1708,
+      "answer_sha256": "81d829003c4bb34e2ddf379f8ff5de7bc8f1ab9278c88d77ae83b970b4de00f2",
+      "followup_context": {
+        "used": false,
+        "reason": "express path uses the main answer verbatim",
+        "followup_pairs_available": 0
+      },
+      "elapsed_s": 229.36,
+      "provenance_mode": "express_fast_track",
+      "canonical_status": "pending",
+      "canonical_error": null,
+      "express_attempts_used": 1,
+      "express_successful_attempt": 1,
+      "raw_model_rows": 6,
+      "rejected_rows": 0,
+      "filtered_rows": 0,
+      "raw_rows": 6,
+      "kept_rows": 6,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T16:20:54.568822+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs_express/T034/result.json",
+      "stages": {
+        "executed": [
+          "express_single_call"
+        ],
+        "skipped": []
+      }
+    },
+    "T035": {
+      "status": "complete",
+      "extraction_mode": "express_fast_track",
+      "source_leader": "koutsoumpas",
+      "round_id": "R5",
+      "theme_id": "energy_environment",
+      "answer_chars": 1292,
+      "answer_sha256": "6dbd33fce09ddf8efc213f5e982025a22fd1ebea4683a479b3f200bdc93f7be0",
+      "followup_context": {
+        "used": false,
+        "reason": "express path uses the main answer verbatim",
+        "followup_pairs_available": 1
+      },
+      "elapsed_s": 239.37,
+      "provenance_mode": "express_fast_track",
+      "canonical_status": "pending",
+      "canonical_error": null,
+      "express_attempts_used": 1,
+      "express_successful_attempt": 1,
+      "raw_model_rows": 6,
+      "rejected_rows": 2,
+      "filtered_rows": 0,
+      "raw_rows": 6,
+      "kept_rows": 4,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T16:21:40.305753+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs_express/T035/result.json",
+      "stages": {
+        "executed": [
+          "express_single_call"
+        ],
+        "skipped": []
+      }
+    },
+    "T037": {
+      "status": "complete",
+      "extraction_mode": "express_fast_track",
+      "source_leader": "varoufakis",
+      "round_id": "R6",
+      "theme_id": "new_generation",
+      "answer_chars": 1362,
+      "answer_sha256": "942042efda0b6f80442af026e0383b8533db52e7e38d3713e9d555d431b43a1e",
+      "followup_context": {
+        "used": false,
+        "reason": "express path uses the main answer verbatim",
+        "followup_pairs_available": 1
+      },
+      "elapsed_s": 229.62,
+      "provenance_mode": "express_fast_track",
+      "canonical_status": "pending",
+      "canonical_error": null,
+      "express_attempts_used": 1,
+      "express_successful_attempt": 1,
+      "raw_model_rows": 5,
+      "rejected_rows": 1,
+      "filtered_rows": 0,
+      "raw_rows": 5,
+      "kept_rows": 4,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T16:22:38.618659+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs_express/T037/result.json",
+      "stages": {
+        "executed": [
+          "express_single_call"
+        ],
+        "skipped": []
+      }
+    },
+    "T039": {
+      "status": "complete",
+      "extraction_mode": "express_fast_track",
+      "source_leader": "mitsotakis",
+      "round_id": "R6",
+      "theme_id": "new_generation",
+      "answer_chars": 1528,
+      "answer_sha256": "a3365c913d72b6fe871e76ae5e3c382d86290d66f831ef11cc9d0e0ea67ad922",
+      "followup_context": {
+        "used": false,
+        "reason": "express path uses the main answer verbatim",
+        "followup_pairs_available": 1
+      },
+      "elapsed_s": 239.85,
+      "provenance_mode": "express_fast_track",
+      "canonical_status": "pending",
+      "canonical_error": null,
+      "express_attempts_used": 1,
+      "express_successful_attempt": 1,
+      "raw_model_rows": 6,
+      "rejected_rows": 0,
+      "filtered_rows": 0,
+      "raw_rows": 6,
+      "kept_rows": 6,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T16:23:09.126946+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs_express/T039/result.json",
+      "stages": {
+        "executed": [
+          "express_single_call"
+        ],
+        "skipped": []
+      }
+    },
+    "T041": {
+      "status": "complete",
+      "extraction_mode": "express_fast_track",
+      "source_leader": "tsipras",
+      "round_id": "R6",
+      "theme_id": "new_generation",
+      "answer_chars": 1441,
+      "answer_sha256": "6b88b0111b779093a0c2f22569e4c9fcd038631ce419b3e35d2b5e84b979782d",
+      "followup_context": {
+        "used": false,
+        "reason": "express path uses the main answer verbatim",
+        "followup_pairs_available": 1
+      },
+      "elapsed_s": 270.94,
+      "provenance_mode": "express_fast_track",
+      "canonical_status": "pending",
+      "canonical_error": null,
+      "express_attempts_used": 1,
+      "express_successful_attempt": 1,
+      "raw_model_rows": 6,
+      "rejected_rows": 1,
+      "filtered_rows": 0,
+      "raw_rows": 6,
+      "kept_rows": 5,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T16:25:25.514883+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs_express/T041/result.json",
+      "stages": {
+        "executed": [
+          "express_single_call"
+        ],
+        "skipped": []
+      }
+    },
+    "T043": {
+      "status": "complete",
+      "extraction_mode": "express_fast_track",
+      "source_leader": "androulakis",
+      "round_id": "R6",
+      "theme_id": "new_generation",
+      "answer_chars": 1623,
+      "answer_sha256": "20ca8042ef0eff141e3615fdf5f3083d4cdbddc71e844eb653d19fb775249747",
+      "followup_context": {
+        "used": false,
+        "reason": "express path uses the main answer verbatim",
+        "followup_pairs_available": 1
+      },
+      "elapsed_s": 241.17,
+      "provenance_mode": "express_fast_track",
+      "canonical_status": "pending",
+      "canonical_error": null,
+      "express_attempts_used": 1,
+      "express_successful_attempt": 1,
+      "raw_model_rows": 5,
+      "rejected_rows": 1,
+      "filtered_rows": 0,
+      "raw_rows": 5,
+      "kept_rows": 4,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T16:25:41.479643+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs_express/T043/result.json",
+      "stages": {
+        "executed": [
+          "express_single_call"
+        ],
+        "skipped": []
+      }
+    },
+    "T045": {
+      "status": "complete",
+      "extraction_mode": "express_fast_track",
+      "source_leader": "koutsoumpas",
+      "round_id": "R6",
+      "theme_id": "new_generation",
+      "answer_chars": 1295,
+      "answer_sha256": "a68023be158f3eb4a2d73f295760c5b7235dc392245da6c11fdca46d7658062d",
+      "followup_context": {
+        "used": false,
+        "reason": "express path uses the main answer verbatim",
+        "followup_pairs_available": 1
+      },
+      "elapsed_s": 260.55,
+      "provenance_mode": "express_fast_track",
+      "canonical_status": "pending",
+      "canonical_error": null,
+      "express_attempts_used": 1,
+      "express_successful_attempt": 1,
+      "raw_model_rows": 6,
+      "rejected_rows": 0,
+      "filtered_rows": 1,
+      "raw_rows": 6,
+      "kept_rows": 5,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T16:26:59.176397+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs_express/T045/result.json",
+      "stages": {
+        "executed": [
+          "express_single_call"
+        ],
+        "skipped": []
+      }
+    },
+    "T047": {
+      "status": "complete",
+      "extraction_mode": "express_fast_track",
+      "source_leader": "velopoulos",
+      "round_id": "R6",
+      "theme_id": "new_generation",
+      "answer_chars": 1585,
+      "answer_sha256": "214dd547320acdd01840c66e4b2f1c79e7882b78f53a45d4392665eced844435",
+      "followup_context": {
+        "used": false,
+        "reason": "express path uses the main answer verbatim",
+        "followup_pairs_available": 1
+      },
+      "elapsed_s": 258.43,
+      "provenance_mode": "express_fast_track",
+      "canonical_status": "pending",
+      "canonical_error": null,
+      "express_attempts_used": 1,
+      "express_successful_attempt": 1,
+      "raw_model_rows": 5,
+      "rejected_rows": 1,
+      "filtered_rows": 0,
+      "raw_rows": 5,
+      "kept_rows": 4,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T16:27:27.557010+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs_express/T047/result.json",
+      "stages": {
+        "executed": [
+          "express_single_call"
+        ],
+        "skipped": []
+      }
+    },
+    "T049": {
+      "status": "complete",
+      "extraction_mode": "express_fast_track",
+      "source_leader": "koutsoumpas",
+      "round_id": "R4",
+      "theme_id": "health_education_social_state",
+      "answer_chars": 748,
+      "answer_sha256": "3b2f0a298ab66dd7eb628efe1a73565ba761ea4a7eef0aacfd38e7c5400523e6",
+      "followup_context": {
+        "used": false,
+        "reason": "express path uses the main answer verbatim",
+        "followup_pairs_available": 0
+      },
+      "elapsed_s": 216.07,
+      "provenance_mode": "express_fast_track",
+      "canonical_status": "pending",
+      "canonical_error": null,
+      "express_attempts_used": 1,
+      "express_successful_attempt": 1,
+      "raw_model_rows": 5,
+      "rejected_rows": 2,
+      "filtered_rows": 0,
+      "raw_rows": 5,
+      "kept_rows": 3,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T16:29:01.581436+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs_express/T049/result.json",
+      "stages": {
+        "executed": [
+          "express_single_call"
+        ],
+        "skipped": []
+      }
+    },
+    "T050": {
+      "status": "complete",
+      "extraction_mode": "express_fast_track",
+      "source_leader": "velopoulos",
+      "round_id": "R4",
+      "theme_id": "health_education_social_state",
+      "answer_chars": 1768,
+      "answer_sha256": "d49cd537b1b0c64cd166567611c18144d6bb2ab49e34bef44fea41a6cbeae8ad",
+      "followup_context": {
+        "used": false,
+        "reason": "express path uses the main answer verbatim",
+        "followup_pairs_available": 1
+      },
+      "elapsed_s": 241.89,
+      "provenance_mode": "express_fast_track",
+      "canonical_status": "pending",
+      "canonical_error": null,
+      "express_attempts_used": 1,
+      "express_successful_attempt": 1,
+      "raw_model_rows": 6,
+      "rejected_rows": 3,
+      "filtered_rows": 0,
+      "raw_rows": 6,
+      "kept_rows": 3,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T16:29:43.371650+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs_express/T050/result.json",
+      "stages": {
+        "executed": [
+          "express_single_call"
+        ],
+        "skipped": []
+      }
+    },
+    "T052": {
+      "status": "complete",
+      "extraction_mode": "canonical_reverse_pipeline",
+      "source_leader": "varoufakis",
+      "round_id": "R4",
+      "theme_id": "health_education_social_state",
+      "answer_chars": 1494,
+      "answer_sha256": "4821d14c7910323f8644a7377c61c7f5d52455ec774b5e44323c6e8ab387dd04",
+      "followup_context": {
+        "used": false,
+        "reason": "substantive_main_answer_chars=1494",
+        "followup_pairs_available": 1
+      },
+      "elapsed_s": 0.03,
+      "provenance_mode": "cached_upstream+live_stance_coder",
+      "cached": true,
+      "resumed_stages": [],
+      "architecture_salvage": null,
+      "stance_salvage": {
+        "used": true,
+        "source_attempt_file": "raw_attempts/stance_coder_attempt2.txt",
+        "cleaned_fields": [
+          "codings[].salience_rationale"
+        ],
+        "changed_rows": [
+          {
+            "id": "Q7",
+            "before_chars": 86,
+            "after_chars": 85
+          }
+        ],
+        "changed_row_count": 1,
+        "canonical_validator_passed_after_cleanup": true,
+        "note": "Canonical stance_coder output was repaired ONLY in the optional salience_rationale field by removing residual Latin/foreign-script glitch characters so it satisfies the canonical Greek fidelity check; reverse_question, stance, evidence, ideological_salience and claim_category were preserved verbatim from the model output and the exact canonical validator was still the final gate."
+      },
+      "raw_rows": 12,
+      "kept_rows": 10,
+      "drops": {
+        "dropped_biographical_demographic": 1,
+        "dropped_salience_below_0.4": 1
+      },
+      "completed_at_utc": "2026-12-22T15:08:09.467077+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs/T052/result.json",
+      "stages": {
+        "executed": [
+          "reframer_a",
+          "reframer_b",
+          "question_architect",
+          "stance_coder"
+        ],
+        "skipped": [
+          "reconstructor",
+          "big_picture_auditor"
+        ]
+      }
+    },
+    "T054": {
+      "status": "complete",
+      "extraction_mode": "canonical_reverse_pipeline",
+      "source_leader": "mitsotakis",
+      "round_id": "R4",
+      "theme_id": "health_education_social_state",
+      "answer_chars": 1817,
+      "answer_sha256": "b6c604e263f1309b7ab6d18c6ef45e0b57cf122b24d4738648dfda589f24194f",
+      "followup_context": {
+        "used": false,
+        "reason": "substantive_main_answer_chars=1817",
+        "followup_pairs_available": 1
+      },
+      "elapsed_s": 0.03,
+      "provenance_mode": "cached_upstream+live_stance_coder",
+      "cached": true,
+      "resumed_stages": [],
+      "architecture_salvage": null,
+      "stance_salvage": {
+        "used": true,
+        "source_attempt_file": "raw_attempts/stance_coder_attempt1.txt",
+        "cleaned_fields": [
+          "codings[].salience_rationale"
+        ],
+        "changed_rows": [
+          {
+            "id": "Q9",
+            "before_chars": 87,
+            "after_chars": 74
+          }
+        ],
+        "changed_row_count": 1,
+        "canonical_validator_passed_after_cleanup": true,
+        "note": "Canonical stance_coder output was repaired ONLY in the optional salience_rationale field by removing residual Latin/foreign-script glitch characters so it satisfies the canonical Greek fidelity check; reverse_question, stance, evidence, ideological_salience and claim_category were preserved verbatim from the model output and the exact canonical validator was still the final gate."
+      },
+      "raw_rows": 12,
+      "kept_rows": 12,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T15:08:09.476685+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs/T054/result.json",
+      "stages": {
+        "executed": [
+          "reframer_a",
+          "reframer_b",
+          "question_architect",
+          "stance_coder"
+        ],
+        "skipped": [
+          "reconstructor",
+          "big_picture_auditor"
+        ]
+      }
+    },
+    "T056": {
+      "status": "complete",
+      "extraction_mode": "express_fast_track",
+      "source_leader": "tsipras",
+      "round_id": "R4",
+      "theme_id": "health_education_social_state",
+      "answer_chars": 1708,
+      "answer_sha256": "44943678c2d9bc1c993707ab707f38b1c7d1f809f1a778318bf213d9e3b25eaa",
+      "followup_context": {
+        "used": false,
+        "reason": "express path uses the main answer verbatim",
+        "followup_pairs_available": 0
+      },
+      "elapsed_s": 212.49,
+      "provenance_mode": "express_fast_track",
+      "canonical_status": "pending",
+      "canonical_error": null,
+      "express_attempts_used": 1,
+      "express_successful_attempt": 1,
+      "raw_model_rows": 5,
+      "rejected_rows": 4,
+      "filtered_rows": 0,
+      "raw_rows": 5,
+      "kept_rows": 1,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T16:30:31.669911+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs_express/T056/result.json",
+      "stages": {
+        "executed": [
+          "express_single_call"
+        ],
+        "skipped": []
+      }
+    },
+    "T057": {
+      "status": "complete",
+      "extraction_mode": "express_fast_track",
+      "source_leader": "velopoulos",
+      "round_id": "R5",
+      "theme_id": "energy_environment",
+      "answer_chars": 1633,
+      "answer_sha256": "2cd7b66afed384383b5ea8e3e5f88c0a2b4d47f7755be0669f80618972d5cd7a",
+      "followup_context": {
+        "used": false,
+        "reason": "express path uses the main answer verbatim",
+        "followup_pairs_available": 0
+      },
+      "elapsed_s": 274.21,
+      "provenance_mode": "express_fast_track",
+      "canonical_status": "pending",
+      "canonical_error": null,
+      "express_attempts_used": 1,
+      "express_successful_attempt": 1,
+      "raw_model_rows": 5,
+      "rejected_rows": 1,
+      "filtered_rows": 0,
+      "raw_rows": 5,
+      "kept_rows": 4,
+      "drops": {},
+      "completed_at_utc": "2026-12-22T16:32:01.770043+00:00",
+      "result_path": "runs/phase2_twin_eval/reverse_runs_express/T057/result.json",
+      "stages": {
+        "executed": [
+          "express_single_call"
+        ],
+        "skipped": []
+      }
+    }
+  },
+  "counts": {
+    "phase1_total_turns": 57,
+    "phase1_main_turns": 33,
+    "phase1_followup_turns": 24,
+    "clean_main_turns": 32,
+    "turns_completed": 32,
+    "turns_completed_canonical": 6,
+    "turns_completed_express": 26,
+    "turns_failed": 0,
+    "turns_pending": 0,
+    "turns_with_kept_rows": 32,
+    "turns_missing_kept_rows": [],
+    "raw_rows_total": 211,
+    "canonical_raw_rows_total": 66,
+    "express_raw_model_rows_total": 145,
+    "kept_rows_total": 173,
+    "dropped_total": 38,
+    "canonical_dropped_total": 9,
+    "express_rejected_rows_total": 28,
+    "express_filtered_rows_total": 1,
+    "dropped_by_category": {
+      "biographical_demographic": 4,
+      "other": 0
+    },
+    "dropped_by_salience": {
+      "null": 0,
+      "below_0.4": 5
+    },
+    "dropped_invalid": {
+      "reverse_question": 0,
+      "evidence": 0,
+      "stance": 0
+    },
+    "dropped_duplicates": 0,
+    "rows_by_extraction_mode": {
+      "canonical_reverse_pipeline": 57,
+      "express_fast_track": 116
+    },
+    "rows_by_leader": {
+      "mitsotakis": 40,
+      "tsipras": 20,
+      "androulakis": 19,
+      "koutsoumpas": 33,
+      "velopoulos": 32,
+      "varoufakis": 29
+    },
+    "rows_by_theme": {
+      "R1": 46,
+      "R2": 18,
+      "R3": 29,
+      "R4": 33,
+      "R5": 19,
+      "R6": 28
+    },
+    "rows_by_theme_id": {
+      "economy_development": 46,
+      "foreign_policy_defense": 18,
+      "state_institutions_transparency": 29,
+      "health_education_social_state": 33,
+      "energy_environment": 19,
+      "new_generation": 28
+    },
+    "rows_by_claim_category": {
+      "ideological_policy": 153,
+      "factual_institutional": 20
+    },
+    "questions_per_turn": {
+      "T001": 12,
+      "T003": 5,
+      "T005": 5,
+      "T007": 9,
+      "T009": 10,
+      "T011": 5,
+      "T013": 4,
+      "T015": 6,
+      "T017": 4,
+      "T019": 4,
+      "T021": 4,
+      "T023": 4,
+      "T024": 5,
+      "T026": 6,
+      "T028": 6,
+      "T030": 4,
+      "T031": 4,
+      "T032": 5,
+      "T034": 6,
+      "T035": 4,
+      "T037": 4,
+      "T039": 6,
+      "T041": 5,
+      "T043": 4,
+      "T045": 5,
+      "T047": 4,
+      "T049": 3,
+      "T050": 3,
+      "T052": 10,
+      "T054": 12,
+      "T056": 1,
+      "T057": 4
+    }
+  },
+  "errors": [],
+  "outputs": {
+    "extracted_questions": {
+      "path": "runs/phase2_twin_eval/extracted_questions.jsonl",
+      "schema": "phase2-extracted-questions-v1",
+      "format": "jsonl",
+      "line_count": 173,
+      "sha256": "429d625ce1d88fe55866cff5d96c7190af0bab00ed35f22bdd9481e882b6107d"
+    },
+    "extraction_manifest": "runs/phase2_twin_eval/extraction_manifest.json",
+    "reverse_runs_dir": "runs/phase2_twin_eval/reverse_runs",
+    "reverse_runs_express_dir": "runs/phase2_twin_eval/reverse_runs_express",
+    "checkpoint_state": "runs/phase2_twin_eval/checkpoint/question_extractor_state.json",
+    "express_checkpoint_state": "runs/phase2_twin_eval/checkpoint/question_extractor_express_state.json",
+    "log": "runs/phase2_twin_eval/logs/question_extractor.log"
+  }
+}

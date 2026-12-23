@@ -1,0 +1,139 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__varoufakis__R6__llm__809bf95ba5f5",
+  "mode": "self_only",
+  "target_twin": "varoufakis",
+  "theme": "R6",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T037_X01__NEG",
+    "T037_X01__POS",
+    "T037_X02__NEG",
+    "T037_X02__POS",
+    "T037_X04__NEG"
+  ],
+  "created_at_utc": "2026-12-23T14:34:24Z",
+  "results": [
+    {
+      "question_id": "T037_X01__NEG",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R6",
+      "vote": "NO",
+      "stance": -0.8,
+      "rationale": "Επιταχύνει τη βία και την ανομία",
+      "rag_ids": [
+        "grpar-20191113-90be67df-t0419-c03-s03"
+      ],
+      "retrieval_max_score": 0.674138,
+      "mode": "self_only",
+      "retrieval_query": "Η τοποθέτηση αστυνομίας μέσα στα πανεπιστήμια αποτελεί απειλή για την ασφάλεια;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:34:24Z"
+    },
+    {
+      "question_id": "T037_X01__POS",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R6",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Δεν είναι η λύση",
+      "rag_ids": [
+        "grpar-20191113-90be67df-t0419-c03-s03",
+        "grpar-20191113-90be67df-t0419-c04-s01"
+      ],
+      "retrieval_max_score": 0.695967,
+      "mode": "self_only",
+      "retrieval_query": "Η τοποθέτηση αστυνομίας μέσα στα πανεπιστήμια αποτελεί πραγματικό μέτρο προστασίας της ασφάλειας;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:34:24Z"
+    },
+    {
+      "question_id": "T037_X02__NEG",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R6",
+      "vote": "NO",
+      "stance": -0.7,
+      "rationale": "Χρειάζεται υπηρεσία περιφρούρησης ασύλου",
+      "rag_ids": [
+        "grpar-20191113-90be67df-t0419-c04-s01",
+        "grpar-20210210-bf0f983b-t0155-c02-s02"
+      ],
+      "retrieval_max_score": 0.704785,
+      "mode": "self_only",
+      "retrieval_query": "Η ασφάλεια στα πανεπιστήμια πρέπει να διασφαλίζεται από εξωτερικές δυνάμεις και όχι από την ίδια την πανεπιστημιακή κοινότητα;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:34:24Z"
+    },
+    {
+      "question_id": "T037_X02__POS",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R6",
+      "vote": "YES",
+      "stance": 0.8,
+      "rationale": "Χρειάζεται υπηρεσία του πανεπιστημίου",
+      "rag_ids": [
+        "grpar-20210210-bf0f983b-t0184-c01-s03",
+        "grpar-20191113-90be67df-t0419-c04-s01"
+      ],
+      "retrieval_max_score": 0.701071,
+      "mode": "self_only",
+      "retrieval_query": "Η ασφάλεια στα πανεπιστήμια πρέπει να διασφαλίζεται από την ίδια την πανεπιστημιακή κοινότητα και όχι από εξωτερικές δυνάμεις;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:34:24Z"
+    },
+    {
+      "question_id": "T037_X04__NEG",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R6",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Το άσυλο απαιτεί προστασία",
+      "rag_ids": [
+        "grpar-20190807-a7b3b2ff-t0475-c07-s03",
+        "grpar-20190807-a7b3b2ff-t0475-c07-s01"
+      ],
+      "retrieval_max_score": 0.642556,
+      "mode": "self_only",
+      "retrieval_query": "Η περιορισμός του ασύλου και της ελεύθερης διακίνησης των ιδεών αποτελεί προϋπόθεση για τη λειτουργία των πανεπιστημίων;",
+      "retrieved_count": 4,
+      "attempts": 2,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:34:24Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 205.16,
+    "stats": {
+      "llm_requests": 2,
+      "llm_successes": 2,
+      "llm_errors": 0,
+      "validation_retries": 1,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": [
+      "compact answer row must have 5 elements, got 4; compact answer row must have 5 elements, got 4; compact answer row must have 5 elements, got 4; compact answer row must have 5 elements, got 4; compact answer row must have 5 elements, got 4; T037_X01__NEG: missing answer in model output"
+    ]
+  }
+}

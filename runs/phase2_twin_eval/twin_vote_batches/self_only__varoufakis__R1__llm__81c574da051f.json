@@ -1,0 +1,54 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__varoufakis__R1__llm__81c574da051f",
+  "mode": "self_only",
+  "target_twin": "varoufakis",
+  "theme": "R1",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T011_X05"
+  ],
+  "created_at_utc": "2026-12-22T16:57:43Z",
+  "results": [
+    {
+      "question_id": "T011_X05",
+      "source_leader": "varoufakis",
+      "target_twin": "varoufakis",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Χρεοκοπημένο λαός και συντριπτικό χρέος",
+      "rag_ids": [
+        "grpar-20211007-e5fc36cd-t0071-c06-s02",
+        "grpar-20220301-83ff79b3-t0040-c08-s03"
+      ],
+      "retrieval_max_score": 0.593411,
+      "mode": "self_only",
+      "retrieval_query": "Η χώρα βρίσκεται σε επισφαλή πορεία διεθνούς οικονομίας χωρίς κατάλληλη άμυνα;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:57:43Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 84.63,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

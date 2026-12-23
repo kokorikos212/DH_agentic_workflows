@@ -1,0 +1,113 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__koutsoumpas__R3__llm__5a05559eca79",
+  "mode": "self_only",
+  "target_twin": "koutsoumpas",
+  "theme": "R3",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T023_X02__NEG",
+    "T023_X02__POS",
+    "T023_X03__NEG",
+    "T023_X03__POS"
+  ],
+  "created_at_utc": "2026-12-23T14:20:36Z",
+  "results": [
+    {
+      "question_id": "T023_X02__NEG",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R3",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Δεν δίνουμε ψήφο εμπιστοσύνης",
+      "rag_ids": [
+        "grpar-20190510-d5aedb91-t0211-c13-s04"
+      ],
+      "retrieval_max_score": 0.620063,
+      "mode": "self_only",
+      "retrieval_query": "Το κόμμα αποδέχεται τη στήριξη ή την ανοχή σε κυβέρνηση χωρίς πλειοψηφία του λαού;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:20:36Z"
+    },
+    {
+      "question_id": "T023_X02__POS",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R3",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Λέμε ένα μεγάλο όχι στην Κυβέρνηση",
+      "rag_ids": [
+        "grpar-20190510-d5aedb91-t0211-c13-s04"
+      ],
+      "retrieval_max_score": 0.625356,
+      "mode": "self_only",
+      "retrieval_query": "Το κόμμα αρνείται κάθε στήριξη ή ανοχή σε κυβέρνηση χωρίς πλειοψηφία του λαού;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:20:36Z"
+    },
+    {
+      "question_id": "T023_X03__NEG",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R3",
+      "vote": "NO",
+      "stance": -0.8,
+      "rationale": "Στόχος οι χαμηλοί μισθοί να παραμείνουν",
+      "rag_ids": [
+        "grpar-20220202-fa57a7cd-t0068-c03-s02"
+      ],
+      "retrieval_max_score": 0.610903,
+      "mode": "self_only",
+      "retrieval_query": "Η δημοσιονομική εξισορρόπηση βάσει οδηγιών Ευρωπαϊκής Ένωσης οδηγεί σε διατήρηση επιδομάτων και αυξήσεων μισθών;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:20:36Z"
+    },
+    {
+      "question_id": "T023_X03__POS",
+      "source_leader": "koutsoumpas",
+      "target_twin": "koutsoumpas",
+      "theme": "R3",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Διάλυση των κρατικών κονδυλίων και δαπάνες κατρακύλα",
+      "rag_ids": [
+        "grpar-20190510-d5aedb91-t0211-c08-s02"
+      ],
+      "retrieval_max_score": 0.608984,
+      "mode": "self_only",
+      "retrieval_query": "Η δημοσιονομική εξισορρόπηση βάσει οδηγιών Ευρωπαϊκής Ένωσης οδηγεί σε περικοπές επιδομάτων και αυξήσεων μισθών;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:20:36Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 104.87,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 0
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

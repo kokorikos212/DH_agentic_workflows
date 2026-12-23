@@ -1,0 +1,17 @@
+{
+  "turn_id": "T035",
+  "source_turn_id": "T035",
+  "source_leader": "koutsoumpas",
+  "round_id": "R5",
+  "theme_id": "energy_environment",
+  "question_text": "Κύριε Γραμματέα, η ανοικοδόμηση σε δημοφιλή νησιά, κυρίως στις Κυκλάδες, έχει πάρει ανεξέλεγκτες διαστάσεις με προφανή περιβαλλοντικά ζητήματα. Κρατικές υπηρεσίες για δεκαετίες κάνουν τα στραβά μάτια. Πώς βλέπετε να εξελίσσεται αυτή η κατάσταση και τι θα μπορούσε να κάνει το δικό σας κόμμα για να βοηθήσει στο να μπει φρένο;",
+  "source_answer_sha256": "6dbd33fce09ddf8efc213f5e982025a22fd1ebea4683a479b3f200bdc93f7be0",
+  "source_answer_chars": 1292,
+  "extraction_mode": "express_fast_track",
+  "prompt_version": "express-single-call-greek-v1",
+  "model_id": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "profile": "qwen",
+  "max_tokens": 1400,
+  "max_retries": 2,
+  "timeout_s": 600.0
+}

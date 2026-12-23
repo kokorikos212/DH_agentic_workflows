@@ -1,0 +1,111 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__mitsotakis__R4__llm__8483d3aab9a5",
+  "mode": "self_only",
+  "target_twin": "mitsotakis",
+  "theme": "R4",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T054_Q05",
+    "T054_Q06",
+    "T054_Q07",
+    "T054_Q08"
+  ],
+  "created_at_utc": "2026-12-22T16:54:55Z",
+  "results": [
+    {
+      "question_id": "T054_Q05",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R4",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν αναφέρεται αναμόρφωση ΤΕΠ",
+      "rag_ids": [],
+      "retrieval_max_score": 0.59931,
+      "mode": "self_only",
+      "retrieval_query": "Υποστηρίζει ο ομιλητής την αναμόρφωση των Τμημάτων Επειγόντων Περιστατικών σε νοσοκομεία;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:54:55Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T054_Q06",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R4",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν αναφέρεται πλήρης ανακαίνιση Κέντρων Υγείας",
+      "rag_ids": [],
+      "retrieval_max_score": 0.573994,
+      "mode": "self_only",
+      "retrieval_query": "Υποστηρίζει ο ομιλητής την πλήρη ανακαίνιση Κέντρων Υγείας στην περιφέρεια;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:54:55Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T054_Q07",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R4",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Υπέρ προληπτικών εξετάσεων μαστού",
+      "rag_ids": [
+        "grpar-20221217-a0d02e3d-t0197-c04-s02",
+        "grpar-20220719-5846bb65-t0073-c06-s01"
+      ],
+      "retrieval_max_score": 0.630656,
+      "mode": "self_only",
+      "retrieval_query": "Υποστηρίζει ο ομιλητής τα προγράμματα προληπτικών εξετάσεων (π.χ. πρώιμος καρκίνος του μαστού);",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:54:55Z"
+    },
+    {
+      "question_id": "T054_Q08",
+      "source_leader": "mitsotakis",
+      "target_twin": "mitsotakis",
+      "theme": "R4",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν αναφέρεται ο προσωπικός γιατρός",
+      "rag_ids": [],
+      "retrieval_max_score": 0.590442,
+      "mode": "self_only",
+      "retrieval_query": "Θεωρεί ο ομιλητής ο προσωπικός γιατρός καθοριστικό θεσμό για την πρόληψη ασθενειών έναντι της θεραπευτικής επέμβασης εκ των υστέρων;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-22T16:54:55Z",
+      "unsupported_reason": "model_unsupported"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 4,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 69.36,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 3
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

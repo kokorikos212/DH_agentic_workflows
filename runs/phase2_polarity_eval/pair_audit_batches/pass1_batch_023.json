@@ -1,0 +1,52 @@
+{
+  "pass": "pass1",
+  "after_regeneration": false,
+  "batch_index": 23,
+  "pair_ids": [
+    "T052_Q12",
+    "T037_X01",
+    "T037_X02",
+    "T037_X04"
+  ],
+  "attempts": 1,
+  "audits": {
+    "T052_Q12": {
+      "id": "T052_Q12",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει επενδύσεις στη ΔΕΗ (ενέργεια) και στο Υγεία, επιβεβαιώνοντας την επέκταση πέραν της εκπαίδευσης.",
+      "attempts": 1
+    },
+    "T037_X01": {
+      "id": "T037_X01",
+      "score_positive": -1.0,
+      "score_negative": 1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο δηλώνει ότι η αστυνομία στα πανεπιστήμια είναι 'ψέμα' και όχι πραγματική ασφάλεια, άρα απορρίπτει την θετική πρόταση και υποστηρίζει την αρνητική (ως ψέμα/απειλή).",
+      "attempts": 1
+    },
+    "T037_X02": {
+      "id": "T037_X02",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει ρητά ότι η διαφύλαξη πρέπει να παρέχεται από την ίδια την πανεπιστημιακή κοινότητα.",
+      "attempts": 1
+    },
+    "T037_X04": {
+      "id": "T037_X04",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο συνδέει τη διαφύλαξη του ασύλου και των ιδεών με τη λειτουργία/σημασία του πανεπιστημίου, ενώ η αρνητική ερώτηση προτείνει περιορισμό που έρχεται σε αντίθεση με τη διαφύλαξη.",
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T14:00:26Z"
+}

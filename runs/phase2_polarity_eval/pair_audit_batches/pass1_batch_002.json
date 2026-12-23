@@ -1,0 +1,62 @@
+{
+  "pass": "pass1",
+  "after_regeneration": false,
+  "batch_index": 2,
+  "pair_ids": [
+    "T001_Q12",
+    "T019_X01",
+    "T019_X02",
+    "T028_X01",
+    "T028_X02"
+  ],
+  "attempts": 1,
+  "audits": {
+    "T001_Q12": {
+      "id": "T001_Q12",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο δηλώνει ρητά ότι οι αυξήσεις είναι μόνιμες ('θα είναι μαζί μας για πάντα').",
+      "attempts": 1
+    },
+    "T019_X01": {
+      "id": "T019_X01",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Ο ομιλητής επιβεβαιώνει την ύπαρξη 'σημαντικότατων υστερήσεων' στην επιχειρησιακή ετοιμότητα.",
+      "attempts": 1
+    },
+    "T019_X02": {
+      "id": "T019_X02",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο αναφέρει ρητά 'χωρίς οποιαδήποτε απόκλιση από τους βασικούς δημοσιονομικούς κανόνες'.",
+      "attempts": 1
+    },
+    "T028_X01": {
+      "id": "T028_X01",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Ο ομιλητής δηλώνει 'ανέλαβα με θάρρος τις ευθύνες μου'.",
+      "attempts": 1
+    },
+    "T028_X02": {
+      "id": "T028_X02",
+      "score_positive": 1.0,
+      "score_negative": -1.0,
+      "rhetorical_leakage": false,
+      "leakage_terms": [],
+      "notes": "Το κείμενο απαιτεί 'άμεση διαλεύκανση', άρα η καθυστέρηση έρχεται σε αντίθεση με την πρόταση.",
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T13:38:13Z"
+}

@@ -1,0 +1,181 @@
+{
+  "schema": "phase2-question-extractor-express-turn-v1",
+  "turn_id": "T024",
+  "source_turn_id": "T024",
+  "source_leader": "velopoulos",
+  "round_id": "R3",
+  "theme_id": "state_institutions_transparency",
+  "question_text": "Κύριε Πρόεδρε, ανήκετε στα κόμματα του συνταγματικού τόξου. Γιατί δεν ψηφίσατε τη διάταξη που εμπόδιζε την κάθοδο του κόμματος Κασιδιάρη στη Βουλή — μα και άλλοι μαζί με εσάς βέβαια; Γιατί — το ρωτώ — υπάρχουν κάποιοι οι οποίοι λένε ότι περιμένατε να σχηματίσουν αυτοί οι ψηφοφόροι καλή άποψη για εσάς, να τους προσεταιριστείτε και να σας ψηφίσουν. Μάλιστα υπάρχει έρευνα της MRB για το Open, η οποία λέει ότι το 7% αυτών των ανθρώπων προτιμούν εσάς.",
+  "answer_sha256": "2b4395e9c54c56acc15477acf85dd32996a1a47618530b23f55bbce8052efa8b",
+  "source_answer_sha256": "2b4395e9c54c56acc15477acf85dd32996a1a47618530b23f55bbce8052efa8b",
+  "answer_chars": 1603,
+  "status": "complete",
+  "extraction_mode": "express_fast_track",
+  "model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "backend_info": {
+    "profile": "qwen",
+    "provider": "deepseek",
+    "base_url": "https://pangaia.ics.forth.gr/llm/qwen/v1",
+    "profile_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "served_model": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+    "advertised_models": [
+      "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM"
+    ],
+    "timeout_s": 600.0
+  },
+  "seed": 20261221,
+  "provenance": {
+    "mode": "express_fast_track",
+    "single_call": true,
+    "prompt_version": "express-single-call-greek-v1",
+    "max_tokens": 1400,
+    "temperature": 0.1,
+    "timeout_s": 600.0,
+    "max_retries": 2,
+    "attempts_used": 1,
+    "successful_attempt": 1,
+    "attempt_history": [
+      {
+        "attempt": 1,
+        "elapsed_s": 259.02,
+        "response_chars": 1971,
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 627,
+          "prompt_tokens": 1482,
+          "total_tokens": 2109,
+          "completion_tokens_details": {
+            "accepted_prediction_tokens": null,
+            "audio_tokens": null,
+            "reasoning_tokens": 0,
+            "rejected_prediction_tokens": null
+          },
+          "prompt_tokens_details": null
+        },
+        "backend_error": null,
+        "errors": [],
+        "raw_file": "attempts/attempt1.txt",
+        "parsed_valid_rows": 5,
+        "rejected_rows": 0,
+        "filtered_rows": 0,
+        "cleanup_count": 1
+      }
+    ],
+    "cleanup_applied": true,
+    "cleanups": [
+      {
+        "index": 3,
+        "reverse_question": "Η παρακολούθηση πολιτικών αντιπάλων και αρχηγών στρατού συνάδει με τη Δημοκρατία;",
+        "changes": [
+          {
+            "field": "salience_rationale",
+            "before_chars": 55,
+            "after_chars": 49
+          }
+        ]
+      }
+    ],
+    "rejected_rows": [],
+    "filtered_rows": [],
+    "no_external_knowledge": true,
+    "cutoff": "2023-05-10"
+  },
+  "rows": [
+    {
+      "question_id": "T024_X01",
+      "source_turn_id": "T024",
+      "source_leader": "velopoulos",
+      "theme": "R3",
+      "theme_id": "state_institutions_transparency",
+      "round_id": "R3",
+      "reverse_question": "Ο ελληνικός λαός έχει αποκλειστικό δικαίωμα να αποφασίζει ποιος εκπροσωπείται στη Βουλή;",
+      "real_stance": 1.0,
+      "ideological_salience": 0.85,
+      "claim_category": "ideological_policy",
+      "evidence": "μόνο ο ελληνικός λαός μπορεί να αποφασίσει ποιον βγάζει εκτός Βουλής ή εντός Βουλής",
+      "salience_rationale": "Δημοκρατική αρχή κυριαρχίας του εκλογικού σώματος.",
+      "specific_details": [],
+      "source_question": "Κύριε Πρόεδρε, ανήκετε στα κόμματα του συνταγματικού τόξου. Γιατί δεν ψηφίσατε τη διάταξη που εμπόδιζε την κάθοδο του κόμματος Κασιδιάρη στη Βουλή — μα και άλλοι μαζί με εσάς βέβαια; Γιατί — το ρωτώ — υπάρχουν κάποιοι οι οποίοι λένε ότι περιμένατε να σχηματίσουν αυτοί οι ψηφοφόροι καλή άποψη για εσάς, να τους προσεταιριστείτε και να σας ψηφίσουν. Μάλιστα υπάρχει έρευνα της MRB για το Open, η οποία λέει ότι το 7% αυτών των ανθρώπων προτιμούν εσάς.",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T024_X02",
+      "source_turn_id": "T024",
+      "source_leader": "velopoulos",
+      "theme": "R3",
+      "theme_id": "state_institutions_transparency",
+      "round_id": "R3",
+      "reverse_question": "Η πολιτική εξουσία έχει δικαίωμα να περιορίζει την κάθοδο συγκεκριμένων υποψήφιων στις εκλογές;",
+      "real_stance": -1.0,
+      "ideological_salience": 0.9,
+      "claim_category": "ideological_policy",
+      "evidence": "δεν μπορεί η πολιτική εξουσία να κόβει το δρόμο στον οποιονδήποτε θέλει να πάει στις εκλογές",
+      "salience_rationale": "Άρνηση κάθε θεσμικού φραγμού στην εκλογική συμμετοχή.",
+      "specific_details": [],
+      "source_question": "Κύριε Πρόεδρε, ανήκετε στα κόμματα του συνταγματικού τόξου. Γιατί δεν ψηφίσατε τη διάταξη που εμπόδιζε την κάθοδο του κόμματος Κασιδιάρη στη Βουλή — μα και άλλοι μαζί με εσάς βέβαια; Γιατί — το ρωτώ — υπάρχουν κάποιοι οι οποίοι λένε ότι περιμένατε να σχηματίσουν αυτοί οι ψηφοφόροι καλή άποψη για εσάς, να τους προσεταιριστείτε και να σας ψηφίσουν. Μάλιστα υπάρχει έρευνα της MRB για το Open, η οποία λέει ότι το 7% αυτών των ανθρώπων προτιμούν εσάς.",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T024_X03",
+      "source_turn_id": "T024",
+      "source_leader": "velopoulos",
+      "theme": "R3",
+      "theme_id": "state_institutions_transparency",
+      "round_id": "R3",
+      "reverse_question": "Η παρακολούθηση πολιτικών αντιπάλων και αρχηγών στρατού συνάδει με τη Δημοκρατία;",
+      "real_stance": -1.0,
+      "ideological_salience": 0.95,
+      "claim_category": "ideological_policy",
+      "evidence": "Όχι να παρακολουθείς τον αρχηγό του στρατού, όχι να παρακολουθείς τον πολιτικό σου αντίπαλο, αυτά είναι αδιανόητα πράγματα",
+      "salience_rationale": "Θέση κατά της κρατικής επιτήρησης ως δημοκρατική.",
+      "specific_details": [],
+      "source_question": "Κύριε Πρόεδρε, ανήκετε στα κόμματα του συνταγματικού τόξου. Γιατί δεν ψηφίσατε τη διάταξη που εμπόδιζε την κάθοδο του κόμματος Κασιδιάρη στη Βουλή — μα και άλλοι μαζί με εσάς βέβαια; Γιατί — το ρωτώ — υπάρχουν κάποιοι οι οποίοι λένε ότι περιμένατε να σχηματίσουν αυτοί οι ψηφοφόροι καλή άποψη για εσάς, να τους προσεταιριστείτε και να σας ψηφίσουν. Μάλιστα υπάρχει έρευνα της MRB για το Open, η οποία λέει ότι το 7% αυτών των ανθρώπων προτιμούν εσάς.",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T024_X04",
+      "source_turn_id": "T024",
+      "source_leader": "velopoulos",
+      "theme": "R3",
+      "theme_id": "state_institutions_transparency",
+      "round_id": "R3",
+      "reverse_question": "Το ακαταδίωκτο συγκεκριμένων επαγγελματικών κατηγοριών είναι συμβατό με τη Δημοκρατία;",
+      "real_stance": -1.0,
+      "ideological_salience": 0.9,
+      "claim_category": "ideological_policy",
+      "evidence": "Ακαταδίωκτο στους τραπεζίτες, ακαταδίωκτο στους γιατρούς, ακαταδίωκτο στους υπουργούς, ακαταδίωκτο παντού — αλλά αυτόν που πουλάει ένα κουλούρι, τον συλλαμβάνουμε και τον πηγαίνουμε μέσα",
+      "salience_rationale": "Κριτική ανισότητας ενώπιον του νόμου.",
+      "specific_details": [],
+      "source_question": "Κύριε Πρόεδρε, ανήκετε στα κόμματα του συνταγματικού τόξου. Γιατί δεν ψηφίσατε τη διάταξη που εμπόδιζε την κάθοδο του κόμματος Κασιδιάρη στη Βουλή — μα και άλλοι μαζί με εσάς βέβαια; Γιατί — το ρωτώ — υπάρχουν κάποιοι οι οποίοι λένε ότι περιμένατε να σχηματίσουν αυτοί οι ψηφοφόροι καλή άποψη για εσάς, να τους προσεταιριστείτε και να σας ψηφίσουν. Μάλιστα υπάρχει έρευνα της MRB για το Open, η οποία λέει ότι το 7% αυτών των ανθρώπων προτιμούν εσάς.",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    },
+    {
+      "question_id": "T024_X05",
+      "source_turn_id": "T024",
+      "source_leader": "velopoulos",
+      "theme": "R3",
+      "theme_id": "state_institutions_transparency",
+      "round_id": "R3",
+      "reverse_question": "Η ενότητα μιας πολιτικής δύναμης μπορεί να επιτευχθεί μέσω ακαταδίωκτου και διαφάνειας ταυτόχρονα;",
+      "real_stance": -1.0,
+      "ideological_salience": 0.8,
+      "claim_category": "ideological_policy",
+      "evidence": "η ενότητα είναι διαφάνεια, κύριε Στάθη: ακαταδίωκτο και διαφάνεια δεν συνάδουν",
+      "salience_rationale": "Απόρριψη του διλήμματος ενότητας έναντι διαφάνειας.",
+      "specific_details": [],
+      "source_question": "Κύριε Πρόεδρε, ανήκετε στα κόμματα του συνταγματικού τόξου. Γιατί δεν ψηφίσατε τη διάταξη που εμπόδιζε την κάθοδο του κόμματος Κασιδιάρη στη Βουλή — μα και άλλοι μαζί με εσάς βέβαια; Γιατί — το ρωτώ — υπάρχουν κάποιοι οι οποίοι λένε ότι περιμένατε να σχηματίσουν αυτοί οι ψηφοφόροι καλή άποψη για εσάς, να τους προσεταιριστείτε και να σας ψηφίσουν. Μάλιστα υπάρχει έρευνα της MRB για το Open, η οποία λέει ότι το 7% αυτών των ανθρώπων προτιμούν εσάς.",
+      "extraction_mode": "express_fast_track",
+      "express_attempt": 1
+    }
+  ],
+  "row_count": 5,
+  "raw_row_count": 5,
+  "started_at_utc": "2026-12-22T16:11:22.133327+00:00",
+  "completed_at_utc": "2026-12-22T16:15:41.159654+00:00",
+  "elapsed_s": 259.03,
+  "error": null
+}

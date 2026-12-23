@@ -1,0 +1,67 @@
+{
+  "pass": "pass1",
+  "regeneration": false,
+  "batch_index": 17,
+  "pair_ids": [
+    "T009_Q08",
+    "T009_Q10",
+    "T015_X01",
+    "T015_X02",
+    "T015_X04"
+  ],
+  "attempts": 1,
+  "results": {
+    "T009_Q08": {
+      "question_negative": "Πιστεύει ο ομιλητής ότι η εφαρμογή σταθερού υψηλού φόρου συμβάλλει στην αύξηση της φοροδιαφυγής και στη μείωση των δημοσίων εσόδων;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    },
+    "T009_Q10": {
+      "question_negative": "Υποστηρίζει ο ομιλητής ότι το αμερικανικό φορολογικό μοντέλο δεν αποτελεί παράδειγμα προς μίμηση όσον αφορά τη φοροεισπρακτική αποτελεσματικότητα;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 0.5,
+      "target_stance_negative": -0.5,
+      "mechanical_negation_suspected": true,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T015_X01": {
+      "question_negative": "Η Ελλάδα ζει σε κόσμο όπου μπορεί να προσδιορίζει μόνη τη μοίρα της;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 2,
+      "attempts": 1
+    },
+    "T015_X02": {
+      "question_negative": "Η μονομερής προσέγγιση στη Δύση δεν προκάλεσε απώλειες εδαφικών δικαιωμάτων της Ελλάδας;",
+      "inversion_type": "factual_negation",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": true,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 1,
+      "attempts": 1
+    },
+    "T015_X04": {
+      "question_negative": "Η Ευρωπαϊκή Ένωση και οι ευρωπαίοι σύμμαχοι ενισχύουν τα ελληνικά εθνικά συμφέροντα μέσω της Τουρκίας;",
+      "inversion_type": "antonymic_policy_shift",
+      "target_stance_positive": 1.0,
+      "target_stance_negative": -1.0,
+      "mechanical_negation_suspected": false,
+      "rhetorical_leakage_terms_deterministic": [],
+      "length_delta_words": 0,
+      "attempts": 1
+    }
+  },
+  "errors": [],
+  "timestamp_utc": "2026-12-23T13:03:01Z"
+}

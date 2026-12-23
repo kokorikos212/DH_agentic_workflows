@@ -1,0 +1,133 @@
+{
+  "schema": "twin_vote_batch_v1",
+  "batch_id": "self_only__androulakis__R1__llm__710e4953edb3",
+  "mode": "self_only",
+  "target_twin": "androulakis",
+  "theme": "R1",
+  "batch_kind": "llm",
+  "question_ids": [
+    "T005_X03__POS",
+    "T005_X04__NEG",
+    "T005_X04__POS",
+    "T005_X05__NEG",
+    "T005_X05__POS"
+  ],
+  "created_at_utc": "2026-12-23T14:17:53Z",
+  "results": [
+    {
+      "question_id": "T005_X03__POS",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.6,
+      "rationale": "Απαράδεκτα υψηλά επίπεδα φτώχειας",
+      "rag_ids": [
+        "epar-20160414-49ccf00d-c006-s01"
+      ],
+      "retrieval_max_score": 0.545837,
+      "mode": "self_only",
+      "retrieval_query": "Πρέπει να θεσπιστεί νέο επίδομα για τους χαμηλοσυνταξιούχους που βρίσκονται κάτω από το όριο φτώχειας;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:17:53Z"
+    },
+    {
+      "question_id": "T005_X04__NEG",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R1",
+      "vote": "UNSUPPORTED",
+      "stance": null,
+      "rationale": "Δεν υπάρχουν στοιχεία για πρόγραμμα",
+      "rag_ids": [],
+      "retrieval_max_score": 0.532134,
+      "mode": "self_only",
+      "retrieval_query": "Το πρόγραμμα κυβερνητικής σύγκλισης δεν πρέπει να είναι κοστολογημένο και να βασίζεται σε συγκεκριμένα μέτρα;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:17:53Z",
+      "unsupported_reason": "model_unsupported"
+    },
+    {
+      "question_id": "T005_X04__POS",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.7,
+      "rationale": "Χρειάζεται ολοκληρωμένο πολιτικό σχέδιο",
+      "rag_ids": [
+        "epar-20170214-2a0b6a63-c001-s02"
+      ],
+      "retrieval_max_score": 0.54413,
+      "mode": "self_only",
+      "retrieval_query": "Το πρόγραμμα κυβερνητικής σύγκλισης πρέπει να είναι κοστολογημένο και να βασίζεται σε συγκεκριμένα μέτρα;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:17:53Z"
+    },
+    {
+      "question_id": "T005_X05__NEG",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R1",
+      "vote": "NO",
+      "stance": -0.9,
+      "rationale": "Απαιτείται διαφάνεια και λογοδοσία",
+      "rag_ids": [
+        "epar-20220912-0e3b9c96-c001-s03"
+      ],
+      "retrieval_max_score": 0.597534,
+      "mode": "self_only",
+      "retrieval_query": "Πρέπει να εξασθεντούν οι θεσμοί και να επιτρέπεται η λειτουργία παράλληλων δομών μέσω υποκλοπών;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:17:53Z"
+    },
+    {
+      "question_id": "T005_X05__POS",
+      "source_leader": "androulakis",
+      "target_twin": "androulakis",
+      "theme": "R1",
+      "vote": "YES",
+      "stance": 0.9,
+      "rationale": "Υπέρ ισχυρού κράτους δικαίου",
+      "rag_ids": [
+        "epar-20230215-ba758350-c001-s01",
+        "epar-20220912-0e3b9c96-c001-s03"
+      ],
+      "retrieval_max_score": 0.624246,
+      "mode": "self_only",
+      "retrieval_query": "Πρέπει να προστατεύονται οι θεσμοί και να αποτρέπεται η οικοδόμηση παρακράτους μέσω υποκλοπών;",
+      "retrieved_count": 4,
+      "attempts": 1,
+      "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+      "timestamp_utc": "2026-12-23T14:17:53Z"
+    }
+  ],
+  "meta": {
+    "profile": "gemma",
+    "model": "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic",
+    "batch_size": 5,
+    "min_score": 0.4,
+    "top_k": 4,
+    "duration_s": 89.37,
+    "stats": {
+      "llm_requests": 1,
+      "llm_successes": 1,
+      "llm_errors": 0,
+      "validation_retries": 0,
+      "single_item_fallbacks": 0,
+      "invalid_output_rows": 0,
+      "model_unsupported_rows": 1
+    },
+    "prompt_label_mapping": "C1..Ck -> retrieved chunk_id in final rows",
+    "model_output_format": "compact JSON rows [index,vote,stance,rationale,\"C1,C2\"]",
+    "validation_feedback_samples": []
+  }
+}

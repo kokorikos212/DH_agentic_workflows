@@ -1,0 +1,17 @@
+{
+  "turn_id": "T017",
+  "source_turn_id": "T017",
+  "source_leader": "varoufakis",
+  "round_id": "R2",
+  "theme_id": "foreign_policy_defense",
+  "question_text": "Κύριε Γραμματέα, υποθέτουμε ότι αύριο το πρωί μια ομάδα 10 Τούρκων κομάντος καταλαμβάνει μια βραχονησίδα που εμείς θεωρούμε ότι ανήκει ξεκάθαρα στη σφαίρα της ελληνικής κυριαρχίας, αλλά για την Τουρκία είναι γκριζαρισμένη. Είστε Πρωθυπουργός. Τι κάνετε;",
+  "source_answer_sha256": "66b0cde24620af1ef18e3abcc7917917fddad8b98811bb3df0a0ff7da1986b33",
+  "source_answer_chars": 1162,
+  "extraction_mode": "express_fast_track",
+  "prompt_version": "express-single-call-greek-v1",
+  "model_id": "Ar4ikov/Qwen4-35B-A3B-AWQ-INT4-W4A16-ASYM",
+  "profile": "qwen",
+  "max_tokens": 1400,
+  "max_retries": 2,
+  "timeout_s": 600.0
+}

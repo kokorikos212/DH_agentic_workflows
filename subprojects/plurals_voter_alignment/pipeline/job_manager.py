@@ -11,6 +11,7 @@ persistence is disabled.
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
 import logging
 import os
@@ -53,6 +54,17 @@ def chunk_id_hash(chunks: Sequence[SpeechChunk]) -> str:
     return hashlib.sha256("\n".join(ids).encode("utf-8")).hexdigest()
 
 
+class StageOutput(BaseModel):
+    """Validated outcome of one completed Plurals stage."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    stage: str
+    output: Any
+    completed_at: datetime
+    duration_ms: Optional[float] = None
+
+
 class JobSnapshot(BaseModel):
     """Public job record returned by the API and ``get_job``."""
 
@@ -66,6 +78,7 @@ class JobSnapshot(BaseModel):
     speaker_id: str
     created_at: datetime
     updated_at: datetime
+    stage_outputs: List[StageOutput] = Field(default_factory=list)
     questionnaire: Optional[Questionnaire] = None
     error: Optional[str] = None
 
@@ -87,6 +100,7 @@ class SubmitResult:
 class _JobEntry:
     snapshot: JobSnapshot
     chunks: Optional[List[SpeechChunk]] = None
+    stage_started_at: Optional[float] = None
 
 
 def _atomic_write_json(path: Path, payload: Mapping[str, Any]) -> None:
@@ -111,11 +125,31 @@ def _default_runner(
     *,
     job_id: str,
     on_stage: Callable[[str], None],
+    on_stage_output: Optional[Callable[[str, Any], None]] = None,
 ) -> Questionnaire:
     from .plurals_runner import run_questionnaire
 
     return run_questionnaire(
-        chunks, job_id=job_id, on_stage=on_stage)
+        chunks,
+        job_id=job_id,
+        on_stage=on_stage,
+        on_stage_output=on_stage_output,
+    )
+
+
+def _runner_supports_stage_output(runner: Callable[..., Any]) -> bool:
+    """Keep compatibility with injected runners that only accept on_stage."""
+
+    try:
+        signature = inspect.signature(runner)
+    except (TypeError, ValueError):
+        return False
+    for parameter in signature.parameters.values():
+        if parameter.kind == inspect.Parameter.VAR_KEYWORD:
+            return True
+        if parameter.name == "on_stage_output":
+            return True
+    return False
 
 
 class QuestionnaireJobManager:
@@ -227,6 +261,7 @@ class QuestionnaireJobManager:
                     current = self._jobs.get(_job_id)
                     if current is None:
                         return
+                    current.stage_started_at = time.monotonic()
                     current.snapshot = current.snapshot.model_copy(update={
                         "current_stage": str(stage),
                         "updated_at": _utc_now(),
@@ -234,9 +269,48 @@ class QuestionnaireJobManager:
                     self._persist_locked(current)
                     self._condition.notify_all()
 
+            def on_stage_output(
+                stage: str,
+                output: Any,
+                *,
+                _job_id: str = job_id,
+            ) -> None:
+                with self._lock:
+                    current = self._jobs.get(_job_id)
+                    if current is None:
+                        return
+                    duration_ms: Optional[float] = None
+                    if current.stage_started_at is not None:
+                        duration_ms = round(
+                            (time.monotonic() - current.stage_started_at) * 1000,
+                            1,
+                        )
+                    current.stage_started_at = None
+                    record = StageOutput(
+                        stage=str(stage),
+                        output=output,
+                        completed_at=_utc_now(),
+                        duration_ms=duration_ms,
+                    )
+                    current.snapshot = current.snapshot.model_copy(update={
+                        "stage_outputs": [
+                            *current.snapshot.stage_outputs, record],
+                        "updated_at": _utc_now(),
+                    })
+                    self._persist_locked(current)
+                    self._condition.notify_all()
+
             try:
-                result = self._runner(
-                    chunks, job_id=job_id, on_stage=on_stage)
+                if _runner_supports_stage_output(self._runner):
+                    result = self._runner(
+                        chunks,
+                        job_id=job_id,
+                        on_stage=on_stage,
+                        on_stage_output=on_stage_output,
+                    )
+                else:
+                    result = self._runner(
+                        chunks, job_id=job_id, on_stage=on_stage)
                 if isinstance(result, Mapping):
                     result = Questionnaire.model_validate(result)
                 if not isinstance(result, Questionnaire):
@@ -383,6 +457,7 @@ __all__ = [
     "JobNotFoundError",
     "JobSnapshot",
     "QuestionnaireJobManager",
+    "StageOutput",
     "SubmitResult",
     "TERMINAL_STATUSES",
     "chunk_id_hash",

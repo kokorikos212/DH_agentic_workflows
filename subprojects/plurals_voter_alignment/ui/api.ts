@@ -139,6 +139,13 @@ export interface AlignmentMetrics {
   rationale_similarity_error: string | null;
 }
 
+export interface StageOutput {
+  stage: string;
+  output: unknown;
+  completed_at: string;
+  duration_ms?: number | null;
+}
+
 export interface JobSnapshot {
   job_id: string;
   status: JobStatus;
@@ -148,6 +155,7 @@ export interface JobSnapshot {
   speaker_id: string;
   created_at: string;
   updated_at: string;
+  stage_outputs?: StageOutput[];
   questionnaire: Questionnaire | null;
   error: string | null;
 }

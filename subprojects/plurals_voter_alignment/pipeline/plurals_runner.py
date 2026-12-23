@@ -50,6 +50,7 @@ PROMPT_FILES: Dict[str, str] = {
 }
 
 StageCallback = Callable[[str], None]
+StageOutputCallback = Callable[[str, Any], None]
 
 
 class QuestionnaireGenerationError(RuntimeError):
@@ -458,6 +459,7 @@ def run_questionnaire(
     max_attempts: Optional[int] = None,
     prompts_dir: Optional[Union[Path, str]] = None,
     on_stage: Optional[StageCallback] = None,
+    on_stage_output: Optional[StageOutputCallback] = None,
     debug_dir: Optional[Path] = None,
     settings: Optional[Settings] = None,
 ) -> Questionnaire:
@@ -466,7 +468,9 @@ def run_questionnaire(
     ``backend`` accepts any ``talos_src.core.plurals_runtime.BaseBackend``
     (tests pass a ``CallableBackend``).  When omitted, the existing local-lab
     endpoint resolver from ``answer_reframing_pipeline.endpoints`` is used.
-    ``on_stage`` is called with each stage role just before it starts.
+    ``on_stage`` is called with each stage role just before it starts;
+    ``on_stage_output`` is called with ``(stage, validated_payload_dict)``
+    once each stage completes, for live progress display.
     """
 
     chunk_list = _normalize_chunks(chunks)
@@ -516,6 +520,16 @@ def run_questionnaire(
         if on_stage is not None:
             on_stage(stage)
 
+    def emit_stage_output(stage: str, value: Any) -> None:
+        if on_stage_output is None:
+            return
+        payload = (
+            value.model_dump(mode="json")
+            if hasattr(value, "model_dump")
+            else value
+        )
+        on_stage_output(stage, payload)
+
     try:
         notify("reframer_a")
         reframer_a, _raw_a = reframing_pipeline._run_json_stage(
@@ -531,6 +545,7 @@ def run_questionnaire(
             traces=traces,
             debug_dir=debug_dir,
         )
+        emit_stage_output("reframer_a", reframer_a)
 
         notify("reframer_b")
         reframer_b, _raw_b = reframing_pipeline._run_json_stage(
@@ -546,6 +561,7 @@ def run_questionnaire(
             traces=traces,
             debug_dir=debug_dir,
         )
+        emit_stage_output("reframer_b", reframer_b)
 
         notify("question_architect")
         architecture, _raw_arch = reframing_pipeline._run_json_stage(
@@ -562,6 +578,7 @@ def run_questionnaire(
             traces=traces,
             debug_dir=debug_dir,
         )
+        emit_stage_output("question_architect", architecture)
 
         notify("stance_coder")
         coding, _raw_coding = reframing_pipeline._run_json_stage(
@@ -579,6 +596,7 @@ def run_questionnaire(
             traces=traces,
             debug_dir=debug_dir,
         )
+        emit_stage_output("stance_coder", coding)
 
         rows = reframing_question.build_final_rows(architecture, coding)
         polarity = reframing_question.polarity_flip_check(coding.codings)
@@ -613,6 +631,7 @@ def run_questionnaire(
                 debug_dir=debug_dir,
             )
         )
+        emit_stage_output("reconstructor", reconstruction_obj)
         reconstruction = reconstruction_obj.reconstruction
         basic_round_trip = reframing_question.round_trip_check(
             answer, reconstruction)
@@ -637,6 +656,7 @@ def run_questionnaire(
             traces=traces,
             debug_dir=debug_dir,
         )
+        emit_stage_output("big_picture_auditor", auditor)
     except reframing_question.ReverseQuestionError as exc:
         raise QuestionnaireGenerationError(str(exc)) from exc
 
@@ -656,6 +676,7 @@ __all__ = [
     "QuestionnaireGenerationError",
     "STAGE_ORDER",
     "StageCallback",
+    "StageOutputCallback",
     "load_prompt_templates",
     "run_questionnaire",
     "snap_evidence_quote",

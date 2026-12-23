@@ -80,6 +80,7 @@ def test_six_role_runner_produces_questionnaire_with_mocked_llm(
     )
     backend = build_dry_run_backend(answer)
     stages: list[str] = []
+    outputs: list[tuple[str, dict]] = []
     questionnaire = run_questionnaire(
         [chunk],
         job_id="va_test_job",
@@ -87,6 +88,7 @@ def test_six_role_runner_produces_questionnaire_with_mocked_llm(
         model="dry-run-reverse-question",
         seed=20261221,
         on_stage=stages.append,
+        on_stage_output=lambda stage, output: outputs.append((stage, output)),
     )
     assert isinstance(questionnaire, Questionnaire)
     assert questionnaire.job_id == "va_test_job"
@@ -95,6 +97,14 @@ def test_six_role_runner_produces_questionnaire_with_mocked_llm(
     assert questionnaire.created_at.tzinfo is not None
     assert 0.0 <= questionnaire.auditor_faithfulness <= 1.0
     assert stages == list(STAGE_ORDER)
+    assert [stage for stage, _ in outputs] == list(STAGE_ORDER)
+    output_by_stage = dict(outputs)
+    assert "explicit_positions" in output_by_stage["reframer_a"]
+    assert "concessions" in output_by_stage["reframer_b"]
+    assert "sub_axes" in output_by_stage["question_architect"]
+    assert "codings" in output_by_stage["stance_coder"]
+    assert "reconstruction" in output_by_stage["reconstructor"]
+    assert "faithfulness_score" in output_by_stage["big_picture_auditor"]
     assert len(questionnaire.questions) == 10
     by_id = {question.id: question for question in questionnaire.questions}
     assert set(by_id) == {f"Q{i}" for i in range(1, 11)}
@@ -434,13 +444,17 @@ def test_job_manager_dedups_active_chunks_and_surfaces_stages():
     release = threading.Event()
     calls = []
 
-    def runner(chunks, *, job_id, on_stage):
+    def runner(chunks, *, job_id, on_stage, on_stage_output=None):
         calls.append((job_id, [chunk.chunk_id for chunk in chunks]))
         on_stage("reframer_a")
+        if on_stage_output is not None:
+            on_stage_output("reframer_a", {"explicit_positions": []})
         started.set()
         if not release.wait(5.0):
             raise RuntimeError("test release timeout")
         on_stage("stance_coder")
+        if on_stage_output is not None:
+            on_stage_output("stance_coder", {"codings": []})
         return _sample_questionnaire(job_id)
 
     manager = QuestionnaireJobManager(runner=runner, persist=False)
@@ -454,6 +468,10 @@ def test_job_manager_dedups_active_chunks_and_surfaces_stages():
         assert running.status == "running"
         assert running.current_stage == "reframer_a"
         assert running.chunk_hash == chunk_id_hash([chunk])
+        assert [item.stage for item in running.stage_outputs] == [
+            "reframer_a"]
+        assert running.stage_outputs[0].output == {"explicit_positions": []}
+        assert running.stage_outputs[0].duration_ms is not None
 
         second = manager.submit([chunk.model_copy()])
         assert second.deduplicated is True
@@ -467,6 +485,8 @@ def test_job_manager_dedups_active_chunks_and_surfaces_stages():
         assert done.questionnaire is not None
         assert done.questionnaire.job_id == first.job.job_id
         assert done.error is None
+        assert [item.stage for item in done.stage_outputs] == [
+            "reframer_a", "stance_coder"]
 
         # Terminal jobs release the dedup slot: a retry starts a new job.
         third = manager.submit([chunk])
@@ -495,8 +515,10 @@ def test_job_manager_records_failure_and_persists_terminal_jobs(tmp_path):
     finally:
         manager.shutdown(wait=True)
 
-    def quick_runner(chunks, *, job_id, on_stage):
+    def quick_runner(chunks, *, job_id, on_stage, on_stage_output=None):
         on_stage("reframer_a")
+        if on_stage_output is not None:
+            on_stage_output("reframer_a", {"explicit_positions": []})
         return _sample_questionnaire(job_id)
 
     jobs_dir = tmp_path / "jobs"
@@ -517,6 +539,7 @@ def test_job_manager_records_failure_and_persists_terminal_jobs(tmp_path):
         assert loaded.status == "completed"
         assert loaded.questionnaire is not None
         assert loaded.questionnaire.questions[0].id == "Q1"
+        assert [item.stage for item in loaded.stage_outputs] == ["reframer_a"]
         with pytest.raises(KeyError):
             reloaded.get_job("does-not-exist")
     finally:
@@ -527,12 +550,16 @@ def test_api_generate_returns_202_dedups_and_exposes_questionnaire():
     started = threading.Event()
     release = threading.Event()
 
-    def runner(chunks, *, job_id, on_stage):
+    def runner(chunks, *, job_id, on_stage, on_stage_output=None):
         on_stage("reframer_a")
+        if on_stage_output is not None:
+            on_stage_output("reframer_a", {"explicit_positions": []})
         started.set()
         if not release.wait(5.0):
             raise RuntimeError("test release timeout")
         on_stage("stance_coder")
+        if on_stage_output is not None:
+            on_stage_output("stance_coder", {"codings": []})
         return _sample_questionnaire(job_id)
 
     manager = QuestionnaireJobManager(runner=runner, persist=False)
@@ -570,6 +597,9 @@ def test_api_generate_returns_202_dedups_and_exposes_questionnaire():
             assert running.json()["status"] == "running"
             assert running.json()["current_stage"] == "reframer_a"
             assert running.json()["questionnaire"] is None
+            assert [
+                item["stage"] for item in running.json()["stage_outputs"]
+            ] == ["reframer_a"]
 
             release.set()
             manager.wait(job_id, timeout=5.0)
@@ -579,6 +609,11 @@ def test_api_generate_returns_202_dedups_and_exposes_questionnaire():
             body = finished.json()
             assert body["status"] == "completed"
             assert body["current_stage"] == "completed"
+            assert [
+                item["stage"] for item in body["stage_outputs"]
+            ] == ["reframer_a", "stance_coder"]
+            assert body["stage_outputs"][0]["output"] == {
+                "explicit_positions": []}
             assert body["questionnaire"]["job_id"] == job_id
             assert body["questionnaire"]["questions"][0]["id"] == "Q1"
 

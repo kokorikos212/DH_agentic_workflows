@@ -24,6 +24,7 @@ from subprojects.plurals_voter_alignment.pipeline.plurals_runner import (
     STAGE_ORDER,
     load_prompt_templates,
     run_questionnaire,
+    snap_evidence_quote,
 )
 from subprojects.plurals_voter_alignment.pipeline.rag_search import RagSearchClient
 from subprojects.plurals_voter_alignment.schemas import (
@@ -47,6 +48,8 @@ def test_prompt_templates_cover_all_six_roles_and_contract():
     assert "concessions" in prompts["reframer_b"]
     architect = prompts["question_architect"]
     assert "PAIR CONTRACT (q_pos / q_neg)" in architect
+    assert "character-for-character" in architect
+    assert "Never join two passages" in architect
     assert "Strip exact numbers" in architect
     assert "Self-containment" in architect
     assert "excluded_rhetorical_items" in architect
@@ -118,6 +121,83 @@ def test_six_role_runner_produces_questionnaire_with_mocked_llm(
     assert len(architect_calls) == 1
     assert "PAIR CONTRACT (q_pos / q_neg)" in "\n".join(
         message["content"] for message in architect_calls[0]["messages"])
+
+
+def test_snap_evidence_quote_repairs_model_normalisation_and_ellipsis():
+    answer = (
+        "Δεν έχω διδάξει ποτέ σε ιδιωτικό πανεπιστήμιο. "
+        "Μιλάω αυτή τη στιγμή σαν καθηγητής πανεπιστημίου, "
+        "πραγματικά."
+    )
+    snapped = snap_evidence_quote(
+        answer,
+        "«Δεν εχω διδαξει ποτε σε ιδιωτικο πανεπιστημιο… "
+        "μιλαω αυτη τη στιγμη σαν καθηγητης πανεπιστημιου»",
+    )
+    assert snapped is not None
+    assert snapped in answer
+    assert "Δεν έχω διδάξει ποτέ" in snapped
+    assert "καθηγητής πανεπιστημίου" in snapped
+    # Exact quotes are preserved; wrappers are stripped.
+    assert snap_evidence_quote(
+        answer, "«Μιλάω αυτή τη στιγμή σαν καθηγητής πανεπιστημίου»"
+    ) == "Μιλάω αυτή τη στιγμή σαν καθηγητής πανεπιστημίου"
+    # A dropped internal word still snaps to the minimal source span.
+    dropped = snap_evidence_quote(
+        answer, "Δεν έχω ποτέ σε ιδιωτικό πανεπιστήμιο"
+    )
+    assert dropped == "Δεν έχω διδάξει ποτέ σε ιδιωτικό πανεπιστήμιο"
+    # A genuine paraphrase is not silently accepted.
+    assert snap_evidence_quote(
+        answer, "Δεν δίδαξα ποτέ σε ιδιωτικό πανεπιστήμιο"
+    ) is None
+
+
+def test_six_role_runner_repairs_non_verbatim_evidence_quotes(
+        varoufakis_fixture):
+    from answer_reframing_pipeline.pipeline import build_dry_run_backend
+
+    answer = varoufakis_fixture["text"]
+    chunk = SpeechChunk(
+        chunk_id="grpar-20230510-varoufakis-t052-c01",
+        speaker_id="grpar-c52fa83c38",
+        speaker_name="Γιάνης Βαρουφάκης",
+        text=answer,
+        session_id="debate-2023-05-10",
+        date="2023-05-10",
+        topic="Παιδεία – ιδιωτικά πανεπιστήμια",
+        score=0.94,
+    )
+    backend = build_dry_run_backend(answer)
+    excluded = backend.payloads["question_architect"][
+        "excluded_rhetorical_items"]
+    quote_words = excluded[0]["evidence_quote"].split()
+    assert len(quote_words) >= 4
+    # Simulate a common model glitch: guillemets + an ellipsis joining two
+    # fragments (dropping the middle words) + accent/case normalisation.
+    excluded[0]["evidence_quote"] = (
+        "«"
+        + " ".join(quote_words[:2])
+        + "…"
+        + " ".join(quote_words[-2:])
+        + "»"
+    )
+    coding = backend.payloads["stance_coder"]["codings"]
+    coding[0]["evidence"] = (
+        "«" + " ".join(coding[0]["evidence"].split()[:3]) + "»"
+    )
+    questionnaire = run_questionnaire(
+        [chunk],
+        job_id="va_repair_job",
+        backend=backend,
+        model="dry-run-reverse-question",
+        seed=20261221,
+    )
+    assert questionnaire.job_id == "va_repair_job"
+    assert len(questionnaire.questions) == 10
+    assert len(backend.calls) == 6
+    for item in questionnaire.excluded_rhetorical_items:
+        assert item.evidence_quote in answer
 
 
 # ── RAG search wrapper (mocked Qdrant store) ─────────────────────────────

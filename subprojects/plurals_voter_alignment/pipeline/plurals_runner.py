@@ -16,6 +16,8 @@ The final panel is converted into the public :class:`Questionnaire` schema.
 from __future__ import annotations
 
 import random
+import re
+import unicodedata
 import uuid
 from dataclasses import replace
 from pathlib import Path
@@ -89,6 +91,233 @@ def _load_reframing():
     from answer_reframing_pipeline import question as reframing_question
 
     return reframing_question, reframing_pipeline
+
+
+# ── Evidence-quote repair ────────────────────────────────────────────────
+# The shared Plurals validators reject evidence that is not a verbatim
+# substring of the speech chunk.  Models sometimes wrap a quote in
+# guillemets, normalise accents/case/punctuation, or join two source passages
+# with an ellipsis.  We snap such quotes back to the exact source characters
+# before validation; genuinely paraphrased quotes are still rejected.
+
+_ELLIPSIS_RE = re.compile(r"\s*(?:\.\.\.|…)\s*")
+_WRAPPER_PAIRS = (
+    ("«", "»"),
+    ('"', '"'),
+    ("“", "”"),
+    ("‘", "’"),
+    ("'", "'"),
+    ("`", "`"),
+)
+
+
+def _collapse_text(value: Any) -> str:
+    return " ".join(str(value or "").split())
+
+
+def _strip_quote_wrappers(value: str) -> str:
+    text = _collapse_text(value)
+    for left, right in _WRAPPER_PAIRS:
+        if len(text) >= 2 and text.startswith(left) and text.endswith(right):
+            text = text[len(left):-len(right)].strip()
+            break
+    return re.sub(r"^(?:\.\.\.|…)\s*|\s*(?:\.\.\.|…)$", "", text).strip()
+
+
+def _fold_letters_with_map(text: str) -> Tuple[str, List[int]]:
+    chars: List[str] = []
+    index_map: List[int] = []
+    for index, char in enumerate(text):
+        decomposed = unicodedata.normalize("NFD", char)
+        for part in decomposed:
+            if unicodedata.combining(part):
+                continue
+            for folded in part.replace("ς", "σ").casefold():
+                if folded.isalnum():
+                    chars.append(folded)
+                    index_map.append(index)
+    return "".join(chars), index_map
+
+
+def _match_fragment(
+    folded_answer: str,
+    folded_fragment: str,
+    start: int,
+) -> Optional[Tuple[int, int]]:
+    if not folded_fragment:
+        return None
+    position = folded_answer.find(folded_fragment, start)
+    if position < 0:
+        return None
+    return position, position + len(folded_fragment)
+
+
+def _folded_tokens(text: str) -> List[Tuple[str, int, int]]:
+    tokens: List[Tuple[str, int, int]] = []
+    buffer: List[str] = []
+    start = 0
+    for index, char in enumerate(text):
+        folded, _ = _fold_letters_with_map(char)
+        if folded:
+            if not buffer:
+                start = index
+            buffer.append(folded)
+        elif buffer:
+            tokens.append(("".join(buffer), start, index))
+            buffer = []
+    if buffer:
+        tokens.append(("".join(buffer), start, len(text)))
+    return tokens
+
+
+def _snap_token_subsequence(answer: str, quote: str) -> Optional[str]:
+    answer_tokens = _folded_tokens(answer)
+    quote_tokens = _folded_tokens(quote)
+    if len(quote_tokens) < 3:
+        return None
+    max_span = len(quote_tokens) + max(2, len(quote_tokens) // 4)
+    for start_index, token in enumerate(answer_tokens):
+        if token[0] != quote_tokens[0][0]:
+            continue
+        matched = 1
+        end_index = start_index
+        upper = min(len(answer_tokens), start_index + max_span)
+        for candidate_index in range(start_index + 1, upper):
+            if answer_tokens[candidate_index][0] == quote_tokens[matched][0]:
+                matched += 1
+                end_index = candidate_index
+                if matched == len(quote_tokens):
+                    start_char = answer_tokens[start_index][1]
+                    end_char = answer_tokens[end_index][2]
+                    return answer[start_char:end_char].strip()
+    return None
+
+
+def snap_evidence_quote(answer: str, quote: str) -> Optional[str]:
+    """Return a verbatim substring of ``answer`` matching ``quote``.
+
+    Exact whitespace-collapsed matches are returned unchanged.  Otherwise the
+    quote is matched accent/case/punctuation-insensitively and mapped back to
+    the original source characters.  Internal ``…``/``...`` joins map to the
+    contiguous source span covering each fragment, and a near-verbatim quote
+    with a dropped/missing word is snapped to the minimal source token span.
+    A genuine paraphrase (different wording) returns ``None`` and still fails
+    validation.
+    """
+
+    collapsed_answer = _collapse_text(answer)
+    candidate = _strip_quote_wrappers(quote)
+    candidate = _collapse_text(re.sub(r"\[[^\]]*\]", " ", candidate))
+    if not collapsed_answer or not candidate:
+        return None
+    if candidate in collapsed_answer:
+        return candidate
+    folded_answer, index_map = _fold_letters_with_map(collapsed_answer)
+    if not folded_answer:
+        return None
+    parts = [
+        part for part in _ELLIPSIS_RE.split(candidate)
+        if _collapse_text(part)
+    ]
+    spans: List[Tuple[int, int]] = []
+    cursor = 0
+    matched = bool(parts)
+    for part in parts:
+        folded_part, _ = _fold_letters_with_map(part)
+        span = _match_fragment(folded_answer, folded_part, cursor)
+        if span is None:
+            matched = False
+            break
+        spans.append(span)
+        cursor = span[1]
+    if matched and spans:
+        start = index_map[spans[0][0]]
+        end = index_map[spans[-1][1] - 1] + 1
+        return collapsed_answer[start:end].strip()
+    return _snap_token_subsequence(collapsed_answer, candidate)
+
+
+def _repair_quote_fields(
+    value: Any,
+    answer: str,
+    fields: Tuple[str, ...],
+) -> Any:
+    if isinstance(value, Mapping):
+        repaired: Dict[str, Any] = {}
+        for key, item in value.items():
+            if key in fields and isinstance(item, str):
+                snapped = snap_evidence_quote(answer, item)
+                repaired[key] = snapped if snapped else item
+            else:
+                repaired[key] = _repair_quote_fields(item, answer, fields)
+        return repaired
+    if isinstance(value, list):
+        return [
+            _repair_quote_fields(item, answer, fields) for item in value
+        ]
+    return value
+
+
+def _repair_architecture_payload(
+    reframing_question: Any,
+    payload: Any,
+    answer: str,
+) -> Any:
+    try:
+        normalized = reframing_question.normalize_architecture_payload(payload)
+    except Exception:  # noqa: BLE001 — leave malformed payloads to validator
+        return payload
+    if not isinstance(normalized, Mapping):
+        return payload
+    return _repair_quote_fields(
+        dict(normalized), answer, ("evidence_quote",))
+
+
+def _repair_reframer_a_payload(
+    reframing_question: Any,
+    payload: Any,
+    answer: str,
+) -> Any:
+    try:
+        normalized = reframing_question.normalize_reframer_a_payload(payload)
+    except Exception:  # noqa: BLE001
+        return payload
+    if not isinstance(normalized, Mapping):
+        return payload
+    return _repair_quote_fields(
+        dict(normalized), answer, ("evidence_quote",))
+
+
+def _repair_reframer_b_payload(
+    reframing_question: Any,
+    payload: Any,
+    answer: str,
+) -> Any:
+    try:
+        normalized = reframing_question.normalize_reframer_b_payload(payload)
+    except Exception:  # noqa: BLE001
+        return payload
+    if not isinstance(normalized, Mapping):
+        return payload
+    return _repair_quote_fields(
+        dict(normalized), answer, ("evidence_quote",))
+
+
+def _repair_coding_payload(
+    reframing_question: Any,
+    payload: Any,
+    answer: str,
+    architecture: Any,
+) -> Any:
+    try:
+        normalized = reframing_question.normalize_coding_payload(
+            payload, architecture)
+    except Exception:  # noqa: BLE001
+        return payload
+    if not isinstance(normalized, Mapping):
+        return payload
+    return _repair_quote_fields(
+        dict(normalized), answer, ("evidence",))
 
 
 def _build_prompt_agents(
@@ -294,7 +523,9 @@ def run_questionnaire(
             role="reframer_a",
             task=reframing_question.build_reframer_a_task(answer),
             validator=lambda payload: reframing_pipeline._validate_reframer_a_gr(
-                payload, answer),
+                _repair_reframer_a_payload(
+                    reframing_question, payload, answer),
+                answer),
             stage="reframer_a",
             max_attempts=attempts,
             traces=traces,
@@ -307,7 +538,9 @@ def run_questionnaire(
             role="reframer_b",
             task=reframing_question.build_reframer_b_task(answer, reframer_a),
             validator=lambda payload: reframing_pipeline._validate_reframer_b_gr(
-                payload, answer),
+                _repair_reframer_b_payload(
+                    reframing_question, payload, answer),
+                answer),
             stage="reframer_b",
             max_attempts=attempts,
             traces=traces,
@@ -321,7 +554,9 @@ def run_questionnaire(
             task=reframing_question.build_architect_task(
                 answer, reframer_a, reframer_b),
             validator=lambda payload: reframing_pipeline._validate_architecture_gr(
-                payload, answer),
+                _repair_architecture_payload(
+                    reframing_question, payload, answer),
+                answer),
             stage="question_architect",
             max_attempts=attempts,
             traces=traces,
@@ -335,7 +570,10 @@ def run_questionnaire(
             task=reframing_question.build_stance_coder_task(
                 answer, architecture),
             validator=lambda payload: reframing_pipeline._validate_coding_gr(
-                payload, answer=answer, architecture=architecture),
+                _repair_coding_payload(
+                    reframing_question, payload, answer, architecture),
+                answer=answer,
+                architecture=architecture),
             stage="stance_coder",
             max_attempts=attempts,
             traces=traces,
@@ -420,4 +658,5 @@ __all__ = [
     "StageCallback",
     "load_prompt_templates",
     "run_questionnaire",
+    "snap_evidence_quote",
 ]

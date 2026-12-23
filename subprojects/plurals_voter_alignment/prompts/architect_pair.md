@@ -28,6 +28,12 @@ Reverse-Question Framing convention:
   standardized-textbook critiques or "αναβάπτιση" claims intact).
 - Copy Greek quotes verbatim (accents, final sigma, punctuation); do not
   translate, paraphrase, transliterate or normalise quotes.
+- Every `evidence_quote` MUST be ONE contiguous, character-for-character copy
+  from the input answer (exact spelling, spacing, accents, final sigma and
+  punctuation). Never join two passages with `…` or `...`, never insert
+  `[...]`, never fix or normalise punctuation, and never wrap the quote in
+  quotation marks. If an excluded item spans two separate passages, emit two
+  separate `excluded_rhetorical_items` instead of inventing a merged quote.
 - Write all human-readable Greek values with Greek script only (Latin only for
   proper names/source terms such as CVC, Metropolitan, trust, funds exactly as
   in the answer; no English prose, Cyrillic or CJK characters).  Keep JSON
@@ -114,7 +120,7 @@ Return exactly this JSON schema:
   "excluded_rhetorical_items": [
     {"category": "ethos|emotion|identity_shift|insult",
      "description": "concise Greek description of the framing item",
-     "evidence_quote": "verbatim Greek quote"}
+     "evidence_quote": "exact contiguous character-for-character substring of the input answer — no ellipsis, no quotes added"}
   ]
 }
 Use ids Q1, Q2, ... in table order.  Prefer 8–16 sub-axes for a substantive

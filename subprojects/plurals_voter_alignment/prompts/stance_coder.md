@@ -92,8 +92,10 @@ For each row, also run the Polarity Flip Test:
 - code negated_stance for that opposite proposition;
 - for numeric stances the opposite score must be approximately -stance so
   that stance + negated_stance ≈ 0; if the proposition is NA, both are null.
-- evidence must be a verbatim contiguous substring of the original answer
-  (exact Greek), or "" when stance is null.
+- evidence must be ONE contiguous, character-for-character substring of the
+  original answer (exact Greek accents, final sigma and punctuation; no
+  ellipsis joins, no `[...]` edits, no added quotation marks), or "" when
+  stance is null.
 
 Return exactly this JSON schema:
 {
